@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { db, parseJson, toJson } from "../db.js";
 import { isAuthoritativeRestoreActive } from "./configStore.js";
+import { isManagedMovePaused } from "./managedProfilePause.js";
 import { schedulerLeaseStatus, validateSchedulerLease } from "./schedulerLease.js";
 
 const selectJob = db.prepare("SELECT * FROM background_jobs WHERE id = ?");
@@ -11,7 +12,7 @@ const insertJob = db.prepare(`INSERT INTO background_jobs
 const hasActiveJob = db.prepare("SELECT 1 FROM background_jobs WHERE status IN ('queued', 'running') LIMIT 1");
 
 export const BACKGROUND_JOB_STALE_MS = 90_000;
-const RESTORE_PAUSED_JOB_TYPES = new Set(["cron_sync", "force_sync", "force_sync_plan", "up_next_sync", "up_next_priority_sync", "retry_all_sync_activity", "repair_playstate_episode_ids", "sync_wizard_stage"]);
+const RESTORE_PAUSED_JOB_TYPES = new Set(["cron_sync", "force_sync", "force_sync_plan", "up_next_sync", "up_next_priority_sync", "retry_all_sync_activity", "repair_playstate_episode_ids", "sync_wizard_stage", "companion_match"]);
 
 function cancelSyncJobsForRestoreInTransaction(now = Date.now()) {
   const placeholders = [...RESTORE_PAUSED_JOB_TYPES].map(() => "?").join(",");
@@ -63,11 +64,11 @@ export function workerAvailable(now = Date.now()) {
   return schedulerLeaseStatus(now).available;
 }
 
-const SUPPORTED_JOB_TYPES = ["cron_sync", "force_sync", "force_sync_plan", "up_next_sync", "up_next_priority_sync", "refresh_tmdb_metadata", "refresh_tvdb_metadata", "retry_all_sync_activity", "repair_playstate_episode_ids", "sync_wizard_stage"];
+const SUPPORTED_JOB_TYPES = ["cron_sync", "force_sync", "force_sync_plan", "up_next_sync", "up_next_priority_sync", "refresh_tmdb_metadata", "refresh_tvdb_metadata", "retry_all_sync_activity", "repair_playstate_episode_ids", "sync_wizard_stage", "companion_match"];
 // Job types that may only have one queued/running instance at a time - a
 // second enqueue attempt is rejected with JOB_ACTIVE rather than piling up
 // duplicate work against the same library scan.
-const SINGLETON_JOB_TYPES = new Set(["force_sync", "force_sync_plan", "up_next_sync", "up_next_priority_sync", "refresh_tmdb_metadata", "refresh_tvdb_metadata", "retry_all_sync_activity", "repair_playstate_episode_ids", "sync_wizard_stage"]);
+const SINGLETON_JOB_TYPES = new Set(["force_sync", "force_sync_plan", "up_next_sync", "up_next_priority_sync", "refresh_tmdb_metadata", "refresh_tvdb_metadata", "retry_all_sync_activity", "repair_playstate_episode_ids", "sync_wizard_stage", "companion_match"]);
 
 export function enqueueBackgroundJob(type, payload = {}, now = Date.now()) {
   if (!SUPPORTED_JOB_TYPES.includes(type)) throw new Error(`Unsupported background job type: ${type}`);
@@ -91,6 +92,8 @@ export function enqueueBackgroundJob(type, payload = {}, now = Date.now()) {
   }).immediate();
 }
 
+export const hasActiveBackgroundJob = () => Boolean(hasActiveJob.get());
+
 export function getBackgroundJob(id) {
   return shape(selectJob.get(String(id || "")));
 }
@@ -111,7 +114,9 @@ export function appendBackgroundJobLog(id, message, now = Date.now()) {
   }).immediate();
 }
 
-export function claimNextBackgroundJob({ holderId, generation, staleAfterMs = BACKGROUND_JOB_STALE_MS, now = Date.now() }) {
+// `only` claims jobs of one type and `except` leaves one type out, so work that
+// must wait for every user's other jobs can be claimed in a later pass.
+export function claimNextBackgroundJob({ holderId, generation, staleAfterMs = BACKGROUND_JOB_STALE_MS, now = Date.now(), only = "", except = "" }) {
   // Jobs enqueued after this read are picked up on the next poll. Once there
   // is work, claiming and restore cancellation still run under the write lock.
   if (!hasActiveJob.get()) return null;
@@ -122,6 +127,8 @@ export function claimNextBackgroundJob({ holderId, generation, staleAfterMs = BA
       cancelSyncJobsForRestoreInTransaction(now);
       return null;
     }
+
+    if (isManagedMovePaused()) return null;
 
     // A worker can die after an administrator presses Stop. Mark that job
     // terminal before looking for work so a replacement worker cannot revive
@@ -137,9 +144,9 @@ export function claimNextBackgroundJob({ holderId, generation, staleAfterMs = BA
     });
 
     const row = db.prepare(`SELECT * FROM background_jobs
-      WHERE (status = 'queued' AND cancel_requested = 0)
-        OR (status = 'running' AND cancel_requested = 0 AND heartbeat_at < ?)
-      ORDER BY CASE WHEN type = 'up_next_priority_sync' THEN 0 ELSE 1 END, requested_at LIMIT 1`).get(now - staleAfterMs);
+      WHERE (status = 'queued' OR (status = 'running' AND heartbeat_at < @staleBefore))
+        AND cancel_requested = 0 AND (@only = '' OR type = @only) AND type <> @except
+      ORDER BY CASE WHEN type = 'up_next_priority_sync' THEN 0 ELSE 1 END, requested_at LIMIT 1`).get({ staleBefore, only, except });
     if (!row) return null;
     const changed = db.prepare(`UPDATE background_jobs
       SET status='running', started_at=COALESCE(started_at, @now), heartbeat_at=@now,

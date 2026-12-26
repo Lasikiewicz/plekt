@@ -1,11 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
+import { makeTempDataDir } from "./helpers.js";
 
-const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "plembfin-tvdb-match-test-"));
-process.env.DATA_DIR = dataDir;
+makeTempDataDir("plekt-tvdb-match-test-");
 
 const { selectTvdbSeriesMatch, tvdbSeriesTitleKey, tvdbSeriesTitleMatches } = await import("../server/src/utils/tvdbGateway.js");
 

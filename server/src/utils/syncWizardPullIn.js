@@ -126,14 +126,29 @@ export function resolveImportDate({ group, sides, siblings }) {
     return null;
   }
   const position = (entry) => entry.season * 100000 + entry.episode;
-  const mine = position({ season: group.season, episode: group.episode });
+  const mine = position(group);
+  const tokens = Object.entries(group.ids).map(([namespace, value]) => `${namespace}:${String(value).toLowerCase()}`);
   for (const side of sides) {
     const byToken = siblings.get(side.connectionId);
-    const neighbours = [...new Set(Object.entries(group.ids).flatMap(([namespace, value]) => byToken?.get(`${namespace}:${String(value).toLowerCase()}`) || []))]
-      .filter((entry) => position(entry) !== mine);
-    const before = neighbours.filter((entry) => position(entry) < mine).sort((a, b) => position(b) - position(a))[0];
+    if (!byToken) continue;
+    let before;
+    let after;
+    let beforePosition = -Infinity;
+    let afterPosition = Infinity;
+    // The first copy wins equal positions, in the same token and inventory order as the lookup.
+    for (const token of tokens) {
+      for (const entry of byToken.get(token) || []) {
+        const coordinate = position(entry);
+        if (coordinate < mine && (!before || coordinate > beforePosition)) {
+          before = entry;
+          beforePosition = coordinate;
+        } else if (coordinate > mine && (!after || coordinate < afterPosition)) {
+          after = entry;
+          afterPosition = coordinate;
+        }
+      }
+    }
     if (before) return { at: before.at, source: "preceding_episode" };
-    const after = neighbours.filter((entry) => position(entry) > mine).sort((a, b) => position(a) - position(b))[0];
     if (after) return { at: after.at, source: "following_episode" };
   }
   return null;

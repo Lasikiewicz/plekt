@@ -12,7 +12,9 @@ asks for another check. A failed server does not stop the next one.
 
 It sends missing watches only. It does not pull history, send resume positions, replace dates,
 change IDs or remove plays. Titles a server does not have, and episodes you are rewatching there, are skipped. Uncertain matches are left out and counted in
-the row, with a link to Full Sync. A server that can't receive watches says why instead: for example, it has no monitored
+the row, with a link to Full Sync. A title that is part watched on a server (over 1 minute and 2%) is not marked watched there, because
+that would clear its position. The row counts it apart from the titles already watched, the activity log names it, and
+scheduled sync leaves it alone on that server while the position is still there. A server that can't receive watches says why instead: for example, it has no monitored
 libraries, its role does not receive watches, or Silo has no outbound writeback.
 Requests go to `/api/add-missing-watches` (`handleAddMissingWatches` in
 `server/src/routes/userSendHistory.js`), which fixes the mode to add only. See
@@ -150,13 +152,13 @@ and mobile use the **Settings section** select control for the full settings cat
 | --- | --- | --- | --- |
 | General | `/settings/general` | Account, System Integrity Check, Storage & Cache | `/settings/general#account`, `/settings/general#system-integrity`, `/settings/general#storage` |
 | Media servers | `/settings/media-servers` | Expandable server rows and `+ Add Media Server` (Plex, Emby, Jellyfin, Silo). Each Emby/Jellyfin row has its own **Plugin & webhook** section and the Plex row a **Notifications** section; there are no child sections | None (old `#setup-guides` and `#webhook-secret` links open the first Emby/Jellyfin row's Plugin & webhook section) |
-| Connections | `/settings/connections` | External trackers (Trakt and Simkl), One-time imports (Tautulli and Netflix), Seerr, Tautulli live (admin only) | `/settings/connections#trakt`, `/settings/connections#one-time-imports`, `/settings/connections#seerr`, `/settings/connections#tautulli-live` |
+| Connections | `/settings/connections` | External trackers (Trakt and Simkl), Plekt Companion, One-time imports (Tautulli and Netflix), Seerr, Tautulli live (admin only) | `/settings/connections#trakt`, `/settings/connections#one-time-imports`, `/settings/connections#seerr`, `/settings/connections#tautulli-live` |
 | Metadata | `/settings/metadata` | Metadata Providers, Refresh Metadata (TMDB, TVDB) | `/settings/metadata#metadata-providers`, `/settings/metadata#refresh-metadata` |
 | Sync | `/settings/sync` | Sync Tools (Send watched to servers, Get watched from servers, Full Sync, Advanced merge or overwrite, plus links to Sync Activity and Initial sync), What Syncs (Personal Rating Sync, Plex Watchlist Sync, Up Next), Sync Rules, Sync History | `/settings/sync#sync-tools`, `/settings/sync#what-syncs`, `/settings/sync#sync-tuning`, `/settings/sync#sync-history` |
 | Backup | `/settings/backup` | Local (Watch History, Plekt), Remote (Watch History, Plekt) | `/settings/backup#backup-local`, `/settings/backup#backup-remote` |
 | Restore | `/settings/restore` | Local (Watch History, Plekt), Remote (Watch History, Plekt) | `/settings/restore#restore-local`, `/settings/restore#restore-remote` |
 | Tools | `/settings/tools` | Guided Setup, Check my library, Library Rebuilds and Backfills, Wipe data (one Wipe data box with tick boxes for watch history, watchlist, and sync history and logs, plus Wipe All / Fresh Start) | `/settings/tools#guided-setup`, `/settings/tools#database-repairs`, `/settings/tools#library-rebuilds`, `/settings/tools#wipe-data` |
-| Users (admin only) | `/settings/users` | Multi-user stats, account list (with links, history import and Link Plex on cards of users added from the server; the import line reads like "821 imported, 843 skipped (partial plays or already recorded), 668 possible rewatches not imported", where possible rewatches or duplicates are counted apart from skipped and are not imported), Add from server (install administrator only), Add user. Each user card starts collapsed: its heading (name, then toward the right the media server icons, role, access, state and uptime or state) is a disclosure whose columns line up across cards. The icons (Plex, Emby, Jellyfin, in that order, in a fixed column) show the servers the user's plays come from now: an active link (Plex only once signed in) or their own active connection, and the administrator's own connections on their card; each has a tooltip such as "Emby: anna on emby.example.com" with the host only, and opening it shows the links box, password setup, Options (including **Send history to their servers**, install administrator only, which adds missing watches to all of the user's servers) and Backups / Restore | - |
+| Users (admin only) | `/settings/users` | Multi-user stats, account list (with links, history import and Link Plex on cards of users added from the server; the import line reads like "821 imported, 843 skipped (partial plays or already recorded), 668 possible rewatches not imported", where possible rewatches or duplicates are counted apart from skipped and are not imported), Add from server and Move a managed profile (install administrator only), Add user. Each user card starts collapsed: its heading (name, then toward the right the media server icons, role, access, state and uptime or state) is a disclosure whose columns line up across cards. The icons (Plex, Emby, Jellyfin, in that order, in a fixed column) show the servers the user's plays come from now: an active link (Plex only once signed in) or their own active connection, and the administrator's own connections on their card; each has a tooltip such as "Emby: anna on emby.example.com" with the host only, and opening it shows the links box, password setup, Options (including **Send history to their servers**, install administrator only, which adds missing watches to all of the user's servers) and Backups / Restore | - |
 | Logs | `/settings/logs` | (none - single-page group) | - |
 | Changelog | `/settings/changelog` | (none - single-page group) | Main / Alpha channel toggle; see [`development.md`](development.md#changelog-and-update-check) |
 
@@ -261,7 +263,7 @@ wiped), so it stops claiming that Plex account and another Plekt user can link i
 kept, and a later Link Plex saves a fresh connection for the same or a different account.
 
 A user signed in with their own login (`role: "user"`) gets minimal Settings: Account (password
-and sessions), Media servers (`/settings/media-servers`), External trackers (Trakt and Simkl), **Netflix import**
+and sessions), Media servers (`/settings/media-servers`), External trackers (Trakt and Simkl), Plekt Companion, **Netflix import**
 (`/settings/netflix-import`, the Netflix importer from One-time imports on its own) and
 Changelog. Everything else (One-time imports with Tautulli, Tautulli live, Seerr, Metadata, Sync
 Tuning/Tools/History, Backup, Restore, Tools, Users and Logs) is left out of the sidebar, the
@@ -361,6 +363,15 @@ Tautulli appears twice on Connections, with one saved connection behind both:
   (the live card's Test connection fills it too) and the chosen user is remembered with the
   connection. Its status pill reads **Connect Tautulli first** until the live connection is
   saved, then **Ready**.
+
+**Plekt Companion** (`/settings/connections#companion`) connects browsers that run the Companion extension. Every
+signed-in user has their own list. Name a browser, select **Create token**, then copy the Plekt address and the token
+into the extension; the token is shown once. **Revoke** disconnects one browser. The
+**waiting for review** link opens the Companion review page. See [companion.md](companion.md).
+
+General → Account has **Sign out all sessions**. For the install administrator it signs out every browser of every
+user; for anyone else, only their own. The browser in use stays signed in, and Companion browsers stay connected.
+It is hidden while an administrator views another user, whose sessions are managed in Settings → Users.
 
 Connections includes a **One-time imports** parent card containing Tautulli and Netflix
 accordion sections in the same compact content group, with one combined help card beside the parent.
@@ -905,7 +916,7 @@ wraps into a one-item `views` array automatically):
 | --- | --- |
 | General | `general` panel's Account, System Integrity (`tools-diagnostics`), Privacy (`install-check`), and Image Cache (`cache`) rows |
 | Media servers | `apps` panel's unified `media-servers-unified` view (each server's Plugin & webhook section lives inside its card) |
-| Connections | `tools` panel's Trakt (`tools-migration`), One-time imports (`tools-one-time-imports`, containing Tautulli and Netflix), Seerr, and Tautulli live (`tautulli-live`, admin only) rows |
+| Connections | `tools` panel's Trakt (`tools-migration`), Plekt Companion (`companion`), One-time imports (`tools-one-time-imports`, containing Tautulli and Netflix), Seerr, and Tautulli live (`tautulli-live`, admin only) rows |
 
 `applySettingsRoute()` iterates every view in the route and reveals each one's panel and
 sub-panel rows; for the shared `backups` panel it also accumulates every requested
@@ -1294,7 +1305,8 @@ fallback default) likewise lives per Plex server inside each Plex card's editor.
 - Wipe data (`server/src/routes/wipeData.js`, `GET/POST /api/wipe-data(/preview)`) has one
   **Wipe data** box (`#wipe-tracked-data`) with tick boxes for watch history, watchlist, and sync
   history and logs, plus a separate **Wipe All / Fresh Start**. Everything ticked is deleted in one
-  database transaction, so either all of it is wiped or none is. The API accepts
+  database transaction, so either all of it is wiped or none is. A wipe of watch history logs one
+  "everything changed" marker per table instead of one change per row. The API accepts
   `scopes: ["history","watchlist","logs"]` (one or more), and the older single `scope` still works.
   The tick boxes only ever touch tracked watch, watchlist and sync tables - settings, connections,
   credentials, and the admin login are untouched. Wipe All / Fresh Start

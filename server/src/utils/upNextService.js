@@ -1,6 +1,7 @@
 import { db } from "../db.js";
 import { episodeOrderDisplay } from "./episodeOrder.js";
-import { runInSlices, yieldToEventLoop } from "./eventLoop.js";
+import { createLoopPause, runInSlices, yieldToEventLoop } from "./eventLoop.js";
+import { loadPlaystateSnapshot } from "./playstateSnapshot.js";
 import { getCachedShows, loadTrackedEpisodeRowsYielding, queryShowDetail, showTitleFrom } from "./dataRepo.js";
 import { availableUpNextEpisode, createUpNextMetadataCache, orderDetails as getCachedTmdbDetails, orderDisplayMap, orderSeason as getCachedTmdbSeason } from "./episodeOrderUpNext.js";
 import { getCanonicalPosterUrl, getCanonicalSeasonPosterUrls } from "./mediaArtwork.js";
@@ -23,7 +24,7 @@ import { createUpNextLibraryEpisodeLookup, createUpNextLibraryLookup, topUpUpNex
 import { evaluatePlaybackAgainstDismissal } from "./upNextDismissals.js";
 import { createDroppedTitleFilter } from "./droppedTitles.js";
 import { listManualUpNextShows } from "./upNextManual.js";
-import { automaticRewatchEpisode, compareCoordinates, withUpNextLanes } from "./upNextRewatch.js";
+import { automaticRewatchEpisode, withUpNextLanes } from "./upNextRewatch.js";
 import { activeRewatchCandidate, automaticRewatchAfterRun, automaticRewatchSuppressed } from "./upNextActiveRewatch.js"; import { pendingRewatchMedia } from "./rewatchResume.js";
 import { isDemoMode } from "./demoMode.js";
 import { airDayOf, todayLocalDate } from "./watchDates.js";
@@ -43,9 +44,6 @@ const PROVIDER_POSTER_URL_VERSION = "2";
 
 const selectProgressRowsStmt = db.prepare(
   "SELECT * FROM playback_progress WHERE position_ms > 0 ORDER BY COALESCE(updated_at, 0) DESC, media_key DESC",
-);
-const selectPlaystateRowsStmt = db.prepare(
-  "SELECT * FROM playstate ORDER BY COALESCE(updated_at, 0) DESC, media_key DESC",
 );
 const selectShowPosterFromHistoryStmt = db.prepare(`
   SELECT NULLIF(poster_url, '') AS poster_url
@@ -267,20 +265,16 @@ function aliasesIntersect(left, right) {
 // Lookup then touches only the candidate's own aliases.
 function* canonicalStateIndexSteps(playstateRows = [], episodeRows = [], showIdentities = null) {
   const byAlias = new Map();
-  const stateRows = [
-    ...playstateRows.map((row) => ({ row, state: row.state })),
-    ...episodeRows.map((row) => ({
-      row,
-      // Watch history is the canonical local record for manual and imported
-      // watches. An explicit unwatch remains a state transition; a legacy
-      // row with no sync_action is a watched row.
-      state: ["unwatched", "unplayed"].includes(String(row.sync_action || "watched").toLowerCase())
-        ? "unwatched"
-        : "watched",
-    })),
-  ];
+  // Watch history is the canonical local record for manual and imported
+  // watches. An explicit unwatch remains a state transition; a legacy
+  // row with no sync_action is a watched row.
+  const historyState = (row) => (["unwatched", "unplayed"].includes(String(row.sync_action || "watched").toLowerCase())
+    ? "unwatched"
+    : "watched");
   const entries = [];
-  for (const { row, state } of stateRows) {
+  for (let index = 0; index < playstateRows.length + episodeRows.length; index += 1) {
+    const row = playstateRows[index] || episodeRows[index - playstateRows.length];
+    const state = index < playstateRows.length ? row.state : historyState(row);
     const stateRow = { ...row, state };
     const aliases = new Set(upNextIdentityAliases(rowCandidate(stateRow, { queueKind: "next_up", showIdentities })));
     // The title fill above gives a same-title show's row the other show's
@@ -1381,13 +1375,10 @@ async function localNextUpCandidates({
   // queryShowDetail is async but does its work synchronously, so without an
   // explicit yield the whole library walk ran as one multi-second block that
   // stalled every page load queued behind it (application-speed plan, Phase B).
-  let sliceStartedAt = Date.now();
+  const pause = createLoopPause(LOCAL_PROJECTION_YIELD_MS);
   async function worker() {
     while (cursor < selectedShows.length) {
-      if (Date.now() - sliceStartedAt >= LOCAL_PROJECTION_YIELD_MS) {
-        await yieldToEventLoop();
-        sliceStartedAt = Date.now();
-      }
+      await pause();
       const show = selectedShows[cursor++];
       if (!show) break;
       const keys = showIdentityKeys(show);
@@ -1497,7 +1488,7 @@ export async function buildUpNextProjection({
   // Each phase below takes seconds on a large library, so it runs in slices.
   // Its inputs are snapshots, so yielding inside a phase cannot change the result.
   const playstateIndex = await runInSlices(canonicalStateIndexSteps(
-    playstateRows || selectPlaystateRowsStmt.all(),
+    playstateRows || await loadPlaystateSnapshot(),
     trackedEpisodeRows,
     showIdentities,
   ));
@@ -1705,9 +1696,4 @@ export async function buildUpNextProjection({
     sourceStatus,
     sourceVersion: getUpNextFeedSourceVersion(),
   };
-}
-
-export async function buildUpNextItems(options = {}) {
-  const projection = await buildUpNextProjection(options);
-  return projection.items;
 }

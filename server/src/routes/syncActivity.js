@@ -1,4 +1,4 @@
-import { getDataVersion } from "../db.js";
+import { db, getDataVersion } from "../db.js";
 import { requireAdmin } from "../utils/auth.js";
 import { createPerUserState } from "../utils/perUserState.js";
 import { readJson } from "../utils/requestBody.js";
@@ -14,10 +14,12 @@ import { listAllSyncLibraries } from "../utils/syncConnectionRouting.js";
 import { extractTargetStates, parseDispatchTelemetry } from "../utils/syncHistoryTelemetry.js";
 import { buildSyncMatchReport, unresolvedSyncMatchReport } from "../utils/syncMatchReport.js";
 import {
-  dismissSyncMatchRecord, querySyncJobs, showTitleFrom, requireDb, getCachedHistory,
+  dismissSyncMatchRecord, querySyncJobs, showTitleFrom, getCachedHistory,
   countTraktImportPendingDispatch,
 } from "../utils/dataRepo.js";
 import { activityItemKeyFor } from "../utils/syncActivityIdentity.js";
+import { selectByIdStmt } from "../utils/watchHistoryStatements.js";
+import { MOVIE_RETRY_TITLE_INITIAL } from "../utils/watchHistorySyncQueries.js";
 
 const SYNC_ACTIVITY_MATCH_REPORT_TTL_MS = 3000;
 const syncActivityMatchReportByUser = createPerUserState(() => ({
@@ -64,6 +66,12 @@ function syncActivityEpisodeCoordinates(entry = {}, debug = {}) {
   return { season, episode };
 }
 
+const retryColumns = "id, title, show_title, tvdb_id, sync_action, updated_at, watched_at";
+const selectRetryEpisodes = db.prepare(`SELECT ${retryColumns} FROM watch_history WHERE media_type = 'episode' AND season = @season AND episode = @episode
+  UNION ALL SELECT ${retryColumns} FROM watch_history WHERE media_type = 'episode' AND season IS NULL AND episode = @episode AND @season = 0`);
+const selectRetryMovies = db.prepare(`SELECT ${retryColumns} FROM watch_history WHERE media_type = 'movie' AND ${MOVIE_RETRY_TITLE_INITIAL} = ?
+  UNION ALL SELECT ${retryColumns} FROM watch_history WHERE media_type = 'movie' AND ${MOVIE_RETRY_TITLE_INITIAL} >= char(128)`);
+
 // Older sync-history rows may not retain watchRecordId, and their raw ids can
 // be stale episode-level ids from the original webhook. Once the user fixes a
 // show match, retry must read the current watch_history row for that show's
@@ -72,7 +80,6 @@ function currentWatchRecordForSyncActivity(entry = {}, debug = {}, identity = {}
   const mediaType = String(entry.mediaType || "").trim().toLowerCase();
   if (!["episode", "movie"].includes(mediaType)) return null;
 
-  const rows = requireDb().prepare("SELECT * FROM watch_history WHERE media_type = ?").all(mediaType);
   const title = mediaType === "episode"
     ? String(identity.showTitle || identity.show_title || "").trim() || showTitleFrom(entry.title || "")
     : String(entry.title || "").trim();
@@ -81,12 +88,11 @@ function currentWatchRecordForSyncActivity(entry = {}, debug = {}, identity = {}
 
   const coordinates = mediaType === "episode" ? syncActivityEpisodeCoordinates(entry, debug) : null;
   if (mediaType === "episode" && (coordinates.season == null || coordinates.episode == null)) return null;
+  const rows = coordinates ? selectRetryEpisodes.all(coordinates) : selectRetryMovies.all(titleKey[0]);
 
   const candidates = rows.filter((row) => {
     const rowTitle = mediaType === "episode" ? showTitleFrom(row.show_title || row.title || "") : String(row.title || "").trim();
-    if (syncActivityIdentityKey(rowTitle) !== titleKey) return false;
-    if (mediaType !== "episode") return true;
-    return Number(row.season) === coordinates.season && Number(row.episode) === coordinates.episode;
+    return syncActivityIdentityKey(rowTitle) === titleKey;
   });
   if (!candidates.length) return null;
 
@@ -109,7 +115,8 @@ function currentWatchRecordForSyncActivity(entry = {}, debug = {}, identity = {}
     const parsed = Date.parse(String(row.updated_at || row.watched_at || ""));
     return Number.isFinite(parsed) ? parsed : Number(row.id) || 0;
   };
-  return [...pool].sort((left, right) => rowTimestamp(right) - rowTimestamp(left) || Number(right.id) - Number(left.id))[0] || null;
+  const best = pool.sort((left, right) => rowTimestamp(right) - rowTimestamp(left) || Number(right.id) - Number(left.id))[0];
+  return selectByIdStmt.get(best.id) || null;
 }
 
 export async function handleSyncJobs(req, res) {

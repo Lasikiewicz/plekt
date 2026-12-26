@@ -63,6 +63,16 @@ function droppedTelemetry(row, connectionsByTarget) {
   });
 }
 
+const connectionsByTarget = () => Object.fromEntries(SERVER_TARGETS.map((target) => [target, listMediaConnections({ provider: target }).map((conn) => text(conn.id)).filter(Boolean)]));
+
+// A Plekt Companion play older than one Plekt already holds: the servers keep the later date, trackers still get the play.
+export function dropServerDispatches(watchId, now = Date.now()) {
+  const row = db.prepare("SELECT * FROM watch_history WHERE id = ?").get(text(watchId));
+  const telemetry = row && droppedTelemetry(row, connectionsByTarget());
+  if (telemetry) writeTelemetryStmt.run(telemetry.text, telemetry.json, now, row.id);
+  return Boolean(telemetry);
+}
+
 // Call inside the completion transaction, after the episode is completed.
 // Returns the ids whose queued media-server delivery was dropped.
 export function dropOlderServerDispatches({ runId, episodeKey, watchId, watchedAt, season, episode, now = Date.now() }) {
@@ -74,10 +84,10 @@ export function dropOlderServerDispatches({ runId, episodeKey, watchId, watchedA
       && rewatchEpisodesFor(rowMedia(row)).some((match) => match.run_id === runId && match.episode_key === episodeKey);
   });
   if (!candidates.length) return [];
-  const connectionsByTarget = Object.fromEntries(SERVER_TARGETS.map((target) => [target, listMediaConnections({ provider: target }).map((conn) => text(conn.id)).filter(Boolean)]));
+  const connections = connectionsByTarget();
   const dropped = [];
   for (const row of candidates) {
-    const telemetry = droppedTelemetry(row, connectionsByTarget);
+    const telemetry = droppedTelemetry(row, connections);
     if (!telemetry) continue;
     writeTelemetryStmt.run(telemetry.text, telemetry.json, now, row.id);
     dropped.push(String(row.id));

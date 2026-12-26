@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { makeTempDataDir } from "./helpers.js";
+import { makeTempDataDir, setTestEnv } from "./helpers.js";
 
 makeTempDataDir("plekt-search-auth-");
-process.env.TMDB_API_KEY = "test-key";
+setTestEnv({ TMDB_API_KEY: "test-key" });
 
 const { db } = await import("../server/src/db.js");
 const { signSession, sessionCookieName } = await import("../server/src/utils/auth.js");

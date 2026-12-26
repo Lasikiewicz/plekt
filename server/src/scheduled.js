@@ -50,6 +50,8 @@ import { rewatchResumeBlockReason, rewatchResumeBlocksStored } from "./utils/rew
 import { deletePlaybackProgress, getPlaybackProgressForMedia, getPlaystateForMedia, mediaToPlaybackProgressRecord, updatePlaybackProgressTelemetry, upsertPlaybackProgress } from "./utils/dataRepo.js";
 import { loadLiveTrackingCache } from "./utils/liveTrackingCache.js";
 import { withSeriesIdentity } from "./utils/seriesIdentity.js";
+import { drainManagedMove } from "./utils/managedProfileDrain.js";
+import { isManagedMovePaused, isOwnMoveMark, managedMoveConnectionIds } from "./utils/managedProfilePause.js";
 import { firstSyncLeftOut, initialSyncHoldsScheduledSync } from "./utils/initialSyncStore.js";
 import { setupImportIsPlektOnly } from "./utils/onboardingImportCoordinator.js";
 // Provider feed snapshots are complete; only canonical resume propagation is
@@ -551,7 +553,7 @@ async function syncRecentlyResumableFromPlex(config, loopStore, logger = console
       { store: readsWholeProvider(config, "plex", excludedConnectionIds) },
     );
     await processRemovalCandidateBatches(pendingCandidateBatches.splice(0), config, logger);
-    const propagationItems = combinedEntries.slice(0, SCHEDULED_RESUME_SYNC_LIMIT);
+    const propagationItems = combinedEntries.filter(({ item, conn }) => !isOwnMoveMark(conn.connectionId, item)).slice(0, SCHEDULED_RESUME_SYNC_LIMIT);
     logger(`Plex: fetched ${combinedEntries.length} Continue Watching item(s); propagating the newest ${propagationItems.length}.`);
     if (typeof waitForPropagationGate === "function") return await waitForPropagationGate(propagationItems.map(({ item, conn }) => ({ media: mediaFromPlexResumableItem(item, conn), conn })));
     for (const { item, conn } of propagationItems) {
@@ -758,25 +760,19 @@ async function syncRecentlyNextUpFromJellyfin(config, logger = console.log, { ex
 }
 
 async function runScheduledSyncCore(logger = console.log, { forceCatchup = false, excludedConnectionIds = [] } = {}) {
+  const trace = forceCatchup || isVerboseLogging() ? logger : () => {};
   if (isAuthoritativeRestoreActive()) {
-    logger("Scheduled Sync: skipped because an authoritative watch-history restore is active.");
+    trace("Scheduled Sync: skipped because an authoritative watch-history restore is active.");
     return { sessions: 0, completions: 0, removed: 0, cached: 0, skipped: true };
   }
   if (isCronSyncPaused()) {
-    logger("Scheduled Sync: skipped because cron sync is paused (likely due to restore in progress).");
+    trace("Scheduled Sync: skipped because cron sync is paused (likely due to restore in progress).");
     return { sessions: 0, completions: 0, removed: 0, cached: 0, skipped: true };
   }
   if (initialSyncHoldsScheduledSync()) {
-    logger("Scheduled Sync: skipped because initial sync is not complete yet.");
+    trace("Scheduled Sync: skipped because initial sync is not complete yet.");
     return { sessions: 0, completions: 0, removed: 0, cached: 0, skipped: true, reason: "initial-sync-hold" };
   }
-
-  // Per-phase narration is worth showing when a user explicitly triggered a
-  // catch-up run (workerCoordinator passes forceCatchup and surfaces the job
-  // log), but on the per-minute background tick it was ~9 lines every minute
-  // whether or not anything happened. The end-of-run summary still logs, and
-  // is itself suppressed when the run was a complete no-op.
-  const trace = forceCatchup || isVerboseLogging() ? logger : () => {};
 
   trace("Scheduled Sync: starting background sync workflow...");
   const runtime = await loadRuntimeState();
@@ -788,10 +784,9 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
   const operation = activeSyncOperation(runtime);
   const blockingOperation = operation && operation.kind !== SYNC_OPERATION_SCHEDULED;
   if (runtime.rebuildActive === true || runtime.forceSyncActive === true || runtime.restoreSyncActive === true || blockingOperation) {
-    logger("Scheduled Sync: skipped because a database rebuild, force sync, or authoritative restore is currently active.");
+    trace("Scheduled Sync: skipped because a database rebuild, force sync, or authoritative restore is currently active.");
     return { sessions: 0, completions: 0, removed: 0, cached: 0, skipped: true };
   }
-  await setRuntimeState({ lastCronExecution: Date.now() }).catch(() => null);
   const config = await loadMediaConfig();
   if (config?.upNextSync?.enabled === false) {
     try {
@@ -799,6 +794,8 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
     } catch { /* snapshot continuity reset must not interrupt scheduled sync */ }
   }
   const loopStore = createLoopStore();
+  // After a managed-user move, the changes that waited go out before anything is read back from the servers.
+  if (!(await drainManagedMove(config, loopStore, logger))) return { sessions: 0, completions: 0, removed: 0, cached: 0, skipped: true, reason: "managed-move-draining" };
 
   const plexActive = scheduledSources(config, "plex", excludedConnectionIds).length > 0;
   const embyActive = scheduledSources(config, "emby", excludedConnectionIds).length > 0;
@@ -811,10 +808,11 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
   const hasConfiguredSources = plexActive || embyActive || jellyfinActive || siloActive || excludedConnectionIds.length > 0;
 
   if (!hasConfiguredSources) {
-    logger("Scheduled Sync: skipped; no active configured media servers were found.");
+    trace("Scheduled Sync: skipped; no active configured media servers were found.");
     return { sessions: 0, completions: 0, removed: 0, cached: 0, skipped: true };
   }
 
+  await setRuntimeState({ lastCronExecution: Date.now() }).catch(() => null);
   await runDueUnwatchedPolls({ config, loopStore, plexActive, embyActive, jellyfinActive, logger, trace, excludedConnectionIds });
 
   let plexSynced = 0;
@@ -982,8 +980,8 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
         const availability = await reconcileAvailableWatchedItems(config, {
           loopStore,
           logger: trace,
-          excludedConnectionIds: firstSyncLeftOut().connectionIds,
-          shouldStop: async () => isAuthoritativeRestoreActive(),
+          excludedConnectionIds: [...firstSyncLeftOut().connectionIds, ...managedMoveConnectionIds()],
+          shouldStop: async () => isAuthoritativeRestoreActive() || isManagedMovePaused(),
           onMarked: (media, summary) => recordSyncHistory(media, summary, "watched"),
         });
         availabilityRepairs = availability.marked;
@@ -1198,7 +1196,7 @@ export async function runScheduledSync(logger = console.log, options = {}) {
     },
   });
   if (!claim?.ok) {
-    logger(`Scheduled Sync: skipped because ${claim?.active?.kind || "another sync operation"} is active.`);
+    if (options.forceCatchup || isVerboseLogging()) logger(`Scheduled Sync: skipped because ${claim?.active?.kind || "another sync operation"} is active.`);
     return { sessions: 0, completions: 0, removed: 0, cached: 0, skipped: true, reason: "sync-operation-active" };
   }
 

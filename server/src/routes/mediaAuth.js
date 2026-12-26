@@ -5,10 +5,9 @@ import { sendJson, sendOptions, methodNotAllowed } from "../utils/http.js";
 import { readJson } from "../utils/requestBody.js";
 import { disableStoredLegacyCredential, loadMediaConfig, mediaAccountAuthEnabled, saveConnectionLibraryMonitoring } from "../utils/configStore.js";
 import { getProviderLibrarySelection, validateLibrarySelectionSave } from "../utils/librarySelection.js";
-import { discoverPlexResourceLibraries, plexLibraryConfig, plexResourceId, verifyPlexServer } from "../utils/plexServerLibraries.js";
+import { discoverPlexResourceLibraries, plexAccount, plexLibraryConfig, plexResourceId, plexResources, verifyPlexServer } from "../utils/plexServerLibraries.js";
 import { describeSiloFailure } from "../utils/connectionChecks.js";
 import { clearManualServer } from "../utils/manualServerConfig.js";
-import { fetchWithTimeout } from "../utils/outbound.js";
 import {
   authoriseAuthFlow,
   completeAuthFlow,
@@ -28,7 +27,7 @@ import {
   resolveDefaultConnectionId,
   saveMediaConnection,
 } from "../utils/mediaConnectionRepo.js";
-import { createPlexPin, plexAuthUrl, plexClientHeaders, plexTokenExpiresAt, pollPlexPin } from "../utils/plexAuth.js";
+import { createPlexPin, plexAuthUrl, plexTokenExpiresAt, pollPlexPin } from "../utils/plexAuth.js";
 import { otherPlektUserOnPlexAccount } from "../utils/plexAccountClaims.js";
 import { findLinkByRemote } from "../utils/userLinks.js";
 import { getActiveUserName } from "../utils/userContext.js";
@@ -75,22 +74,7 @@ export async function requireMediaAuthAdmin(req, res, principal) {
   return principal;
 }
 
-export async function plexAccount(device, token) {
-  const response = await fetchWithTimeout("https://plex.tv/api/v2/user", { headers: plexClientHeaders(device, { token }) });
-  if (!response.ok) throw Object.assign(new Error(`Plex account verification failed with HTTP ${response.status}`), { status: 502 });
-  const body = await response.json();
-  const id = String(body.id || body.uuid || "");
-  if (!id) throw new Error("Plex account response did not contain a stable user ID");
-  return { id, username: String(body.username || body.friendlyName || body.title || "") };
-}
-
-export async function plexResources(device, token) {
-  const response = await fetchWithTimeout("https://plex.tv/api/v2/resources?includeHttps=1&includeRelay=1", { headers: plexClientHeaders(device, { token }) });
-  if (!response.ok) throw Object.assign(new Error(`Plex server discovery failed with HTTP ${response.status}`), { status: 502 });
-  const body = await response.json();
-  const resources = Array.isArray(body) ? body : body?.MediaContainer?.Device || [];
-  return resources.filter((item) => item.product === "Plex Media Server" || String(item.provides || "").split(",").includes("server"));
-}
+export { plexAccount, plexResources };
 
 function connectedPlexServerIds() {
   return [...new Set(

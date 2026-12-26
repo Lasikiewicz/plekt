@@ -1,6 +1,6 @@
-import { loadMediaConfig } from "./configStore.js";
+import { loadMediaConfig, isAuthoritativeRestoreActive } from "./configStore.js";
 import { getConnectionConfig } from "./connectionConfig.js";
-import { invalidateHistoryDerivedCaches } from "./dataRepo.js";
+import { invalidateHistoryDerivedCaches, insertWatchRecord, mediaToWatchRecord, supersedeUnwatchedTransitionsForRecordSync, updateWatchRecord, upsertPlaystateForMedia } from "./dataRepo.js";
 import { createLoopStore } from "./loopStore.js";
 import {
   getManualWatchReview, listPendingWizardReviews, manualWatchReviewMedia, RESOLVED_BY_LOCAL_STATE, setManualWatchReviewStatus, updateWizardReviewMeta, wizardReviewPlaystateWatched,
@@ -13,16 +13,12 @@ import {
 } from "./syncWizardStore.js";
 import { clearLeftOutTitle, leftOutTitleReason } from "./leftOutTitles.js";
 import { db } from "../db.js";
-import { isAuthoritativeRestoreActive } from "./configStore.js";
 import {
   buildLibrarySkipDiagnostic, LIBRARY_MONITORING_PROVIDERS, resolveItemLibraryMembership,
 } from "./librarySelection.js";
 import { isoDateTime } from "./watchDates.js";
 import { settledDispatchTelemetry } from "./trackers/telemetry.js";
 import { buildWatchProvenance } from "./watchProvenance.js";
-import {
-  insertWatchRecord, mediaToWatchRecord, supersedeUnwatchedTransitionsForRecordSync, updateWatchRecord, upsertPlaystateForMedia,
-} from "./dataRepo.js";
 import { defaultProviderOps } from "./syncWizardProviderOps.js";
 
 export const WIZARD_REJECTED = "wizard_rejected";

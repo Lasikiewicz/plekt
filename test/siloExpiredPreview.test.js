@@ -15,23 +15,64 @@ function fakeElement() {
   };
   return element;
 }
+const originalDocument = {
+  createElement: document.createElement,
+  querySelectorAll: document.querySelectorAll,
+  body: document.body,
+};
+const originalWindow = {
+  setTimeout: window.setTimeout,
+  dispatchEvent: window.dispatchEvent,
+};
+const originalFetch = globalThis.fetch;
+
 let overlay = null;
 document.createElement = () => (overlay = fakeElement());
 document.querySelectorAll = () => [];
 document.body = { appendChild() {} };
 const realTimeout = globalThis.setTimeout;
-window.setTimeout = (fn) => realTimeout(fn, 1);
+let scheduledTimers = [];
+window.setTimeout = (fn) => {
+  const entry = { fn, cleared: false };
+  scheduledTimers.push(entry);
+  return entry;
+};
+const originalClearTimeout = window.clearTimeout;
+window.clearTimeout = (entry) => {
+  if (entry && typeof entry === "object") entry.cleared = true;
+  else originalClearTimeout?.(entry);
+};
 window.dispatchEvent = () => true;
 globalThis.CustomEvent ||= class { constructor(type) { this.type = type; } };
 
+test.after(() => {
+  globalThis.fetch = originalFetch;
+  document.createElement = originalDocument.createElement;
+  document.querySelectorAll = originalDocument.querySelectorAll;
+  document.body = originalDocument.body;
+  window.setTimeout = originalWindow.setTimeout;
+  window.clearTimeout = originalClearTimeout;
+  window.dispatchEvent = originalWindow.dispatchEvent;
+});
+
 const { openSiloHistoryImportModal } = await import("../public/modules/silo-history-import.js");
-const settle = () => new Promise((resolve) => realTimeout(resolve, 60));
+const settle = async () => {
+  for (let pass = 0; pass < 6; pass += 1) {
+    for (let i = 0; i < 10; i += 1) await Promise.resolve();
+    const pending = scheduledTimers.splice(0);
+    for (const entry of pending) {
+      if (!entry.cleared) entry.fn();
+    }
+  }
+  for (let i = 0; i < 10; i += 1) await Promise.resolve();
+};
 const gone = { status: 404, body: { ok: false, code: "SILO_PREVIEW_NOT_FOUND", error: "Silo preview job not found or expired." } };
 const ready = { status: 200, body: { ok: true, status: "complete", summary: { new: 2, totalRows: 2 }, reviewItems: [] } };
 
 let requests = [];
 function server(answers) {
   requests = [];
+  scheduledTimers = [];
   globalThis.fetch = async (url, options = {}) => {
     const path = String(url).replace("/api/silo/history/", "");
     requests.push({ path, body: options.body ? JSON.parse(options.body) : null });

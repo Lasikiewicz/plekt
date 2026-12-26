@@ -72,6 +72,10 @@ export function renderPageTopbar(syncTopbarControlsMenuState) {
     title = "Manual Watch review";
     subtitle = "";
     activeControls = null;
+  } else if (state.activeView === "companionReview") {
+    title = "Companion review";
+    subtitle = "";
+    activeControls = null;
   } else if (state.activeView === "initialSync") {
     title = "Initial sync";
     subtitle = "";

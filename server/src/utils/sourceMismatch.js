@@ -89,7 +89,3 @@ export async function checkIncomingEpisodeSourceMismatch(media = {}, {
     return result;
   }
 }
-
-export function clearSourceMismatchRunCache(runKey = "default") {
-  for (const key of seenInRun.keys()) if (key.startsWith(`${runKey}:`)) seenInRun.delete(key);
-}

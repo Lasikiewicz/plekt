@@ -183,12 +183,6 @@ export function listUpNextRemovalJobs({ status = null, dismissalId = "" } = {}) 
   return db.prepare(`SELECT * FROM up_next_removal_jobs ${where} ORDER BY created_at ASC, id ASC`).all(...params).map(rowToJob);
 }
 
-export function cancelRemovalJobsForDismissal(dismissalId, { now = Date.now(), reason = "dismissal_cancelled" } = {}) {
-  const cleanId = text(dismissalId);
-  if (!cleanId) return 0;
-  return Number(cancelJobsForDismissalStmt.run(text(reason), Number(now) || Date.now(), cleanId).changes || 0);
-}
-
 function normalizeItemForDismissal(item = {}) {
   if (!item || typeof item !== "object") return item;
   const mediaType = text(item.media_type || item.type).toLowerCase();

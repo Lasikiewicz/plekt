@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeTempDataDir } from './helpers.js';
+import { makeTempDataDir, setTestEnv } from './helpers.js';
 
 makeTempDataDir('plekt-initial-matches-');
-process.env.PLEKT_DISABLE_METADATA_PREFETCH = '1';
+setTestEnv({ PLEKT_DISABLE_METADATA_PREFETCH: '1' });
 const { db } = await import('../server/src/db.js');
 const { initialSyncMatchCandidates } = await import('../server/src/utils/initialSyncMatches.js');
 

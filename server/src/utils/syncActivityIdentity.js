@@ -185,8 +185,3 @@ export function activityGroupTitleFromRecord(record = {}) {
 export function activityGroupMediaType(record = {}) {
   return mediaTypeOf(record) === "movie" ? "movie" : mediaTypeOf(record) === "episode" ? "show" : mediaTypeOf(record);
 }
-
-export function activityGroupCoordinates(record = {}) {
-  const coordinates = coordinatesOf(record);
-  return coordinates.season !== "?" || coordinates.episode !== "?" ? coordinates : null;
-}

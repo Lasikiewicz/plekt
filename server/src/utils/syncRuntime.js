@@ -1,4 +1,5 @@
 import { db, parseJson, toJson } from "../db.js";
+import { isManagedMovePaused, pausedError } from "./managedProfilePause.js";
 import { retainedRestoreFailure } from "./restoreFailureNotice.js";
 
 const RUNTIME_ID = "main";
@@ -191,6 +192,12 @@ export async function claimSyncOperation({ kind, ownerId = "", activeField, star
   if (!kind || !activeField) throw new Error("kind and activeField are required to claim a sync operation");
   let result;
   db.transaction(() => {
+    // Scheduled sync just skips its turn; anything a person started is told why.
+    if (isManagedMovePaused()) {
+      if (kind !== SYNC_OPERATION_SCHEDULED) throw pausedError();
+      result = { ok: false, active: { kind: "managed-user move" } };
+      return;
+    }
     const current = parseJson(selectRuntimeStmt.get(RUNTIME_ID)?.data, {}) || {};
     const active = operationMatches(current);
     if (active && !sameOperationOwner(active, kind, ownerId)) {

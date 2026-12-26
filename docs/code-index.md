@@ -8,13 +8,13 @@ Each branch of `dispatch()` in `server/src/index.js`, sorted by path. Paths are 
 
 | Path or pattern | Handler | File |
 | --- | --- | --- |
+| `/^managed-profile-moves\/(?:read\|preview\|send-preview\|start\|continue\|finish\|cancel\|sign-in(?:\/(?:check\|confirm\|forget))?)$/` | `handleManagedProfileMoves` | `routes/managedProfileMoves.js` |
 | `/^tracker-auth\/[a-z0-9_-]+\/(?:start\|pending\|[a-f\d-]+\/(?:status\|cancel))$/i` | `handleTrackerAuth` | `routes/trackerAuth.js` |
 | `active-sessions` | `handleActiveSessions` | `routes/sessionSync.js` |
 | `add-missing-watches` | `handleAddMissingWatches` | `routes/userSendHistory.js` |
 | `add-watch-date` | `handleAddWatchDate` | `routes/media.js` |
 | `admin-backfill-status` | `handleBackfillStatus` | `routes/maintenance.js` |
 | `admin-backfill-trakt` | `handleBackfillTrakt` | `routes/maintenance.js` |
-| `admin-ensure-columns`, `admin-clear-mock` | `handleMaintenanceStub` | `routes/maintenance.js` |
 | `admin-fix-history` | `handleAdminFixHistory` | `routes/maintenance.js` |
 | `anidb`, `startsWith("anidb/")` | `handleAnidb` | `routes/anidb.js` |
 | `appearance` | `handleAppearance` | `routes/admin.js` |
@@ -32,6 +32,8 @@ Each branch of `dispatch()` in `server/src/index.js`, sorted by path. Paths are 
 | `changelog` | `handleChangelog` | `routes/maintenance.js` |
 | `clear-cache` | `handleClearCache` | `routes/maintenance.js` |
 | `clear-missing-telemetry` | `handleClearMissingTelemetry` | `routes/media.js` |
+| `companion-review`, `/^companion-review\/(?:show\|approve\|dismiss\|match)$/i` | `handleCompanionReview` | `routes/companionReview.js` |
+| `companion-tokens`, `/^companion-tokens\/[a-f\d-]+$/i` | `handleCompanionTokens` | `routes/companionTokens.js` |
 | `config` | `handleConfig` | `routes/admin.js` |
 | `cron-sync/servers` | `handleCronSyncServers` | `routes/sessionSync.js` |
 | `cron-sync/status` | `handleCronSyncStatus` | `routes/sessionSync.js` |
@@ -74,6 +76,9 @@ Each branch of `dispatch()` in `server/src/index.js`, sorted by path. Paths are 
 | `live-updates` | `handleLiveUpdates` | `routes/liveUpdates.js` |
 | `login` | `handleLogin` | `utils/auth.js` |
 | `logout` | `handleLogout` | `utils/auth.js` |
+| `managed-profile-moves/profiles` | `handleManagedProfileMoves` | `routes/managedProfileMoves.js` |
+| `managed-profile-moves/results` | `handleManagedProfileMoves` | `routes/managedProfileMoves.js` |
+| `managed-profile-moves/status` | `handleManagedProfileMoves` | `routes/managedProfileMoves.js` |
 | `manual-unwatch` | `handleManualUnwatch` | `routes/manualWatches.js` |
 | `manual-watch-review`, `startsWith("manual-watch-review/")` | `handleManualWatchReview` | `routes/manualWatchReview.js` |
 | `manual-watch` | `handleManualWatch` | `routes/manualWatches.js` |

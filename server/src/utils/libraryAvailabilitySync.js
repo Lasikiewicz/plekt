@@ -1,3 +1,4 @@
+import { isManagedImportOnly } from "./managedProfileUnwatch.js";
 import { runWithConcurrency } from "./concurrency.js";
 import { yieldToEventLoop } from "./eventLoop.js";
 import { getCanonicalWatchState, getPlaystateForMedia } from "./dataRepo.js";
@@ -336,13 +337,14 @@ export async function reconcileAvailableWatchedItems(config = {}, {
       // runtime-state read and JSON parse for every candidate that is not
       // canonically watched (the large majority of an unplayed inventory).
       if (await shouldStop()) return;
+      if (isManagedImportOnly(media)) { providerResult.skipped += 1; return; }
 
       providerResult.canonicalWatched += 1;
       result.canonicalWatched += 1;
       try {
         let dated = await withPlektWatchDate(media);
         if (keptPositions.length) {
-          // The first sync left this title part watched on a server: marking it now would clear that position.
+          // The first sync or a later send left this title part watched on a server: marking it now would clear that position.
           const targets = await serversWithoutKeptPosition(config, provider, dated, { kept: keptPositions, targets: scope.targets, itemId: media.itemId,
             sourceConnectionId: scope.source.connectionId || `legacy:${provider}`, reader: positionReader });
           if (targets && !targets.length) { providerResult.skipped += 1; return; }

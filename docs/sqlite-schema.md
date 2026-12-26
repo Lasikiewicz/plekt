@@ -51,6 +51,14 @@ identity. Mirror uses it to protect newly seen items.
 | `cache_versions` | Monotone cross-process cache generations (`history` for canonical watch state, `progress` for resume positions, `discover` for changed TMDB feed snapshots, `up_next` for changed dashboard queue snapshots) | SQLite triggers and explicit invalidation | every web/worker process |
 | `scheduler_lease` | Current worker leader, fencing generation, heartbeat and tick time | worker coordinator | health and worker coordination |
 | `background_jobs` / `background_job_logs` | Durable cron/force-sync queue, state, results and ordered logs | web enqueues; leader claims | sync APIs and worker |
+| `managed_profile_moves` | Holding area for a Plex managed user's plays: one row per receiving user (`owner_user_id`, the lasting ID in `users.json`), Plex server and managed account, with status, counts, `reading_id` (read being saved) and `complete_read_id` (last whole read, the only one returned). Rows of an earlier user of a reused folder are never shown. Kept 90 days from the first read | `managedProfileHolding.js` | `routes/managedProfileMoves.js` |
+| `managed_profile_plays` | The held plays, one per `(move_id, read_id, history_key)`, with real play time, title details, `match_state` (`matched`, `deleted`, `changed`, `no_ids`) and external IDs (the show's IDs for an episode). Never watch history, so nothing syncs. Both tables are in full backups and left out of browser exports; a restore marks every move interrupted. Cleared by the Watch History and full wipes, and when the user is removed even if their folder is kept | `managedProfileHolding.js` | the same |
+| `managed_profile_runs` | One import per move: `status` (`importing`, `imported`, `sending`, `sent`, `stopped`, `finished`, `cancelled`), the approved preview `revision`, answers, backup name and error. Not in backups; a restore clears it | `managedProfileMove.js` | the same |
+| `managed_profile_imported` | Plays already dealt with, by server, managed account and `history_key`, with `outcome` (`added`, `existing`, `review`) and the watch record. Stops a repeated or continued import adding anything twice. Kept after the held plays expire. In full backups; a restore drops entries whose record is gone | `managedProfileImport.js`, `managedProfileReview.js` | import preview, unwatch rule |
+| `managed_profile_pause` | At most one row: this user's syncing is paused (`on`) or sending what waited (`draining`). Never in a backup; a restore clears it | `managedProfilePause.js` | every sending path |
+| `managed_profile_connections` | Connections made by a move and when it ended. Scheduled repair sends them nothing watched before that. In full backups | `managedProfilePause.js` | repair and dispatch |
+| `managed_profile_accounts` | The new Plex account for a move: `status` (`waiting`, `signed_in`, `confirmed`, `connected`), encrypted sign-in (emptied once connected), account, server, library choice, other servers chosen. Not in backups | `managedProfileAccount.js` | sign-in and start of a move |
+| `managed_profile_sends` | Result per connection and title: `mark_state`, `position_state`, and the state read back (`view_count`, `view_offset`, `last_viewed_at`), by which Plekt knows its own marks. Not in backups | `managedProfileSend.js`, `managedProfileOtherServers.js` | results, Continue, Plex notifications and polling |
 | `settings` | JSON rows for connection settings and internal account-scoped Simkl batch quota reservations | config endpoint; Simkl batch budget | server clients; restart-safe batch holds |
 | `initial_sync_items` | Per-job/destination/item initial outward-sync payload and durable status/detail; compact job header is `settings.initial-outward-sync` | first-run outward coordinator | Setup Import & sync and the `/initial-sync` page, and startup interruption recovery |
 | `left_out_titles` | Titles a person left out of one media server on the Initial sync page: connection, type, IDs, season, episode, that server's item IDs and the reason. Kept through retries, restarts and restores | Initial sync page; cleared when an approved write is confirmed | `leftOutTitles.js`, asked by every path that writes to a media server |
@@ -63,6 +71,11 @@ identity. Mirror uses it to protect newly seen items.
 | `media_connections` | Active encrypted provider token and verified remote identity; nullable `server_owned` records Plex server ownership from plex.tv (`1` owner, `0` non-owner, `NULL` unknown; migration 62); migration 67 replaced the single-provider unique index with `media_connections_one_enabled_server(provider, server_id)` and `media_connections_provider_status` | media auth routes, Plex ownership backfill | runtime media-server config adapter |
 | `tracker_connections` | Encrypted Trakt OAuth connection plus initial-sync policy/cursor state. The row `id` is the connection generation: token refresh and same-account re-auth keep it; a different account or a reconnect after disconnect gets a new one and clears that provider's item state, play ledger, write intents and rating source/queue/run rows. `connected_at` is when the current generation was connected (older backlog rows are not sent to it); `initial_sync_json` and `full_sync_json` hold durable first-import and optional full-sync progress, reset with the generation (migration 59) | tracker auth routes | scheduled tracker sync and outbound dispatcher (fenced to the generation they started on) |
 | `tracker_auth_flows` | Expiring Trakt/Simkl device-code authorization attempts; `expected_connection_id` (migration 57) binds completion to the generation present at start (`''` for none), and legacy pending flows without it are expired. Simkl polling claims and increased intervals are persisted; terminal failures retire the flow as expired | tracker auth routes | tracker auth polling/completion |
+| `companion_state` | Single row: current watch-history id and the last Companion upload time | wipe, replacing restores, uploads | Companion routes |
+| `companion_tokens` | One row per connected browser: name, token prefix, SHA-256 token hash, last use. Never the token; left out of backups | Settings → Connections | Companion sign-in |
+| `companion_first_syncs` | First-sync choice, import id, fixed cutoff and the name of its backup per `(service, profile_id)` | Companion first-sync route | upload checks |
+| `companion_observations` | Reported plays, unique per service, profile, service item and watch time, with session length, status, reasons, match, suggestions, retry time, the user's approval and revision | Companion watches route, Companion job, Companion review | Companion status, Companion review |
+| `companion_watch_links`, `companion_matches`, `companion_deletions` | Which watches an upload became or matched, title matches the user chose, and deleted watches of any source (`season` empty = whole show, `watched_at` set = only that watch) | Companion job, Companion review, history deletions, backup restore | Companion job, backups |
 | `tracker_item_state` | Last observed Trakt state/timestamp and echo-suppression markers per canonical item | tracker sync/dispatcher | Trakt change detection |
 | `tracker_play_history` | Dedup ledger of individually-imported Trakt plays, keyed by Trakt history id | tracker sync | rewatch/multi-play import |
 | `simkl_full_sync_runs`, `simkl_full_sync_items` | One approved, paced Simkl full-sync send (connection/account, status `queued`/`running`/`waiting_quota`/`completed`/`review`/`cancelled`, next permitted attempt, worker lease, backup/policy/pacing state; at most one active per connection and account) and its selected items with per-item outcome. No credentials. Intents it creates use logical key `simkl-full-sync:<run>:<item>` and are excluded from the ordinary intent worker | `simklFullSyncStore.js`, `simklFullSyncRunner.js` | Settings full sync, Initial sync, scheduler tick; cleared by both wipe scopes |
@@ -127,11 +140,15 @@ atomic replacement and re-read their on-disk snapshot when another process updat
 `getCachedHistory()` (`historyRowCache.js`) reads the whole table once, in short pages.
 After that it re-reads only the rows that `live_change_events` names since its last read.
 It reads everything again only when that log no longer reaches back far enough, or more
-than 5,000 rows changed. It checks the stored version on every call, so it never misses a
+than 5,000 rows changed, or the log holds a marker row: a watch-history restore or wipe
+writes one row per table with no record ID and no media key instead of one per changed row
+(`bulkHistoryWrite.js`). Live updates pass a marker to open pages as `everything: true`,
+and they reload their visible lists. It checks the stored version on every call, so it never misses a
 write made just before.
 
 Gotcha: `getCachedMovies()`, `getCachedShows()`, Stats and the dashboard preview still
-rebuild their full result sets after invalidation, all but Movies in 25 ms slices. A decision about one
+rebuild their full result sets after invalidation. Movies filters the shared history in one
+short pass and the others run in 25 ms slices. A decision about one
 episode or one show must not read any of these caches or the whole table, because a bulk
 mark asks it once per episode: use the indexed reads in `historyTargetedReads.js`. A
 query that filters on `media_type` and sorts by `watched_at` can walk every episode when
@@ -764,6 +781,7 @@ Written by `writeAuditLog(action, { ip, detail })`. Actions logged:
 - `media.deleted`
 - `settings.saved`
 - `backup.restored`
+- `companion_token.created` / `companion_token.revoked` / `companion_token.refused`
 
 Not exposed via API - query the database directly for ops review:
 ```sh

@@ -1,9 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { setTestEnv } from "./helpers.js";
 
-process.env.PLEX_URL = "http://plex.example";
-process.env.PLEX_TOKEN = "test-token";
-process.env.API_KEY = "test-api-key";
+setTestEnv({
+  PLEX_URL: "http://plex.example",
+  PLEX_TOKEN: "test-token",
+  API_KEY: "test-api-key",
+});
 
 const { episodeRecord } = await import(`../scripts/exportPlexHistory.js?test=${Date.now()}`);
 

@@ -1,9 +1,8 @@
 import { initExplorerSearch } from "./explorer-search.js?v=2.7.1.2.0";
 import { buildAuthHeaders } from "./auth.js?v=2.7.1.2.0";
 import { renderDroppedView } from "./dropped-title-views.js?v=2.7.1.2.0";
-import { storageGet, storageSet } from "./utils.js?v=2.7.1.2.0";
+import { storageGet, storageSet, escapeHtml, escapeAttribute, showTitleFrom, showName, tvShowBaseHrefFromEpisode, movieHref, movieTmdbHref, tvShowTmdbHref, tvShowTvdbHref, platformBadge, sourceClass, sourceBadgeHtml, formatDate, episodeCode, appendRestInChunks } from "./utils.js?v=2.7.1.2.0";
 import { state, elements, explorerCardModeKey, EXPLORER_SORT_KEY_MOVIES, EXPLORER_SORT_KEY_SHOWS, EXPLORER_VIEW_KEY_MOVIES, EXPLORER_VIEW_KEY_SHOWS, HIDE_WATCHED_KEY_SHOWS, HIDE_ENDED_KEY_SHOWS, HISTORY_VIEW_KEY, HISTORY_FILTER_KEY, HISTORY_VIEW_MODES, HISTORY_FILTERS } from "./state.js?v=2.7.1.2.0";
-import { escapeHtml, escapeAttribute, showTitleFrom, showName, tvShowBaseHrefFromEpisode, movieHref, movieTmdbHref, tvShowTmdbHref, tvShowTvdbHref, platformBadge, sourceClass, sourceBadgeHtml, formatDate, episodeCode, appendRestInChunks } from "./utils.js?v=2.7.1.2.0";
 import { posterMarkup, posterOverflowMenu, hydratePosters, tmdbPoster } from "./images.js?v=2.7.1.2.0";
 import { renderSyncStatusDot } from "./sync.js?v=2.7.1.2.0";
 import { dedupeMediaRecords } from "./media-records.js?v=2.7.1.2.0";

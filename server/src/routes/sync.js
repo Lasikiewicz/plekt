@@ -16,10 +16,20 @@ import { withSeriesIdentity } from "../utils/seriesIdentity.js";
 import { isUpNextSeedDeviceId } from "../utils/embyClient.js";
 import { normalizeProviderIds } from "../utils/parsers.js";
 import {
-  clearOutboundPlayedMarks, isRecentOutboundJellyfinNextUpNudge, isRecentOutboundRailRefresh,
-  isRecentOutboundPlayedEcho, isRecentOutboundPlayedFlagEcho, isRecentOutboundProgressEcho,
-  isRecentOutboundUnplayedFlagEcho, isRecentWizardPlayedEcho, isRecentWizardUnplayedEcho,
-  shouldSyncResumeProgress, syncCanonicalPlaystate, syncMediaPlaystate, syncMediaProgress,
+  clearOutboundPlayedMarks,
+  isRecentOutboundJellyfinNextUpNudge,
+  isRecentOutboundRailRefresh,
+  isRecentOutboundPlayedEcho,
+  isRecentOutboundPlayedFlagEcho,
+  isRecentOutboundProgressEcho,
+  isRecentOutboundUnplayedFlagEcho,
+  isRecentWizardPlayedEcho,
+  isRecentWizardUnplayedEcho,
+  shouldSyncResumeProgress,
+  syncCanonicalPlaystate,
+  syncMediaPlaystate,
+  syncMediaProgress,
+  outboundStateLeaseIdentity,
 } from "../utils/syncOrchestrator.js";
 import {
   resumePositionUnchanged, resumeProgressAuthorityTimestamp, resumeProgressEventTimestamp,
@@ -27,7 +37,6 @@ import {
 } from "../utils/resumeAuthority.js";
 import { acquirePendingDispatch } from "../utils/pendingDispatchGuard.js";
 import { acquireKeyedLock } from "../utils/keyedLock.js";
-import { outboundStateLeaseIdentity } from "../utils/syncOrchestrator.js";
 import { tryNewestWinsPartial } from "../utils/resumeNewestWinsDeps.js";
 import { rewatchResumeBlockReason, rewatchResumeBlocksStored } from "../utils/rewatchResume.js";
 import { checkTrackersAfterMediaEvent } from "../utils/trackerSync.js";
@@ -1146,7 +1155,7 @@ export async function handleWebhook(req, res) {
           ...media,
           watched_at: existingPlaystate?.watched_at || existingWatchedHistory?.watched_at || media.watched_at,
         };
-        const reconciliation = await syncCanonicalPlaystate(canonicalMedia, config, loopStore, "watched", { lane: "sync" }).catch((error) => ({
+        const reconciliation = await syncCanonicalPlaystate(canonicalMedia, config, loopStore, "watched", { lane: "sync", automatic: true }).catch((error) => ({
           skipped: false,
           status: "error",
           details: `Canonical watch reconciliation failed: ${error.message || String(error)}`,

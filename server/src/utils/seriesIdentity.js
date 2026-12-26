@@ -2,6 +2,7 @@ import { fetchWithTimeout } from "./outbound.js";
 import { fetchPlexMetadataItem } from "./plexClient.js";
 import { parsePlexGuids, normalizeProviderIds } from "./parsers.js";
 import { jellyfinAuthHeaders } from "./jellyfinAuth.js";
+import { isVerboseLogging } from "./logVerbose.js";
 import { getConnectionConfig, listEffectiveServerConnections } from "./connectionConfig.js";
 
 // Resolving the *series* identity for an episode.
@@ -227,7 +228,7 @@ export async function withSeriesIdentity(media, config, options = {}) {
   if (alreadyCorrect && !showFieldsMissing) return media;
 
   if (!alreadyCorrect) {
-    console.log("Series identity resolved for episode", {
+    if (isVerboseLogging()) console.log("Series identity resolved for episode", {
       source,
       title: media.title,
       seriesItemId,

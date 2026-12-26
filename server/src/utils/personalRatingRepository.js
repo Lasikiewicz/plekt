@@ -152,13 +152,6 @@ export function upsertCanonicalPersonalRating(media = {}, rating, { origin = "ma
   return getCanonicalPersonalRating(stored.media_key);
 }
 
-export function deleteCanonicalPersonalRating(media = {}, { timestamp = Date.now() } = {}) {
-  const existing = findCanonicalPersonalRating(media);
-  if (!existing) return null;
-  db.prepare("DELETE FROM personal_ratings WHERE media_key = ?").run(existing.media_key);
-  return existing;
-}
-
 export function listRatingSourceRows(provider = "", { generation = null, connectionId = null } = {}) {
   const source = provider ? providerOrThrow(provider) : "";
   const clauses = [source ? "provider = ?" : KNOWN_PROVIDER_SQL];
@@ -330,13 +323,6 @@ export function markRatingSourceOutbound({ provider, connectionId = null, mediaK
     connId,
     String(mediaKey || ""),
   ).changes;
-}
-
-export function updateRatingSourceOutboundFromQueue({ provider, connectionId = null, mediaKey, media, ...options } = {}) {
-  const target = providerOrThrow(provider);
-  const connId = resolveRatingConnectionId(target, connectionId);
-  ensureRatingSourceRow(target, media, { ...options, connectionId: connId });
-  return markRatingSourceOutbound({ provider: target, connectionId: connId, mediaKey, ...options });
 }
 
 export function enqueuePersonalRatingMutation({

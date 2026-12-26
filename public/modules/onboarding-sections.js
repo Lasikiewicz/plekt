@@ -1,4 +1,4 @@
-import { state, elements } from "./state.js?v=2.7.1.2.0";
+import { state } from "./state.js?v=2.7.1.2.0";
 import { notWorking, serviceStatus } from "./connection-check.js?v=2.7.1.2.0";
 import { escapeHtml, escapeAttribute, platformIconMarkup, serviceIconMarkup, storageGet } from "./utils.js?v=2.7.1.2.0";
 import { getWebhookToken } from "./auth.js?v=2.7.1.2.0";
@@ -6,7 +6,7 @@ import { SEASON_SOURCE_FIELD } from "./settings-services.js?v=2.7.1.2.0";
 import { renderFieldRow } from "./settings-ui.js?v=2.7.1.2.0";
 import { embyWebhookSetup, jellyfinWebhookSetup } from "./help-content.js?v=2.7.1.2.0";
 import { PLEX_HISTORICAL_SYNC_CHOICES, PLEX_HISTORICAL_SYNC_LABEL } from "./plex-history-policy.js?v=2.7.1.2.0";
-import { connectionOwnershipTag, formatServerLabel, formatServerTooltip, listConfiguredConnections, providerDisplayName } from "./server-disambiguation.js?v=2.7.1.2.0";
+import { formatServerLabel, formatServerTooltip, listConfiguredConnections, providerDisplayName } from "./server-disambiguation.js?v=2.7.1.2.0";
 import { renderServerSummary } from "./settings-servers.js?v=2.7.1.2.0";
 import { isPlexShareConnection } from "./plex-shares.js?v=2.7.1.2.0";
 

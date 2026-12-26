@@ -8,8 +8,6 @@ import { applyPreviewActions, reconcileInFlightActions } from "./syncWizardApply
 import { listPendingWizardReviews } from "./manualWatchReview.js";
 import { idempotencyKeysOf, listSummaryIssues, retryableActionIds, settleFailedWritesNotPlanned } from "./syncWizardSummaryIssues.js";
 
-export const WIZARD_JOB_STAGES = Object.freeze(["scan", "pull_in", "push_out", "trackers"]);
-
 /**
  * Compare what a preview was built against with the world now: Plekt's
  * revision (any webhook or scheduled sync moves it) and, per scanned

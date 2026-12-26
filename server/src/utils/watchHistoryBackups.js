@@ -10,12 +10,14 @@ import { sameServerUrl } from "./outbound.js";
 import { createAdapter, DESTINATION_TYPES, destinationWithSubfolder } from "./backupDestinations/index.js";
 import { backupFolderKey, inRootScope, isAdminBackupScope, loadUserBackupSchedule } from "./sharedBackupScope.js";
 import { protectedSnapshotFiles } from "./syncPlans.js";
-import { backupSectionsStatus, collectPersonalSections, finishPersonalRestore, personalSectionCounts, replacePersonalSections, validatePersonalSections } from "./personalBackupSections.js";
-import { persistedWatchDerivedFields } from "./watchDerivedFields.js";
+import { companionDeletionRows } from "./companion/backup.js";
+import { backupSectionsStatus, collectPersonalSections, finishPersonalRestore } from "./personalBackupSections.js";
+import { personalSectionCounts, validatePersonalSections } from "./personalSectionTables.js";
+import { FORMAT, PERSONAL_VERSION, VERSION, checksum, readBackupDocument } from "./watchHistoryRestoreFile.js";
+import { runRestoreWorker, whileReplacingHistory } from "./watchHistoryRestore.js";
 import { scheduleShowProgressRebuild } from "./showProgressCache.js";
 import {
   FULL_BACKUP_FILE_PATTERN,
-  WATCH_HISTORY_BACKUP_FORMAT,
   WATCH_HISTORY_FILE_PATTERN,
   backupFileStamp,
   isEncryptedBackupFormat,
@@ -23,11 +25,6 @@ import {
   watchHistoryBackupFilename,
 } from "./backupNames.js";
 
-const FORMAT = WATCH_HISTORY_BACKUP_FORMAT;
-// Version 2 adds the optional personal sections (data.personal); a file without
-// them is still written as version 1 so older Plekt versions can restore it.
-const VERSION = 1;
-const PERSONAL_VERSION = 2;
 const CONFIG_ID = "watchHistoryBackups";
 const RUNTIME_ID = "watchHistoryBackups";
 const DESTINATIONS_ID = "watchBackupDestinations";
@@ -624,10 +621,6 @@ function timestampName(date = new Date()) {
   return watchHistoryBackupFilename(stamp);
 }
 
-function checksum(buffer) {
-  return crypto.createHash("sha256").update(buffer).digest("hex");
-}
-
 function localDateKey(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
@@ -638,7 +631,7 @@ function backupDocument() {
   const playbackProgress = essentialProgress();
   const personal = collectPersonalSections();
   const sections = Object.keys(personal);
-  const data = sections.length ? { watchHistory, playstate, playbackProgress, personal } : { watchHistory, playstate, playbackProgress };
+  const data = { watchHistory, playstate, playbackProgress, companionDeletions: companionDeletionRows(), ...(sections.length ? { personal } : {}) };
   return {
     format: FORMAT,
     version: sections.length ? PERSONAL_VERSION : VERSION,
@@ -707,6 +700,15 @@ function applyRetention(retention) {
   }
 }
 
+// Keeps the newest `keep` safety snapshots made for one reason, and any named in `inUse`.
+export function limitSafetyBackups(reason, keep, inUse = []) {
+  const kept = new Set(inUse);
+  const own = listWatchBackups().filter(({ name }) => {
+    try { return fs.readFileSync(`${backupPath(name)}.safety`, "utf8") === reason; } catch { return false; }
+  }).sort((a, b) => b.name.localeCompare(a.name));
+  for (const { name } of own.slice(keep)) if (!kept.has(name)) deleteWatchBackup(name);
+}
+
 export async function createWatchHistoryBackup({ reason = "manual", mirrorRemote = false, destinationId = "" } = {}) {
   const dir = activeWatchHistoryBackupsDir();
   fs.mkdirSync(dir, { recursive: true });
@@ -759,139 +761,29 @@ export function readWatchBackupFile(filename) {
   return { absolute, compressed, checksum: checksum(compressed) };
 }
 
-function parseBackup(filename) {
-  const { compressed } = readWatchBackupFile(filename);
-  let document;
-  try {
-    document = JSON.parse(zlib.gunzipSync(compressed).toString("utf8"));
-  } catch {
-    throw new Error("Backup is not valid gzip JSON");
-  }
-  if (!isWatchHistoryBackupFormat(document?.format) || ![VERSION, PERSONAL_VERSION].includes(Number(document?.version))) {
-    throw new Error("Unsupported watch-history backup format or version");
-  }
-  for (const key of ["watchHistory", "playstate", "playbackProgress"]) {
-    if (!Array.isArray(document.data?.[key])) throw new Error(`Backup is missing ${key}`);
-  }
-  validatePersonalSections(document.data.personal);
-  const actualChecksum = checksum(Buffer.from(JSON.stringify(document.data), "utf8"));
-  if (!document.dataChecksum || document.dataChecksum !== actualChecksum) {
-    throw new Error("Backup data checksum verification failed");
-  }
-  return document;
-}
-
 export function verifyWatchBackup(filename) {
-  const document = parseBackup(filename);
+  const document = readBackupDocument(backupPath(filename));
   return { name: filename, checksum: readWatchBackupFile(filename).checksum, counts: document.counts, createdAt: document.createdAt };
 }
 
-function restoreSummary(document, mode) {
-  return {
-    mode,
-    watchHistory: document.data.watchHistory.length,
-    playstate: document.data.playstate.length,
-    playbackProgress: document.data.playbackProgress.length,
-    personal: personalSectionCounts(document.data.personal),
-  };
-}
-
-const insertWatch = db.prepare(`
-  INSERT INTO watch_history (
-    id,title,title_lower,media_type,watched_at,source,imdb_id,tmdb_id,tvdb_id,
-    season,episode,sync_action,sync_dispatch_telemetry,sync_match_ignored_at,watch_provenance,media_key,show_title,show_title_lower,episode_title,
-    episode_title_status,episode_title_checked_at,episode_title_resolution_error,created_at,updated_at
-  ) VALUES (
-    @id,@title,@title_lower,@media_type,@watched_at,@source,@imdb_id,@tmdb_id,@tvdb_id,
-    @season,@episode,@sync_action,@sync_dispatch_telemetry,@sync_match_ignored_at,@watch_provenance,@media_key,@show_title,@show_title_lower,@episode_title,
-    @episode_title_status,@episode_title_checked_at,@episode_title_resolution_error,@created_at,@updated_at
-  ) ON CONFLICT(id) DO UPDATE SET
-    title=excluded.title,title_lower=excluded.title_lower,media_type=excluded.media_type,
-    watched_at=excluded.watched_at,source=excluded.source,imdb_id=excluded.imdb_id,
-    tmdb_id=excluded.tmdb_id,tvdb_id=excluded.tvdb_id,season=excluded.season,
-    episode=excluded.episode,sync_action=excluded.sync_action,media_key=excluded.media_key,
-    show_title=excluded.show_title,show_title_lower=excluded.show_title_lower,
-    episode_title=excluded.episode_title,sync_dispatch_telemetry=excluded.sync_dispatch_telemetry,
-    sync_match_ignored_at=excluded.sync_match_ignored_at,
-    watch_provenance=excluded.watch_provenance,episode_title_status=excluded.episode_title_status,
-    episode_title_checked_at=excluded.episode_title_checked_at,
-    episode_title_resolution_error=excluded.episode_title_resolution_error,
-    created_at=excluded.created_at,updated_at=excluded.updated_at
-  WHERE COALESCE(excluded.updated_at,0) >= COALESCE(watch_history.updated_at,0)
-`);
-const insertPlaystate = db.prepare(`
-  INSERT INTO playstate (
-    media_key,title,title_lower,media_type,state,watched_at,last_source,sources,
-    imdb_id,tmdb_id,tvdb_id,season,episode,updated_at
-  ) VALUES (
-    @media_key,@title,@title_lower,@media_type,@state,@watched_at,@last_source,@sources,
-    @imdb_id,@tmdb_id,@tvdb_id,@season,@episode,@updated_at
-  ) ON CONFLICT(media_key) DO UPDATE SET
-    title=excluded.title,title_lower=excluded.title_lower,media_type=excluded.media_type,
-    state=excluded.state,watched_at=excluded.watched_at,last_source=excluded.last_source,
-    sources=excluded.sources,imdb_id=excluded.imdb_id,tmdb_id=excluded.tmdb_id,
-    tvdb_id=excluded.tvdb_id,season=excluded.season,episode=excluded.episode,
-    updated_at=excluded.updated_at
-  WHERE COALESCE(excluded.updated_at,0) >= COALESCE(playstate.updated_at,0)
-`);
-const insertProgress = db.prepare(`
-  INSERT INTO playback_progress (
-    media_key,title,media_type,source,imdb_id,tmdb_id,tvdb_id,season,episode,
-    position_ms,duration_ms,progress,updated_at
-  ) VALUES (
-    @media_key,@title,@media_type,@source,@imdb_id,@tmdb_id,@tvdb_id,@season,@episode,
-    @position_ms,@duration_ms,@progress,@updated_at
-  ) ON CONFLICT(media_key) DO UPDATE SET
-    title=excluded.title,media_type=excluded.media_type,source=excluded.source,
-    imdb_id=excluded.imdb_id,tmdb_id=excluded.tmdb_id,tvdb_id=excluded.tvdb_id,
-    season=excluded.season,episode=excluded.episode,position_ms=excluded.position_ms,
-    duration_ms=excluded.duration_ms,progress=excluded.progress,updated_at=excluded.updated_at
-  WHERE COALESCE(excluded.updated_at,0) >= COALESCE(playback_progress.updated_at,0)
-`);
-
-export function restoreWatchHistoryBackup(filename, { mode = "merge", dryRun = false } = {}) {
+// `ownerId` is the restore's sync claim: the restore stops, changing nothing, if
+// the claim is gone by the time the file is loaded, and tracker writes still
+// waiting for the replaced history are closed with it.
+export async function restoreWatchHistoryBackup(filename, { mode = "merge", dryRun = false, ownerId = "", onHeartbeat = null } = {}) {
   if (!["merge", "replace"].includes(mode)) throw new Error("Restore mode must be merge or replace");
-  const document = parseBackup(filename);
-  const summary = restoreSummary(document, mode);
-  if (dryRun) return { ...summary, dryRun: true };
-
-  let personalRestored = [];
-  db.transaction(() => {
-    // Personal sections are always replaced (decision 5 of the personal backups plan).
-    personalRestored = replacePersonalSections(document.data.personal);
-    if (mode === "replace") {
-      db.prepare("DELETE FROM watch_history").run();
-      db.prepare("DELETE FROM playstate").run();
-      db.prepare("DELETE FROM playback_progress").run();
-    }
-    for (const row of document.data.watchHistory) {
-      const derived = persistedWatchDerivedFields(row);
-      insertWatch.run({
-        ...row,
-        ...derived,
-        sync_dispatch_telemetry: row.sync_dispatch_telemetry || null,
-        sync_match_ignored_at: row.sync_match_ignored_at || null,
-        watch_provenance: row.watch_provenance || null,
-        episode_title_status: row.episode_title_status || (
-          row.media_type === "episode" && (!row.episode_title || /^Episode\s+\d+$/i.test(String(row.episode_title)) || /^\d+$/.test(String(row.episode_title)))
-            ? "missing"
-            : "resolved"
-        ),
-        episode_title_checked_at: row.episode_title_checked_at || null,
-        episode_title_resolution_error: row.episode_title_resolution_error || null,
-      });
-    }
-    for (const row of document.data.playstate) insertPlaystate.run(row);
-    for (const row of document.data.playbackProgress) insertProgress.run(row);
-  })();
-  finishPersonalRestore(personalRestored);
-  bumpDataVersion();
-  scheduleShowProgressRebuild("watch history restore");
-  // NOTE: lastRestoreAt is intentionally NOT set here. The authoritative restore job
-  // (handleWatchBackups in index.js) stamps it via setLastRestoreAt() only *after* it has
-  // finished pushing the restored state to the connected apps. See setLastRestoreAt above.
-  saveRuntime({ lastRestore: { filename, ...summary } });
-  return { ...summary, dryRun: false };
+  const job = { file: backupPath(filename), mode, dryRun, ownerId };
+  if (dryRun) return { ...(await runRestoreWorker(job)).summary, dryRun: true };
+  return whileReplacingHistory(async () => {
+    const { summary, personalRestored } = await runRestoreWorker(job, { onHeartbeat });
+    finishPersonalRestore(personalRestored);
+    bumpDataVersion();
+    scheduleShowProgressRebuild("watch history restore");
+    // NOTE: lastRestoreAt is intentionally NOT set here. The authoritative restore job
+    // (handleWatchBackups in index.js) stamps it via setLastRestoreAt() only *after* it has
+    // finished pushing the restored state to the connected apps. See setLastRestoreAt above.
+    saveRuntime({ lastRestore: { filename, ...summary } });
+    return { ...summary, dryRun: false };
+  });
 }
 
 export function watchBackupStatus() {

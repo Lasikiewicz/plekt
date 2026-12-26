@@ -14,6 +14,8 @@ import { handleSiloUserStateEvent, reconcileSiloStateForConnection } from "./uti
 import { listActiveTenants, resolveAdminUserName } from "./utils/tenancy.js";
 import { DATA_DIR } from "./paths.js";
 import { clearPlexWsSessions, collectAllTenantPlexConfigs, handlePlexWsPlayingFrames } from "./utils/plexWsSessions.js";
+import { isManagedMovePaused, isOwnMoveMark, isPausedMoveConnection } from "./utils/managedProfilePause.js";
+import { runPausedMoveTick } from "./utils/managedProfilePausedTick.js";
 import { refreshDuePlexConnectionUris } from "./utils/plexConnectionFailover.js";
 import { getConnectionConfig, listEffectiveServerConnections } from "./utils/connectionConfig.js";
 import { attachNativeProviderItemId } from "./utils/providerItemIds.js";
@@ -53,6 +55,7 @@ import { sendInstallCheckIfDue } from "./utils/installCheck.js";
 import { pruneExpiredWatchAuditEvents, pruneWatchAuditPayloads } from "./utils/watchAudit.js";
 import { pruneSyncActivityPayloadsIfDue } from "./utils/syncActivityRetention.js";
 import { runScheduledPlaystateAliasRepair } from "./utils/playstateAliasRepair.js";
+import { maintainTrackerWriteIntents } from "./utils/trackerWriteIntents.js";
 import { db, pruneLiveChangesIfDue } from "./db.js";
 import {
   deletePlaybackProgress,
@@ -64,7 +67,6 @@ import {
   insertWatchRecord,
   invalidateHistoryDerivedCaches,
   isDeletedWatchSuppressed,
-  listRecentTrackedWatchRows,
   listRecentlyUpdatedTrackedWatchRows,
   mediaToWatchRecord,
   updateWatchTelemetry,
@@ -470,12 +472,13 @@ export async function runScheduledTick(options = {}) {
   }
 }
 
-async function runScheduledTickSteps({ isLeader = () => true } = {}) {
+async function runScheduledTickSteps({ isLeader = () => true, refreshing = async () => {} } = {}) {
   if (!isLeader()) return { skipped: true, reason: "lease-lost" };
   if (isAuthoritativeRestoreActive()) await recoverStaleSyncOperation();
   if (isAuthoritativeRestoreActive()) return { skipped: true, reason: "authoritative-restore-active" };
   pruneSyncPlans();
   const cadence = tickCadence();
+  await runWithTimeBudget("Tracker write-intent maintenance", () => maintainTrackerWriteIntents(), 5_000);
   await runWithTimeBudget("Live changes prune", () => pruneLiveChangesIfDue(), 5_000);
   await runWithTimeBudget("Loop key prune", () => {
     const removed = pruneExpiredLoopKeys();
@@ -494,9 +497,8 @@ async function runScheduledTickSteps({ isLeader = () => true } = {}) {
   plexAdaptivePoller?.syncConnections?.().catch(() => null);
   siloRealtimeListener?.syncConnections?.().catch(() => null);
   if (!isLeader()) return { skipped: true, reason: "lease-lost" };
-  // A Trakt/TMDB-only split is deliberately an escape hatch for provider
-  // numbering conflicts. Re-check it infrequently in the background; when
-  // Trakt eventually adopts the canonical TVDB series and season numbers,
+  if (isManagedMovePaused()) return runPausedMoveTick(runWithTimeBudget);
+  // Recheck Trakt/TMDB numbering overrides infrequently. When Trakt adopts the canonical TVDB numbering,
   // clear only that override before Scheduled sync runs in this same tick.
   if (Date.now() - cadence.lastTraktProviderReconciliationAt >= TRAKT_PROVIDER_RECONCILIATION_INTERVAL_MS) {
     if (!isLeader()) return { skipped: true, reason: "lease-lost" };
@@ -576,17 +578,24 @@ async function runScheduledTickSteps({ isLeader = () => true } = {}) {
   // hold the scheduler tick open on TMDB/TVDB requests.
   await runWithTimeBudget("TMDB metadata warm-up", () => prewarmTmdbLibrary(), 30_000);
   if (isAuthoritativeRestoreActive()) return { skipped: true, reason: "authoritative-restore-active" };
-  if (Date.now() - cadence.lastNextAiringRefreshAt > NEXT_AIRING_REFRESH_INTERVAL_MS) {
-    if (!isLeader()) return { skipped: true, reason: "lease-lost" };
-    cadence.lastNextAiringRefreshAt = Date.now();
-    const forceAll = cadence.nextAiringInitialBuildPending;
-    cadence.nextAiringInitialBuildPending = false;
-    await runWithTimeBudget("Next airing cache refresh", () => refreshNextAiringCache({ forceAll }), 45_000);
-  }
-  if (Date.now() - cadence.lastUpcomingCalendarRefreshAt > UPCOMING_CALENDAR_REFRESH_INTERVAL_MS) {
-    if (!isLeader()) return { skipped: true, reason: "lease-lost" };
-    cadence.lastUpcomingCalendarRefreshAt = Date.now();
-    await runWithTimeBudget("Upcoming calendar cache refresh", () => refreshUpcomingCalendarCache(), 50_000);
+  // Nothing below syncs anything, and it can wait minutes for metadata services,
+  // so the worker may match Companion items meanwhile (workerCoordinator.js).
+  await refreshing(true);
+  try {
+    if (Date.now() - cadence.lastNextAiringRefreshAt > NEXT_AIRING_REFRESH_INTERVAL_MS) {
+      if (!isLeader()) return { skipped: true, reason: "lease-lost" };
+      cadence.lastNextAiringRefreshAt = Date.now();
+      const forceAll = cadence.nextAiringInitialBuildPending;
+      cadence.nextAiringInitialBuildPending = false;
+      await runWithTimeBudget("Next airing cache refresh", () => refreshNextAiringCache({ forceAll }), 45_000);
+    }
+    if (Date.now() - cadence.lastUpcomingCalendarRefreshAt > UPCOMING_CALENDAR_REFRESH_INTERVAL_MS) {
+      if (!isLeader()) return { skipped: true, reason: "lease-lost" };
+      cadence.lastUpcomingCalendarRefreshAt = Date.now();
+      await runWithTimeBudget("Upcoming calendar cache refresh", () => refreshUpcomingCalendarCache(), 50_000);
+    }
+  } finally {
+    await refreshing(false);
   }
   return { skipped: false };
 }
@@ -624,7 +633,7 @@ function claimRecentPlexNotificationState({ key: stateKey, item, state }, live =
 }
 
 async function processPlexLibraryItemChange(ratingKey, metadataOverride = null, context = null) {
-  if (!watchedPlayedSyncEnabled()) return;
+  if (!watchedPlayedSyncEnabled() || isPausedMoveConnection(context?.connectionId || context?.config?.connectionId)) return;
 
   const restoreRuntime = await loadRuntimeState().catch(() => ({}));
   const activeOperation = activeSyncOperation(restoreRuntime);
@@ -649,7 +658,7 @@ async function processPlexLibraryItemChange(ratingKey, metadataOverride = null, 
     return null;
   });
   let metadata = mergePlexMetadataItem(authoritativeMetadata, metadataOverride);
-  if (!metadata) return;
+  if (!metadata || isOwnMoveMark(realConnId, metadata)) return;
 
   const libraryDecision = await resolveItemLibraryMembership("plex", config, metadata, { ...(realConnId ? { connectionId: realConnId } : {}), lane: "sync" });
   if (!libraryDecision.allowed) return;
@@ -923,7 +932,7 @@ async function processPlexLibraryItemChange(ratingKey, metadataOverride = null, 
       });
       const repairLoopStore = createLoopStore();
       await syncCanonicalPlaystate({ ...media, itemId: ratingKey }, config, repairLoopStore, "watched", {
-        includeTrackers: false,
+        includeTrackers: false, automatic: true,
         syncIntent: "live",
       }).catch((error) => {
         console.error("Plex notifications: failed to restore watched state after transient unwatch", { title: media.title, ratingKey, error });
@@ -1147,10 +1156,9 @@ export function restartSiloRealtimeListener() {
   siloRealtimeListener.restart();
 }
 export function stopSiloRealtimeListener() { siloRealtimeListener?.stop(); }
-export function syncSiloRealtimeListenerConnections(options) { return siloRealtimeListener?.syncConnections?.(options) ?? Promise.resolve(); }
 
 async function checkPlexUnwatchedFast(plexConfig) {
-  if (!watchedPlayedSyncEnabled()) return false;
+  if (!watchedPlayedSyncEnabled() || isPausedMoveConnection(plexConfig?.connectionId)) return false;
   if (!plexConfig?.baseUrl || !plexConfig?.token || plexConfig.disabled) return false;
 
   const restoreRuntime = await loadRuntimeState().catch(() => ({}));
@@ -1218,7 +1226,7 @@ async function checkPlexUnwatchedFast(plexConfig) {
             console.log("Plex adaptive poller: held back transient unwatch after threshold playback; restoring watched state", {
               title: record.title, ratingKey: plexMedia.itemId, viewOffset: Number(plexItem.viewOffset || 0),
             });
-            await syncCanonicalPlaystate({ ...plexMedia, syncIntent: "live" }, config, loopStore, "watched", { includeTrackers: false }).catch((error) => {
+            await syncCanonicalPlaystate({ ...plexMedia, syncIntent: "live" }, config, loopStore, "watched", { includeTrackers: false, automatic: true }).catch((error) => {
               console.error("Plex adaptive poller: failed to restore watched state after transient unwatch", { title: record.title, ratingKey: plexMedia.itemId, error });
             });
             await deletePlaybackProgress(plexMedia).catch(() => null);
@@ -1279,10 +1287,6 @@ export function restartPlexAdaptivePoller() {
 
 export function stopPlexAdaptivePoller() {
   plexAdaptivePoller?.stop();
-}
-
-export function pokePlexAdaptivePoller(connectionId = "") {
-  plexAdaptivePoller?.poke(connectionId);
 }
 
 // ---------------------------------------------------------------------------

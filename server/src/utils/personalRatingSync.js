@@ -2,7 +2,6 @@ import crypto from "node:crypto";
 import { bumpDataVersion, db, transaction, writeAuditLog } from "../db.js";
 import {
   DEFAULT_RATING_SYNC,
-  RATING_SYNC_DIRECTIONS,
   RATING_SYNC_PROVIDERS,
   isAuthoritativeRestoreActive,
   loadMediaConfig,
@@ -237,10 +236,6 @@ function currentLocalTimestamp(row) {
 
 function desiredStateForRating(rating) {
   return rating == null ? "unrated" : "rated";
-}
-
-function providerDirections(config) {
-  return configForRating(config).ratingSync.providers;
 }
 
 // Called by the personal-media route inside its existing SQLite transaction.
@@ -872,8 +867,4 @@ export async function runRatingSyncScheduler({ logger = () => {} } = {}) {
   });
   if (!dueAt) return { skipped: true, reason: "not-due" };
   return runRatingSync({ providers, config, logger });
-}
-
-export function ratingSyncIsRunning() {
-  return Boolean(activeSyncByUser().promise);
 }

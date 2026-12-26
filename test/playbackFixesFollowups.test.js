@@ -1,11 +1,13 @@
 import test, { beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { makeTempDataDir } from "./helpers.js";
+import { makeTempDataDir, setTestEnv } from "./helpers.js";
 import { fakeAdapter } from "./syncWizardHelpers.js";
 
 makeTempDataDir("plekt-playback-followups-");
-process.env.PLEKT_DISABLE_METADATA_PREFETCH = "1";
-process.env.API_KEY = "test-admin-api-key-0123456789abcdef";
+setTestEnv({
+  PLEKT_DISABLE_METADATA_PREFETCH: "1",
+  API_KEY: "test-admin-api-key-0123456789abcdef",
+});
 
 const { db } = await import("../server/src/db.js");
 const { handleNetflixImport } = await import("../server/src/routes/netflixImport.js");

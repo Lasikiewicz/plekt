@@ -3,14 +3,35 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import Database from "better-sqlite3";
 
 // DATA_DIR must point at a temp directory before any server module loads.
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "plembfin-metadata-cache-test-"));
 process.env.DATA_DIR = dataDir;
 
-const { db, toJson } = await import("../server/src/db.js");
+const { db, toJson, toCompressedJson } = await import("../server/src/db.js");
+const { getSharedMetadataDb, sharedMetadataDbPath } = await import("../server/src/utils/sharedMetadataStore.js");
 const { getFanartTvArt, getFanartMovieArt } = await import("../server/src/utils/fanartGateway.js");
 const { getTmdbDetails, getTmdbSeason, getTmdbShowSeasonLists } = await import("../server/src/utils/tmdbGateway.js");
+
+test("shared metadata upgrade mirrors runtimes from JSON and gzip without failing on malformed rows", () => {
+  const legacyDir = fs.mkdtempSync(path.join(dataDir, "legacy-metadata-"));
+  const legacy = new Database(sharedMetadataDbPath(legacyDir));
+  legacy.exec("CREATE TABLE tmdb_metadata_cache (id TEXT PRIMARY KEY, media_type TEXT, tmdb_id TEXT, details TEXT, updated_at_ms INTEGER)");
+  const insert = legacy.prepare("INSERT INTO tmdb_metadata_cache VALUES (?, ?, ?, ?, 100)");
+  insert.run("movie_1", "movie", "1", JSON.stringify({ runtime: 104 }));
+  insert.run("tv_2", "tv", "2", toCompressedJson({ episode_run_time: [48], overview: "A long overview. ".repeat(50) }));
+  insert.run("movie_3", "movie", "3", Buffer.from([0x1f, 0x8b, 0x00]));
+  legacy.close();
+
+  const shared = getSharedMetadataDb(legacyDir);
+  const migrated = shared.prepare("SELECT id, typeof(details) AS type, runtime_minutes FROM tmdb_metadata_cache ORDER BY id").all();
+  assert.deepEqual(migrated, [
+    { id: "movie_1", type: "text", runtime_minutes: 104 },
+    { id: "movie_3", type: "blob", runtime_minutes: null },
+    { id: "tv_2", type: "blob", runtime_minutes: 48 },
+  ]);
+});
 
 // No TMDB API key is configured in this environment and fanart.tv is not
 // reachable synchronously, so any code path that misses the SQLite caches and

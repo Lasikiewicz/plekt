@@ -1,6 +1,6 @@
 import { buildAuthHeaders, buildNowPlayingUrl } from "./auth.js?v=2.7.1.2.0";
 import { state, elements } from "./state.js?v=2.7.1.2.0";
-import { escapeHtml, escapeAttribute, platformBadge, serviceIconMarkup, sourceClass, sourceBadgeHtml, computeProgress, formatDate, formatPlaybackClock, showName } from "./utils.js?v=2.7.1.2.0";
+import { escapeHtml, escapeAttribute, platformBadge, serviceIconMarkup, sourceBadgeHtml, computeProgress, formatDate, formatPlaybackClock, showName } from "./utils.js?v=2.7.1.2.0";
 import { hydratePosters, posterMarkup } from "./images.js?v=2.7.1.2.0";
 import { listConfiguredConnections, normalizeTargetDispatchStates, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.7.1.2.0";
 
@@ -112,13 +112,6 @@ export function mediaSyncNoticeHtml(entries = [], scopeLabel = "this item") {
   `;
 }
 
-export function historySyncPill(entry = {}) {
-  const ref = entrySourceRef(entry);
-  const label = entrySourceLabel(entry);
-  const tip = formatServerTooltip(state.savedConfig, ref);
-  return `<span class="history-sync-row"><span class="plain-status history-action-text ${sourceClass(entry.source)}"${tip ? ` title="${escapeAttribute(tip)}"` : ""}>${escapeHtml(label)} - ${escapeHtml(historyAction(entry))}</span>${renderSyncStatusDot(entry)}</span>`;
-}
-
 function activeTargetConnections() {
   return listConfiguredConnections(state.savedConfig).filter((c) => {
     if (c.connectionId.startsWith("legacy:") && c.provider !== "plex") return Boolean(c.raw?.userId || c.remoteUsername);
@@ -203,11 +196,6 @@ export function hasConfirmedMediaAvailability(entry = {}, states = []) {
   if (telemetry.includes("Force Sync resolved status to success")) return true;
   if (activeTargets.includes(sourcePlatform(entry.source))) return true;
   return states.some((s) => normalizeTargetStatus(s.status) === "success");
-}
-
-export function sharedLibraryAvailability(entry = {}, states = telemetryTargetStates(entry.sync_dispatch_telemetry || entry.syncDispatchTelemetry || "")) {
-  if (!hasConfirmedMediaAvailability(entry, states)) return null;
-  return { statusClass: "success", statusLabel: "Available" };
 }
 
 export function getMediaTargetSyncStatus(entry = {}) {
@@ -340,96 +328,6 @@ export function showAvailIssuePopup(anchorEl) {
   }, 0);
 }
 
-function availIssueText(label, kind, detail = "") {
-  if (kind === "not_found") return `${label} could not find this title in your library. Steps to fix:\n1. Confirm the title exists in your ${label} library.\n2. Run a library scan in ${label}.\n3. Check that your ${label} server URL and credentials are correct in Settings.\n4. Use Force Sync to re-check all platforms.`;
-  if (kind === "show_not_found") return `${label} could not find this show in your library. Steps to fix:\n1. Confirm the show exists in your ${label} library.\n2. Run a library scan in ${label}.\n3. Check that your server URL and credentials are correct in Settings.\n4. Use Force Sync to re-check.`;
-  if (kind === "error_not_found") return `${label} returned a 'not found' error for this title. Steps to fix:\n1. Confirm the title exists in your ${label} library.\n2. Run a library scan in ${label}.\n3. Check your server URL and API credentials in Settings.`;
-  if (kind === "error") return `${label} reported an error: ${detail || "unknown error"}. Steps to fix:\n1. Check your ${label} server is running and reachable.\n2. Verify your API key / token in Settings.\n3. Use Force Sync to retry.`;
-  if (kind === "in_progress") return `${label} sync is still in progress. Steps to fix:\n1. Wait a moment and refresh.\n2. If it stays pending, use Force Sync.\n3. Check the Sync Jobs panel for details.`;
-  if (kind === "imported") return `${label} sync has not run yet for this imported item. Steps to fix:\n1. Use Force Sync to push this watched-state to all platforms.\n2. Check the Sync Jobs panel for progress.`;
-  if (kind === "show_pending") return `${label} availability is still being determined. Steps to fix:\n1. Use Force Sync to push watched-state to all platforms.\n2. Check the Sync Jobs panel for details.\n3. Verify ${label} credentials in Settings.`;
-  return `${label} availability is unknown. Steps to fix:\n1. Use Force Sync to check all platforms.\n2. Verify ${label} credentials in Settings.`;
-}
-
-function renderAvailPill(conn, statusClass, issueDetail) {
-  const displayTarget = formatServerLabel(state.savedConfig, conn) || platformBadge(conn.provider);
-  const tooltip = formatServerTooltip(state.savedConfig, conn) || displayTarget;
-  const issueAttr = (statusClass !== "success" && issueDetail) ? ` data-avail-issue="${escapeAttribute(issueDetail)}" role="button" tabindex="0" style="cursor:pointer;"` : "";
-  return `<span class="plain-status avail-status" data-status="${statusClass}"${issueAttr} title="${escapeAttribute(tooltip)}">${escapeHtml(displayTarget)}</span>`;
-}
-
-export function renderAvailabilityPills(entry = {}) {
-  const connections = activeTargetConnections();
-  if (!connections.length) return "";
-  const telemetry = String(entry.sync_dispatch_telemetry || entry.syncDispatchTelemetry || "");
-  const states = entryTargetStates(entry);
-  const sharedAvailability = sharedLibraryAvailability(entry, states);
-  return connections.map((conn) => {
-    const label = formatServerLabel(state.savedConfig, conn) || platformBadge(conn.provider);
-    let statusClass = "pending";
-    let issueDetail = "";
-    if (sharedAvailability) {
-      statusClass = sharedAvailability.statusClass;
-    } else if (isOriginConnection(entry, conn)) {
-      statusClass = "success";
-    } else {
-      const match = matchTargetState(states, conn);
-      if (match) {
-        if (match.status === "success") statusClass = "success";
-        else if (match.status === "skipped" && /No matching|not_found|not found/i.test(match.detail || "")) { statusClass = "error"; issueDetail = availIssueText(label, "not_found"); }
-        else if (match.status === "error") {
-          statusClass = "error";
-          issueDetail = /not found|404|not_found/i.test(match.detail || "") ? availIssueText(label, "error_not_found") : availIssueText(label, "error", match.detail);
-        } else { statusClass = "pending"; issueDetail = availIssueText(label, "in_progress"); }
-      } else {
-        issueDetail = availIssueText(label, /Historical import stored locally|Origin: import/.test(telemetry) ? "imported" : "unknown");
-      }
-    }
-    return renderAvailPill(conn, statusClass, issueDetail);
-  }).join(" ");
-}
-
-export function renderShowAvailabilityPills(show = {}) {
-  const connections = activeTargetConnections();
-  if (!connections.length) return "";
-  const watchedEpisodes = (show.episodes || []).filter((e) => isWatchedHistoryAction(e));
-  const sharedAvailable = watchedEpisodes.some((episode) => sharedLibraryAvailability(episode));
-  return connections.map((conn) => {
-    const label = formatServerLabel(state.savedConfig, conn) || platformBadge(conn.provider);
-    let anyAvailable = false, anyChecked = false, allUnavailable = true;
-    for (const ep of watchedEpisodes) {
-      if (isOriginConnection(ep, conn)) { anyAvailable = true; anyChecked = true; allUnavailable = false; break; }
-      const match = matchTargetState(entryTargetStates(ep), conn);
-      if (match) {
-        anyChecked = true;
-        if (match.status === "success") { anyAvailable = true; allUnavailable = false; break; }
-        if (!(match.status === "skipped" && /No matching|not_found|not found/i.test(match.detail || ""))) allUnavailable = false;
-      } else { allUnavailable = false; }
-    }
-    let statusClass = "pending", issueDetail = "";
-    if (sharedAvailable || anyAvailable) statusClass = "success";
-    else if (anyChecked && allUnavailable && watchedEpisodes.length > 0) { statusClass = "error"; issueDetail = availIssueText(label, "show_not_found"); }
-    else issueDetail = availIssueText(label, "show_pending");
-    return renderAvailPill(conn, statusClass, issueDetail);
-  }).join(" ");
-}
-
-export function renderMediaSyncPills(entry = {}, showRetry = true) {
-  if (!activeTargetConnections().length) return "";
-  const statuses = getMediaTargetSyncStatus(entry).filter((s) => !s.hidden);
-  if (!statuses.length) return "";
-  const allSynced = statuses.every((s) => s.status === "success" || s.status === "skipped");
-  const pillsHtml = statuses.map((s) => {
-    const statusClass = s.status === "success" ? "success" : s.status === "pending" ? "pending" : "error";
-    const label = s.displayLabel || platformBadge(s.target);
-    return `<span class="plain-status" data-status="${statusClass}" style="font-size: 0.62rem;" title="${escapeAttribute(`${s.tooltip || label}: ${s.status}`)}">${escapeHtml(label)}</span>`;
-  }).join("");
-  const retryButtonHtml = (showRetry && !allSynced)
-    ? `<button class="retry-sync-btn" type="button" data-retry-sync-id="${escapeAttribute(entry.id)}" title="Retry syncing watched state to all platforms">Retry</button>`
-    : "";
-  return `<div class="media-sync-row"><div class="media-sync-status">${pillsHtml}</div>${retryButtonHtml}</div>`;
-}
-
 export function telemetryTargetStates(telemetry = "") {
   const rows = [];
   for (const line of String(telemetry || "").split(/\r?\n/)) {
@@ -445,13 +343,6 @@ export function telemetryTargetStates(telemetry = "") {
   return rows;
 }
 
-export function syncJobSortWeight(job = {}) {
-  const status = syncStatus(job).tone;
-  if (status === "pending") return 0;
-  if (status === "error") return 1;
-  return 2;
-}
-
 function formatTargetPill(target, { errorFallback = false, icon = false } = {}) {
   const status = String(target.status || "unknown").toLowerCase();
   const tone = status === "success" ? "success" : status === "error" || (errorFallback && status !== "pending") ? "error" : "pending";
@@ -459,12 +350,6 @@ function formatTargetPill(target, { errorFallback = false, icon = false } = {}) 
   const tipPrefix = target.tooltip || formatServerTooltip(state.savedConfig, target) || label;
   const detail = target.detail || target.reason ? ` - ${target.detail || target.reason}` : "";
   return `<span class="plain-status" data-status="${tone}" title="${escapeAttribute(`${tipPrefix} ${status}${detail}`)}">${icon ? serviceIconMarkup(target.provider || target.target) : ""}${escapeHtml(label)}: ${escapeHtml(status)}</span>`;
-}
-
-export function renderTargetPills(job = {}) {
-  const targets = entryTargetStates(job);
-  if (!targets.length) return `<span class="plain-status" data-status="error">No target telemetry</span>`;
-  return targets.map((t) => formatTargetPill(t, { errorFallback: true })).join("");
 }
 
 export function syncJobMediaType(job = {}) {

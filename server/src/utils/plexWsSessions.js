@@ -147,12 +147,6 @@ export function markPlexConnectionNoSessionsApi(connectionId) {
   wsSessionState().noSessionsApiConnections.add(id);
 }
 
-export function clearPlexConnectionNoSessionsApi(connectionId) {
-  const id = cleanString(connectionId);
-  if (!id) return;
-  wsSessionState().noSessionsApiConnections.delete(id);
-}
-
 export function plexConnectionUsesWsSessions(connectionConfig = {}) {
   if (!connectionConfig || typeof connectionConfig !== "object") return false;
   if (connectionConfig.serverOwned === false) return true;

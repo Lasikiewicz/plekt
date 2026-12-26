@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { groupReconciliationRecords, resolveReconciliationState } from "../server/src/utils/reconciliationIdentity.js";
 import { readReconciliationSnapshot, reconciliationRecordsFromSnapshot } from "../server/src/utils/reconciliationSnapshot.js";
 import { collectReconciliationInventory } from "../server/src/utils/reconciliationInventory.js";
-import { buildReconciliationReport } from "../server/src/utils/reconciliationReport.js";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -91,27 +90,19 @@ test("inventory requires both scoped feeds and rejects conflicting item states",
   assert.equal((await collectReconciliationInventory({ connections: [connection], adapters: { test: { ...adapter, verifiesCompleteness: false } } })).complete, false);
 });
 
-test("Plex episode adapter never treats an episode GUID as a series ID", async () => {
-  process.env.DATA_DIR ||= mkdtempSync(join(tmpdir(), "plekt-reconciliation-"));
+test("Plex episode adapter never treats an episode GUID as a series ID", async (t) => {
+  const previousDataDir = process.env.DATA_DIR;
+  const createdDir = previousDataDir ? null : mkdtempSync(join(tmpdir(), "plekt-reconciliation-"));
+  if (createdDir) {
+    process.env.DATA_DIR = createdDir;
+    t.after(() => {
+      delete process.env.DATA_DIR;
+    });
+  }
   const { createReconciliationProviderAdapters } = await import("../server/src/utils/reconciliationProviderAdapters.js");
   const adapter = createReconciliationProviderAdapters().plex;
   const normalized = await adapter.normalize({ type: "episode", ratingKey: "1", guid: "imdb://tt1234567", parentIndex: 1, index: 2 });
   assert.equal(Object.values(normalized.media.ids).filter(Boolean).length, 0);
   const result = groupReconciliationRecords([{ ...normalized, source: "provider" }]);
   assert.equal(result.ambiguous[0].reason, "missing_verified_id");
-});
-
-test("preview targets verified copies, leaves provider-only items unresolved in Plekt mode", () => {
-  const snapshot = { playstate: [{ media_type: "movie", imdb_id: "tt1", state: "unwatched", last_source: "manual" }], history: [], progress: [] };
-  const item = (itemId, imdb, state) => ({ source: "provider", kind: "playstate", connectionId: "one", itemId,
-    state, media: { type: "movie", ids: { imdb } } });
-  const inventory = { complete: true, inventories: [{ connectionId: "one", progressComplete: false,
-    records: [item("a", "tt1", "watched"), item("b", "tt1", "watched"), item("c", "tt2", "watched")] }] };
-  const report = buildReconciliationReport({ snapshot, inventory, mode: "plekt" });
-  assert.deepEqual(report.actions.map((entry) => entry.itemId), ["a", "b"]);
-  assert.equal(report.unresolved[0].reason, "unknown_state");
-  assert.equal(report.progressComplete, false);
-  const merged = buildReconciliationReport({ snapshot, inventory, mode: "merge_all" });
-  assert.equal(merged.actions.filter((entry) => entry.target === "plekt").length, 2);
-  assert.equal(buildReconciliationReport({ snapshot, inventory: { complete: false }, mode: "plekt" }).actions.length, 0);
 });

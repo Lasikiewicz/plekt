@@ -1,27 +1,17 @@
 import crypto from "node:crypto";
-import fs from "node:fs";
-import nodePath from "node:path";
 import { requireAdmin } from "../utils/auth.js";
 import { createPerUserState } from "../utils/perUserState.js";
 import { readJson } from "../utils/requestBody.js";
 import { sendJson, sendOptions, methodNotAllowed } from "../utils/http.js";
 import { fetchWithTimeout } from "../utils/outbound.js";
-import { AUTH, verifyWebhookToken } from "../appConfig.js";
 import { db, parseJson, toCompressedJson } from "../db.js";
-import { createLoopStore } from "../utils/loopStore.js";
 import { listActiveSessions } from "../utils/activeSessions.js";
 import { hydrateCachedSession, loadLiveTrackingCache } from "../utils/liveSessions.js";
-import { runForceSync } from "../utils/forceSyncRun.js";
-import { runScheduledSync } from "../scheduled.js";
 import { loadMediaConfig, saveUpNextShowOverride } from "../utils/configStore.js";
 import { findPlexItem } from "../utils/plexClient.js";
-import { probePlexNotificationSocket } from "../utils/plexNotificationListener.js";
 import { findEmbyItems } from "../utils/embyClient.js";
 import { findJellyfinItems } from "../utils/jellyfinClient.js";
 import { setJellyfinApiKey } from "../utils/jellyfinAuth.js";
-import { normalizeProviderIds, parseCustomWebhook, parseEmbyWebhook, parseJellyfinWebhook, parsePlexWebhook } from "../utils/parsers.js";
-import { getTargetsForSource, shouldSyncResumeProgress, syncMediaPlaystate, syncMediaProgress, syncMediaUnplayedPlaystate } from "../utils/syncOrchestrator.js";
-import { watchedPlayedSyncEnabled } from "../utils/syncFlags.js";
 import { fetchPosterFromTmdb } from "../utils/tmdbClient.js";
 import { cacheBackdropFromUrl, cacheLogoFromUrl, cachePosterFromUrl, cacheProfileFromUrl, getPosterCache, localArtworkExists, markPosterMissing, usableCachedPoster } from "../utils/posterCache.js";
 import { TAUTULLI_SOURCE, tautulliPlexItem } from "../utils/tautulliImport.js";
@@ -44,7 +34,6 @@ import { getFanartMovieArt, getFanartTvArt, getAllFanartMovieImages, getAllFanar
 import { getOmdbRating } from "../utils/omdbGateway.js";
 import { createRecommendationExclusion, filterExcludedRecommendations } from "../utils/recommendationExclusions.js";
 import { getPersonCreditWatchRows } from "../utils/personCreditWatchRows.js";
-import { POSTERS_DIR, BACKDROPS_DIR, PROFILES_DIR, PUBLIC_DIR } from "../paths.js";
 import {
   getWatchRecordByIdLight,
   getWatchRecordByMediaKey,
@@ -57,33 +46,6 @@ import {
   getCachedShows,
   seriesIdsForShowTitle,
 } from "../utils/dataRepo.js";
-
-function imagePath(path, params = {}) {
-  const cleanPath = String(path || "").trim();
-  if (!cleanPath) return "";
-  try {
-    const url = new URL(cleanPath, "https://media.local");
-    for (const [key, value] of Object.entries(params)) {
-      if (value) url.searchParams.set(key, value);
-    }
-    return `${url.pathname}${url.search}`;
-  } catch (error) {
-    return "";
-  }
-}
-
-function trimTrailingSlash(value = "") {
-  return String(value || "").replace(/\/+$/, "");
-}
-
-function posterPathFromMedia(media = {}) {
-  if (media.posterUrl) return media.posterUrl;
-  if (media.source === "plex" && media.poster?.path) return imagePath(media.poster.path);
-  if ((media.source === "emby" || media.source === "jellyfin") && media.poster?.itemId) {
-    return imagePath(`/Items/${encodeURIComponent(media.poster.itemId)}/Images/Primary`, { tag: media.poster.tag });
-  }
-  return "";
-}
 
 function configForPosterSource(config = {}, source = "") {
   const key = String(source || "").toLowerCase();
@@ -112,10 +74,6 @@ function configuredPosterUrl(path = "", source = "", config = {}) {
   } catch (error) {
     return "";
   }
-}
-
-function isHttpsUrl(value = "") {
-  return /^https:\/\//i.test(String(value || "").trim());
 }
 
 function isHttpUrl(value = "") {

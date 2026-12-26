@@ -175,7 +175,7 @@ test("diff: id-less, undated, unwatched and uncertain-identity Plekt items are u
   assert.deepEqual(result.missing.map((item) => item.title), [], "nothing is sendable");
   assert.equal(result.unresolvedByReason.no_verified_id, 1);
   assert.equal(result.unresolvedByReason.no_watched_date, 1);
-  assert.equal(result.unresolvedByReason.ambiguous_identity, 2);
+  assert.equal(result.unresolvedByReason.ambiguous_identity, 1, "the same-title candidates count as one held item");
 });
 
 test("diff: items with a write open in normal sync are held and reported, not planned", () => {

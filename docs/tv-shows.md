@@ -234,6 +234,12 @@ queued (`queueShowProgressUpdate`) and flushed by the scheduler.
 On startup `initShowProgressCache` queues a background refresh for shows that are missing
 an episode total, carry a stale `schema_version`, or are absent from the cache entirely.
 
+A full rebuild (no cache file, a data wipe, or a restore) and the startup check read
+`watch_history` in short pages and pause between shows, so requests are answered
+meanwhile. When a show's rows disagree on an id, a rebuild takes it from the newest play.
+A show watched, unwatched or rematched while a rebuild runs is calculated again once the
+new cache is in place.
+
 Show titles are matched by canonical key rather than by an exact `show_title_lower`
 comparison. Queued titles have already passed through `showTitleFrom()`, which strips a
 trailing `(year)`, so an exact match would miss rows stored as `Robin Hood (2025)`: the

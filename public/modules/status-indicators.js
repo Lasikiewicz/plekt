@@ -7,6 +7,7 @@ import {
   INITIAL_SYNC_RESULTS_PATH,
 } from "./initial-sync.js?v=2.7.1.2.0";
 import { renderLibrarySelectionBanner, resetLibraryMonitoringCache } from "./library-monitoring.js?v=2.7.1.2.0";
+import { loadCompanionReviewSummary, setCompanionReviewCount } from "./companion-review-nav.js?v=2.7.1.2.0";
 import { startPluginUpdateNotice, stopPluginUpdateNotice } from "./plugin-update-notice.js?v=2.7.1.2.0";
 import { startImportCard, stopImportCard } from "./dashboard-import-card.js?v=2.7.1.2.0";
 import { startDateBurstCard, stopDateBurstCard } from "./dashboard-date-burst-card.js?v=2.7.1.2.0";
@@ -278,6 +279,7 @@ export function startStatusSummaryPolling() {
   renderLibrarySelectionBanner(state.savedConfig);
   if (reviewPollTimer) return;
   startPluginUpdateNotice();
+  loadCompanionReviewSummary().catch(() => null);
   startInitialSyncUi().catch(() => null);
   startImportCard();
   startDateBurstCard().catch(() => null);
@@ -286,6 +288,7 @@ export function startStatusSummaryPolling() {
     if (document.visibilityState === "hidden" || !state.token) return;
     loadManualWatchReviewSummary().catch(() => null);
     loadInitialSyncSummary().catch(() => null);
+    loadCompanionReviewSummary().catch(() => null);
     loadFullSyncRuns().catch(() => null);
   }, REVIEW_POLL_MS);
 }
@@ -297,6 +300,7 @@ export function stopStatusSummaryPolling() {
   stopImportCard();
   stopDateBurstCard();
   stopPluginUpdateNotice();
+  setCompanionReviewCount(0);
   resetFullSyncIndicator();
   resetLibraryMonitoringCache();
   renderLibrarySelectionBanner({});

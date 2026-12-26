@@ -32,8 +32,7 @@ export const HISTORY_FILTER_KEY = "plembfin:historyFilter";
 export const HISTORY_VIEW_MODES = ["grid", "list", "cards", "days"];
 export const HISTORY_FILTERS = ["all", "movies", "shows"];
 export const PERSONAL_MEDIA_VIEWS = ["watchlist", "ratings", "playlists"];
-export const PRIMARY_VIEWS = ["dashboard", "stats", "explorer", "upcoming", "discover", ...PERSONAL_MEDIA_VIEWS, "settings", "help", "search", "history", "syncActivity", "initialSync", "manualWatchReview", "setup"];
-export const SETTINGS_TABS = ["account", "connections", "metadata", "data", "system"];
+export const PRIMARY_VIEWS = ["dashboard", "stats", "explorer", "upcoming", "discover", ...PERSONAL_MEDIA_VIEWS, "settings", "help", "search", "history", "syncActivity", "initialSync", "manualWatchReview", "companionReview", "setup"];
 
 function _startOfWeek(value) {
   const date = new Date(value);
@@ -86,6 +85,7 @@ const initialState = {
   syncActivityLoading: false,
   manualWatchReviews: [],
   manualWatchReviewCount: 0,
+  companionReviewCount: 0,
   manualWatchSourceMismatchCount: 0,
   manualWatchReviewDecisionBlocks: [],
   manualWatchReviewLoading: false,

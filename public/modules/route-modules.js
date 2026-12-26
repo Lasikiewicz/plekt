@@ -24,6 +24,7 @@ const ROUTE_MODULES = {
   "changelog-channels": { deps: [], load: () => import("./changelog-channels.js?v=2.7.1.2.0") },
   "settings-services": { deps: ["help-content"], load: () => import("./settings-services.js?v=2.7.1.2.0") },
   "tracker-settings": { deps: [], load: () => import("./tracker-settings.js?v=2.7.1.2.0") },
+  "companion-settings": { deps: [], load: () => import("./companion-settings.js?v=2.7.1.2.0") },
   "rating-sync-settings": { deps: [], load: () => import("./rating-sync-settings.js?v=2.7.1.2.0") },
   "watchlist-sync-settings": { deps: [], load: () => import("./watchlist-sync-settings.js?v=2.7.1.2.0") },
   "tautulli-import": { deps: ["settings-services"], load: () => import("./tautulli-import.js?v=2.7.1.2.0") },
@@ -37,6 +38,7 @@ const ROUTE_MODULES = {
   tmdb: { deps: [], load: () => import("./tmdb.js?v=2.7.1.2.0") },
   "media-detail-shared": { deps: ["tmdb"], load: () => import("./media-detail-shared.js?v=2.7.1.2.0") },
   "manual-watch-review": { deps: ["tmdb"], load: () => import("./manual-watch-review.js?v=2.7.1.2.0") },
+  "companion-review": { deps: ["watch-action", "tmdb"], load: () => import("./companion-review.js?v=2.7.1.2.0") },
   "initial-sync-page": { deps: [], load: () => import("./initial-sync-page.js?v=2.7.1.2.0") },
   "sync-activity": { deps: [], load: () => import("./sync-activity.js?v=2.7.1.2.0") },
   // Self-initializing Settings > Sync tools wizard; imports only core modules.
@@ -73,7 +75,7 @@ export const SHELL_ROUTE_MODULES = Object.freeze([
   "app-events", "install-check",
 ]);
 export const SETTINGS_ROUTE_MODULES = Object.freeze([
-  "settings-services", "tracker-settings", "rating-sync-settings", "watchlist-sync-settings", "tautulli-import", "netflix-import", "settings-events", "full-sync-wizard", "add-missing-watches", "get-watched",
+  "settings-services", "tracker-settings", "companion-settings", "rating-sync-settings", "watchlist-sync-settings", "tautulli-import", "netflix-import", "settings-events", "full-sync-wizard", "add-missing-watches", "get-watched",
 ]);
 // Full status pages load on demand. The compact sidebar indicators live in
 // status-indicators.js so opening About/Settings does not pull these pages in.

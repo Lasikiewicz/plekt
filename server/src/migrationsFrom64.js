@@ -2,7 +2,9 @@ import { migrateMediaTablesForSilo } from "./utils/siloMediaMigration.js";
 import { migrateSiloSyncTables } from "./utils/siloSyncSchema.js";
 import { syncWizardMigrations } from "./utils/syncWizardSchema.js";
 import { rewatchMigration } from "./utils/rewatchSchema.js";
+import { companionHistoryMigration, companionMatchRulesMigration, companionMigration } from "./utils/companion/schema.js";
 import { runIdentityRepairScanOnUpgrade } from "./utils/identityRepairScan.js";
+import { MOVIE_RETRY_TITLE_INITIAL, OUTSTANDING_WATCH_PREDICATE } from "./utils/watchHistorySyncQueries.js";
 
 export const migrationsFrom64 = [
   {
@@ -629,6 +631,27 @@ export const migrationsFrom64 = [
     up(database) {
       const columns = new Set(database.pragma("table_info(tracker_auth_flows)").map((column) => column.name));
       if (columns.size && !columns.has("owner_session")) database.exec("ALTER TABLE tracker_auth_flows ADD COLUMN owner_session TEXT");
+    },
+  },
+  companionMigration,
+  companionHistoryMigration,
+  companionMatchRulesMigration,
+  {
+    id: 87,
+    up(database) {
+      // Migration 84 was used for both the Companion tables and history indexes
+      // on separate branches. Reapply both idempotently for either existing database.
+      companionMigration.up(database);
+      companionHistoryMigration.up(database);
+      companionMatchRulesMigration.up(database);
+      const columns = new Set(database.pragma("table_info(watch_history)").map((column) => column.name));
+      if (["watched_at", "sync_dispatch_telemetry", "sync_dispatch_json"].every((column) => columns.has(column))) {
+        database.exec(`CREATE INDEX IF NOT EXISTS idx_watch_history_outstanding ON watch_history(watched_at DESC) WHERE ${OUTSTANDING_WATCH_PREDICATE}`);
+      }
+      if (columns.has("media_type") && columns.has("title")) {
+        database.exec(`CREATE INDEX IF NOT EXISTS idx_watch_history_movie_retry_title ON watch_history(${MOVIE_RETRY_TITLE_INITIAL}) WHERE media_type = 'movie'`);
+      }
+      if (columns.has("source")) database.exec("CREATE INDEX IF NOT EXISTS idx_watch_history_source ON watch_history(source)");
     },
   },
 ];

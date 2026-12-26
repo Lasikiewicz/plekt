@@ -1,0 +1,843 @@
+/* Settings > Connections > Plekt Companion (companion-settings.js) and the
+   sessions box on General > Account. Tones come from the shared Settings depth
+   rules; only layout lives here. */
+.companion-panel {
+  display: grid;
+  gap: var(--space-3);
+}
+
+#companionContent {
+  display: grid;
+  gap: var(--space-3);
+}
+
+#companionContent :is([hidden], ul:empty) {
+  display: none !important;
+}
+
+.companion-services,
+.companion-steps {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.companion-service {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+
+.companion-service > .companion-browser-copy {
+  flex: 1 1 auto;
+}
+
+.companion-service > :not(.companion-browser-copy) {
+  flex: 0 0 auto;
+}
+
+.companion-service-name {
+  display: flex;
+  align-items: center;
+  font-size: 0.88rem;
+}
+
+.companion-service-name svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  color: var(--muted);
+}
+
+.companion-steps {
+  gap: var(--space-4);
+  counter-reset: companion-step;
+}
+
+.companion-steps > li {
+  position: relative;
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-left: 2.25rem;
+  counter-increment: companion-step;
+}
+
+.companion-steps > li::before {
+  content: counter(companion-step);
+  position: absolute;
+  top: -0.1rem;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.companion-get {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.companion-get a,
+.companion-service a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.companion-form,
+.companion-new-token,
+.account-sessions {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.companion-form-row,
+.companion-copy-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-2);
+}
+
+.companion-form-row label,
+.companion-new-token label {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  font-size: 0.88rem;
+}
+
+.companion-panel .field {
+  width: 100%;
+  min-width: 0;
+}
+
+.companion-panel .companion-copy-row .field {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+.companion-new-token {
+  padding: var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+
+.companion-new-token[hidden],
+.account-sessions[hidden],
+.companion-panel .message[hidden] {
+  display: none !important;
+}
+
+.companion-panel p,
+.account-sessions p {
+  margin: 0;
+}
+
+.companion-browsers {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.companion-browsers:empty,
+.companion-panel p:empty,
+.account-sessions p:empty {
+  display: none;
+}
+
+.companion-browser,
+.account-sessions-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.companion-browser {
+  padding: var(--space-2) 0;
+}
+
+.companion-browser + .companion-browser {
+  border-top: 1px solid var(--line);
+}
+
+.companion-browser-copy,
+.account-sessions-copy {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.companion-browser-copy span,
+.companion-panel .companion-note,
+.account-sessions-copy span,
+.account-sessions-copy a {
+  font-size: 0.88rem;
+}
+
+.companion-browser-copy span,
+.companion-panel .companion-note,
+.account-sessions-copy span {
+  color: var(--muted);
+}
+
+.companion-browser > button,
+.account-sessions-row > button {
+  flex: 0 0 auto;
+}
+
+.account-sessions {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.account-sessions .settings-help-link {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+@media (max-width: 760px) {
+  .companion-form-row,
+  .companion-copy-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .companion-service {
+    flex-wrap: wrap;
+  }
+
+  .companion-service > .companion-browser-copy {
+    flex-basis: 100%;
+  }
+
+  .companion-service > a {
+    margin-left: auto;
+  }
+
+  .companion-get {
+    display: grid;
+  }
+
+  .companion-service a,
+  .companion-panel :is(.field, button, .companion-get a),
+  .account-sessions button {
+    min-height: 2.75rem !important;
+  }
+
+  .account-sessions-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* Companion review reuses Manual Watch Review's layout and alternates Plekt's
+   brand surfaces by depth. */
+.companion-review-page {
+  display: grid;
+  gap: var(--space-3);
+}
+
+#companion-review-view .companion-review-page {
+  background: var(--brand-main);
+}
+
+#companion-review-view :is(.companion-review-toolbar, .manual-watch-review-bulk-bar, .companion-review-unknown, .companion-review-import:not([data-stage="finished"])) {
+  background: var(--brand-menu);
+}
+
+#companion-review-view .companion-review-service-field .field {
+  background: var(--brand-main);
+}
+
+#companion-review-view .companion-card {
+  --companion-card-surface: var(--brand-menu);
+  --companion-section-surface: var(--brand-main);
+  background: var(--companion-card-surface);
+}
+
+#companion-review-view .companion-review-unknown .companion-card {
+  --companion-card-surface: var(--brand-main);
+  --companion-section-surface: var(--brand-menu);
+}
+
+#companion-review-view .companion-card :is(.companion-card-watched, .companion-card-issue) {
+  background: var(--companion-section-surface);
+}
+
+#companion-review-view .companion-card :is(.companion-card-episodes .manual-watch-review-season-details, .companion-card-options .companion-match-option) {
+  background: var(--companion-card-surface);
+}
+
+.companion-review-page > .companion-review-unknown {
+  margin-bottom: 0;
+}
+
+.companion-review-page :is([hidden], p:empty),
+.companion-match-dialog [hidden] {
+  display: none !important;
+}
+
+.companion-review-page p,
+.companion-match-dialog p {
+  margin: 0;
+}
+
+.companion-review-note {
+  color: var(--muted);
+}
+
+.companion-review-progress {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.companion-review-import {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: 0.84rem;
+}
+
+.companion-review-import:not([data-stage="finished"]) {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.companion-review-import h3 {
+  margin: 0;
+  font-size: 0.92rem;
+}
+
+.companion-review-import p {
+  max-width: 48rem;
+}
+
+.companion-review-import[data-stage="finished"] {
+  color: var(--muted);
+}
+
+.companion-review-import[data-stage="finished"] p {
+  max-width: none;
+}
+
+.companion-review-import progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.companion-review-import .companion-review-wait {
+  padding-left: var(--space-2);
+  border-left: 2px solid var(--accent);
+}
+
+.companion-review-import dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+}
+
+.companion-review-import dt {
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.companion-review-import dd {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.companion-review-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.companion-review-service-field {
+  display: grid;
+  gap: var(--space-1);
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.companion-review-service-field .field {
+  min-width: 9rem;
+}
+
+.companion-review-tools {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.companion-review-filters {
+  justify-content: flex-start;
+  min-width: 0;
+}
+
+.companion-review-filters .manual-watch-review-date-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.companion-review-filters .manual-watch-review-date-pill span {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+}
+
+/* Single-column flow matching Manual Watch Review (.manual-watch-review-rows). */
+.companion-review-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.companion-card-body {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.companion-card-issue {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.companion-card-question {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.companion-card-question h4 {
+  margin: 0;
+  color: var(--text);
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.companion-card-issue .manual-watch-review-episode-row:first-child {
+  padding-top: 0;
+}
+
+.companion-row-meta {
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.companion-row-code {
+  color: var(--yellow);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+.companion-row-match {
+  color: var(--soft);
+  font-weight: 600;
+}
+
+.companion-row-meta i {
+  color: var(--muted);
+  font-style: normal;
+  font-weight: 500;
+}
+
+.companion-card-not-sent {
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+
+.companion-card-more {
+  justify-self: start;
+}
+
+/* Compact expandable watched-history panel inside show cards. */
+.companion-watched-header {
+  padding: 0.65rem 0.9rem;
+}
+
+.companion-card-episodes {
+  display: grid;
+  gap: var(--space-2);
+  max-height: 28rem;
+  overflow-y: auto;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.companion-watched-runs {
+  padding-bottom: 0.15rem;
+}
+
+.companion-episode-season {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0.55rem 0.9rem;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.companion-episode-season[aria-expanded="true"] {
+  border-bottom: 1px solid var(--line);
+}
+
+.companion-episode-season::after {
+  content: "⌄";
+  margin-left: var(--space-2);
+  color: var(--muted);
+  font-size: 0.95rem;
+  flex: 0 0 auto;
+  line-height: 1;
+}
+
+.companion-episode-season[aria-expanded="true"]::after {
+  transform: rotate(180deg);
+}
+
+.companion-review-unknown {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.companion-review-unknown button:disabled {
+  opacity: 0.5;
+}
+
+/* The confirm window. Its frame and date choices are the Mark watched ones (070). */
+.companion-confirm-title {
+  display: flex;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.companion-confirm-title img {
+  flex: 0 0 auto;
+  width: 7rem;
+  aspect-ratio: 2 / 3;
+  align-self: start;
+  border-radius: 0.4rem;
+  object-fit: cover;
+}
+
+.companion-confirm [data-confirm-summary] {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.companion-confirm .companion-confirm-episode {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.companion-confirm .companion-confirm-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+}
+
+.companion-confirm-sent {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  font-size: 0.86rem;
+}
+
+.companion-confirm-sent dt {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.companion-confirm-sent dd {
+  margin: 0;
+}
+
+.companion-match-episode-item small {
+  margin-left: auto;
+  flex: 0 0 auto;
+  color: var(--green);
+}
+
+.companion-card-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.companion-card-options .companion-match-option {
+  max-width: 16rem;
+  border: 1px solid var(--line);
+}
+
+#companionReviewMore {
+  justify-self: center;
+}
+
+.companion-match-dialog {
+  display: grid;
+  gap: var(--space-3);
+  width: min(580px, 94vw);
+}
+
+.companion-match-search {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-2);
+}
+
+.companion-match-dialog label:not(.companion-match-episode-item) {
+  display: grid;
+  gap: var(--space-1);
+  font-size: 0.88rem;
+}
+
+.companion-match-controls {
+  display: grid;
+  grid-template-columns: minmax(8.5rem, auto) minmax(0, 1fr);
+  align-items: end;
+  gap: var(--space-2);
+}
+
+.companion-match-controls .field {
+  width: 100%;
+  min-width: 0;
+}
+
+.companion-match-suggestions {
+  display: grid;
+  gap: var(--space-1);
+  padding: 0.65rem 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--line));
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--accent) 7%, var(--panel-2));
+}
+
+.companion-match-section-label {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.companion-match-hint {
+  color: var(--soft);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.companion-match-all-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-top: 0.15rem;
+}
+
+.companion-match-count {
+  color: var(--accent);
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.companion-match-options,
+.companion-match-episode-list {
+  display: grid;
+  max-height: 40vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.companion-match-suggested-list {
+  display: grid;
+}
+
+.companion-match-episodes {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.companion-match-episode-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0.45rem 0.25rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+.companion-match-suggested-list .companion-match-episode-item:first-child,
+.companion-match-episode-list .companion-match-episode-item:first-child {
+  border-top: 0;
+}
+
+.companion-match-episode-item input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.companion-match-episode-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.companion-match-episode-num {
+  color: var(--yellow);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.companion-match-badge {
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 0.05rem 0.38rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  font-size: 0.7rem;
+  font-style: normal;
+  font-weight: 700;
+  vertical-align: middle;
+}
+
+.companion-match-empty {
+  padding: var(--space-3) 0;
+  font-size: 0.86rem;
+}
+
+.companion-match-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.companion-match-option:focus-visible {
+  outline-offset: -2px;
+}
+
+.companion-match-option:hover {
+  background: var(--panel-2);
+}
+
+.companion-match-option > span:last-child {
+  display: grid;
+  min-width: 0;
+}
+
+.companion-match-option small {
+  color: var(--muted);
+}
+
+.companion-match-poster {
+  flex: 0 0 auto;
+  width: 2.25rem;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border-radius: 0.2rem;
+  background: var(--panel-2);
+}
+
+.companion-match-poster img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+@media (max-width: 760px) {
+  .companion-episode-season {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .companion-review-filters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .companion-review-filters .manual-watch-review-date-pill {
+    flex: 0 0 auto;
+  }
+
+  .companion-card-options {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .companion-card-options .companion-match-option {
+    max-width: none;
+  }
+
+  .companion-confirm-title img {
+    width: 5rem;
+  }
+
+  .companion-match-search,
+  .companion-match-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

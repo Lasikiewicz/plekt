@@ -107,7 +107,8 @@ test("a completed playback webhook un-drops; a played flag and a play before the
   assert.deepEqual(listDroppedTitles().map((row) => row.title).sort(), ["Prisoners", "Sicario"]);
 });
 
-test("a same-day completed PlaybackStop after dropping restores without adding another history row", async () => {
+test("a same-day completed PlaybackStop after dropping restores without adding another history row", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 5, 15, 12, 0, 0) });
   reset();
   const now = Date.now();
   const media = { title: "Same Day Rewatch", media_type: "movie", tmdb_id: "900008", watched_at: new Date(now - 10_000).toISOString(), source: "jellyfin" };

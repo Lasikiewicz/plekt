@@ -1,5 +1,5 @@
 import { state, elements } from "./state.js?v=2.7.1.2.0";
-import { slug, movieSlug, movieHref, movieTmdbHref, tvShowTmdbHref, showName, showTitleFrom } from "./utils.js?v=2.7.1.2.0";
+import { slug, movieSlug, showTitleFrom } from "./utils.js?v=2.7.1.2.0";
 import { dedupeMediaRecords } from "./media-records.js?v=2.7.1.2.0";
 import { isWatchedHistoryAction } from "./sync.js?v=2.7.1.2.0";
 import {
@@ -191,8 +191,4 @@ export async function openMovieInlineDetail(id) {
   }
   if (!requestStillCurrent()) return;
   await openImmersiveModal(id);
-}
-export async function openRecommendedMovieInlineDetail(tmdbId) {
-  prepareInlineMediaDetail("movies");
-  await openMovieImmersiveModalByTmdbId(tmdbId);
 }

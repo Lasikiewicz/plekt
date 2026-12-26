@@ -1,10 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { makeTempDataDir } from "./helpers.js";
+import { makeTempDataDir, setTestEnv } from "./helpers.js";
 
 makeTempDataDir("plekt-initial-never-watched-");
-process.env.WATCHED_PLAYED_SYNC_ENABLED = "true";
-process.env.PLEKT_DISABLE_METADATA_PREFETCH = "1";
+setTestEnv({
+  WATCHED_PLAYED_SYNC_ENABLED: "true",
+  PLEKT_DISABLE_METADATA_PREFETCH: "1",
+});
 
 const { db } = await import("../server/src/db.js");
 const { AUTH } = await import("../server/src/appConfig.js");

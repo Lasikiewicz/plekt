@@ -3,7 +3,7 @@ import path from "node:path";
 import util from "node:util";
 import zlib from "node:zlib";
 import { DATA_DIR } from "../paths.js";
-import { db, parseJson, toJson } from "../db.js";
+import { db, isOtherWriterExpected, parseJson, toJson } from "../db.js";
 import { isDemoMode } from "./demoMode.js";
 
 const MAX_LOGS = 1000;
@@ -137,14 +137,24 @@ export function flushPending() {
   } catch { /* ignore */ }
 }
 
-function scheduleFlush() {
-  if (pending.length >= MAX_PENDING) {
-    flushPending();
-    return;
-  }
+// While a restore writes the database from its worker, a flush would hold up the
+// whole server until the worker is done. The lines wait in memory instead.
+function flushUnlessBlocked() {
+  if (!isOtherWriterExpected()) return flushPending();
+  clearTimeout(flushTimer);
+  flushTimer = null;
+  startFlushTimer();
+}
+
+function startFlushTimer() {
   if (flushTimer) return;
-  flushTimer = setTimeout(flushPending, FLUSH_INTERVAL_MS);
+  flushTimer = setTimeout(flushUnlessBlocked, FLUSH_INTERVAL_MS);
   flushTimer.unref?.();
+}
+
+function scheduleFlush() {
+  if (pending.length >= MAX_PENDING && !isOtherWriterExpected()) flushPending();
+  else startFlushTimer();
 }
 
 function addLog(level, args) {
@@ -320,7 +330,7 @@ export function getLogs({ level, category = "all", limit = 500, since = 0 } = {}
   const bounded = Math.min(Math.max(Number(limit) || 500, 1), MAX_ROWS + EXPORT_SLACK);
   // Make this process's buffered lines visible immediately - the panel polls
   // faster than the flush interval.
-  flushPending();
+  flushUnlessBlocked();
 
   let total = 0;
   let rows = [];

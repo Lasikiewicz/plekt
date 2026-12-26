@@ -11,29 +11,43 @@ const repo = await import("../server/src/utils/dataRepo.js");
 const { importCollectionBatch } = await import("../server/src/utils/backup.js");
 const { getCachedShowProgress } = await import("../server/src/utils/showProgressCache.js");
 
-function wait(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+async function waitUntil(predicate, timeoutMs = 4000) {
+  const deadline = Date.now() + timeoutMs;
+  while (!predicate()) {
+    if (Date.now() >= deadline) throw new Error(`Timed out after ${timeoutMs}ms waiting for progress cache`);
+    await new Promise((resolve) => setTimeout(resolve, 15));
+  }
 }
 
 // Item 1: a restore rebuilds the show progress cache.
-test("restoring watch history rebuilds the show progress cache", async () => {
+test("restoring watch history rebuilds the show progress cache", async (t) => {
   const cacheFile = `${dataDir}/tv_progress_cache.json`;
   const staleKey = "ghost show";
+  const readCache = () => {
+    if (!fs.existsSync(cacheFile)) return null;
+    try { return JSON.parse(fs.readFileSync(cacheFile, "utf8")); } catch { return null; }
+  };
   await repo.insertWatchRecord({
     title: "Restored Show - S01E01", show_title: "Restored Show", media_type: "episode", season: 1, episode: 1,
     tmdb_id: "restore-1", watched_at: "2024-01-01T00:00:00.000Z", source: "plex",
   });
-  await wait(1500); // let the insert's own progress update finish writing the file
+  await waitUntil(() => Object.values(readCache() || {}).some((entry) => entry.title === "Restored Show"));
   // A deleted show that is still cached, as after a restore that replaced history.
   fs.writeFileSync(cacheFile, JSON.stringify({
     [staleKey]: { title: "Ghost Show", tmdb_id: "", episode_count: 3, total_episodes: 3, schema_version: 3 },
   }));
 
   // A restore batch of watchHistory documents (empty here) schedules the rebuild.
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   importCollectionBatch("watchHistory", [], { reset: false });
-  await wait(2500);
+  t.mock.timers.tick(1500);
+  t.mock.timers.reset();
+  await waitUntil(() => {
+    const cached = readCache();
+    return cached && cached[staleKey] === undefined && Object.values(cached).some((entry) => entry.title === "Restored Show" && entry.episode_count === 1);
+  });
 
-  const rebuilt = JSON.parse(fs.readFileSync(cacheFile, "utf8"));
+  const rebuilt = readCache();
   assert.equal(rebuilt[staleKey], undefined, "a show with no watch rows leaves the cache");
   assert.ok(Object.values(rebuilt).some((entry) => entry.title === "Restored Show" && entry.episode_count === 1), "a restored show is counted");
 });

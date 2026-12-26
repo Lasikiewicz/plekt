@@ -27,6 +27,7 @@ import { getProviderLibrarySelection, resolveItemLibraryMembership } from "./lib
 import { excludeConnections, listEffectiveServerConnections } from "./connectionConfig.js";
 import { attachNativeProviderItemId } from "./providerItemIds.js";
 import { freshStartAt, leftOutForOlderWatch } from "./initialSyncStore.js";
+import { isOwnMoveMark } from "./managedProfilePause.js";
 
 // A library-history endpoint exposes the server's current played snapshot; it
 // does not prove another viewing occurred. A canonical Plembfin playstate can
@@ -171,10 +172,6 @@ export function providerWatchFingerprint(item = {}, source = "", kind = "") {
 
 function normalizePlexIdentity(value = "") {
   return String(value || "").trim().toLowerCase();
-}
-
-function configuredPlexUsername(config = {}) {
-  return normalizePlexIdentity(config.plex?.username);
 }
 
 function plexAccountIdFromItem(item = {}) {
@@ -407,7 +404,7 @@ export async function syncRecentlyWatchedFromPlex(config, loopStore, logger = co
             }
             if (!plexHistoryItemMatchesConfiguredUser(item, { username, accountId: targetAccountId, accountScoped, tokenScoped: tokenScoped && kind === "section" })) continue;
             if (item.type !== "movie" && item.type !== "episode") continue;
-            if (kind === "section" && Number(item.viewCount || 0) <= 0) continue;
+            if (kind === "section" && (Number(item.viewCount || 0) <= 0 || isOwnMoveMark(plexConn.connectionId, item))) continue;
             if (beforeFreshStart(watchedAtForPlexItem(item).watchedAt, freshAt)) continue;
 
             // The history endpoint represents an actual Plex viewing-history entry.

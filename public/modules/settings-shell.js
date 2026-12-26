@@ -208,15 +208,22 @@ const SECTIONS = {
   },
   connections: {
     label: "Connections",
-    description: "Connect Trakt, Simkl, Seerr or Tautulli, or import watch history",
+    description: "Connect Trakt, Simkl, Plekt Companion, Seerr or Tautulli, or import watch history",
     panel: "tools",
-    subPanels: ["tools-migration", "tools-one-time-imports", "seerr", "tautulli-live"],
+    subPanels: ["tools-migration", "companion", "tools-one-time-imports", "seerr", "tautulli-live"],
   },
   trakt: {
     label: "External trackers",
     description: "Connect Trakt or Simkl, or import Trakt exports",
     panel: "tools",
     subPanels: ["tools-migration"],
+    isDisplayOnly: true,
+  },
+  companion: {
+    label: "Plekt Companion",
+    description: "Connect the browser extension that sends Netflix and Prime Video watches",
+    panel: "tools",
+    subPanels: ["companion"],
     isDisplayOnly: true,
   },
   "one-time-imports": {
@@ -326,8 +333,8 @@ const SECTION_GROUPS = [
   {
     id: "connections",
     label: "Connections",
-    sections: ["trakt", "one-time-imports", "netflix-import", "seerr", "tautulli-live"],
-    displayOnly: ["trakt", "one-time-imports", "netflix-import", "seerr", "tautulli-live"],
+    sections: ["trakt", "companion", "one-time-imports", "netflix-import", "seerr", "tautulli-live"],
+    displayOnly: ["trakt", "companion", "one-time-imports", "netflix-import", "seerr", "tautulli-live"],
   },
   {
     id: "metadata",
@@ -384,7 +391,7 @@ const SECTION_GROUPS = [
 // Installation settings and maintenance stay with the install admin only.
 const USER_SETTINGS_SECTIONS = new Set([
   "account", "media-servers",
-  "trakt", "one-time-imports", "seerr", "sync-history", "changelog",
+  "trakt", "companion", "one-time-imports", "seerr", "sync-history", "changelog",
   "backup-local", "backup-remote", "restore-local", "restore-remote",
 ]);
 
@@ -415,7 +422,7 @@ function visibleSettingsSections(group) {
 const GROUP_DESCRIPTIONS = {
   general: "Account, diagnostics, and cache settings.",
   "media-servers": "Connect Plex, Emby, Jellyfin and Silo and configure webhooks.",
-  connections: "Connect Trakt, Simkl, Seerr or Tautulli, or import watch history.",
+  connections: "Connect Trakt, Simkl, Plekt Companion, Seerr or Tautulli, or import watch history.",
   metadata: "Configure TMDB, TVDB, Fanart.tv, and OMDb, and refresh cached metadata.",
   sync: "Run sync tools, choose what syncs, set sync rules, and see history.",
   backup: "Schedule local and remote backups of watch history and full Plekt data.",

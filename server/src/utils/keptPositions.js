@@ -5,10 +5,10 @@ import { isSameTitle } from "./leftOutTitles.js";
 import { PARTIAL_MIN_MS, partialIsCountable } from "./resumeAuthority.js";
 import { defaultProviderOps } from "./syncWizardProviderOps.js";
 
-// Titles the person is part way through on a server when the first sync reaches them. Marking such a title watched
-// clears its position there, so the first sync leaves it as it is. The row is finished (nothing to answer, sync is not
+// Titles the person is part way through on a server when the first sync, or a later Send watched to servers, reaches
+// them. Marking such a title watched clears its position there, so it is left as it is. The row is finished (nothing to answer, sync is not
 // held) and keeps this reason, so scheduled sync's repair of unplayed items leaves the title alone as well while the
-// position is still there. A watch from after the first sync goes everywhere as usual.
+// position is still there. A watch from after that transfer goes everywhere as usual.
 
 export { POSITION_KEPT };
 export const POSITION_KEPT_DETAIL = "Part watched on this server, so its position was kept and it was not marked watched there.";
@@ -44,10 +44,24 @@ export function createPositionReader(ops = defaultProviderOps, now = Date.now) {
 
 const keptRows = db.prepare("SELECT item_json FROM initial_sync_items WHERE job_id=? AND status='completed' AND json_extract(item_json,'$.reason')=?");
 
-/** The titles the first sync left part watched, one entry per server and title. Read once per repair pass. */
+// A later send has no job of its own. The titles it kept are stored beside the first sync's rows under this ID, so
+// backups and a history wipe cover them. The Initial sync page reads only its own job and never shows them.
+const SEND_JOB = "send-watched";
+const saveSendRow = db.prepare("INSERT OR REPLACE INTO initial_sync_items(job_id,destination,item_id,item_json,status,detail) VALUES(?,?,?,?,'completed',?)");
+const dropSendRow = db.prepare("DELETE FROM initial_sync_items WHERE job_id=? AND destination=? AND item_id=?");
+
+/** Send watched to servers finished one title: keep it in the list if its position was kept, take it off otherwise. */
+export function rememberSendOutcome(connectionId, row) {
+  if (row.status !== "completed") return;
+  const { status, detail, ...item } = row;
+  if (row.reason === POSITION_KEPT) saveSendRow.run(SEND_JOB, connectionId, row.id, JSON.stringify({ ...item, keptAt: Date.now() }), detail);
+  else dropSendRow.run(SEND_JOB, connectionId, row.id);
+}
+
+/** The titles the first sync and later sends left part watched. Read once per repair pass. */
 export function listKeptPositions(job = readInitialSyncHeader()) {
-  if (!job?.id) return [];
-  return keptRows.all(job.id, POSITION_KEPT).map((row) => ({ ...JSON.parse(row.item_json), firstSyncAt: Number(job.startedAt) || 0 }));
+  const read = (id) => keptRows.all(id, POSITION_KEPT).map((row) => JSON.parse(row.item_json));
+  return [...(job?.id ? read(job.id).map((row) => ({ ...row, keptAt: Number(job.startedAt) || 0 })) : []), ...read(SEND_JOB)];
 }
 
 /**
@@ -55,7 +69,7 @@ export function listKeptPositions(job = readInitialSyncHeader()) {
  * `media.watched_at` is Plekt's own date. A server that cannot be read now is left alone until the next check.
  */
 export async function serversWithoutKeptPosition(config, provider, media, { kept, targets = null, itemId = "", sourceConnectionId = "", reader = createPositionReader() }) {
-  const mine = kept.filter((row) => !(Date.parse(media.watched_at) > row.firstSyncAt)
+  const mine = kept.filter((row) => !(Date.parse(media.watched_at) > row.keptAt)
     && ((row.connectionId === sourceConnectionId && (row.itemIds || []).map(String).includes(String(itemId))) || isSameTitle(row, media)));
   const all = listEffectiveServerConnections(config, { provider }).map((conn) => conn.connectionId || `legacy:${provider}`);
   const protectedIds = new Set();

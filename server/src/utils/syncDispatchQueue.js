@@ -4,7 +4,6 @@ import { MEDIA_PROVIDERS } from "./connectionConfig.js";
 import { isAuthoritativeRestoreActive, loadMediaConfig } from "./configStore.js";
 import { getTrackerConnection } from "./trackerConnectionRepo.js";
 import { watchedPlayedSyncEnabled } from "./syncFlags.js";
-import { provenanceTelemetryLines } from "./watchProvenance.js";
 import { createLoopPause } from "./eventLoop.js";
 import { dispatchGroupsForRows, getCachedHistory, invalidateHistoryDerivedCaches, updateWatchSyncRetry, updateWatchTelemetry, upsertPlaystateForMediaSync } from "./dataRepo.js";
 import { db, getDataVersion } from "../db.js";
@@ -12,10 +11,11 @@ import { recordSyncHistory, isTargetSynced, parseDispatchTelemetry, mergeTargetT
 import { runWithConcurrency } from "./scheduledConcurrency.js";
 import { syncPendingTrackerWriteIntents } from "./trackerIntentWorker.js";
 import { trackerRetryRecordIds } from "./trackerWriteIntents.js";
-import { rewatchUnsentTraktRecordIds } from "./rewatchTrackerPolicy.js";
+import { rewatchPlayMarker, rewatchUnsentTraktRecordIds } from "./rewatchTrackerPolicy.js";
 import { leftOutForOlderWatch } from "./initialSyncStore.js";
+import { isManagedMovePaused, isWaitingDetail, managedMoveLeftOut } from "./managedProfilePause.js";
+import { closeWaitingLines, hasOwnLine } from "./managedProfileWaiting.js";
 import { canReceiveState } from "./syncRoles.js";
-import { trackerProviderIds } from "./trackers/registry.js";
 import { acquirePendingDispatch } from "./pendingDispatchGuard.js";
 import { createPerUserState } from "./perUserState.js";
 import { authorizeQueuedLibraryWatch } from "./queuedLibraryMonitoring.js";
@@ -97,18 +97,14 @@ export function getActiveTargetDescriptors(config) {
 // (not connected, echo suppressed), which never counts as needing a retry.
 const TRAKT_TRANSIENT_FAILURE = /failed with (?:429|5\d\d)\b|\(HTTP (?:429|5\d\d)\)|upstream request timed out|upstream request failed/i;
 
-export function traktRetryActive() {
-  return getTrackerConnection("trakt")?.status === "connected";
-}
-
 export function traktNeedsRetry(telemetry = "", source = "") {
   const parsed = parseDispatchTelemetry(telemetry);
   const src = String(source || parsed.origin || "").toLowerCase();
   if (src.includes("trakt")) return false;
   return parsed.targets.some((entry) => (
     entry.target === "trakt"
-    && ["error", "failed"].includes(entry.status)
-    && TRAKT_TRANSIENT_FAILURE.test(entry.detail)
+    && (["error", "failed"].includes(entry.status) ? TRAKT_TRANSIENT_FAILURE.test(entry.detail)
+      : entry.status === "pending" && isWaitingDetail(entry.detail))
   ));
 }
 
@@ -132,6 +128,8 @@ function descriptorNeedsSync(row, parsed, desc, source) {
   // connected carry no Silo line and stay with the initial outward sync.
   if (desc.target === "silo" && !parsed.targets.some((entry) => entry.target === "silo")) return false;
   const originConnectionId = String(row.source_connection_id || parsed.originConnectionId || "");
+  // A server signed in to by a managed-user move gets nothing from before the move ended, unless this change waited for it.
+  if (desc.connectionId && !hasOwnLine(parsed, desc) && managedMoveLeftOut(row.watched_at).includes(desc.connectionId)) return false;
   if (desc.connectionId) {
     return !isTargetSynced(parsed, desc.target, {
       source,
@@ -230,7 +228,7 @@ export async function syncPendingManualDispatches(config, loopStore, logger = co
   if (sweep.inFlight) return 0;
   sweep.inFlight = true;
   try {
-    if (isAuthoritativeRestoreActive()) return 0;
+    if (isAuthoritativeRestoreActive() || isManagedMovePaused()) return 0;
     if (!watchedPlayedSyncEnabled()) {
       logger("Pending watched dispatch sync is disabled.");
       return 0;
@@ -286,7 +284,7 @@ export async function syncPendingManualDispatches(config, loopStore, logger = co
     const dispatchGroups = cachedDispatchGroups(batchToRetry, rows);
     await runWithConcurrency(dispatchGroups, 6, async (group) => {
       for (const row of group.rows) {
-        if (isAuthoritativeRestoreActive()) return;
+        if (isAuthoritativeRestoreActive() || isManagedMovePaused()) return;
         const inFlightKey = String(row.id);
         const releasePendingDispatch = acquirePendingDispatch(inFlightKey);
         if (!releasePendingDispatch) continue;
@@ -316,6 +314,7 @@ export async function syncPendingManualDispatches(config, loopStore, logger = co
         },
         season: row.season == null ? undefined : Number(row.season),
         episode: row.episode == null ? undefined : Number(row.episode),
+        ...(isUnwatched ? {} : rewatchPlayMarker(row.id)),
       };
 
       const rowParsed = parseDispatchTelemetry(row);
@@ -348,7 +347,7 @@ export async function syncPendingManualDispatches(config, loopStore, logger = co
       const dispatchConfig = config.libraryMonitoring ? await loadMediaConfig() : config;
 
       logger(`Background Queue: retrying/dispatching sync for ${media.title} (${id})...`);
-      if (isAuthoritativeRestoreActive()) return;
+      if (isAuthoritativeRestoreActive() || isManagedMovePaused()) return;
       const stateMedia = { ...media, source: row.source || media.source };
       // A snapshot and its playstate promotion must stay together even when
       // another process handles a newer manual action at the same time.
@@ -367,11 +366,16 @@ export async function syncPendingManualDispatches(config, loopStore, logger = co
         details: `Outbound sync failed: ${error.message || String(error)}`,
         targetStates: [],
       }));
+      // Trakt no longer applies to a waiting row (disconnected, or the play came from it): close the line, or it waits forever.
+      if (retryTrakt && !isManagedMovePaused() && !(summary.targetStates || []).some((entry) => entry.target === "trakt")
+        && rowParsed.targets.some((entry) => entry.target === "trakt" && isWaitingDetail(entry.detail))) {
+        summary.targetStates = [...(summary.targetStates || []), { target: "trakt", status: "skipped", detail: "Not needed on Trakt" }];
+      }
       if (!stillCurrent()) continue; // never overwrite a newer row's telemetry
 
       // Merge new per-connection target outcomes into existing telemetry without
       // overwriting sibling connections of the same platform.
-      const merged = mergeTargetTelemetry(row, {
+      let merged = mergeTargetTelemetry(row, {
         origin: media.source,
         originConnectionId: row.source_connection_id || rowParsed.originConnectionId || "",
         originServerId: row.source_server_id || rowParsed.originServerId || "",
@@ -385,6 +389,10 @@ export async function syncPendingManualDispatches(config, loopStore, logger = co
         targets: summary.targetStates || [],
         retry: null,
       });
+
+      if (!isManagedMovePaused()) {
+        merged = closeWaitingLines(merged, summary.status, (target) => activeDescriptors.some((desc) => desc.target === target && descriptorNeedsSync(row, merged.structured, desc, dispatchSource)));
+      }
 
       const previousRetryCount = Number(row.sync_retry_count || 0);
       const allSyncedNow = (activeDescriptors.length > 0 || includeTrakt)

@@ -1,6 +1,6 @@
 import { buildAuthHeaders } from "./auth.js?v=2.7.1.2.0";
 import { state, elements } from "./state.js?v=2.7.1.2.0";
-import { escapeHtml, escapeAttribute, formatNumber, formatDate, csvRows, normalizeHeader, episodeCode } from "./utils.js?v=2.7.1.2.0";
+import { escapeHtml, formatNumber, formatDate, csvRows, normalizeHeader, episodeCode } from "./utils.js?v=2.7.1.2.0";
 import { initBackupTools } from "./tools-backups.js?v=2.7.1.2.0";
 import { initMaintenanceTools } from "./tools-maintenance.js?v=2.7.1.2.0";
 import { initHealthTools } from "./tools-health.js?v=2.7.1.2.0";

@@ -259,33 +259,6 @@ export function upsertSiloStateObservation(input = {}, opts = {}) {
   return getSiloStateObservation({ connectionId, siloServerId, profileId, contentId }, { db: database });
 }
 
-export function listSiloStateObservations(
-  { connectionId, siloServerId = null, profileId = null, mediaType = null, seriesId = null, libraryId = null, mediaKey = null, db: inputDb } = {},
-  opts = {},
-) {
-  const database = getDb(opts.db || inputDb);
-  const clauses = ["connection_id = ?"];
-  const params = [cleanText(connectionId)];
-  appendEqFilter(clauses, params, "silo_server_id", siloServerId);
-  appendEqFilter(clauses, params, "profile_id", profileId);
-  appendEqFilter(clauses, params, "media_type", mediaType);
-  appendEqFilter(clauses, params, "series_id", seriesId);
-  appendEqFilter(clauses, params, "library_id", libraryId);
-  appendEqFilter(clauses, params, "media_key", mediaKey);
-  return database.prepare(
-    `SELECT * FROM silo_state_observations WHERE ${clauses.join(" AND ")} ORDER BY observed_at DESC, content_id ASC`,
-  ).all(...params).map(hydrateObservation);
-}
-
-export function listSiloSeriesEpisodeObservations({ connectionId, siloServerId, profileId, seriesId, db: inputDb } = {}, opts = {}) {
-  const database = getDb(opts.db || inputDb);
-  return database.prepare(`
-    SELECT * FROM silo_state_observations
-    WHERE connection_id = ? AND silo_server_id = ? AND profile_id = ? AND series_id = ? AND media_type = 'episode'
-    ORDER BY COALESCE(season_number, -1) ASC, COALESCE(episode_number, -1) ASC, content_id ASC
-  `).all(cleanText(connectionId), cleanText(siloServerId), cleanText(profileId), cleanText(seriesId)).map(hydrateObservation);
-}
-
 export function listSiloInProgressObservations({ connectionId, siloServerId, profileId, db: inputDb } = {}, opts = {}) {
   const database = getDb(opts.db || inputDb);
   return database.prepare(`
@@ -378,12 +351,6 @@ export function updateSiloWritebackStatus(connectionId, { lastVerifiedAt, lastEr
     updatedAt: nullableText(updatedAt) || nowIso(),
   });
   return getSiloWritebackConfig(id, { includeSecret: false, db: database });
-}
-
-export function listSiloWritebackConfigSummaries({ db: inputDb = null } = {}) {
-  const database = getDb(inputDb);
-  return database.prepare("SELECT * FROM silo_writeback_configs ORDER BY updated_at DESC, connection_id ASC")
-    .all().map((row) => hydrateWritebackConfig(row, { includeSecret: false, database }));
 }
 
 // Outbound writeback deliveries

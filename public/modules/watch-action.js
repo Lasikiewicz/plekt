@@ -1,7 +1,6 @@
 import { state, elements } from "./state.js?v=2.7.1.2.0";
 import { escapeHtml, escapeAttribute, formatDate, toDateTimeInputValue, episodeCode, seasonLabel, formatSeasonTitle, formatTmdbDate, showEpisodeKey } from "./utils.js?v=2.7.1.2.0";
 import { buildAuthHeaders } from "./auth.js?v=2.7.1.2.0";
-import { isWatchedHistoryAction } from "./sync.js?v=2.7.1.2.0";
 import { mergeShowDetail } from "./explorer.js?v=2.7.1.2.0";
 import { dedupeMediaRecords } from "./media-records.js?v=2.7.1.2.0"; import { preflightEpisodeOrderAction } from "./episode-order.js?v=2.7.1.2.0";
 import { tvSeasonAvailability } from "./media-detail-shared.js?v=2.7.1.2.0";

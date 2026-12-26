@@ -278,18 +278,24 @@ test("the restore fence is checked immediately before a provider write, not for 
   assert.equal(fenceChecks, 1, "only the canonically watched candidate reaches the fence");
 });
 
-test("a large availability pass yields so timers and requests are not starved", async () => {
-  const items = Array.from({ length: 3000 }, (_, index) => embyEpisode({
+test("a large availability pass yields so timers and requests are not starved", async (t) => {
+  const items = Array.from({ length: 200 }, (_, index) => embyEpisode({
     Id: `emby-bulk-${index}`,
-    SeriesName: `Bulk Show ${index % 50}`,
+    SeriesName: `Bulk Show ${index % 20}`,
     ParentIndexNumber: 1,
     IndexNumber: index + 1,
     ProviderIds: { Imdb: `tt-bulk-episode-${index}` },
-    SeriesProviderIds: { Imdb: `tt-bulk-show-${index % 50}` },
+    SeriesProviderIds: { Imdb: `tt-bulk-show-${index % 20}` },
   }));
   let timerRuns = 0;
-  const interval = setInterval(() => { timerRuns += 1; }, 5);
-  const started = Date.now();
+  let fakeNow = Date.now();
+  // Advance Date.now() by 5ms per check so the 20ms yield slice deterministically
+  // fires regardless of how fast the host machine executes 200 lookups.
+  t.mock.method(Date, "now", () => {
+    fakeNow += 5;
+    return fakeNow;
+  });
+  const interval = setInterval(() => { timerRuns += 1; }, 1);
   try {
     await reconcileAvailableWatchedItems(embyConfig(), {
       clients: { emby: { fetch: async () => items } },
@@ -298,9 +304,7 @@ test("a large availability pass yields so timers and requests are not starved", 
   } finally {
     clearInterval(interval);
   }
-  const elapsed = Date.now() - started;
-  // Only meaningful when the pass is long enough to need a yield at all.
-  if (elapsed > 100) assert.ok(timerRuns > 0, `a ${elapsed} ms pass never let a timer run`);
+  assert.ok(timerRuns > 0, "availability pass never yielded to let a queued timer run");
 });
 
 test("Jellyfin episode with episode-level TVDB/IMDb ids (no SeriesProviderIds) is repaired once series ids resolve", async () => {

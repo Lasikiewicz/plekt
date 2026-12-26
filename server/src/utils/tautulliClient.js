@@ -1,5 +1,4 @@
-import { fetchWithTimeout } from "./outbound.js";
-import { normalizeHttpUrl, assertSafeOutboundUrl } from "./outbound.js";
+import { fetchWithTimeout, normalizeHttpUrl, assertSafeOutboundUrl } from "./outbound.js";
 
 export const TAUTULLI_MAX_HISTORY_ROWS = 50_000;
 export const TAUTULLI_PAGE_SIZE = 1_000;

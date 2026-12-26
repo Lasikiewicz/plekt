@@ -26,7 +26,41 @@ function createMockReqRes({ method = "GET", headers = {}, cookies = {} } = {}) {
   let statusCode = 200;
   const responseHeaders = {};
   const chunks = [];
+  const waiters = [];
   let isEnded = false;
+
+  const getOutput = () => chunks.join("");
+  const parseEvents = () => getOutput()
+    .split("\n\n")
+    .map((block) => block.split("\n").find((line) => line.startsWith("data:"))?.slice(5).trim())
+    .filter(Boolean)
+    .map((data) => JSON.parse(data));
+  const notifyWaiters = () => {
+    const out = getOutput();
+    for (let i = waiters.length - 1; i >= 0; i -= 1) {
+      if (waiters[i].predicate(out)) {
+        const [w] = waiters.splice(i, 1);
+        clearTimeout(w.timer);
+        w.resolve(out);
+      }
+    }
+  };
+  const waitFor = (predicate, timeoutMs = 4000) => {
+    const current = getOutput();
+    if (predicate(current)) return Promise.resolve(current);
+    return new Promise((resolve, reject) => {
+      const waiter = {
+        predicate,
+        resolve,
+        timer: setTimeout(() => {
+          const idx = waiters.indexOf(waiter);
+          if (idx >= 0) waiters.splice(idx, 1);
+          reject(new Error(`Timed out after ${timeoutMs}ms waiting for SSE output; got:\n${getOutput()}`));
+        }, timeoutMs),
+      };
+      waiters.push(waiter);
+    });
+  };
 
   const res = {
     statusCode: 200,
@@ -62,12 +96,14 @@ function createMockReqRes({ method = "GET", headers = {}, cookies = {} } = {}) {
     },
     write(chunk) {
       chunks.push(chunk);
+      notifyWaiters();
       return true;
     },
     end(chunk) {
       if (chunk) chunks.push(chunk);
       isEnded = true;
       res.writableEnded = true;
+      notifyWaiters();
       return this;
     },
     writableEnded: false,
@@ -91,7 +127,15 @@ function createMockReqRes({ method = "GET", headers = {}, cookies = {} } = {}) {
   req.once = (event, listener) => { req._listeners[event] = listener; };
   req.on = (event, listener) => { req._listeners[event] = listener; };
 
-  return { req, res, getOutput: () => chunks.join(""), getStatusCode: () => statusCode, getHeaders: () => responseHeaders };
+  return { req, res, getOutput, parseEvents, waitFor, getStatusCode: () => statusCode, getHeaders: () => responseHeaders };
+}
+
+async function waitUntil(predicate, timeoutMs = 4000, stepMs = 5) {
+  const deadline = Date.now() + timeoutMs;
+  while (!predicate()) {
+    if (Date.now() >= deadline) throw new Error(`Timed out after ${timeoutMs}ms waiting for condition`);
+    await new Promise((resolve) => setTimeout(resolve, stepMs));
+  }
 }
 
 test("liveUpdates rejects unauthorized requests", async () => {
@@ -140,8 +184,55 @@ test("liveUpdates establishes SSE stream and sends ready event", async () => {
   res.close();
 });
 
+test("liveUpdates shares one poll across connections and stops it after the last close", async (t) => {
+  const realSetInterval = globalThis.setInterval;
+  const realClearInterval = globalThis.clearInterval;
+  const polling = new Set();
+  t.mock.method(globalThis, "setInterval", (callback, delay, ...args) => {
+    const timer = realSetInterval(callback, delay, ...args);
+    if (delay === 250) polling.add(timer);
+    return timer;
+  });
+  t.mock.method(globalThis, "clearInterval", (timer) => {
+    polling.delete(timer);
+    return realClearInterval(timer);
+  });
+  const connect = () => createMockReqRes({ method: "GET", headers: { "x-api-key": AUTH.apiKey } });
+  const first = connect();
+  const second = connect();
+  t.after(() => { first.res.close(); second.res.close(); });
+  await Promise.all([handleLiveUpdates(first.req, first.res), handleLiveUpdates(second.req, second.res)]);
+  assert.equal(polling.size, 1);
+  assert.equal(first.getOutput(), second.getOutput());
+  first.res.close();
+  assert.equal(polling.size, 1);
+  bumpDataVersion();
+  await second.waitFor((out) => out.includes('"type":"history-version"'));
+  assert.doesNotMatch(first.getOutput(), /"type":"history-version"/);
+  assert.match(second.getOutput(), /"type":"history-version"/);
+  second.res.close();
+  assert.equal(polling.size, 0);
+});
+
+test("liveUpdates says when a restore or wipe changed everything, and not for one play", async () => {
+  const { withoutHistoryRowTriggers } = await import("../server/src/utils/bulkHistoryWrite.js");
+  const { req, res, parseEvents, waitFor } = createMockReqRes({ method: "GET", headers: { "x-api-key": AUTH.apiKey } });
+  const flags = () => parseEvents().filter((event) => event.type === "history-version").map((event) => event.everything);
+  try {
+    await handleLiveUpdates(req, res);
+    db.prepare("INSERT INTO watch_history (id, title, title_lower, media_type, watched_at, source, media_key, sync_action, created_at, updated_at) VALUES ('sse-one', 'One', 'one', 'movie', '2026-09-06T12:00:00.000Z', 'test', 'movie:1', 'watched', 1, 1)").run();
+    await waitFor(() => flags().length >= 1);
+    assert.deepEqual(flags(), [false]);
+    db.transaction(() => withoutHistoryRowTriggers(db, () => db.prepare("DELETE FROM watch_history").run())).immediate();
+    await waitFor(() => flags().includes(true));
+    assert.ok(flags().includes(true));
+  } finally {
+    res.close();
+  }
+});
+
 test("liveUpdates includes the changed media item in history version events", async () => {
-  const { req, res, getOutput } = createMockReqRes({
+  const { req, res, parseEvents, waitFor } = createMockReqRes({
     method: "GET",
     headers: { "x-api-key": AUTH.apiKey },
   });
@@ -155,12 +246,8 @@ test("liveUpdates includes the changed media item in history version events", as
       VALUES (?, ?, ?, 'episode', ?, 'test', 2, 1, ?, 'Ted', 'watched', ?, ?)
     `).run(id, "Ted - S02E01", "ted - s02e01", "2026-09-06T12:00:00.000Z", mediaKey, Date.now(), Date.now());
 
-    await new Promise((resolve) => setTimeout(resolve, 600));
-    const events = getOutput()
-      .split("\n\n")
-      .map((block) => block.split("\n").find((line) => line.startsWith("data:"))?.slice(5).trim())
-      .filter(Boolean)
-      .map((data) => JSON.parse(data));
+    await waitFor(() => parseEvents().some((event) => event.type === "history-version" && event.changes?.some((change) => change.mediaKey === mediaKey)));
+    const events = parseEvents();
     const historyEvent = events.find((event) => event.type === "history-version" && event.changes?.some((change) => change.mediaKey === mediaKey));
     assert.ok(historyEvent);
     assert.deepEqual(historyEvent.changes.find((change) => change.mediaKey === mediaKey), {
@@ -183,7 +270,7 @@ test("liveUpdates includes the changed media item in history version events", as
 });
 
 test("liveUpdates includes manual watch review changes without coalescing watch history", async () => {
-  const { req, res, getOutput } = createMockReqRes({
+  const { req, res, parseEvents, waitFor } = createMockReqRes({
     method: "GET",
     headers: { "x-api-key": AUTH.apiKey },
   });
@@ -207,12 +294,10 @@ test("liveUpdates includes manual watch review changes without coalescing watch 
     });
     reviewId = queued.review.id;
 
-    await new Promise((resolve) => setTimeout(resolve, 600));
-    const events = getOutput()
-      .split("\n\n")
-      .map((block) => block.split("\n").find((line) => line.startsWith("data:"))?.slice(5).trim())
-      .filter(Boolean)
-      .map((data) => JSON.parse(data));
+    await waitFor(() => parseEvents().some((event) => event.type === "history-version" && event.changes?.some(
+      (change) => change.sourceTable === "manual_watch_reviews" && change.recordId === reviewId,
+    )));
+    const events = parseEvents();
     const historyEvent = events.find((event) => event.type === "history-version" && event.changes?.some(
       (change) => change.sourceTable === "manual_watch_reviews" && change.recordId === reviewId,
     ));
@@ -229,67 +314,60 @@ test("liveUpdates includes manual watch review changes without coalescing watch 
 });
 
 test("liveUpdates broadcasts history version changes", async () => {
-  const { req, res, getOutput } = createMockReqRes({
+  const { req, res, waitFor } = createMockReqRes({
     method: "GET",
     headers: { "x-api-key": AUTH.apiKey },
   });
 
-  await handleLiveUpdates(req, res);
-
-  // Bump data version
-  const newVersion = bumpDataVersion();
-
-  // Allow the interval check (250ms) to trigger
-  await new Promise((resolve) => setTimeout(resolve, 600));
-
-  const output = getOutput();
-  assert.ok(output.includes(`"type":"history-version"`));
-  assert.ok(output.includes(`"version":${newVersion + getProgressVersion()}`));
-
-  res.close();
+  try {
+    await handleLiveUpdates(req, res);
+    const newVersion = bumpDataVersion();
+    const output = await waitFor((out) => out.includes(`"type":"history-version"`));
+    assert.ok(output.includes(`"type":"history-version"`));
+    assert.ok(output.includes(`"version":${newVersion + getProgressVersion()}`));
+  } finally {
+    res.close();
+  }
 });
 
 test("liveUpdates broadcasts Up Next cache version changes", async () => {
-  const { req, res, getOutput } = createMockReqRes({
+  const { req, res, waitFor } = createMockReqRes({
     method: "GET",
     headers: { "x-api-key": AUTH.apiKey },
   });
 
-  await handleLiveUpdates(req, res);
-  const newVersion = bumpUpNextVersion();
-  await new Promise((resolve) => setTimeout(resolve, 600));
-
-  const output = getOutput();
-  assert.ok(output.includes('"type":"up-next-version"'));
-  assert.ok(output.includes('"upNextVersion":' + newVersion));
-  res.close();
+  try {
+    await handleLiveUpdates(req, res);
+    const newVersion = bumpUpNextVersion();
+    const output = await waitFor((out) => out.includes('"type":"up-next-version"'));
+    assert.ok(output.includes('"type":"up-next-version"'));
+    assert.ok(output.includes('"upNextVersion":' + newVersion));
+  } finally {
+    res.close();
+  }
 });
 
 test("liveUpdates broadcasts background sync progress", async () => {
-  const { req, res, getOutput } = createMockReqRes({
+  const { req, res, waitFor } = createMockReqRes({
     method: "GET",
     headers: { "x-api-key": AUTH.apiKey },
   });
 
-  await handleLiveUpdates(req, res);
-
-  // Update runtime state with sync progress
-  await setRuntimeState({ backgroundSyncProgressOwners: null, backgroundSyncProgress: { total: 50, completed: 25, updatedAt: Date.now() } });
-
-  // Allow the sync progress interval check (1000ms) to trigger
-  await new Promise((resolve) => setTimeout(resolve, 1300));
-
-  const output = getOutput();
-  assert.ok(output.includes(`"type":"sync-progress"`));
-  assert.ok(output.includes(`"total":50`));
-  assert.ok(output.includes(`"completed":25`));
-
-  res.close();
+  try {
+    await handleLiveUpdates(req, res);
+    await setRuntimeState({ backgroundSyncProgressOwners: null, backgroundSyncProgress: { total: 50, completed: 25, updatedAt: Date.now() } });
+    const output = await waitFor((out) => out.includes(`"type":"sync-progress"`) && out.includes(`"completed":25`));
+    assert.ok(output.includes(`"type":"sync-progress"`));
+    assert.ok(output.includes(`"total":50`));
+    assert.ok(output.includes(`"completed":25`));
+  } finally {
+    res.close();
+  }
 });
 
 test("liveUpdates broadcasts retry-all background job progress", async () => {
   const job = enqueueBackgroundJob("retry_all_sync_activity", {}, Date.now());
-  const { req, res, getOutput } = createMockReqRes({
+  const { req, res, getOutput, parseEvents, waitFor } = createMockReqRes({
     method: "GET",
     headers: { "x-api-key": AUTH.apiKey },
   });
@@ -301,14 +379,11 @@ test("liveUpdates broadcasts retry-all background job progress", async () => {
 
     appendBackgroundJobLog(job.id, "Found 2 failed items to retry.");
     appendBackgroundJobLog(job.id, "[1/2] Reacher - S04E03: success [activityId=retry-sse-1]");
-    await new Promise((resolve) => setTimeout(resolve, 600));
-
-    const events = getOutput()
-      .split("\n\n")
-      .map((block) => block.split("\n").find((line) => line.startsWith("data:"))?.slice(5).trim())
-      .filter(Boolean)
-      .map((data) => JSON.parse(data));
-    assert.ok(events.some((event) => event.type === "sync-progress"
+    await waitFor(() => parseEvents().some((event) => event.type === "sync-progress"
+      && event.syncLabel === "Retrying failed sync items"
+      && event.syncTotal === 2
+      && event.syncCompleted === 1));
+    assert.ok(parseEvents().some((event) => event.type === "sync-progress"
       && event.syncLabel === "Retrying failed sync items"
       && event.syncTotal === 2
       && event.syncCompleted === 1));
@@ -332,7 +407,7 @@ test("liveUpdates reports an active onboarding import even without dispatch coun
     },
   });
 
-  const { req, res, getOutput } = createMockReqRes({
+  const { req, res, getOutput, waitFor } = createMockReqRes({
     method: "GET",
     headers: { "x-api-key": AUTH.apiKey },
   });
@@ -349,9 +424,9 @@ test("liveUpdates reports an active onboarding import even without dispatch coun
         trackers: originalOnboarding.backgroundImports.trackers,
       },
     });
-    await new Promise((resolve) => setTimeout(resolve, 600));
-    assert.ok(getOutput().includes('"type":"sync-progress"'));
-    assert.ok(getOutput().includes('"active":false'));
+    const output = await waitFor((out) => out.includes('"type":"sync-progress"') && out.includes('"active":false'));
+    assert.ok(output.includes('"type":"sync-progress"'));
+    assert.ok(output.includes('"active":false'));
   } finally {
     res.close();
     saveOnboardingState(originalOnboarding);
@@ -376,7 +451,7 @@ test("liveUpdates exposes a persisted restore blocker as sync attention", async 
     },
     syncAttentionSkips: {},
   });
-  const { req, res, getOutput } = createMockReqRes({
+  const { req, res, getOutput, waitFor } = createMockReqRes({
     method: "GET",
     headers: { "x-api-key": AUTH.apiKey },
   });
@@ -393,8 +468,8 @@ test("liveUpdates exposes a persisted restore blocker as sync attention", async 
       restoreSyncResult: { success: true, completedWithSkippedIssues: true },
       syncAttentionSkips: {},
     });
-    await new Promise((resolve) => setTimeout(resolve, 600));
-    assert.ok(getOutput().includes('"syncAttentionStatus":"clear"'));
+    const output = await waitFor((out) => out.includes('"syncAttentionStatus":"clear"'));
+    assert.ok(output.includes('"syncAttentionStatus":"clear"'));
   } finally {
     res.close();
     await setRuntimeState({
@@ -423,19 +498,19 @@ test("liveUpdates recovers and broadcasts idle after an interrupted sync heartbe
     headers: { "x-api-key": AUTH.apiKey },
   });
 
-  await handleLiveUpdates(req, res);
-  await new Promise((resolve) => setTimeout(resolve, 600));
-
-  const output = getOutput();
-  assert.ok(output.includes('"type":"ready"'));
-  assert.ok(output.includes('"syncTotal":0'));
-  assert.ok(output.includes('"syncCompleted":0'));
-  const runtime = await loadRuntimeState();
-  assert.equal(runtime.backgroundSyncProgress.total, 0);
-  assert.equal(runtime.backgroundSyncProgress.completed, 0);
-  assert.ok(runtime.backgroundSyncProgress.recoveredAt > 0);
-
-  res.close();
+  try {
+    await handleLiveUpdates(req, res);
+    const output = getOutput();
+    assert.ok(output.includes('"type":"ready"'));
+    assert.ok(output.includes('"syncTotal":0'));
+    assert.ok(output.includes('"syncCompleted":0'));
+    const runtime = await loadRuntimeState();
+    assert.equal(runtime.backgroundSyncProgress.total, 0);
+    assert.equal(runtime.backgroundSyncProgress.completed, 0);
+    assert.ok(runtime.backgroundSyncProgress.recoveredAt > 0);
+  } finally {
+    res.close();
+  }
 });
 
 test("client live-updates parses SSE stream and invokes callbacks", async () => {
@@ -466,7 +541,7 @@ test("client live-updates parses SSE stream and invokes callbacks", async () => 
       onSyncProgress: (prog) => { receivedProgress = prog; },
     });
 
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await waitUntil(() => receivedVersion === 2 && receivedProgress?.completed === 4);
 
     assert.equal(receivedVersion, 2);
     assert.deepEqual(receivedChanges, [{ mediaKey: "episode:2:1:tvdb:404604", sourceTable: "watch_history", changeKind: "upsert" }]);
@@ -493,7 +568,7 @@ test("client live-updates forwards active sync labels", async () => {
       authHeaders: () => ({}),
       onSyncProgress: (progress) => { receivedProgress = progress; },
     });
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await waitUntil(() => receivedProgress !== null);
     assert.deepEqual(receivedProgress, { total: 0, completed: 0, active: true, label: "Importing" });
   } finally {
     stopLiveUpdates();
@@ -517,7 +592,7 @@ test("client live-updates forwards sync attention summaries", async () => {
       authHeaders: () => ({}),
       onSyncAttention: (attention) => { receivedAttention = attention; },
     });
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await waitUntil(() => receivedAttention !== null);
     assert.deepEqual(receivedAttention, { count: 2, status: "attention" });
   } finally {
     stopLiveUpdates();
@@ -543,7 +618,7 @@ test("client applies reconnect progress before reacting to its newer version", a
       onSyncProgress: (progress) => calls.push(`progress:${progress.completed}/${progress.total}`),
       onHistoryVersion: (version) => calls.push(`version:${version}`),
     });
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await waitUntil(() => calls.length === 3);
     assert.deepEqual(calls, ["progress:0/0", "progress:4/12", "version:2"]);
   } finally {
     stopLiveUpdates();
@@ -571,7 +646,7 @@ test("client live-updates separates standalone and history-paired Up Next change
       onUpNextVersion: (version, details) => upNextCalls.push({ version, ...details }),
       onHistoryVersion: (version) => { historyCall = version; },
     });
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await waitUntil(() => upNextCalls.length === 3 && historyCall === 2);
     assert.deepEqual(upNextCalls, [
       { version: 2, initial: true, pairedWithHistory: false },
       { version: 3, initial: false, pairedWithHistory: false },
@@ -613,12 +688,12 @@ test("client live-updates does not occupy a connection while the tab is hidden",
 
   try {
     startLiveUpdates({ authHeaders: () => ({}) });
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise((resolve) => setImmediate(resolve));
     assert.equal(fetchCount, 0);
 
     Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
     visibilityListener();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await waitUntil(() => fetchCount === 1);
     assert.equal(fetchCount, 1);
   } finally {
     stopLiveUpdates();
@@ -660,7 +735,7 @@ test("client live-updates marks a newer version on a reconnect ready event", asy
       authHeaders: () => ({}),
       onHistoryVersion: (version, { changes, reconnect }) => calls.push({ version, changes: changes.length, reconnect }),
     });
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await waitUntil(() => calls.length === 2);
     assert.deepEqual(calls, [
       { version: 2, changes: 1, reconnect: false },
       { version: 3, changes: 0, reconnect: true },
@@ -690,7 +765,7 @@ test("client live-updates drops a silent stream and reconnects to catch up", asy
       stallCheckMs: 10,
       onHistoryVersion: (version, { reconnect }) => calls.push({ version, reconnect }),
     });
-    await new Promise((resolve) => setTimeout(resolve, 1300));
+    await waitUntil(() => fetchCount >= 2 && calls.length >= 1);
     assert.equal(fetchCount >= 2, true);
     assert.deepEqual(calls[0], { version: 5, reconnect: true });
   } finally {
@@ -713,7 +788,7 @@ test("liveUpdates emits descriptive fields for active initial watch-state sync a
   });
   assert.equal(claim.ok, true);
 
-  const { req, res, getOutput } = createMockReqRes({
+  const { req, res, parseEvents, waitFor } = createMockReqRes({
     method: "GET",
     headers: { "x-api-key": AUTH.apiKey },
   });
@@ -721,17 +796,13 @@ test("liveUpdates emits descriptive fields for active initial watch-state sync a
   try {
     await handleLiveUpdates(req, res);
     appendMediaForceSyncActivity(activityId, "Marked 12 movies watched on Silo");
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    await waitFor(() => parseEvents().some((event) => event.type === "sync-progress" && event.syncOperationDetail === "Marked 12 movies watched on Silo"));
 
     finishMediaForceSyncActivity(activityId, { ok: true });
     await releaseSyncOperation({ kind: SYNC_OPERATION_FORCE, ownerId: activityId, activeField: "forceSyncActive" });
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    await waitFor(() => parseEvents().some((event) => event.type === "sync-progress" && event.syncActive === false));
 
-    const events = getOutput()
-      .split("\n\n")
-      .map((block) => block.split("\n").find((line) => line.startsWith("data:"))?.slice(5).trim())
-      .filter(Boolean)
-      .map((data) => JSON.parse(data));
+    const events = parseEvents();
 
     const ready = events.find((event) => event.type === "ready");
     assert.equal(ready?.syncActive, true);
@@ -769,7 +840,7 @@ test("liveUpdates emits descriptive fields for active initial watch-state sync a
         authHeaders: () => ({}),
         onSyncProgress: (progress) => received.push(progress),
       });
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await waitUntil(() => received.length >= 2);
       assert.equal(received[0]?.operationTitle, "Sending Plekt watch state to Silo");
       assert.equal(received[0]?.operationDetail, "Operation started.");
       assert.equal(received[0]?.targetPath, "/settings/media-servers");

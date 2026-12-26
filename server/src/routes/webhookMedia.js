@@ -1,5 +1,4 @@
 import { readFormData, readJson, readRawText } from "../utils/requestBody.js";
-import { setJellyfinApiKey } from "../utils/jellyfinAuth.js";
 import { parseCustomWebhook, parseEmbyWebhook, parseJellyfinWebhook, parsePlexWebhook } from "../utils/parsers.js";
 
 function imagePath(path, params = {}) {
@@ -16,10 +15,6 @@ function imagePath(path, params = {}) {
   }
 }
 
-function trimTrailingSlash(value = "") {
-  return String(value || "").replace(/\/+$/, "");
-}
-
 function posterPathFromMedia(media = {}) {
   if (media.posterUrl) return media.posterUrl;
   if (media.source === "plex" && media.poster?.path) return imagePath(media.poster.path);
@@ -27,49 +22,6 @@ function posterPathFromMedia(media = {}) {
     return imagePath(`/Items/${encodeURIComponent(media.poster.itemId)}/Images/Primary`, { tag: media.poster.tag });
   }
   return "";
-}
-
-function configForPosterSource(config = {}, source = "") {
-  const key = String(source || "").toLowerCase();
-  if (key.includes("plex")) return { ...config.plex, source: "plex" };
-  if (key.includes("emby")) return { ...config.emby, source: "emby" };
-  if (key.includes("jellyfin")) return { ...config.jellyfin, source: "jellyfin" };
-  return {};
-}
-
-function configuredPosterUrl(path = "", source = "", config = {}) {
-  const raw = String(path || "").trim();
-  const server = configForPosterSource(config, source);
-  const baseUrl = String(server.baseUrl || server.url || "").trim().replace(/\/+$/, "");
-  if (!raw || !baseUrl) return "";
-
-  try {
-    const url = new URL(raw, `${baseUrl}/`);
-    if (server.source === "plex" && (server.token || server.apiKey)) {
-      url.searchParams.set("X-Plex-Token", server.token || server.apiKey);
-    }
-    if (server.source === "emby" && (server.apiKey || server.api_key)) {
-      url.searchParams.set("api_key", server.apiKey || server.api_key);
-    }
-    if (server.source === "jellyfin") setJellyfinApiKey(url, server);
-    return url.toString();
-  } catch (error) {
-    return "";
-  }
-}
-
-function isHttpsUrl(value = "") {
-  return /^https:\/\//i.test(String(value || "").trim());
-}
-
-function isHttpUrl(value = "") {
-  return /^http:\/\//i.test(String(value || "").trim());
-}
-
-function isCachedStorageUrl(value = "") {
-  const raw = String(value || "").trim();
-  // Locally cached artwork is served from /media/posters or /media/backdrops.
-  return raw.startsWith("/media/posters/") || raw.startsWith("/media/backdrops/");
 }
 
 function parseJsonWebhookBody(json) {

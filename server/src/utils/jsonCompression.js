@@ -22,16 +22,6 @@ export function toCompressedJson(value, { minBytes = DEFAULT_MIN_BYTES, level = 
   return compressed.length < rawBytes ? compressed : text;
 }
 
-export function decompressJsonText(value) {
-  if (value == null) return null;
-  if (Buffer.isBuffer(value)) {
-    return isGzipBuffer(value)
-      ? zlib.gunzipSync(value).toString("utf8")
-      : value.toString("utf8");
-  }
-  return typeof value === "string" ? value : JSON.stringify(value);
-}
-
 export function parseCompressedJson(value, fallback = null) {
   if (value == null) return fallback;
   if (Buffer.isBuffer(value)) {

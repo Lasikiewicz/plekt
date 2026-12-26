@@ -22,11 +22,21 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `card-art.js`: ART_RETRY_DELAYS_MS, artKey, cardArtAttribute, mediaArtKey, observeCardArtwork and 1 more
 - `cast-disclosure.js`: CAST_STEP, renderCastActor
 - `changelog-channels.js`: OFFICIAL_LINKS, baseVersionOf, bindChangelogChannelTabs, defaultChangelogChannel, developVersionForBuild and 11 more
+- `companion-review-confirm.js`: openCompanionConfirmDialog
+- `companion-review-episodes.js`: dayText, numberRuns, seasonsToOpen, showEpisodesHtml, watchedOn
+- `companion-review-issues.js`: FILTERS, cardIssues, code, filterOf, hasUsableReportedDate and 6 more
+- `companion-review-match.js`: companionRequest, openCompanionMatchDialog, openCompanionSeasonDialog
+- `companion-review-nav.js`: loadCompanionReviewSummary, setCompanionReviewCount
+- `companion-review-progress.js`: importActive, importProgressHtml
+- `companion-review-suggestions.js`: filterEpisodes, levenshtein, normalizeEpisodeText, scoreSegmentMatch, splitEpisodeSegments and 1 more
+- `companion-review-view.js`: entryCount, groupHtml, groupReviewItems, isUnidentified, itemLabel and 9 more
+- `companion-review.js`: initCompanionReview, loadCompanionReview, renderCompanionReviewPage, startCompanionReviewPage, stopCompanionReviewPage
+- `companion-settings.js`: companionAddress, companionBrowserHtml, companionServicesHtml, initCompanionSettings
 - `connection-check.js`: notWorking, rememberResult, saveCheckedConfig, serviceStatus, testConnectionById and 1 more
 - `dashboard-date-burst-card.js`: RESULT_VISIBLE_MS, dateBurstHtml, dateBurstModel, formatBurstDay, sourceLabel and 2 more
 - `dashboard-import-card.js`: importCardHtml, importCardModel, renderImportCard, startImportCard, stopImportCard
 - `dashboard-modern.js`: bindDashboardRuns, closeDashboardCompactCards, createDashboardHistoryLiveRefresh, dashboardTvRowUnits, isDashboardRowCompact and 5 more
-- `dashboard.js`: dedupePlaybackProgress, getRowFitLimit, initDashboard, loadPartWatched, mergeDashboardHistoryEntries and 15 more
+- `dashboard.js`: dedupePlaybackProgress, getRowFitLimit, initDashboard, loadPartWatched, mergeDashboardHistoryEntries and 14 more
 - `discover.js`: dontRecommendDiscoverItem, initDiscover, loadDiscover, renderDiscover, resetDiscover
 - `dropped-title-views.js`: fetchDroppedTitles, filterDroppedTitles, renderDroppedShowCard, renderDroppedStats, renderDroppedView
 - `dropped-titles.js`: droppedTitleActionHtml, handleDroppedTitleAction, isDroppedUnDropBusy, loadDroppedTitleState, loadDroppedTitleStates
@@ -35,7 +45,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `edit-dialogs.js`: apiUpdateWatch, applyArtworkToLocalWatchRecords, applyWatchedAtToLocalWatchRecord, editDateOptionsFromButton, episodeTimingFromButton and 11 more
 - `edit-matches.js`: fixMatchSearchTitle, hasProviderSplitConflict, isProviderSplitMatch, openFixMatchDialog, openMergeShowDialog and 2 more
 - `edit-watch-dates.js`: applyWatchedAtToLocalWatchRecord, editDateOptionsFromButton, episodeTimingFromButton, fullShowWatchedRows, openEditDateDialog and 2 more
-- `episode-order-conflict.js`: renderEpisodeOrderConflict, renderEpisodeOrderConflictGroup
+- `episode-order-conflict.js`: renderEpisodeOrderConflictGroup
 - `episode-order.js`: episodeOrderButtonHtml, episodeReviewNoticeHtml, initEpisodeOrder, preflightEpisodeOrderAction
 - `episode-progress-clear.js`: clearEpisodeProgress
 - `explorer-page-cache.js`: cachedExplorerPage, clearPersistentExplorerPageCache, historyVersionFromRows, isStaleExplorerPage, rememberExplorerPage
@@ -43,38 +53,40 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `explorer-shows.js`: cachedShowDetail, cachedShowDetailMiss, currentExplorerSort, currentExplorerView, firstAlphaLetter and 15 more
 - `explorer.js`: FILMOGRAPHY_PAGE_SIZE, applyListHeaderSort, cachedShowDetail, cachedShowDetailMiss, currentExplorerSort and 52 more
 - `full-sync-episode-order.js`: episodeOrderExplanation, episodeOrderPanelHtml, keepChoiceLabel, switchChoiceLabel, switchConfirmCopy and 1 more
-- `full-sync-indicator.js`: FULL_SYNC_PATH, FULL_SYNC_STAGE_LABELS, fullSyncStatusText, isFullSyncChecking, loadFullSyncRuns and 7 more
+- `full-sync-indicator.js`: FULL_SYNC_STAGE_LABELS, isFullSyncChecking, loadFullSyncRuns, onFullSyncChecking, onFullSyncRuns and 4 more
 - `full-sync-issues-view.js`: summaryIssuesHtml
 - `full-sync-model.js`: buildScopeDraft, cancelledRunToDiscard, couldntMatchInfo, effectiveRun, fullSyncIndicatorState and 8 more
 - `full-sync-poller.js`: POLL_BASE_MS, POLL_MAX_MS, backoffDelay, createRunPoller
 - `full-sync-push-view.js`: pushProgressHtml, serverProgress
 - `full-sync-review-view.js`: pushToApprove, pushWriteTotals, pushWritesHtml, reviewSummaryHtml
-- `full-sync-wizard-render.js`: APPROVAL_STAGES, PAGE_SIZE, STEP_STAGES, TRACKERS_ENABLED, WIZARD_STEPS and 50 more
+- `full-sync-wizard-render.js`: APPROVAL_STAGES, PAGE_SIZE, STEP_STAGES, TRACKERS_ENABLED, WIZARD_STEPS and 48 more
 - `full-sync-wizard.js`: initFullSyncWizard
 - `get-watched.js`: createGetWatchedPanel, getWatchedMarkup, getWatchedText, initGetWatched
-- `help-content.js`: SILO_MAPPING_NOTICE, adminTokenGuide, buildWebhookUrl, cronSyncGuide, embyAccountGuide and 17 more
+- `help-content.js`: SILO_MAPPING_NOTICE, adminTokenGuide, buildWebhookUrl, embyAccountGuide, embyCredentialGuide and 14 more
 - `history-day-view.js`: renderHistoryDayGroups
 - `history-page.js`: invalidateHistoryPageSnapshots, loadHistoryPage, resetHistoryPage, syncHistoryPageScope
 - `history-poster-overlay.js`: historyPosterOverlay
 - `images.js`: batchedFallbackPosterUrl, bestTmdbLogo, bindPosterImageErrorHandler, cachedPosterLookup, clearPersistentPosterLookupCache and 24 more
 - `initial-sync-left-out.js`: handleLeftOutClick, heldTitlesMarkup, leftOutChoiceMarkup, refreshHeldTitleLists
 - `initial-sync-page.js`: initInitialSyncPage, loadInitialSyncPage, renderInitialSyncPage, startInitialSyncPage, stopInitialSyncPage
-- `initial-sync.js`: ACTIVE_INITIAL_SYNC_STATUSES, INITIAL_SYNC_RESULTS_PATH, VISIBLE_INITIAL_SYNC_STATUSES, applyInitialSyncSummary, beginInitialSyncSave and 32 more
+- `initial-sync.js`: ACTIVE_INITIAL_SYNC_STATUSES, INITIAL_SYNC_RESULTS_PATH, applyInitialSyncSummary, beginInitialSyncSave, clearInitialSyncMatches and 30 more
 - `install-check.js`: initInstallCheck
 - `legacy-image-banner.js`: renderLegacyImageBanner
-- `library-monitoring.js`: formatLibraryDisambiguator, formatLibraryTypeLabel, formatManualWatchReviewBlockCopy, formatUnselectedBannerCopy, libraryMonitoringNeedsAttention and 8 more
+- `library-monitoring.js`: formatLibraryDisambiguator, formatLibraryTypeLabel, formatManualWatchReviewBlockCopy, formatUnselectedBannerCopy, libraryMonitoringNeedsAttention and 7 more
 - `live-updates.js`: startLiveUpdates, stopLiveUpdates
 - `logs-viewer.js`: createLogsViewer, filterLogLines
 - `logs.js`: DEBUG_LOGS_KEY, MAX_DEBUG_LOGS, appendDebugLog, clearDebugLogs, clearDiagnosticLogs and 7 more
-- `manual-watch-review-bulk.js`: BULK_REVIEW_BATCH_CAP, DEFAULT_BULK_REVIEW_MODE, buildBulkConfirmItems, bulkDismissConfirmation, bulkItemDecision and 31 more
+- `managed-move-panel.js`: initManagedMovePanel, renderManagedMovePanel
+- `managed-move-view.js`: DATE_WARNING, behindRows, leftBehindCount, offeredServers, placesLine and 7 more
+- `manual-watch-review-bulk.js`: BULK_REVIEW_BATCH_CAP, DEFAULT_BULK_REVIEW_MODE, buildBulkConfirmItems, bulkDismissConfirmation, bulkItemDecision and 29 more
 - `manual-watch-review.js`: buildManualWatchReviewEpisodeCatalog, filterManualWatchReviews, groupManualWatchReviews, groupReviewsByEpisode, groupReviewsBySeason and 16 more
 - `media-card.js`: mediaCardHref, normalizeMediaCardRecord, renderMediaCard
 - `media-detail-context.js`: authHeaders, bumpMediaRenderToken, clearMediaDetailState, closeDebugModal, closeMediaDetail and 25 more
 - `media-detail-events.js`: applyLiveHistoryChanges, attachMediaDetailEvents, handleMediaDetailClick, initMediaDetailEvents, refreshActiveDetailView
 - `media-detail-movie.js`: fetchWatchedMovieByTmdb, openMovieImmersiveModalByTmdbId, patchMovieWatchedState, renderMovieImmersiveModalContent, syncMovieWatchActionControls and 1 more
-- `media-detail-shared.js`: episodeResolutionPillHtml, fetchSeerrMediaStatus, hydrateMediaAppLinks, initialMediaAppLinksContent, markDetailPrimaryReady and 29 more
+- `media-detail-shared.js`: episodeResolutionPillHtml, fetchSeerrMediaStatus, hydrateMediaAppLinks, initialMediaAppLinksContent, markDetailPrimaryReady and 26 more
 - `media-detail-show.js`: ensureAllShowEpisodeDetailsForWatch, mergeShowWithLoadedHistory, openShowImmersiveModalByTitle, openShowImmersiveModalByTmdbId, openShowImmersiveModalByTvdbId and 9 more
-- `media-detail.js`: clearMediaDetailState, closeDebugModal, closeMediaDetail, closeMediaInfoModal, ensureAllShowEpisodeDetailsForWatch and 33 more
+- `media-detail.js`: clearMediaDetailState, closeDebugModal, closeMediaDetail, closeMediaInfoModal, ensureAllShowEpisodeDetailsForWatch and 32 more
 - `media-info-summary.js`: auditEventsForRecord, infoSyncSummary, infoSyncTargetStates, infoWatchDetails, mediaInfoGlanceEntries and 1 more
 - `media-lightbox.js`: initMediaLightbox
 - `media-person.js`: closePersonProfile, findLibraryItem, hydratePersonFilmographyWatchStatuses, initMediaPerson, libraryTvWatchProgress and 2 more
@@ -100,13 +112,13 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `playlist-rule-editor.js`: bindRuleEditor, choiceCardHtml, readRuleFromForm, ruleEditorHtml
 - `playlist-rules.js`: APP_LABELS, LANGUAGES, LANGUAGE_NAMES, ORDER_LABELS, SOURCE_LABELS and 11 more
 - `playlists.js`: PLAYLIST_PROVIDER_LABELS, bindPlaylistDragAndDrop, handlePlaylistClick, initPlaylists, openAddToListDialog and 15 more
-- `plex-history-policy.js`: PLEX_HISTORICAL_SYNC_CHOICES, PLEX_HISTORICAL_SYNC_HELP_HTML, PLEX_HISTORICAL_SYNC_LABEL, PLEX_HISTORICAL_SYNC_OFF_CONSEQUENCES, PROVIDER_DATE_NOTE_HTML and 4 more
+- `plex-history-policy.js`: PLEX_HISTORICAL_SYNC_CHOICES, PLEX_HISTORICAL_SYNC_HELP_HTML, PLEX_HISTORICAL_SYNC_LABEL, PROVIDER_DATE_NOTE_HTML, mergeProviderOutcomes and 2 more
 - `plex-shares.js`: collectShareConnectionPatches, isPlexMainConnection, isPlexShareConnection, monitoredLibraryNames, plexAccountConnected and 8 more
 - `plugin-update-notice.js`: PLUGIN_UPDATE_GUIDE_URL, feedDeliveryStatus, loadPluginUpdates, onPluginStatusChange, pluginRecheckMessage and 7 more
 - `poster-menu.js`: closePosterOverflowMenu, forwardPosterDetailAction, initPosterOverflowMenu, setPosterOverflowMenuActionPending
 - `rating-sync-settings.js`: applyRatingSyncConfig, initRatingSyncSettings, refreshRatingSyncStatus, resumeRatingSyncSettings, runRatingSyncNow and 1 more
 - `review-card-exit.js`: animateReviewCardOut, cancelReviewCardExit
-- `rewatch-dialog.js`: REWATCH_START_WARNING, cachedActiveRewatchSummary, episodeCardMenuHtml, fillRewatchSlots, loadRewatchStatus and 6 more
+- `rewatch-dialog.js`: REWATCH_START_WARNING, episodeCardMenuHtml, fillRewatchSlots, loadRewatchStatus, replaceEpisodeCard and 5 more
 - `rewatch-server-labels.js`: connectionDisplayName, serverLabel, serverLabels
 - `route-modules.js`: DETAIL_ROUTE_MODULES, SETTINGS_ROUTE_MODULES, SHELL_ROUTE_MODULES, STATUS_ROUTE_MODULES, WATCH_ROUTE_MODULES and 14 more
 - `season-card-sizes.js`: watchSeasonCardSizes
@@ -119,11 +131,10 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `settings-anchors.js`: NESTED_ANCHOR_SECTIONS, currentSettingsAnchor
 - `settings-events.js`: initSettingsEvents, loadSettingsUsers
 - `settings-servers.js`: PLEX_REAUTH_HELP_HTML, addServerItems, connectJellyfinAccount, connectPlexAccount, connectSiloServer and 13 more
-- `settings-services.js`: SEASON_SOURCE_FIELD, SERVICE_DEFS, applyConfigToSettingsUi, initSettingsServices, mountInlineServiceEditor and 13 more
+- `settings-services.js`: SEASON_SOURCE_FIELD, SERVICE_DEFS, applyConfigToSettingsUi, initSettingsServices, mountInlineServiceEditor and 12 more
 - `settings-shell.js`: SETTINGS_SECTIONS, applySettingsRoute, focusSettingsRoute, openLinkedSettingsItem, parseSettingsRoute and 5 more
 - `settings-ui.js`: closeSettingsModals, collectFieldValues, offerSaveAnyway, openSettingsEditModal, openSettingsPickerModal and 3 more
 - `settings-users.js`: initSettingsUsers, loadSettingsUsers
-- `settings.js`: connectionLabel
 - `setup-manual-watch-review.js`: filterSetupManualWatchReviews, openSetupManualWatchReviewModal
 - `setup-migration.js`: DEFAULT_SETUP_GOAL, armedTransfer, destinationCountHint, destinationReview, importsActionsMarkup and 2 more
 - `show-live-updates.js`: patchShowModalEpisodeFromLive, patchShowModalEpisodesSavingState, syncShowModalWatchActionControls
@@ -133,16 +144,16 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `sidebar-navigation.js`: attachSidebarMiddleClickNavigation, sidebarNavigationPath, sidebarUserPresentation
 - `silo-history-import.js`: SILO_REVIEW_TABS, groupSiloReviewItemsByTab, openSiloHistoryImportModal, siloReviewTabForReason
 - `silo-writeback-settings.js`: formatSiloWritebackStatus, openSiloWritebackSettingsModal
-- `state.js`: ACTIVE_SETTINGS_TAB_KEY, ACTIVE_VIEW_KEY, EXPLORER_SORT_KEY_MOVIES, EXPLORER_SORT_KEY_SHOWS, EXPLORER_VIEW_KEY_MOVIES and 17 more
+- `state.js`: ACTIVE_SETTINGS_TAB_KEY, ACTIVE_VIEW_KEY, EXPLORER_SORT_KEY_MOVIES, EXPLORER_SORT_KEY_SHOWS, EXPLORER_VIEW_KEY_MOVIES and 16 more
 - `stats.js`: busiestMonth, formatListDate, futureListDate, initStats, loadStats and 24 more
 - `status-indicators.js`: applyCurrentSyncTargetLink, currentSyncDisplayState, loadManualWatchReviewSummary, loadSyncAttentionSummary, normalizeSyncProgress and 6 more
 - `supervisor-switch.js`: initSupervisorSwitch, refreshSwitchUsers, setupSwitchMarkup
 - `sync-activity-attention.js`: attentionIssueKey, attentionItems, attentionToneForItem, clearClientAttention, clearClientAttentionForRoute and 23 more
 - `sync-activity-copy.js`: beginButtonBusy, describeDvdOrderWarning, extractShowAndEpisode, formatCount, hasSimklEpisodeOrderSkip and 7 more
-- `sync-activity-history.js`: activityGroupRowMarkup, buildSyncActivityGroupLog, buildSyncActivityLog, bulkRetrySnapshotKey, clearGroupEventCache and 26 more
-- `sync-activity-issues.js`: attentionIssueMarkup, bindTrackerReviewEvents, canonicalShowKey, getTrackerReviewStatus, groupActivityWork and 17 more
-- `sync-activity.js`: activityPlatform, attentionIssueMarkup, buildSyncActivityLog, clearClientAttention, clearClientAttentionForRoute and 46 more
-- `sync.js`: activeSessionsKey, categorizeIssues, getActiveTargets, getMediaTargetSyncStatus, getSyncStatusTone and 44 more
+- `sync-activity-history.js`: activityGroupRowMarkup, buildSyncActivityGroupLog, buildSyncActivityLog, bulkRetrySnapshotKey, clearGroupEventCache and 25 more
+- `sync-activity-issues.js`: attentionIssueMarkup, bindTrackerReviewEvents, canonicalShowKey, groupActivityWork, groupAttentionIssues and 12 more
+- `sync-activity.js`: activityPlatform, attentionIssueMarkup, buildSyncActivityLog, clearClientAttention, clearClientAttentionForRoute and 45 more
+- `sync.js`: activeSessionsKey, categorizeIssues, getActiveTargets, getMediaTargetSyncStatus, getSyncStatusTone and 37 more
 - `tautulli-import.js`: initTautulliImport, refreshTautulliImport
 - `tmdb.js`: anidbAttributionHtml, anidbDisplayTitle, enrichPageMetadata, fetchMediaPageCore, fetchPageMetadata and 5 more
 - `tools-backups.js`: createPlektBackupNow, createPlektBackupRemoteNow, createRemoteWatchBackupNow, createWatchBackupNow, deletePlektBackupFile and 29 more
@@ -170,7 +181,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `user-setup-cards.js`: bindUserSetupCards, refreshUserSetupCards, renderUserSetupSlot, siloStepsFor
 - `user-setup-logic.js`: MANAGED_PROFILE_WARNING, PROVIDER_LABELS, SERVER_COLUMNS, SERVER_ICON_ORDER, SILO_PASTE_CODES and 21 more
 - `user-setup-panel.js`: initUserSetupPanel, isInstallAdminView, renderUserSetupPanel
-- `utils.js`: actualWatchHistory, addDays, appendRestInChunks, computeProgress, csvRows and 65 more
+- `utils.js`: actualWatchHistory, addDays, appendRestInChunks, computeProgress, csvRows and 59 more
 - `watch-action.js`: applyWatchDateChoice, closeWatchDatePrompt, confirmAndDeleteMedia, confirmAndMarkUnwatched, dateAtMiddayIso and 25 more
 - `watchlist-sync-settings.js`: applyWatchlistSyncConfig, initWatchlistSyncSettings, refreshWatchlistSyncStatus, resumeWatchlistSyncSettings, runWatchlistSyncNow and 1 more
 - `webhook-test.js`: WEBHOOK_TEST_PROVIDERS, webhookTestButton, webhookTestFailureAdvice, webhookTestFailureLabel, webhookTestPassedText

@@ -68,6 +68,9 @@ export function openTenantDatabase(dataDir, { cacheKey = path.resolve(dataDir) }
   try { fs.chmodSync(dbPath, 0o600); } catch { /* non-POSIX */ }
   pragmaWithRetry(database, "busy_timeout = 5000");
   pragmaWithRetry(database, "journal_mode = WAL");
+  pragmaWithRetry(database, "synchronous = NORMAL");
+  pragmaWithRetry(database, "temp_store = MEMORY");
+  pragmaWithRetry(database, "cache_size = -16384");
   pragmaWithRetry(database, "foreign_keys = ON");
   database.exec(schemaSql);
   applyInitializerIfNeeded(database);
@@ -95,8 +98,4 @@ export function closeAllTenantDatabases() {
     try { database.close(); } catch { /* already closed */ }
   }
   cache.clear();
-}
-
-export function tenantDatabaseCacheSize() {
-  return cache.size;
 }

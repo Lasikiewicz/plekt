@@ -17,7 +17,6 @@ import { libraryFingerprint } from "./syncWizardProviderOps.js";
 
 // Stage handlers (buildPreview, recheck, apply, readback): pull in, review, push out and the tracker difference.
 const stageHandlers = { pull_in: createPullInHandlers(), review: createReviewHandlers(), push_out: createPushOutHandlers(), trackers: createTrackerHandlers() };
-export function registerWizardStageHandlers(stage, handlers) { stageHandlers[stage] = handlers; }
 export function hasWizardStageHandlers(stage) { return stage === "scan" || Boolean(stageHandlers[stage]); }
 
 // Set by the worker coordinator when the process is shutting down: running wizard stages

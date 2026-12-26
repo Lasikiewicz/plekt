@@ -363,12 +363,13 @@ export function sendHistoryServerText(server = {}) {
   if (server.checkError) return server.checkError;
   const held = server.held ? `, ${server.held} left out because the match or watch date is uncertain` : "";
   const leftOut = server.leftOut ? `, ${server.leftOut} not sent because you left them out on the Initial sync page` : "";
+  const kept = server.keptPositions ? `, ${server.keptPositions} not marked because ${server.keptPositions === 1 ? "it is" : "they are"} part watched there` : "";
   switch (server.status) {
     case "checking": return "Checking. Large libraries can take several minutes.";
     case "ready": return `${server.missing} missing, ${server.already} already watched${held}${leftOut}.`;
     case "waiting": return "Waiting.";
     case "running": return server.total ? `Sending: ${server.done} of ${server.total}.` : "Checking again before sending.";
-    case "completed": return `${server.confirmed} sent, ${server.already} already watched${held}${leftOut}.`;
+    case "completed": return `${server.confirmed} sent, ${server.already} already watched${held}${leftOut}${kept}.`;
     case "cancelled": return server.confirmed ? `Stopped after sending ${server.confirmed}.` : "Stopped. Nothing was sent.";
     case "error": return `${server.error || "The transfer failed."}${server.confirmed ? ` ${server.confirmed} sent before it stopped.` : ""}`;
     default: return "Not checked yet.";

@@ -3,6 +3,16 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import "./domStubs.js";
 
+const originalDocument = {
+  addEventListener: document.addEventListener,
+  getElementById: document.getElementById,
+  querySelectorAll: document.querySelectorAll,
+  querySelector: document.querySelector,
+  dispatchEvent: document.dispatchEvent,
+  documentElement: document.documentElement,
+};
+const originalFetch = globalThis.fetch;
+
 const handlers = {};
 document.addEventListener = (type, handler) => { (handlers[type] ||= []).push(handler); };
 document.getElementById = () => null;
@@ -11,11 +21,24 @@ document.querySelector = () => null;
 document.dispatchEvent = () => true;
 document.documentElement = { classList: { contains: () => false, add() {}, remove() {}, toggle() {} } };
 
+const onboardingSource = fs.readFileSync(new URL("../public/modules/onboarding.js", import.meta.url), "utf8");
+const initialSyncSpecifier = onboardingSource.match(/initial-sync\.js\?v=[\d.]+/)?.[0] || "initial-sync.js";
 const { initOnboarding, loadSetupStatus } = await import("../public/modules/onboarding.js");
 const { renderInlineServicePanel } = await import("../public/modules/settings-ui.js");
 const { renderLibraryMonitoringForConnection } = await import("../public/modules/library-monitoring.js");
 const { state, elements } = await import("../public/modules/state.js");
-const { loadInitialSyncSummary } = await import("../public/modules/initial-sync.js?v=2.6.0.0.0");
+const { loadInitialSyncSummary } = await import(`../public/modules/${initialSyncSpecifier}`);
+
+const originalElements = {
+  setupPageRoot: elements.setupPageRoot,
+  sidebarOnboardingCta: elements.sidebarOnboardingCta,
+};
+test.after(() => {
+  globalThis.fetch = originalFetch;
+  Object.assign(document, originalDocument);
+  elements.setupPageRoot = originalElements.setupPageRoot;
+  elements.sidebarOnboardingCta = originalElements.sidebarOnboardingCta;
+});
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
 
@@ -57,6 +80,14 @@ const posted = [];
 let status = setupStatus("overview");
 let armResponse = { ok: true, status: 200, body: { ok: true } };
 let transfer = { status: "not_started", destinations: [] };
+
+test.beforeEach(() => {
+  navigated.length = 0;
+  posted.length = 0;
+  status = setupStatus("overview");
+  armResponse = { ok: true, status: 200, body: { ok: true } };
+  transfer = { status: "not_started", destinations: [] };
+});
 
 globalThis.fetch = async (url, options = {}) => {
   const body = options.body ? JSON.parse(options.body) : null;

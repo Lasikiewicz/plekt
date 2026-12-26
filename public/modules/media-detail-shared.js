@@ -1,7 +1,7 @@
 import { state } from "./state.js?v=2.7.1.2.0";
 import { buildAuthHeaders } from "./auth.js?v=2.7.1.2.0";
-import { escapeHtml, escapeAttribute, safeHttpUrl, slug, movieSlug, movieHref, showName, formatTmdbDate, tvShowTmdbHref, movieTmdbHref, platformIconUrl, isDemoMode, registerConfirmDialog, releaseConfirmDialog, trapDialogKey } from "./utils.js?v=2.7.1.2.0";
-import { tmdbImage, tmdbPoster, tmdbProfile } from "./images.js?v=2.7.1.2.0";
+import { escapeHtml, escapeAttribute, safeHttpUrl, slug, movieSlug, formatTmdbDate, tvShowTmdbHref, movieTmdbHref, platformIconUrl, isDemoMode, registerConfirmDialog, releaseConfirmDialog, trapDialogKey } from "./utils.js?v=2.7.1.2.0";
+import { tmdbImage, tmdbPoster } from "./images.js?v=2.7.1.2.0";
 import { fetchTmdbDetails } from "./tmdb.js?v=2.7.1.2.0";
 import { movieById, movieBySlugOrId, nowPlayingHref } from "./media-routing.js?v=2.7.1.2.0";
 import { CAST_STEP, renderCastActor } from "./cast-disclosure.js?v=2.7.1.2.0";
@@ -213,12 +213,6 @@ export function renderReviewsSection(tmdbData) {
   `;
 }
 
-export function renderTrailersReviewsSection(tmdbData) {
-  return `
-    ${renderTrailersSection(tmdbData)}
-    ${renderReviewsSection(tmdbData)}
-  `;
-}
 // Rail artwork (Images, Related Shows, recommendations, Collection) renders
 // with data-rail-src instead of src. Native loading="lazy" fetches anything
 // within roughly 1,250 px of the viewport, including every card in a
@@ -429,9 +423,6 @@ export function renderRecommendationSection({ title, items = [], mediaType = "mo
         </section>
       `;
 }
-export function renderRichTmdbDetails(tmdbData) {
-  return renderTrailersReviewsSection(tmdbData);
-}
 export function renderMediaImagesSection(tmdbData) {
   if (!tmdbData?.images) return "";
   const seen = new Set();
@@ -589,25 +580,6 @@ function providerChipsHtml(items = [], watchLink = "") {
 // under a slightly different name (e.g. "Amazon Prime Video") - match
 // loosely (either name containing the other) rather than requiring an exact
 // match, so that still counts as the same service.
-function normalizeProviderNameForMatch(value) {
-  return String(value || "")
-    .trim()
-    .toLowerCase()
-    .replace(/\+/g, " plus ")
-    .replace(/[^a-z0-9]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function findProviderLogoForNetwork(networkName, providers) {
-  const normalized = normalizeProviderNameForMatch(networkName);
-  if (!normalized) return "";
-  const match = providers.find((provider) => {
-    const providerName = normalizeProviderNameForMatch(provider.provider_name);
-    return providerName === normalized || providerName.includes(normalized) || normalized.includes(providerName);
-  });
-  return match?.logo_path || "";
-}
 
 export function renderMediaFacts(tmdbData, mediaType = "movie", placement = "sidebar", { ratingsHtml = "", appLinksHtml = "", openOnMobile = false } = {}) {
   if (!tmdbData && !ratingsHtml) return "";
@@ -1115,23 +1087,6 @@ export function episodeResolutionPillHtml(status = {}, seasonNumber, episodeNumb
   const label = status.episodeResolutions?.[`${seasonNumber}|${episodeNumber}`];
   if (!label) return "";
   return `<span class="episode-resolution">${escapeHtml(label)}</span>`;
-}
-export function tvSeasonAvailabilityHtml(status = {}, seasonNumber) {
-  if (!Array.isArray(status.seasons)) return "";
-  const season = tvSeasonAvailability(status, seasonNumber);
-  if (!season || !Number(season.released || season.total || 0)) return "";
-  const total = Number(season.released || season.total || 0);
-  const available = Number(season.available || 0);
-  const available4k = Number(season.available4k || 0);
-  const availabilityText = available >= total ? `All ${total} available` : `${available}/${total} available`;
-  const availabilityClass = available >= total ? "is-ready" : available > 0 ? "is-warning" : "is-muted";
-  const fourKTitle = available4k >= total ? `All ${total} episodes available in 4K` : `${available4k}/${total} episodes available in 4K`;
-  return `
-    <span class="card-status-text ${availabilityClass}">
-      ${escapeHtml(availabilityText)}
-      ${available4k > 0 ? `<b title="${escapeAttribute(fourKTitle)}">4K</b>` : ""}
-    </span>
-  `;
 }
 export function renderSeasonSeerrControls(tmdbId, seasonNumber, status = {}) {
   if (!state.seerrConfigured || !tmdbId) return "";

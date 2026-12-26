@@ -19,7 +19,8 @@ const INITIAL_SYNC_MODE_LABELS = {
 
 export function transferOutcome(result) {
   if (!Number.isInteger(result?.confirmed) || !Number.isInteger(result?.held)) return "";
-  return `${result.confirmed} added, ${result.already ?? 0} already watched, ${result.held} held.` +
+  const kept = result.keptPositions ? `, ${result.keptPositions} not marked because ${result.keptPositions === 1 ? "it is" : "they are"} part watched there` : "";
+  return `${result.confirmed} added, ${result.already ?? 0} already watched, ${result.held} held${kept}.` +
     (result.held ? " Check the activity log. Review uncertain matches in Full Sync before rechecking." : "");
 }
 

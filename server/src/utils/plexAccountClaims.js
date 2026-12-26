@@ -10,7 +10,7 @@ const ACTIVE_PLEX_ACCOUNT_SQL = "SELECT 1 FROM media_connections WHERE provider=
 // same account would import each other's plays with nothing to tell them
 // apart. Returns the name of another Plekt user already connected to this
 // Plex account, or "" when none is.
-export function otherPlektUserOnPlexAccount(remoteUserId, { rootDataDir = DATA_DIR } = {}) {
+export function otherPlektUserOnPlexAccount(remoteUserId, { rootDataDir = DATA_DIR, strict = false } = {}) {
   const accountId = String(remoteUserId || "").trim();
   if (!accountId) return "";
   const current = getActiveUserName();
@@ -21,8 +21,9 @@ export function otherPlektUserOnPlexAccount(remoteUserId, { rootDataDir = DATA_D
     if (user.name === current) continue;
     try {
       if (user.database().prepare(ACTIVE_PLEX_ACCOUNT_SQL).get(accountId)) return user.name;
-    } catch {
+    } catch (error) {
       // A user whose database cannot be read holds no claim we can check.
+      if (strict) throw error;
     }
   }
   return "";

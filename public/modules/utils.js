@@ -227,20 +227,6 @@ export function toDateTimeInputValue(value) {
   return `${toDateInputValue(date)}T${hours}:${minutes}`;
 }
 
-export function formatDayName(value) {
-  return new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(value);
-}
-
-export function formatDayDate(value) {
-  return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(value);
-}
-
-export function formatWeekRange(start, endExclusive) {
-  const end = addDays(endExclusive, -1);
-  const formatter = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" });
-  return `${formatter.format(start)} - ${formatter.format(end)}`;
-}
-
 export function formatShortTime(value) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "Unknown";
@@ -263,10 +249,6 @@ export function formatDate(value) {
   }).format(date);
 }
 
-export function formatDateShort(date) {
-  return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "2-digit" }).format(date);
-}
-
 export function shortMonthLabel(isoMonth = "") {
   if (!isoMonth) return "";
   const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -285,6 +267,7 @@ export function normalizePlatformSource(value) {
   if (source.startsWith("demo")) return "plembfin";
   if (source.startsWith("manual") || source.startsWith("force_sync") || source.startsWith("plembfin")) return "plembfin";
   if (source.startsWith("local")) return normalizePlatformSource("manual");
+  if (source.startsWith("companion")) return "companion";
   return "plex";
 }
 
@@ -330,8 +313,14 @@ export function platformSourceValues(entry = {}) {
     : normalizedSources;
 }
 
-export function platformIconUrl(value) {
+// Plekt Companion shows Plekt's own icon.
+function iconSource(value) {
   const normalized = normalizePlatformSource(value);
+  return normalized === "companion" ? normalizePlatformSource("manual") : normalized;
+}
+
+export function platformIconUrl(value) {
+  const normalized = iconSource(value);
   if (normalized === "plembfin") return "/icons/plekt.png?v=2.7.1.2.0";
   if (!SERVICE_ICONS.has(normalized)) return "";
   return `/icons/${normalized}.svg?v=2.7.1.2.0`;
@@ -339,7 +328,7 @@ export function platformIconUrl(value) {
 
 export function platformIconMarkup(value, className = "source-badge-icon", wrapperClass = "source-badge-icon-set") {
   const safeClassName = escapeAttribute(className);
-  const normalized = normalizePlatformSource(value);
+  const normalized = iconSource(value);
   if (normalized !== "plembfin") {
     const iconUrl = platformIconUrl(value);
     if (!iconUrl) return "";
@@ -406,26 +395,6 @@ export function formatDuration(value) {
 
 export function formatPlaybackClock(offsetMs = 0, durationMs = 0) {
   return `${formatDuration(offsetMs)} / ${formatDuration(durationMs)}`;
-}
-
-export function formatNowPlayingMeta(session = {}) {
-  const parts = [session.mediaType || "unknown"];
-  if (session.season != null) parts.push(`Season ${String(session.season).padStart(2, "0")}`);
-  if (session.episode != null) parts.push(`Episode ${String(session.episode).padStart(2, "0")}`);
-  if (session.client?.deviceName) parts.push(session.client.deviceName);
-  if (session.client?.userName) parts.push(session.client.userName);
-  return parts.join(" / ");
-}
-
-export function idLine(entry) {
-  const ids = [
-    entry.imdb_id ? `IMDb ${entry.imdb_id}` : "",
-    entry.tmdb_id ? `TMDB ${entry.tmdb_id}` : "",
-    entry.tvdb_id ? `TVDB ${entry.tvdb_id}` : "",
-    entry.season != null ? `S${String(entry.season).padStart(2, "0")}` : "",
-    entry.episode ? `E${String(entry.episode).padStart(2, "0")}` : "",
-  ].filter(Boolean);
-  return ids.join(" / ");
 }
 
 export function csvRows(text) {

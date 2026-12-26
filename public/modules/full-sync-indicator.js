@@ -6,7 +6,6 @@ import { createRunPoller } from "./full-sync-poller.js?v=2.7.1.2.0";
 // Left-menu "Full Sync" resume indicator and the shared Full Sync run poll. The run list is
 // read on the existing 30 s status cadence (status-indicators.js); the Settings wizard
 // (full-sync-wizard.js) listens here and polls faster only while a stage job is running.
-export const FULL_SYNC_PATH = "/settings/sync#sync-tools-full-sync";
 export const FULL_SYNC_STAGE_LABELS = Object.freeze({
   scope: "Scope", scan: "Scan", pull_in: "Pull in", review: "Review", push_out: "Push out", trackers: "Trackers", summary: "Summary",
   completed: "Completed", cancelled: "Cancelled", discarded: "Discarded",
@@ -24,9 +23,6 @@ function canUseWizard() {
 }
 
 // What is actually waiting (full-sync-model.js): approval only when a stage has items to approve.
-export function fullSyncStatusText(run) {
-  return fullSyncIndicatorState(run)?.text || "";
-}
 
 export function renderFullSyncIndicator(run = state.fullSyncRuns?.active || null) {
   const button = document.getElementById("fullSyncIndicator");
@@ -65,7 +61,6 @@ export const isFullSyncChecking = () => checking;
 export function onFullSyncChecking(listener) { checkingListeners.add(listener); return () => checkingListeners.delete(listener); }
 // The wizard keeps the loop alive for extra reasons (open decisions, a decision just sent).
 export function setFullSyncPollHold(fn) { extraHold = typeof fn === "function" ? fn : () => false; poller.sync(); }
-export function startFullSyncPolling() { poller.start(); poller.sync(); }
 
 export function publishFullSyncRuns(body) {
   state.fullSyncRuns = body || null;

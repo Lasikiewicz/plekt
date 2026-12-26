@@ -27,6 +27,11 @@ globalThis.fetch = async (url) => {
 };
 const metadataRequests = () => requests.filter((url) => url.pathname.startsWith("/library/metadata"));
 const accountsRequests = () => requests.filter((url) => url.pathname === "/accounts");
+test.beforeEach(() => {
+  resetPlexAccountIdCacheForTests();
+  requests = [];
+  accountsMode = "fail";
+});
 test.after(() => { globalThis.fetch = realFetch; });
 
 test("a failed account lookup aborts the Home user's read instead of answering for the token owner", async () => {

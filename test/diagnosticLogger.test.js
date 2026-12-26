@@ -2,10 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTempDataDir } from "./helpers.js";
+import { makeTempDataDir, setTestEnv } from "./helpers.js";
 
 makeTempDataDir("plembfin-diagnostic-logs-");
-process.env.ROLE = "web";
+setTestEnv({ ROLE: "web" });
 const logger = await import("../server/src/utils/diagnosticLogger.js");
 const { DATA_DIR } = await import("../server/src/paths.js");
 

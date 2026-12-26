@@ -19,9 +19,16 @@ test("the next-airing refresh passes the recorded TVDB id to the details lookup"
 // Behaviour behind the source check above: the gateway answers from the recorded TVDB id
 // when TMDB cannot map the stored tmdb id, and only the id-less call falls back to the failing
 // title search. No TMDB key or network is available here, so both calls run on the caches.
-test("the details lookup resolves by the recorded TVDB id when the tmdb id has no mapping", async () => {
+test("the details lookup resolves by the recorded TVDB id when the tmdb id has no mapping", async (t) => {
   const os = await import("node:os");
-  process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "plekt-next-airing-tvdb-test-"));
+  const previousDataDir = process.env.DATA_DIR;
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "plekt-next-airing-tvdb-test-"));
+  process.env.DATA_DIR = dataDir;
+  t.after(() => {
+    if (previousDataDir === undefined) delete process.env.DATA_DIR;
+    else process.env.DATA_DIR = previousDataDir;
+    try { fs.rmSync(dataDir, { recursive: true, force: true }); } catch { /* ignore on Windows */ }
+  });
   const { db, toJson } = await import("../server/src/db.js");
   const { getTmdbDetails } = await import("../server/src/utils/tmdbGateway.js");
   db.prepare(

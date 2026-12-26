@@ -9,6 +9,7 @@ const { sameLibraryItem, mergeLibraryItems } = await import("../server/src/utils
 const { groupReconciliationRecords } = await import("../server/src/utils/reconciliationIdentity.js");
 const { __resetJellyfinSeriesCache, findJellyfinItems } = await import("../server/src/utils/jellyfinClient.js");
 const { __resetEmbySeriesCache, findEmbyItems } = await import("../server/src/utils/embyClient.js");
+const { commitTautulliImport, prepareTautulliImport } = await import("../server/src/utils/tautulliImport.js");
 const { resetOutboundGovernor } = await import("../server/src/utils/outboundGovernor.js");
 
 // Exact-id rule: when both movie records carry an IMDb or TMDB id they match
@@ -114,3 +115,41 @@ for (const [name, find, reset, config] of [
     }
   });
 }
+
+const tautulliFilm = (overrides = {}) => ({ media_type: "movie", watched_status: 1, user_id: 7, row_id: 1, rating_key: 5, title: "Dune", year: 2021, guid: "tmdb://438631", stopped: Date.parse("2026-03-04T21:14:05Z") / 1000, ...overrides });
+const heldFilm = (overrides = {}) => ({ id: "held", title: "Dune", media_type: "movie", watched_at: "2026-03-04T12:10:11.000Z", tmdb_id: "841", ...overrides });
+const outcome = async (row, history) => {
+  const result = await prepareTautulliImport([row], { userId: "7", history: [history] });
+  return [result.new, result.merged, result.needs_review, result.skipped_newer_unwatch];
+};
+
+test("Tautulli import: a same-title film with a different verified id is its own play", async () => {
+  assert.deepEqual(await outcome(tautulliFilm(), heldFilm()), [1, 0, 0, 0], "same day");
+  assert.deepEqual(await outcome(tautulliFilm(), heldFilm({ watched_at: "2026-03-05T00:00:00.000Z" })), [1, 0, 0, 0], "near an approximated date");
+  assert.deepEqual(await outcome(tautulliFilm(), heldFilm({ watched_at: "2026-03-14T12:10:11.000Z" })), [1, 0, 0, 0], "not a possible rewatch");
+  assert.deepEqual(await outcome(tautulliFilm(), heldFilm({ sync_action: "unwatched", watched_at: "2026-04-01T12:10:11.000Z" })), [1, 0, 0, 0], "an unwatch of the other film");
+  assert.deepEqual(await outcome(tautulliFilm({ guid: "imdb://tt1160419" }), heldFilm({ tmdb_id: null, imdb_id: "tt0087182" })), [1, 0, 0, 0], "IMDb");
+});
+
+test("Tautulli import: the title still decides without a shared kind of id, and TVDB never proves another film", async () => {
+  assert.deepEqual(await outcome(tautulliFilm(), heldFilm({ tmdb_id: "438631", title: "Dune: Part One" })), [0, 1, 0, 0]);
+  assert.deepEqual(await outcome(tautulliFilm(), heldFilm({ tmdb_id: null })), [0, 1, 0, 0]);
+  assert.deepEqual(await outcome(tautulliFilm(), heldFilm({ tmdb_id: null, imdb_id: "tt1160419" })), [0, 1, 0, 0]);
+  assert.deepEqual(await outcome(tautulliFilm({ guid: "tvdb://10" }), heldFilm({ tmdb_id: null, tvdb_id: "11" })), [0, 1, 0, 0]);
+  assert.deepEqual(await outcome(tautulliFilm(), heldFilm({ tmdb_id: null, title: "Dune (1984)" })), [1, 0, 0, 0]);
+});
+
+test("Tautulli import: the same number under another kind of id is not a match, and episodes keep their own rule", async () => {
+  assert.deepEqual(await outcome(tautulliFilm({ guid: "tmdb://841", title: "Other" }), heldFilm({ tmdb_id: null, tvdb_id: "841" })), [1, 0, 0, 0]);
+  const episode = tautulliFilm({ media_type: "episode", grandparent_title: "Show", title: "Pilot", parent_media_index: 1, media_index: 2, guid: "tmdb://900" });
+  const held = heldFilm({ media_type: "episode", title: "Show - S01E02", show_title: "Show", season: 1, episode: 2, tmdb_id: "55" });
+  assert.deepEqual(await outcome(episode, held), [0, 1, 0, 0], "episode and series ids differ for one episode");
+  assert.deepEqual(await outcome(episode, { ...held, title: "Elsewhere - S01E02", show_title: "Elsewhere", tmdb_id: null, tvdb_id: "900" }), [1, 0, 0, 0]);
+});
+
+test("Tautulli import: the different film is stored beside the one already there", async () => {
+  await insert({ ...heldFilm(), id: undefined, source: "plex", sync_action: "watched" });
+  const result = await commitTautulliImport([tautulliFilm()], { userId: "7", userName: "Alex", history: await repo.getCachedHistory() });
+  assert.deepEqual([result.new, result.inserted], [1, 1]);
+  assert.deepEqual((await repo.getCachedHistory()).filter((row) => row.title === "Dune").map((row) => row.tmdb_id).sort(), ["438631", "841"]);
+});

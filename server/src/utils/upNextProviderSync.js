@@ -1,3 +1,5 @@
+import { managedMoveLeftOut } from "./managedProfilePause.js";
+import { isManagedImportOnly } from "./managedProfileUnwatch.js";
 import { getUpNextVersion } from "../db.js";
 import { leftOutTitleReason } from "./leftOutTitles.js";
 import { REWATCH_WATCHED_SKIP, isRewatchTargetShielded } from "./rewatchShield.js";
@@ -799,6 +801,14 @@ export async function refreshProviderRail({ provider, config, targets = [], unre
         `The immediately preceding episode is not watched in ${provider}${seasonNote}.`,
         predPlaystate === "watched" ? "conflict" : "unsupported",
       );
+      continue;
+    }
+
+    // The refresh marks the previous episode watched. One watched only as the old Plex managed user must not be sent that way.
+    const predecessorMedia = providerRailMedia(provider, item, predecessor.episode, predecessor.coordinate);
+    if (isManagedImportOnly(predecessorMedia)
+      || managedMoveLeftOut(getPlaystateForMediaSync(predecessorMedia)?.watched_at).includes(config[provider]?.connectionId)) {
+      addSkipped(title, "The previous episode was watched before this person moved from a Plex managed user.", "unsupported");
       continue;
     }
 

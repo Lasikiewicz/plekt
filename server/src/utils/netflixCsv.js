@@ -221,7 +221,7 @@ export function readNetflixCsv(csv = "", { profiles } = {}) {
     if (isUnusableNetflixTitle(title)) return null;
     const watchedAt = parseNetflixDate(cells[dateIndex]);
     if (!watchedAt) throw badCsv(`CSV row ${index + 2} needs a valid M/D/YY date.`);
-    return { index, rowNumber: index + 2, title, watchedAt };
+    return { index, rowNumber: index + 2, title, watchedAt, timePrecision: "day" };
   }).filter(Boolean);
   return { format: "title_date", records, excluded: null };
 }

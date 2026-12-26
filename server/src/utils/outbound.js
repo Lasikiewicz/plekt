@@ -15,6 +15,12 @@ const MAX_FETCH_TIMEOUT_MS = 120_000;
 const MAX_OUTBOUND_REDIRECTS = 5;
 const outboundRequestGuard = new AsyncLocalStorage();
 
+// Refuses a write by throwing; set by managedProfilePause.js. Checked again right before every request leaves.
+let outboundWriteCheck = null;
+export function setOutboundWriteCheck(check) {
+  outboundWriteCheck = check;
+}
+
 export function withOutboundRequestGuard(shouldDefer, work) {
   return outboundRequestGuard.run(shouldDefer, work);
 }
@@ -510,6 +516,7 @@ async function fetchFollowingSafeRedirects(url, options) {
       if (outboundRequestGuard.getStore()?.()) {
         throw new Error("The outbound request is no longer authorized.");
       }
+      outboundWriteCheck?.(currentUrl, currentOptions);
       response = await fetch(currentUrl, requestOptions);
     } catch (error) {
       if (safeNetworkFailure(error)) invalidateOutboundResolution(currentUrl.hostname);
@@ -634,6 +641,7 @@ export async function fetchWithTimeout(url, options = {}, timeoutMs = undefined)
     return wrapped;
   } catch (error) {
     if (controller.signal.aborted && controller.signal.reason === timeoutError) throw timeoutError;
+    if (error?.code === "MANAGED_MOVE_PAUSED") throw error;
     const policyError = publicOutboundPolicyError(error?.code);
     if (policyError) throw policyError;
     if (controller.signal.aborted) {

@@ -1,6 +1,6 @@
 import { buildAuthHeaders } from "./auth.js?v=2.7.1.2.0";
 import { state, elements } from "./state.js?v=2.7.1.2.0";
-import { escapeHtml, escapeAttribute, formatNumber, formatDate, serviceIconMarkup } from "./utils.js?v=2.7.1.2.0";
+import { escapeHtml, escapeAttribute, formatNumber, serviceIconMarkup } from "./utils.js?v=2.7.1.2.0";
 import { DESTINATION_FORMS, openBackupDestinationModal as openDestinationModalShared, renderBackupDestinationAccordions, renderRemoteRestoreGroups } from "./backup-destinations.js?v=2.7.1.2.0";
 import { applyAppearanceToBody } from "./appearance.js?v=2.7.1.2.0";
 

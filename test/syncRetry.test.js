@@ -1,14 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
+import { makeTempDataDir } from "./helpers.js";
 
 // All imports below open the SQLite database, so DATA_DIR must point at a
 // temp directory before any server module loads (same pattern as the
 // loopStore test in syncOrchestrator.test.js).
-const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "plembfin-sync-retry-test-"));
-process.env.DATA_DIR = dataDir;
+makeTempDataDir("plekt-sync-retry-test-");
 
 const { mediaFromEmbyLikeResumableItem } = await import("../server/src/scheduled.js");
 const {

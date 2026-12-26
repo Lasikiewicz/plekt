@@ -193,7 +193,7 @@ export function cancelSiloSetupImport(connectionId = "") {
     oneTime[token] = {
       ...entry,
       enabled: false,
-      status: entry.status === "failed" || entry.status === "preview_required" ? "cancelled" : "cancelled",
+      status: "cancelled",
       completedAt: Date.now(),
     };
   }

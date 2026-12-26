@@ -49,12 +49,16 @@ export function* batches(rows, size = 256) {
 }
 
 // For a loop that already runs in an async function: `await pause()` every few
-// hundred rows gives the event loop a turn once the slice is used up.
+// hundred rows gives the event loop a turn once the slice is used up. Workers
+// that share one pause resume in separate turns: resumed together, they held
+// the event loop for a full slice per worker.
 export function createLoopPause(sliceMs = LOOP_SLICE_MS) {
   let sliceStart = performance.now();
+  let lastTurn = Promise.resolve();
   return async function pause() {
     if (performance.now() - sliceStart < sliceMs) return;
-    await yieldToEventLoop();
+    lastTurn = lastTurn.then(yieldToEventLoop);
+    await lastTurn;
     sliceStart = performance.now();
   };
 }

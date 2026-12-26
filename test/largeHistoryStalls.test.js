@@ -1,12 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import path from "node:path";
 import Database from "better-sqlite3";
 
 import { makeTempDataDir } from "./helpers.js";
 
 // Item 107: on a large history, one bulk Plex mark re-read the whole table per episode and held the event loop for
 // seconds at a time. These count what is read, never how long it takes.
-makeTempDataDir("plekt-large-history-");
+const dataDir = makeTempDataDir("plekt-large-history-");
 
 // Record every statement run, with its arguments and how many rows it returned.
 let captured = null;
@@ -180,6 +182,24 @@ test("after a write only the changed rows are read again, and the result matches
 
 test("a row that borrows its show's TMDB id follows the progress cache", async () => {
   const { initShowProgressCache, flushShowProgressUpdates, queueShowProgressUpdate } = await import("../server/src/utils/showProgressCache.js");
+  // Give the unrelated shows recent cache entries so only the new show's refresh runs here.
+  const existingShows = Array.from({ length: SHOWS }, (_, show) => ({
+    key: `large-show-${show}`,
+    title: `Large Show ${show}`,
+    tmdbId: String(9000 + show),
+    episodeCount: EPISODES / SHOWS,
+  }));
+  existingShows.push({ key: "tom-large", title: "Tom &amp; Large", tmdbId: "9006", episodeCount: 1 });
+  const checkedAt = Date.now();
+  const progress = Object.fromEntries(existingShows.map(({ key, title, tmdbId, episodeCount }) => [key, {
+    title,
+    tmdb_id: tmdbId,
+    episode_count: episodeCount,
+    total_episodes: 0,
+    total_checked_at: checkedAt,
+    schema_version: 3,
+  }]));
+  writeFileSync(path.join(dataDir, "tv_progress_cache.json"), JSON.stringify(progress));
   await initShowProgressCache();
   addEpisode(50, 1, 1, { id: "borrower", tmdb_id: null, tvdb_id: null });
   const tmdbId = async () => (await repo.getCachedHistory()).find((row) => row.id === "borrower").tmdb_id;

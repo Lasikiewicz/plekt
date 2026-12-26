@@ -1,7 +1,7 @@
 import { state, elements, explorerCardModeKey } from "./state.js?v=2.7.1.2.0";
 import { escapeHtml, showTitleFrom, slug, episodeTitle, platformName, episodeCode } from "./utils.js?v=2.7.1.2.0";
 import { posterMarkup, fitLoadedSeasonPoster, hydratePosters, markArtworkUnavailable } from "./images.js?v=2.7.1.2.0";
-import { isWatchedHistoryAction, pollNowPlayingOnce, startHistoryPolling, stopHistoryPolling } from "./sync.js?v=2.7.1.2.0";
+import { isWatchedHistoryAction, startHistoryPolling, stopHistoryPolling } from "./sync.js?v=2.7.1.2.0";
 import { attachSidebarMiddleClickNavigation } from "./sidebar-navigation.js?v=2.7.1.2.0";
 import { applyTextScale } from "./appearance.js?v=2.7.1.2.0";
 import { initMobileSearch } from "./mobile-search.js?v=2.7.1.2.0"; import { PART_WATCHED_ALTERNATE, markWatchedWhenPartWatched, partWatchedAt, partWatchedClearOptions } from "./part-watched-time.js?v=2.7.1.2.0";

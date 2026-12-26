@@ -5,6 +5,20 @@ import { makeTempDataDir } from "./helpers.js";
 makeTempDataDir("plembfin-scheduler-step-timing-");
 
 const { runScheduledTick, runWithTimeBudget, schedulerStepDidWork, schedulerTimingTelemetry } = await import("../server/src/scheduler.js");
+const { runScheduledSync } = await import("../server/src/scheduled.js");
+const { loadRuntimeState, setRuntimeState } = await import("../server/src/utils/configStore.js");
+const { setVerboseLogging } = await import("../server/src/utils/logVerbose.js");
+
+test("scheduled sync without sources neither records an execution nor logs at normal verbosity", async () => {
+  setVerboseLogging(false);
+  await setRuntimeState({ lastCronExecution: 12345 });
+  const lines = [];
+  assert.equal((await runScheduledSync((line) => lines.push(line))).skipped, true);
+  assert.equal((await loadRuntimeState()).lastCronExecution, 12345);
+  assert.deepEqual(lines, []);
+  await runScheduledSync((line) => lines.push(line), { forceCatchup: true });
+  assert.ok(lines.some((line) => line.includes("no active configured media servers")));
+});
 
 async function captureConsole(run) {
   const lines = [];
@@ -20,7 +34,7 @@ async function captureConsole(run) {
   return lines;
 }
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const flush = async () => { for (let i = 0; i < 6; i += 1) await Promise.resolve(); };
 
 test("scheduler work detection honors explicit provider result contracts", () => {
   assert.equal(schedulerStepDidWork({ didWork: true, jellyfinNextUpFetched: 24 }), true);
@@ -28,20 +42,32 @@ test("scheduler work detection honors explicit provider result contracts", () =>
   assert.equal(schedulerStepDidWork({ skipped: true, reason: "not-due" }), false);
 });
 
-test("a step that outlasts its budget is logged as still running, not failed, and its finish is logged", async () => {
+test("a step that outlasts its budget is logged as still running, not failed, and its finish is logged", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let finishStep;
+  const stepDone = new Promise((resolve) => { finishStep = resolve; });
   const lines = await captureConsole(async () => {
-    await runWithTimeBudget("Slow budget step", () => sleep(60), 10);
-    await sleep(100);
+    const budgetRun = runWithTimeBudget("Slow budget step", () => stepDone, 10);
+    t.mock.timers.tick(10);
+    await budgetRun;
+    finishStep();
+    await flush();
   });
   assert.ok(lines.some(([level, text]) => level === "warn" && text.includes("Slow budget step is still running after 10ms")));
   assert.ok(lines.some(([level, text]) => level === "log" && text.includes("Slow budget step finished in the background")));
   assert.ok(!lines.some(([, text]) => text.includes("failed")), JSON.stringify(lines));
 });
 
-test("a step that fails after outlasting its budget still logs the failure", async () => {
+test("a step that fails after outlasting its budget still logs the failure", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let failStep;
+  const stepDone = new Promise((_, reject) => { failStep = reject; });
   const lines = await captureConsole(async () => {
-    await runWithTimeBudget("Late failing step", () => sleep(40).then(() => { throw new Error("disk full"); }), 10);
-    await sleep(80);
+    const budgetRun = runWithTimeBudget("Late failing step", () => stepDone, 10);
+    t.mock.timers.tick(10);
+    await budgetRun;
+    failStep(new Error("disk full"));
+    await flush();
   });
   assert.ok(lines.some(([level, text]) => level === "error" && text.includes("Late failing step failed") && text.includes("disk full")), JSON.stringify(lines));
 });

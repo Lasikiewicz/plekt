@@ -6,6 +6,7 @@
 // documentation could not confirm that a second play of a watched episode is
 // kept, so a rewatch play is never sent to Simkl (Simkl is left unchanged).
 import { db } from "../db.js";
+import { COMPANION_SOURCE } from "./companion/sources.js";
 import { REWATCH_INTENT_MARKER } from "./rewatchState.js";
 
 export const SIMKL_REWATCH_SKIP = "Not sent: Simkl is left unchanged for rewatch plays";
@@ -36,16 +37,25 @@ export function isRewatchPlay(media = {}) {
 }
 export const isRewatchSimklPlay = isRewatchPlay;
 
+// The marker for a send built from the stored row. Without it the send would replace the
+// tagged intent media, and the next retry would no longer know the play is a repeat.
+export function rewatchPlayMarker(watchRecordId) {
+  const row = db.prepare(`SELECT json_extract(media_json, '$.${REWATCH_INTENT_MARKER}') AS marker FROM tracker_write_intents
+    WHERE watch_record_id = ? AND ${tagged} LIMIT 1`).get(text(watchRecordId));
+  return row ? { [REWATCH_INTENT_MARKER]: String(row.marker) } : {};
+}
+
 // Pending dispatch sweep: a rewatch row whose captured Trakt intent was never
 // sent (a crash between commit and the first send) must include Trakt even
 // when media servers still need the row, or the play would never reach Trakt.
 // An older play whose media-server delivery a rewatch dropped (Decision 21)
-// joins too: Trakt keeps every play, so only Trakt still receives it.
+// joins too: Trakt keeps every play, so only Trakt still receives it. So does
+// every current Plekt Companion watch, which only this sweep ever sends.
 export function rewatchUnsentTraktRecordIds() {
   return db.prepare(`SELECT DISTINCT i.watch_record_id AS id FROM tracker_write_intents i
     WHERE i.provider = 'trakt' AND i.action = 'watched' AND i.status = 'pending' AND i.attempts = 0
       AND i.watch_record_id IS NOT NULL
       AND (${tagged.replaceAll("media_json", "i.media_json")}
-        OR EXISTS (SELECT 1 FROM watch_history d WHERE d.id = i.watch_record_id AND instr(d.sync_dispatch_telemetry, ?) > 0))
-      AND EXISTS (SELECT 1 FROM watch_history w WHERE w.id = i.watch_record_id)`).all(REWATCH_SUPERSEDED_DETAIL).map((row) => String(row.id));
+        OR EXISTS (SELECT 1 FROM watch_history d WHERE d.id = i.watch_record_id AND (d.source = ? OR instr(d.sync_dispatch_telemetry, ?) > 0)))
+      AND EXISTS (SELECT 1 FROM watch_history w WHERE w.id = i.watch_record_id)`).all(COMPANION_SOURCE, REWATCH_SUPERSEDED_DETAIL).map((row) => String(row.id));
 }

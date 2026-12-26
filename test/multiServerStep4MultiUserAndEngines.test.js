@@ -27,6 +27,7 @@ const { listPlaylistImportCandidates } = await import("../server/src/utils/playl
 const { readPlaylistRuleGenres } = await import("../server/src/utils/playlistRuleEngine.js");
 const { buildSyncMatchReport, unresolvedSyncMatchReport } = await import("../server/src/utils/syncMatchReport.js");
 const { getWatchStats, insertWatchRecord, mediaKeyFor } = await import("../server/src/utils/dataRepo.js");
+const { importCollectionBatch } = await import("../server/src/utils/backup.js");
 const { statsPayloadForPeriod } = await import("../server/src/utils/statsPayload.js");
 const { handleSetupImport, handleSetupStatus } = await import("../server/src/routes/onboarding.js");
 const { saveOnboardingState } = await import("../server/src/utils/onboardingStore.js");
@@ -600,8 +601,11 @@ test("syncMatchReport, stats serverBreakdown, and onboarding expose per-connecti
   assert.equal(unresolved.connections[0].connectionId, plexStudioConn.id);
 
   // Stats serverBreakdown grouped by source_connection_id with resolved serverName and runtimeMinutes
-  db.prepare("INSERT OR REPLACE INTO tmdb_metadata_cache (id, media_type, tmdb_id, details) VALUES (?, 'movie', ?, ?)").run("movie_438631", "438631", JSON.stringify({ id: 438631, runtime: 155 }));
-  db.prepare("INSERT OR REPLACE INTO tmdb_metadata_cache (id, media_type, tmdb_id, details) VALUES (?, 'movie', ?, ?)").run("movie_329865", "329865", JSON.stringify({ id: 329865, runtime: 116 }));
+  importCollectionBatch("tmdbMetadataCache", [[438631, 155], [329865, 116]].map(([id, runtime]) => ({
+    id: `movie_${id}`,
+    data: { tmdbId: id, mediaType: "movie", details: { id, runtime, overview: "A long overview. ".repeat(50) } },
+  })));
+  assert.equal(db.prepare("SELECT typeof(details) AS type FROM tmdb_metadata_cache WHERE id = 'movie_438631'").get().type, "blob");
   await insertWatchRecord({
     title: "Dune",
     media_type: "movie",

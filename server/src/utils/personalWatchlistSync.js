@@ -7,20 +7,16 @@ import {
   WATCHLIST_PROVIDERS,
   applyWatchlistMutation,
   beginWatchlistSyncRun,
-  enabledWatchlistProviderScopes,
   watchlistProviderScopes,
   failWatchlistQueue,
   getLatestWatchlistMutation,
-  getWatchlistQueueRow,
   getWatchlistSyncRun,
   getWatchlistRevision,
   listCanonicalWatchlist,
   listWatchlistProviderItems,
-  markWatchlistProviderOutbound,
   recordProviderWatchlistRemoval,
   recordWatchlistActivity,
   reconcileWatchlistQueueForConfig,
-  queueWatchlistMutationForProvider,
   acknowledgeWatchlistQueue,
   dropWatchlistQueueIntent,
   watchlistRemovalStands,
@@ -45,7 +41,6 @@ const WORKER_OWNER = `${brandEnv("INSTANCE_ID") || process.pid}:watchlist:${cryp
 const DEFAULT_BUDGET_MS = 45_000;
 
 function clean(value, max = 500) { return String(value ?? "").trim().slice(0, max); }
-function nowValue(value = Date.now()) { return Number.isFinite(Number(value)) ? Number(value) : Date.now(); }
 function providerSetting(config, provider) { return config?.watchlistSync?.providers?.[provider] || {}; }
 function effectiveProviderConfig(scope, config) {
   const setting = scope.setting || providerSetting(config, scope.provider);

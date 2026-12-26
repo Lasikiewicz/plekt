@@ -5,11 +5,6 @@ import { state } from "./state.js?v=2.7.1.2.0";
 const code = e => `S${String(e.season).padStart(2,"0")}E${String(e.episode).padStart(2,"0")}`;
 const label = e => `${code(e)} · ${e.name || "Untitled episode"}`;
 
-export function renderEpisodeOrderConflict(review) {
-  const incoming = review.media?.incoming || {};
-  return `<article class="manual-watch-review-card source-mismatch-review-card"><div class="manual-watch-review-main"><h3>${escapeHtml(review.title)}</h3><p>Earlier watch history conflicts with ${escapeHtml(incoming.name || "an incoming episode")}. No watched state was changed.</p><button class="button-primary" type="button" data-order-conflict="${escapeAttribute(review.id)}">Review episode identity</button></div></article>`;
-}
-
 // One card per show: every conflicting episode is a row with its own repair button (same click handler as above).
 export function renderEpisodeOrderConflictGroup(reviews = []) {
   const first = reviews[0] || {};

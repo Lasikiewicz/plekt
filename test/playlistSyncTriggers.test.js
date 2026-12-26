@@ -23,46 +23,54 @@ function createList({ targets = [] } = {}) {
   return id;
 }
 
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const flush = async () => { for (let i = 0; i < 6; i += 1) await Promise.resolve(); };
 
-test("edits in quick succession become one sync of that playlist", async () => {
+test("edits in quick succession become one sync of that playlist", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const listId = createList({ targets: ["plex"] });
   const calls = [];
   const sync = async (id) => { calls.push(id); };
   assert.equal(schedulePlaylistSync(listId, { delayMs: 20, sync, role: "all" }), true);
   assert.equal(schedulePlaylistSync(listId, { delayMs: 20, sync, role: "all" }), true);
-  await wait(60);
+  t.mock.timers.tick(60);
+  await flush();
   assert.deepEqual(calls, [listId]);
 });
 
-test("a Plembfin-only playlist and a web-only process never schedule a sync", async () => {
+test("a Plekt-only playlist and a web-only process never schedule a sync", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const calls = [];
   const sync = async (id) => { calls.push(id); };
   assert.equal(schedulePlaylistSync(createList(), { delayMs: 0, sync, role: "all" }), false);
   assert.equal(schedulePlaylistSync(createList({ targets: ["emby"] }), { delayMs: 0, sync, role: "web" }), false);
-  await wait(20);
+  t.mock.timers.tick(20);
+  await flush();
   assert.deepEqual(calls, []);
 });
 
-test("a failed sync is logged, not thrown", async () => {
+test("a failed sync is logged, not thrown", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const listId = createList({ targets: ["jellyfin"] });
   const errors = [];
   const original = console.error;
   console.error = (message) => errors.push(String(message));
   try {
     schedulePlaylistSync(listId, { delayMs: 0, sync: async () => { throw new Error("boom"); }, role: "worker" });
-    await wait(20);
+    t.mock.timers.tick(20);
+    await flush();
   } finally {
     console.error = original;
   }
   assert.equal(errors.some((line) => line.includes(listId) && line.includes("boom")), true);
 });
 
-test("cancelled pending syncs never run", async () => {
+test("cancelled pending syncs never run", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const calls = [];
   schedulePlaylistSync(createList({ targets: ["plex"] }), { delayMs: 20, sync: async (id) => { calls.push(id); }, role: "all" });
   cancelPendingPlaylistSyncs();
-  await wait(40);
+  t.mock.timers.tick(40);
+  await flush();
   assert.deepEqual(calls, []);
 });
 

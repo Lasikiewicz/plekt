@@ -1,5 +1,5 @@
 import { repairPhantomWatchBursts } from "./utils/phantomWatchRepair.js";
-import { activityGroupKeyFor, activityItemKeyFor } from "./utils/syncActivityIdentity.js";
+import { activityGroupKeyFor } from "./utils/syncActivityIdentity.js";
 import { parseJsonValue } from "./migrationJson.js";
 
 export const migrationsThrough29 = [

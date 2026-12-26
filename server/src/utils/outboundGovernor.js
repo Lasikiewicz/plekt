@@ -105,7 +105,6 @@ export function configureOutboundGovernor(nextProfile = "standard") {
   return profile;
 }
 export function resetOutboundGovernor() { hosts.clear(); profile = "standard"; }
-export function outboundGovernorProfile() { return profile; }
 
 export async function acquireOutboundSlot(hostname, { lane = "sync", signal } = {}) {
   const host = String(hostname || "").toLowerCase();

@@ -818,18 +818,6 @@ export function manualWatchReviewNearbyLabel(direction, episode = null) {
   return `${label} ${code}: ${state}`;
 }
 
-function renderReviewEpisodeContext(review) {
-  const context = review.watch_context || review.watchContext;
-  if (!context) return "";
-  const items = [
-    ["before", context.before],
-    ["after", context.after],
-  ];
-  return items.map(([direction, episode]) => `
-    <span class="card-status-text ${episode?.watched ? "is-success" : "is-muted"}">${escapeHtml(manualWatchReviewNearbyLabel(direction, episode))}</span>
-  `).join("");
-}
-
 function manualWatchReviewReleaseLabel(value = "") {
   return value ? `Released ${formatTmdbDate(value)}` : "Release date unknown";
 }

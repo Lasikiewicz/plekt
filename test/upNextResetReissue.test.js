@@ -2,8 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import "./domStubs.js";
 
+const originalFetch = globalThis.fetch;
+const originalQuerySelector = globalThis.document.querySelector;
+const originalQuerySelectorAll = globalThis.document.querySelectorAll;
 globalThis.document.querySelector = () => null;
 globalThis.document.querySelectorAll = () => [];
+test.after(() => {
+  globalThis.fetch = originalFetch;
+  globalThis.document.querySelector = originalQuerySelector;
+  globalThis.document.querySelectorAll = originalQuerySelectorAll;
+});
 
 const { state } = await import("../public/modules/state.js");
 const { loadUpNext, resetUpNext } = await import("../public/modules/up-next.js");

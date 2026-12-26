@@ -14,13 +14,16 @@ import {
 } from "./mediaRecordIdentity.js";
 import { createPlaybackProgressRepository, playbackProgressPercent } from "./playbackProgressRepository.js";
 import crypto from "node:crypto";
+import { isCompanionSource } from "./companion/sources.js";
 import { trackerImportSource } from "./trackers/registry.js";
 import { createDispatchTelemetry, parseDispatchTelemetry, serializeDispatchTelemetry } from "./syncHistoryTelemetry.js";
+import { OUTSTANDING_WATCH_PREDICATE } from "./watchHistorySyncQueries.js";
+import { getTmdbRuntimeMap } from "./sharedMetadataStore.js";
 import {
   db, getDataVersion, getProgressVersion, bumpDataVersion, dataVersionTrigger, parseJson,
   toJson, transaction,
 } from "../db.js";
-import { recordCacheRebuild, timeCacheRebuild, timeCacheRebuildAsync } from "./cacheTelemetry.js";
+import { recordCacheRebuild, timeCacheRebuildAsync } from "./cacheTelemetry.js";
 import { isAuthoritativeRestoreActive } from "./configStore.js";
 import { getCachedTmdbDetails, getTmdbDetails, getTmdbSeason, queueTmdbMetadataWarmup } from "./tmdbGateway.js";
 import { assertOrderInsert } from "./episodeOrder.js";
@@ -303,7 +306,7 @@ export function normalizePlatformSource(value) {
   if (source.startsWith("emby")) return "emby";
   if (source.startsWith("jellyfin")) return "jellyfin";
   if (source.startsWith("silo")) return "silo";
-  return "plex";
+  return isCompanionSource(source) ? "companion" : "plex";
 }
 
 function normalizeWatchedAt(value) {
@@ -846,33 +849,16 @@ function bumpStatsMedia(map, key, item) {
   if (!existing.show_tvdb_id && item.show_tvdb_id) existing.show_tvdb_id = item.show_tvdb_id;
 }
 
+const selectServerLabels = db.prepare("SELECT id, provider, server_id, server_name FROM media_connections");
 function resolveServerLabelMap() {
   const byConnId = new Map();
   const byServerKey = new Map();
-  const runtimeByTmdb = new Map();
-  try {
-    const rows = db.prepare("SELECT id, provider, server_id, server_name FROM media_connections").all();
-    for (const row of rows) {
-      const name = cleanString(row.server_name);
-      if (row.id && name) byConnId.set(String(row.id), name);
-      if (row.provider && row.server_id && name) byServerKey.set(`${row.provider}:${row.server_id}`, name);
-    }
-  } catch { /* table may not exist in isolated unit stubs */ }
-  try {
-    const metaRows = db.prepare(`
-      SELECT media_type, tmdb_id,
-             CAST(COALESCE(json_extract(details, '$.runtime'), json_extract(details, '$.episode_run_time[0]'), 0) AS INTEGER) AS runtime
-      FROM tmdb_metadata_cache
-      WHERE trim(COALESCE(tmdb_id, '')) <> ''
-    `).all();
-    for (const row of metaRows) {
-      const minutes = Number(row.runtime || 0);
-      if (Number.isFinite(minutes) && minutes > 0) {
-        runtimeByTmdb.set(`${row.media_type}:${String(row.tmdb_id).trim()}`, Math.round(minutes));
-      }
-    }
-  } catch { /* table or json_extract unavailable in isolated stubs */ }
-  return { byConnId, byServerKey, runtimeByTmdb };
+  for (const row of selectServerLabels.iterate()) {
+    const name = cleanString(row.server_name);
+    if (row.id && name) byConnId.set(String(row.id), name);
+    if (row.provider && row.server_id && name) byServerKey.set(`${row.provider}:${row.server_id}`, name);
+  }
+  return { byConnId, byServerKey, runtimeByTmdb: getTmdbRuntimeMap() };
 }
 
 function rowRuntimeMinutes(row = {}, labels = {}) {
@@ -1045,12 +1031,18 @@ function finalizeStatsPeriod(period) {
 // not read them: use the indexed reads in historyTargetedReads.js.
 export const { getCachedHistory } = createHistoryRowCache({ rowToWatch, titleProgressKey, titleProgressTmdbId });
 
+const compareText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
 export async function getCachedMovies() {
   const caches = historyCaches();
   const version = getDataVersion();
   if (caches.movieCache.version === version && Array.isArray(caches.movieCache.rows)) return caches.movieCache.rows;
-  const rows = timeCacheRebuild("movies", version, dataVersionTrigger(version), () => (
-    selectMoviesStmt.all().map(rowToWatch).filter(isPlektTrackedWatchRow)
+  // From the shared history, which only reads changed rows: re-reading every
+  // movie after each write held the event loop on a large library. Plays at one
+  // moment stay in id order, which decides the record a film's card uses.
+  const rows = await timeCacheRebuildAsync("movies", version, dataVersionTrigger(version), async () => (
+    (await getCachedHistory()).filter((row) => row.media_type === "movie" && isPlektTrackedWatchRow(row))
+      .sort((a, b) => compareText(b.watched_at || "", a.watched_at || "") || compareText(b.id, a.id))
   ));
   caches.movieCache = { version, rows };
   return rows;
@@ -1197,7 +1189,7 @@ export {
   playstateRecordFromMedia, upsertPlaystateSync, upsertPlaystate, upsertPlaystateForMediaSync,
   upsertPlaystateForMedia, setPlaystateForMediaIdentitySync, setPlaystateForMediaIdentity,
   getPlaystateForMediaSync, getPlaystateForMedia, getCanonicalWatchState,
-  listWatchedPlaystateRowsForReplay, countWatchedPlaystateRows,
+  listWatchedPlaystateRowsForReplay, countWatchedPlaystateRows, sameFilmAs, sameShowAs,
 };
 
 function queueProgressUpdateForRecord(record) {
@@ -1565,48 +1557,6 @@ const selectWatchedStampsStmt = db.prepare(
       AND (sync_action IS NULL OR LOWER(sync_action) NOT IN ('unwatched', 'unplayed'))`,
 );
 
-export function backfillWatchRecordIdsAndKeys() {
-  const allRows = db.prepare(
-    "SELECT id, title, title_lower, media_type, watched_at, sync_action, imdb_id, tmdb_id, tvdb_id, season, episode, media_key FROM watch_history"
-  ).all();
-
-  const idMap = new Map();
-  for (const r of allRows) {
-    if (r.imdb_id || r.tmdb_id || r.tvdb_id) {
-      const type = (r.media_type || "").toLowerCase() === "series" ? "show" : (r.media_type || "").toLowerCase() || "movie";
-      const key = `${r.title_lower}|${type}|${r.season || ""}|${r.episode || ""}`;
-      if (!idMap.has(key)) {
-        idMap.set(key, { imdb_id: r.imdb_id, tmdb_id: r.tmdb_id, tvdb_id: r.tvdb_id });
-      }
-    }
-  }
-
-  const updateStmt = db.prepare(
-    "UPDATE watch_history SET imdb_id = ?, tmdb_id = ?, tvdb_id = ?, media_key = ?, updated_at = ? WHERE id = ?"
-  );
-
-  let updatedCount = 0;
-  const now = Date.now();
-
-  db.transaction(() => {
-    for (const r of allRows) {
-      if (!r.imdb_id && !r.tmdb_id && !r.tvdb_id) {
-        const type = (r.media_type || "").toLowerCase() === "series" ? "show" : (r.media_type || "").toLowerCase() || "movie";
-        const lookupKey = `${r.title_lower}|${type}|${r.season || ""}|${r.episode || ""}`;
-        const match = idMap.get(lookupKey);
-        if (match) {
-          const updatedRow = { ...r, imdb_id: match.imdb_id, tmdb_id: match.tmdb_id, tvdb_id: match.tvdb_id };
-          const canonicalKey = mediaKeyFor(updatedRow);
-          updateStmt.run(match.imdb_id || null, match.tmdb_id || null, match.tvdb_id || null, canonicalKey, now, r.id);
-          updatedCount++;
-        }
-      }
-    }
-  })();
-
-  return updatedCount;
-}
-
 // Ids of rows that restate a viewing already recorded by an earlier row. Plays
 // chain into one viewing while each is within the window of the one before it,
 // and the earliest row of each chain is the one kept.
@@ -1747,32 +1697,6 @@ export function getStoredHistoryVersion() {
   return getDataVersion({ fresh: true });
 }
 
-async function loadHistoryRows({ limit = 50, offset = 0, fresh = false } = {}) {
-  const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), MAX_HISTORY_LIMIT);
-  const safeOffset = Math.max(Number(offset) || 0, 0);
-  if (fresh) {
-    return selectAllHistoryStmt.all().map(rowToWatch).slice(safeOffset, safeOffset + safeLimit);
-  }
-  const allRows = await getCachedHistory();
-  return allRows.slice(safeOffset, safeOffset + safeLimit);
-}
-
-async function loadHistoryRowsByType({ mediaType, limit = 50, offset = 0, sort = "watched_desc" } = {}) {
-  const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), MAX_HISTORY_LIMIT);
-  const safeOffset = Math.max(Number(offset) || 0, 0);
-  const allRows = await getCachedHistory();
-  const filtered = allRows.filter((row) => (mediaType === "episode"
-    ? row.media_type === "episode" || row.media_type === "tv"
-    : row.media_type === mediaType) && isPlektTrackedWatchRow(row));
-  const sorted = [...filtered];
-  if (sort === "watched_asc") {
-    sorted.sort((a, b) => a.watched_at.localeCompare(b.watched_at));
-  } else {
-    sorted.sort((a, b) => b.watched_at.localeCompare(a.watched_at));
-  }
-  return sorted.slice(safeOffset, safeOffset + safeLimit);
-}
-
 function matchesSearch(row, search) {
   if (!search) return true;
   const haystack = [row.title, row.source, row.imdb_id, row.tmdb_id, row.tvdb_id, row.sync_dispatch_telemetry].join(" ").toLowerCase();
@@ -1799,6 +1723,7 @@ function canonicalHistorySource(value) {
   if (source.startsWith("emby")) return "emby";
   if (source.startsWith("jellyfin")) return "jellyfin";
   if (source.startsWith("silo")) return "silo";
+  if (isCompanionSource(source)) return "companion";
   if (source.startsWith("manual") || source.startsWith("force_sync") || source.startsWith("plembfin")) return "manual";
   return "plex";
 }
@@ -1827,9 +1752,10 @@ function canonicalTransitionTime(row = {}) {
 }
 
 function acceptedLiveWatchSourceTime(row = {}) {
-  if (!isWatchedAction(row) || !isMediaServerHistorySource(row.source)) return 0;
+  const companion = isCompanionSource(row.source);
+  if (!isWatchedAction(row) || !(companion || isMediaServerHistorySource(row.source))) return 0;
   const provenance = normalizeWatchProvenance(row.watch_provenance || row.watchProvenance);
-  if (provenance?.ingest_path !== "live_session"
+  if (provenance?.ingest_path !== (companion ? "companion" : "live_session")
     || provenance?.event !== "playback.complete"
     || provenance?.phase !== "completed"
     || provenance?.confidence !== "exact") return 0;
@@ -2309,19 +2235,12 @@ function withSeasonPosterArtwork(rows = []) {
   });
 }
 
-function dispatchStatusFromTelemetry(value = "") {
-  const parsed = parseDispatchTelemetry(value);
-  if (parsed.forceSyncResolved) return "success";
-  return parsed.status || "";
-}
-
 function telemetryHasTargetStatus(value = "") {
   const parsed = parseDispatchTelemetry(value);
   return parsed.targets.some((entry) => MEDIA_SERVER_HISTORY_SOURCES.has(entry.target));
 }
 
-function isLegacyInitialSyncPlaceholder(row = {}) {
-  const parsed = parseDispatchTelemetry(row);
+function isLegacyInitialSyncPlaceholder(parsed) {
   return parsed.origin.toLowerCase().endsWith("_initial_sync")
     && !telemetryHasTargetStatus(parsed)
     && parsed.details.toLowerCase().includes("awaiting outbound sync telemetry");
@@ -2336,30 +2255,36 @@ function allNonSuccessTargetsNotFound(telemetry) {
   return nonSuccess.every((entry) => entry.status === "not_found" || entry.detail.toLowerCase().includes("no matching item found"));
 }
 
+const selectOutstandingSyncCandidates = db.prepare(`SELECT id, sync_dispatch_json, sync_dispatch_telemetry, source
+  FROM watch_history INDEXED BY idx_watch_history_outstanding WHERE ${OUTSTANDING_WATCH_PREDICATE} ORDER BY watched_at DESC`);
+
+function isSyncJob(row, status) {
+  if (status === "all") return true;
+  const parsed = parseDispatchTelemetry(row);
+  const dispatchStatus = parsed.forceSyncResolved ? "success" : parsed.status;
+  if (status === "success") return dispatchStatus === "success";
+  if (parsed.settled || isLegacyInitialSyncPlaceholder(parsed) || allNonSuccessTargetsNotFound(parsed)) return false;
+  if (dispatchStatus !== "skipped") return dispatchStatus !== "success";
+  const telemetry = row.sync_dispatch_telemetry || "";
+  return telemetryHasTargetStatus(parsed) && !telemetry.includes("Echo loop caught") && !telemetry.includes("Historical import");
+}
+
 export async function querySyncJobs({ limit = 100, offset = 0, status = "outstanding", fresh = false } = {}) {
   const safeLimit = Math.min(Math.max(Number(limit) || 100, 1), 500);
   const safeOffset = Math.max(Number(offset) || 0, 0);
-  const rows = fresh ? selectAllHistoryStmt.all().map(rowToWatch) : await getCachedHistory();
-
-  const filtered = rows.filter((row) => {
-    const parsed = parseDispatchTelemetry(row);
-    const dispatchStatus = parsed.forceSyncResolved ? "success" : (parsed.status || "");
-    if (status === "all") return true;
-    if (status === "success") return dispatchStatus === "success";
-    if (parsed.settled) return false;
-    if (isLegacyInitialSyncPlaceholder(row)) return false;
-    if (allNonSuccessTargetsNotFound(parsed)) return false;
-    if (dispatchStatus === "skipped") {
-      const telemetry = row.sync_dispatch_telemetry || "";
-      const hasTargetStatus = telemetryHasTargetStatus(parsed);
-      const isLoopOrImport = telemetry.includes("Echo loop caught") || telemetry.includes("Historical import");
-      if (hasTargetStatus && !isLoopOrImport) return true;
-      return false;
+  if (fresh && status === "outstanding") {
+    const ids = [];
+    let matched = 0;
+    for (const row of selectOutstandingSyncCandidates.iterate()) {
+      if (!isSyncJob(row, status)) continue;
+      if (matched++ < Math.trunc(safeOffset)) continue;
+      ids.push(row.id);
+      if (matched >= Math.trunc(safeOffset + safeLimit)) break;
     }
-    return dispatchStatus !== "success";
-  });
-
-  return filtered.slice(safeOffset, safeOffset + safeLimit);
+    return ids.map((id) => rowToWatch(selectByIdStmt.get(id))).filter(Boolean);
+  }
+  const rows = fresh ? selectAllHistoryStmt.all().map(rowToWatch) : await getCachedHistory();
+  return rows.filter((row) => isSyncJob(row, status)).slice(safeOffset, safeOffset + safeLimit);
 }
 
 export async function getWatchStats() {
@@ -3420,10 +3345,6 @@ export async function findExistingWatch(mediaKey, watchedAt) {
   return rowToWatch(findExistingStmt.get(mediaKey, watchedAt));
 }
 
-export async function findWatchedByMediaKey(mediaKey) {
-  return rowToWatch(findWatchedByKeyStmt.get(mediaKey));
-}
-
 // Checks all possible key formats for the same media item (IMDB, TMDB, TVDB, title),
 // then falls back to coordinate-based lookup (type+season+episode+title/show_title)
 // to match records that were imported with a different ID type (e.g. Trakt IMDB keys
@@ -3640,8 +3561,7 @@ const TRAKT_IMPORT_REAL_FAILURE_TELEMETRY_SQL = `(
   LOWER(COALESCE(sync_dispatch_telemetry, '')) LIKE '%status: error%'
   OR LOWER(COALESCE(sync_dispatch_telemetry, '')) LIKE '%status: failed%'
 )`;
-export function countTrackerImportPendingDispatch(provider = "trakt") {
-  const row = db.prepare(
+const countTrackerImportPendingDispatchStmt = db.prepare(
     `SELECT
        SUM(CASE WHEN sync_dispatch_telemetry IS NULL OR ${NOT_PENDING_TELEMETRY_SQL} THEN 1 ELSE 0 END) AS total,
        SUM(CASE WHEN (sync_dispatch_telemetry IS NULL
@@ -3653,7 +3573,9 @@ export function countTrackerImportPendingDispatch(provider = "trakt") {
                  AND (sync_dispatch_telemetry IS NULL OR ${NOT_PENDING_TELEMETRY_SQL})
             THEN 1 ELSE 0 END) AS pending
      FROM watch_history WHERE source = ?`,
-  ).get(trackerImportSource(provider));
+);
+export function countTrackerImportPendingDispatch(provider = "trakt") {
+  const row = countTrackerImportPendingDispatchStmt.get(trackerImportSource(provider));
   return { total: row?.total || 0, pending: row?.pending || 0 };
 }
 
@@ -3738,16 +3660,6 @@ export function dispatchGroupsForRows(candidateRows = [], contextRows = candidat
   return [...groups.values()];
 }
 
-async function buildShowGroups(search = "") {
-  const rows = dedupeHistory((await loadHistoryRowsByType({ mediaType: "episode", limit: MAX_HISTORY_LIMIT })).filter((row) => matchesSearch(row, search)));
-  return groupShowRows(rows);
-}
-
-export async function listWatchRowsForReplay({ limit = 25, offset = 0 } = {}) {
-  const safeLimit = Math.min(Math.max(Number(limit) || 25, 1), 100);
-  return loadHistoryRows({ limit: safeLimit, offset: Math.max(Number(offset) || 0, 0) });
-}
-
 export function watchRowToMedia(row = {}, source = "plex") {
   const provenance = normalizeWatchProvenance(row.watch_provenance || row.watchProvenance);
   return {
@@ -3800,67 +3712,6 @@ export function progressRowToMedia(row = {}, source = "plex") {
     progress: playbackProgressPercent(row.position_ms, row.duration_ms, row.progress),
     updatedAt: Number(row.updated_at || 0),
   };
-}
-
-// --- TMDB helpers (pure; unchanged from the original) ----------------------
-const TMDB_DAY_MS = 24 * 60 * 60 * 1000;
-export const TMDB_DETAILS_SCHEMA_VERSION = 1;
-
-export function tmdbCacheTtlMs(details) {
-  switch (details?.status) {
-    case "Returning Series":
-    case "In Production":
-    case "Post Production":
-    case "Planned":
-    case "Pilot":
-      return TMDB_DAY_MS;
-    case "Ended":
-    case "Canceled":
-    case "Released":
-      return 30 * TMDB_DAY_MS;
-    default:
-      return 7 * TMDB_DAY_MS;
-  }
-}
-
-export function mergeTmdbDetails(existing, fresh) {
-  if (!existing || typeof existing !== "object") return fresh;
-  if (!fresh || typeof fresh !== "object") return existing;
-  return { ...existing, ...fresh };
-}
-
-export async function computeTvNextAiringDate(details, tmdbId) {
-  try {
-    if (!details || !tmdbId) return null;
-    const today = new Date().toISOString().slice(0, 10);
-
-    const direct = details.next_episode_to_air?.air_date;
-    if (direct && direct >= today) return direct;
-
-    const candidates = new Set();
-    const lastSeason = details.last_episode_to_air?.season_number;
-    if (Number.isInteger(lastSeason)) {
-      candidates.add(lastSeason);
-      candidates.add(lastSeason + 1);
-    }
-    const maxSeason = Math.max(0, ...(details.seasons || []).map((s) => Number(s.season_number) || 0));
-    if (maxSeason > 0) candidates.add(maxSeason);
-
-    let earliest = null;
-    const seasonNums = [...candidates].filter((n) => n > 0).sort((a, b) => a - b);
-    for (const n of seasonNums) {
-      const season = await getTmdbSeason({ tmdbId, seasonNumber: n, showStatus: details.status }).catch(() => null);
-      if (!season) continue;
-      for (const ep of season.episodes || []) {
-        const d = ep.air_date;
-        if (d && d >= today && (!earliest || d < earliest)) earliest = d;
-      }
-    }
-    return earliest;
-  } catch (e) {
-    console.error("Failed computing TV next airing date", e);
-    return null;
-  }
 }
 
 function movieProviderIdsFromTmdbDetails(details = {}) {

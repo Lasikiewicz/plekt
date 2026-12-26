@@ -617,26 +617,5 @@ export async function recordSyncHistory(media = {}, summary = {}, action = "watc
 
 const targetLinePatterns = new Map();
 
-function targetLinePattern(target = "") {
-  const key = String(target || "").toLowerCase();
-  let pattern = targetLinePatterns.get(key);
-  if (!pattern) {
-    pattern = new RegExp(`^(?:target\\s+)?${key}(?:\\s+\\[[^\\]]+\\])?(?: progress)? status:`, "i");
-    targetLinePatterns.set(key, pattern);
-  }
-  return pattern;
-}
-
 // Manual watch rows write "Plex status:" / "Trakt status:" without the
 // "Target " prefix, so both spellings name a target's line.
-export function targetTelemetryLine(telemetry = "", target = "") {
-  const raw = String(telemetry || "");
-  const tgt = String(target || "").toLowerCase();
-  if (!raw || !tgt || !raw.toLowerCase().includes(`${tgt}`)) return "";
-  const pattern = targetLinePattern(tgt);
-  return raw.split("\n").find((line) => pattern.test(line.trim())) || "";
-}
-
-export function traktTelemetryLine(telemetry = "") {
-  return targetTelemetryLine(telemetry, "trakt");
-}

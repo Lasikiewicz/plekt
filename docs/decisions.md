@@ -1976,7 +1976,8 @@ extra provider lookup, no Manual Review item, no write.
 
 **Enforced by:** `sameFilmAs`/`sameShowAs` in `server/src/utils/dataRepo.js`, `sameLibraryItem` in
 `server/src/utils/libraryForceSync.js`, `movieIdsConflict` in `embyClient.js` and `jellyfinClient.js`,
-`flagGroups` in `server/src/utils/reconciliationIdentity.js`, `server/src/utils/conflictingOwnIds.js`;
+`flagGroups` in `server/src/utils/reconciliationIdentity.js`, `server/src/utils/conflictingOwnIds.js`,
+`isAnotherFilm` in `server/src/utils/tautulliImport.js` (Tautulli import, 25 December 2026);
 `test/exactMovieIdMatching.test.js`, `test/conflictingOwnIds.test.js`.
 
 ### 74. An implausible watch date goes to Manual Review in every path
@@ -2227,7 +2228,25 @@ Trakt removals still waiting when the restore starts are closed.
 **Enforced by:** `server/src/utils/trackers/traktRestorePlan.js`, `replayTraktWatchHistory`, `retryTraktRestoreItem`;
 `test/traktRestoreAddOnly.test.js`.
 
-### 86. The first sync keeps a position instead of marking the title watched
+### 85. Companion routes ignore cookies, and uploads name the history they belong to
+**Date:** 2026-12-24  |  **Status:** Active (user-approved)
+
+**Context:** The Companion extension calls Plekt from its own origin, which the cross-site check refuses. Its browser may
+also hold a Plekt session for another user. A browser left open during a wipe or restore can still hold old items.
+
+**Decision:** Three exact routes accept only a Companion token. Both routing layers skip the session cookie there, and
+only there is the cross-site check skipped. Every upload carries a history id that changes when history is wiped or
+replaced; an old id is refused and nothing is stored.
+
+**Rejected:**
+- *Allowing the extension's origin.* The origin differs per browser and install, and the cookie would still be in play.
+- *Using the API key.* It opens the whole account and cannot be revoked for one browser.
+- *Comparing dates to spot old items.* After a wipe, an old item and a new import look the same.
+
+**Enforced by:** `server/src/utils/companion/paths.js`, `companion/history.js`, `companion/observations.js`;
+`test/companionHttp.test.js`, `test/companionStorage.test.js`.
+
+### 86. The first sync and Send watched to servers keep a position instead of marking the title watched
 **Date:** 2026-12-24  |  **Status:** Active (user-approved)
 
 **Context:** Marking a title watched on a media server clears its resume position there, so the first sync lost the place
@@ -2238,6 +2257,10 @@ watched (over 1 minute and 2%). The row ends as completed with the reason `in_pr
 Scheduled sync's repair skips that title on that server while the position is still there, or while the server cannot be
 read. A watch dated after the first sync goes everywhere.
 
+**Extended (25 December 2026):** **Send watched to servers** (Sync tools and the user card) follows the same rule, counts
+these titles apart from those already watched, and remembers them beside the first sync's rows, so scheduled sync's repair
+leaves them alone too. A watch dated after that send goes everywhere. Positions neither transfer has met are repaired as before.
+
 **Tradeoff:** The server shows the title as unwatched until it is finished or the position is cleared.
 
 **Rejected:**
@@ -2245,7 +2268,7 @@ read. A watch dated after the first sync goes everywhere.
 - *Hold the title.* It would pause sync for something that needs no answer.
 
 **Enforced by:** `server/src/utils/keptPositions.js`, `initialSyncServerPush.js`, `libraryAvailabilitySync.js`;
-`test/keptPositions.test.js`.
+`migrationBackfill.js`; `test/keptPositions.test.js`, `test/sendWatchedKeptPositions.test.js`.
 
 ### 87. Scheduled sync does not count a hand-made mark as a play
 **Date:** 2026-12-24  |  **Status:** Active (user asked for the fix)
@@ -2264,3 +2287,64 @@ date from the last 15 minutes waits for the feed; with the feed connected, one f
 - *Tell them apart by play count or played date.* Both servers set the same values for either.
 
 **Enforced by:** `server/src/utils/recentMarkEvidence.js`, `recentWatchImport.js`; `test/recentMarkEvidence.test.js`.
+
+### 88. A move from a Plex managed user pauses all sending, and its plays are never sent by themselves
+**Date:** 2026-12-25  |  **Status:** Active (design agreed with the user)
+
+**Context:** The new Plex account starts empty. Without a guard, its "not watched" would remove years of imported plays, and
+repair, the pending sweep or an Up Next refresh would send old plays to every server and tracker with today's date.
+
+**Decision:** One saved pause per Plekt user, checked by each kind of work and again just before every request leaves. Changes
+made meanwhile are saved as waiting, never skipped, and go out first afterwards. Imported plays carry settled telemetry. An
+automatic unwatch of an imported title counts only from a server where a watch of it was confirmed. Repair sends no server a
+title watched only through a move, and sends the new account nothing from before the move ended.
+
+**Tradeoff:** If a server really had such a title watched without Plekt seeing it, a genuine unwatch there is ignored until
+the title is watched again or unwatched in Plekt.
+
+**Rejected:**
+- *Pause only the scheduler.* Webhooks, manual marks and library events send outside it.
+- *A source name starting with "plex".* Plekt would believe the empty account had confirmed every play.
+
+**Enforced by:** `server/src/utils/managedProfilePause.js`, `managedProfileUnwatch.js`, `managedProfileWaiting.js`,
+`managedProfileDrain.js`; `test/managedProfileMove.test.js`.
+
+### 89. A move sends each title by its exact Plex item, reads it back, and knows its own marks by the state it left
+**Date:** 2026-12-25  |  **Status:** Active (design agreed with the user; the recognition rule is new)
+
+**Context:** Plex dates every mark today and reports it later like a play. A time window alone fails for a long send or a late
+report. The ordinary senders find titles by search, move to another address on failure, and clear a watched mark to set a position.
+
+**Decision:** The move has its own sender: one checked address, one exact item, a read before and after each write, a saved result.
+The state read back (views, position, Plex's own time) is kept, and an item still in that state is the move's own mark. A permit
+for one exact request is the only way through the pause. Other servers use the checked push of Send watched to servers, limited to the move's titles.
+
+**Tradeoff:** Three requests per title, so a large history takes a while. Positions set by the move are not passed on to the person's other servers.
+
+**Rejected:**
+- *Ignoring the new account for 15 minutes.* It would lose real plays, and still miss a later report.
+- *Trusting the answer to a write.* Plex answers 200 to a position it does not save.
+
+**Enforced by:** `server/src/utils/managedProfileSend.js`, `managedProfileAccount.js`, `managedProfileOtherServers.js`,
+`managedProfilePause.js`; `test/managedProfileSend.test.js`.
+
+### 90. Companion watches carry one of two sources, and the source decides what is sent
+**Date:** 2026-12-24  |  **Status:** Active (what is sent is user-approved)
+
+**Context:** A first sync can bring thousands of old Netflix and Prime Video plays. The user wants them in Plekt but never
+on Trakt or Simkl, while a play from the last 3 days should go out like any live watch. Many paths can send a stored
+watch: the pending sweep, retries, restores and the tracker queue.
+
+**Decision:** A current watch has the source `companion` and is sent. A first-sync or older watch has `companion_history`
+and is never sent by itself. Nothing else about the row decides it. Saving a watch is one transaction that also writes
+what has to be sent, and only the pending sweep sends it.
+
+**Rejected:**
+- *Sending straight after saving.* A crash in between would need a second path to find the watch again.
+- *One source with a flag.* Every path that sends would have to know the flag, and one that did not would send the lot.
+- *Reusing `netflix_import`.* Prime Video is not Netflix, and imports are treated as having less certain dates.
+
+**Tradeoff:** A current watch leaves Plekt up to about a minute later than a media server's own.
+
+**Enforced by:** `server/src/utils/companion/sources.js`, `companion/recorder.js`, `rewatchTrackerPolicy.js`;
+`test/companionHistorySending.test.js`.

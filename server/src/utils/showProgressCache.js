@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { getActiveDataDir } from "./userContext.js";
 import { db, bumpDataVersion } from "../db.js";
+import { createLoopPause, runInSlices, runToEnd } from "./eventLoop.js";
 import { getTmdbDetails, getTmdbShowSeasonLists } from "./tmdbGateway.js";
 import { readSeasonSource } from "./seasonSource.js";
 import { translatedWatchedCount } from "./showSeasonTranslation.js";
@@ -12,7 +13,7 @@ function cacheState(dataDir = getActiveDataDir()) {
   const directory = path.resolve(dataDir);
   let state = cacheStates.get(directory);
   if (!state) {
-    state = { directory, progressCache: {}, pendingShowUpdates: new Set(), progressFlushPromise: null, initImmediate: null, initPromise: null, loaded: false, cacheMtimeMs: 0 };
+    state = { directory, progressCache: {}, pendingShowUpdates: new Set(), progressFlushPromise: null, initImmediate: null, initPromise: null, loaded: false, cacheMtimeMs: 0, activeRebuilds: new Set(), rebuildsStarted: 0, rebuildApplied: 0 };
     cacheStates.set(directory, state);
   }
   return state;
@@ -112,24 +113,73 @@ function isPlektTrackedWatchRow(row = {}) {
     && Boolean(String(provenance.source_timestamp || "").trim());
 }
 
+// The cache key of a show, from its title without the year.
+function showKeyFor(showTitle) {
+  return canonicalTitleKey(showTitle) || normalizeKeyPart(showTitle);
+}
+
+const PAGE_ROWS = 400;
+const MAX_PAGED_ATTEMPTS = 2;
+const selectHistoryPageStmt = db.prepare(`
+  SELECT rowid AS history_rowid, id, watched_at, media_type, show_title, title, season, episode, tmdb_id, tvdb_id,
+    sync_action, sync_dispatch_telemetry, watch_provenance
+  FROM watch_history WHERE rowid > ? ORDER BY rowid LIMIT ?
+`);
+
+// The order `ORDER BY watched_at DESC, id DESC` gives.
+function isNewerPlay(row, other) {
+  const [left, right] = [row.watched_at ?? "", other.watched_at ?? ""];
+  return left === right ? row.id > other.id : left > right;
+}
+
+// Groups every tracked episode row by show, reading the table in short pages:
+// one SELECT of all of it held the event loop for a third of a second on a large
+// library. A title or id that differs between a show's rows comes from its newest
+// play that has one.
+function* showGroupSteps() {
+  const schemaVersion = () => db.pragma("schema_version", { simple: true });
+  const startedAtSchema = schemaVersion();
+  const groups = new Map();
+  for (let after = 0; ;) {
+    const page = selectHistoryPageStmt.all(after, PAGE_ROWS);
+    if (!page.length) return groups;
+    after = page.at(-1).history_rowid;
+    for (const row of page) {
+      if (row.media_type !== "episode" || !isPlektTrackedWatchRow(row)) continue;
+      const title = showTitleFrom(row.show_title || row.title);
+      const showKey = showKeyFor(title);
+      let group = groups.get(showKey);
+      if (!group) groups.set(showKey, group = { episodes: new Set(), title: "", tmdbId: "", tvdbId: "", from: {} });
+      if (row.season != null && row.episode != null) group.episodes.add(`${row.season}_${row.episode}`);
+      for (const [field, value] of [["title", title], ["tmdbId", row.tmdb_id], ["tvdbId", row.tvdb_id]]) {
+        if (!value || (group.from[field] && !isNewerPlay(row, group.from[field]))) continue;
+        group.from[field] = row;
+        group[field] = value;
+      }
+    }
+    yield;
+    // VACUUM renumbers rowids (and moves the schema version), so pages read
+    // either side of one cannot be joined.
+    if (schemaVersion() !== startedAtSchema) return null;
+  }
+}
+
+async function loadShowGroups() {
+  for (let attempt = 0; attempt < MAX_PAGED_ATTEMPTS; attempt += 1) {
+    const groups = await runInSlices(showGroupSteps());
+    if (groups) return groups;
+  }
+  return runToEnd(showGroupSteps());
+}
+
 /**
  * Titles of shows present in watch history that have no progress cache entry
  * at all yet - e.g. shows watched before this cache existed, or added outside
  * the incremental queueShowProgressUpdate() call sites.
  */
-function findUncachedShowTitles(progressCache = cacheState().progressCache) {
-  const rows = db.prepare(`
-    SELECT show_title, title, sync_action, sync_dispatch_telemetry, watch_provenance
-    FROM watch_history
-    WHERE media_type = 'episode'
-  `).all();
-  const titles = new Set();
-  for (const row of rows.filter(isPlektTrackedWatchRow)) {
-    const showTitle = showTitleFrom(row.show_title || row.title);
-    const showKey = canonicalTitleKey(showTitle) || normalizeKeyPart(showTitle);
-    if (!progressCache[showKey]) titles.add(showTitle);
-  }
-  return titles;
+async function findUncachedShowTitles(progressCache = cacheState().progressCache) {
+  const groups = await loadShowGroups();
+  return [...groups].filter(([showKey]) => !progressCache[showKey]).map(([, group]) => group.title);
 }
 
 export function initShowProgressCache() {
@@ -166,7 +216,7 @@ async function loadShowProgressCache(state) {
         .filter((s) => !s.total_episodes && Number(s.total_checked_at || 0) <= totalsRetryCutoff)
         .map((s) => s.title);
       const staleSchema = Object.values(state.progressCache).filter((s) => (s.schema_version || 1) < PROGRESS_CACHE_SCHEMA_VERSION).map((s) => s.title);
-      const uncached = findUncachedShowTitles(state.progressCache);
+      const uncached = await findUncachedShowTitles(state.progressCache);
       const toQueue = new Set([...missingTotals, ...staleSchema, ...uncached]);
       console.log(`[ShowProgressCache] Loaded ${total} shows from cache file.`);
       if (toQueue.size) {
@@ -178,6 +228,7 @@ async function loadShowProgressCache(state) {
       }
       return;
     } catch (e) {
+      if (!db.open) return;
       console.error("[ShowProgressCache] Failed to load cache file, rebuilding...", e);
     }
   }
@@ -222,8 +273,8 @@ export function getCachedShowProgress(showKey) {
  */
 export function clearCachedShowProgress(showTitle) {
   const state = cacheState();
-  const showKey = canonicalTitleKey(showTitle) || normalizeKeyPart(showTitle);
-  delete state.progressCache[showKey];
+  for (const rebuild of state.activeRebuilds) rebuild.changedTitles.add(showTitle);
+  delete state.progressCache[showKeyFor(showTitle)];
 }
 
 /**
@@ -234,22 +285,47 @@ export function queueShowProgressUpdate(showTitle) {
   const title = String(showTitle || "").trim();
   if (title) {
     state.pendingShowUpdates.add(title);
+    for (const rebuild of state.activeRebuilds) rebuild.changedTitles.add(title);
   }
 }
 
 const selectShowEpisodeRowsStmt = db.prepare(`
-  SELECT season, episode, tmdb_id, tvdb_id, sync_action, sync_dispatch_telemetry, show_title, title
+  SELECT season, episode, tmdb_id, tvdb_id, sync_action, sync_dispatch_telemetry, watch_provenance, show_title, title
   FROM watch_history
   WHERE +media_type = 'episode' AND (show_title_lower = ? OR (show_title_lower >= ? AND show_title_lower < ?))
   ORDER BY title_lower, rowid
 `);
+
+// A Fix Match translated show counts in its display structure instead.
+async function watchedEpisodeCount(episodes, { tmdbId, tvdbId }) {
+  const rows = () => [...episodes].map((key) => key.split("_").map(Number)).map(([season, episode]) => ({ season, episode }));
+  const translated = tvdbId ? await translatedWatchedCount({ tvdbId, tmdbId, rows: rows() }).catch(() => null) : null;
+  return translated ?? episodes.size;
+}
+
+// A handful of rows carry an opaque provider URI in show_title instead of a
+// real name. Neither TVDB nor TMDB can ever resolve one, so attempting it just
+// spends two outbound requests per boot to produce the same failure.
+function canResolveTotal({ title, tmdbId }) {
+  return Boolean(tmdbId || (title && !isOpaqueProviderRef(title)));
+}
+
+async function fetchEpisodeTotal({ title, tmdbId, tvdbId }) {
+  const tmdbShow = await getTmdbDetails({
+    mediaType: "tv",
+    tmdbId,
+    title: isOpaqueProviderRef(title) ? "" : title,
+    ids: { tvdbId },
+  });
+  return progressTotalFor(tmdbShow, { tmdbId, tvdbId });
+}
 
 /**
  * Calculates show progress for a single show and updates cache in-place.
  */
 async function calculateAndSetShowProgress(showTitle, state = cacheState()) {
   const progressCache = state.progressCache;
-  const showKey = canonicalTitleKey(showTitle) || normalizeKeyPart(showTitle);
+  const showKey = showKeyFor(showTitle);
 
   // Titles reach this function already run through showTitleFrom(), which strips
   // a trailing "(year)". Matching show_title_lower exactly therefore missed rows
@@ -260,7 +336,7 @@ async function calculateAndSetShowProgress(showTitle, state = cacheState()) {
   const rows = selectShowEpisodeRowsStmt.all(lowerTitle, `${lowerTitle} (`, `${lowerTitle} )`)
     .filter((row) => {
       const derived = showTitleFrom(row.show_title || row.title);
-      return (canonicalTitleKey(derived) || normalizeKeyPart(derived)) === showKey;
+      return showKeyFor(derived) === showKey;
     });
 
   const trackedRows = rows.filter(isPlektTrackedWatchRow);
@@ -289,31 +365,17 @@ async function calculateAndSetShowProgress(showTitle, state = cacheState()) {
     }
   }
   
-  // A Fix Match translated show counts in its display structure instead.
-  const translatedCount = tvdbId
-    ? await translatedWatchedCount({ tvdbId, tmdbId, rows: [...uniqueEpisodes].map((key) => ({ season: Number(key.split("_")[0]), episode: Number(key.split("_")[1]) })) }).catch(() => null)
-    : null;
-  const watchedCount = translatedCount ?? uniqueEpisodes.size;
+  const watchedCount = await watchedEpisodeCount(uniqueEpisodes, { tmdbId, tvdbId });
   
   // Retrieve total episodes count from TMDB (utilizing cached details when possible)
   const previous = progressCache[showKey];
   let totalEpisodes = Number(previous?.total_episodes || 0);
-  // A handful of rows carry an opaque provider URI in show_title instead of a
-  // real name. Neither TVDB nor TMDB can ever resolve one, so attempting it just
-  // spends two outbound requests per boot to produce the same failure.
-  const titleIsResolvable = Boolean(showTitle) && !isOpaqueProviderRef(showTitle);
   const reuseRecentTotal = previous
     && Date.now() - Number(previous.total_checked_at || 0) <= BURST_TOTAL_REUSE_MS
     && (!tmdbId || !previous.tmdb_id || String(previous.tmdb_id) === String(tmdbId));
-  if (!reuseRecentTotal && (tmdbId || titleIsResolvable)) {
+  if (!reuseRecentTotal && canResolveTotal({ title: showTitle, tmdbId })) {
     try {
-      const tmdbShow = await getTmdbDetails({
-        mediaType: "tv",
-        tmdbId,
-        title: titleIsResolvable ? showTitle : "",
-        ids: { tvdbId },
-      });
-      totalEpisodes = await progressTotalFor(tmdbShow, { tmdbId, tvdbId });
+      totalEpisodes = await fetchEpisodeTotal({ title: showTitle, tmdbId, tvdbId });
     } catch (e) {
       // An unresolvable ID is an expected data gap, not a failure of this run.
       console.warn(`[ShowProgressCache] No episode total for ${showTitle}: ${e.message}`);
@@ -434,67 +496,59 @@ export function scheduleShowProgressRebuild(reason = "") {
 
 /**
  * Full rebuild of the cache file from database.
+ *
+ * The lookups can take minutes, so a show watched, unwatched or rematched
+ * meanwhile is calculated again after the new cache is in place, and a rebuild
+ * that finishes after a newer one leaves the newer result alone.
  */
 export async function rebuildShowProgressCache(state = cacheState()) {
   state.loaded = true;
   if (state.progressFlushPromise) await state.progressFlushPromise;
   console.log("[ShowProgressCache] Rebuilding TV show progress cache from scratch...");
-  const tempCache = {};
-  
-  // Get all episode rows in watch history
-  const rows = db.prepare(`
-    SELECT show_title, title, season, episode, tmdb_id, sync_action, sync_dispatch_telemetry
-    FROM watch_history
-    WHERE media_type = 'episode'
-  `).all();
-  
-  const trackedRows = rows.filter(isPlektTrackedWatchRow);
-  
-  // Group rows by show key
-  const groups = new Map();
-  for (const row of trackedRows) {
-    const showTitle = showTitleFrom(row.show_title || row.title);
-    const showKey = canonicalTitleKey(showTitle) || normalizeKeyPart(showTitle);
-    
-    if (!groups.has(showKey)) {
-      groups.set(showKey, {
-        title: showTitle,
-        episodes: new Set(),
-        tmdbId: ""
-      });
-    }
-    
-    const group = groups.get(showKey);
-    if (row.season != null && row.episode != null) {
-      group.episodes.add(`${row.season}_${row.episode}`);
-    }
-    if (!group.tmdbId && row.tmdb_id) {
-      group.tmdbId = row.tmdb_id;
-    }
+  const rebuild = { order: state.rebuildsStarted += 1, changedTitles: new Set() };
+  state.activeRebuilds.add(rebuild);
+  try {
+    const rebuilt = await buildProgressEntries();
+    if (rebuild.order < state.rebuildApplied) return;
+    state.rebuildApplied = rebuild.order;
+    state.progressCache = rebuilt;
+    saveRebuiltCache(state);
+  } finally {
+    state.activeRebuilds.delete(rebuild);
   }
-  
-  // Process groups and query TMDB
-  for (const [showKey, group] of groups.entries()) {
+  if (!rebuild.changedTitles.size) return;
+  for (const title of rebuild.changedTitles) queueShowProgressUpdate(title);
+  await flushShowProgressUpdates();
+}
+
+async function buildProgressEntries() {
+  const entries = {};
+  const groups = await loadShowGroups();
+  // Cached lookups resolve without giving the event loop a turn.
+  const pause = createLoopPause();
+  for (const [showKey, group] of groups) {
+    await pause();
     let totalEpisodes = 0;
-    if (group.tmdbId || group.title) {
+    if (canResolveTotal(group)) {
       try {
-        const tmdbShow = await getTmdbDetails({ mediaType: "tv", tmdbId: group.tmdbId, title: group.title });
-        totalEpisodes = await progressTotalFor(tmdbShow, { tmdbId: group.tmdbId });
+        totalEpisodes = await fetchEpisodeTotal(group);
       } catch (e) {
         console.error(`[ShowProgressCache] Rebuild failed fetching TMDB total episodes for ${group.title}:`, e.message);
       }
     }
-    
-    tempCache[showKey] = {
+    entries[showKey] = {
       title: group.title,
-      tmdb_id: group.tmdbId || "",
-      episode_count: group.episodes.size,
+      tmdb_id: group.tmdbId,
+      episode_count: await watchedEpisodeCount(group.episodes, group),
       total_episodes: totalEpisodes,
-      schema_version: PROGRESS_CACHE_SCHEMA_VERSION
+      total_checked_at: Date.now(),
+      schema_version: PROGRESS_CACHE_SCHEMA_VERSION,
     };
   }
-  
-  state.progressCache = tempCache;
+  return entries;
+}
+
+function saveRebuiltCache(state) {
   try {
     const cacheFile = cacheFilePath(state);
     const dir = path.dirname(cacheFile);

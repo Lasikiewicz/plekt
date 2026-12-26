@@ -6,6 +6,7 @@ import { settledDispatchTelemetry } from "./trackers/telemetry.js";
 import { serializeDispatchTelemetry } from "./syncHistoryTelemetry.js";
 import { normalizeWatchProvenance } from "./watchProvenance.js";
 import { recordWatchAuditEvent } from "./watchAudit.js";
+import { recordDeletedWatches } from "./companion/deletions.js";
 import {
   WATCH_COLUMNS, insertWatchStmt, selectMoviesStmt, selectByIdStmt, selectByMediaKeyStmt,
   deleteByIdStmt, selectPlaystateStmt, updatePlaystateWatchedAtStmt, deletePlaystateByKeyStmt,
@@ -500,6 +501,7 @@ export function createWatchDateRepository({
     if (mediaKey) {
       remainingRow = remainingWatchRowFor(existing);
     }
+    recordDeletedWatches(rowsToDelete, { othersKept: Boolean(remainingRow) });
     reconcilePlaystateAfterWatchDateRemovalSync(remainingRow, rowsToDelete);
     });
 
@@ -586,6 +588,7 @@ export function createWatchDateRepository({
     affectedMedia = coalesceWatchDateRemovals(rawAffectedMedia);
     for (const media of affectedMedia) {
       reconcilePlaystateAfterWatchDateRemovalSync(media.remainingRow, media.deletedRows);
+      recordDeletedWatches(media.deletedRows, { othersKept: Boolean(media.remainingRow) });
     }
     });
 

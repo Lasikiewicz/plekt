@@ -181,7 +181,6 @@ export function notOnServerSample(list = [], cap = MAX_STORED_UNRESOLVED) {
 
 // Why a tracker reported an ID mismatch: a shared ID disagrees on another namespace ("contradicts"), or the
 // tracker's own review list holds the title ("tracker_review").
-export const MISMATCH_CAUSES = Object.freeze(["contradicts", "tracker_review"]);
 export function idMismatchCauseCounts(list = []) {
   const counts = {};
   for (const entry of list) {

@@ -21,6 +21,8 @@ const KEPT_SETTING = "keptRepeatWatches";
 function classifyRow(row, { rewatchIds, editedIds, keptIds }) {
   const provenance = normalizeWatchProvenance(row.watch_provenance) || {};
   if (rewatchIds.has(row.id) || keptIds.has(row.id)) return "protected";
+  // Plex logs a play for a moved managed user, never a bare watched mark.
+  if (row.source === "managed_profile_import") return "protected";
   if (String(row.source || "").toLowerCase() === "manual" || HAND_PATHS.has(provenance.ingest_path)) return "protected";
   const played = provenance.ingest_path === "live_session" || Boolean(provenance.session_id) || Number(provenance.percent_complete) > 0;
   if (played) return "protected";

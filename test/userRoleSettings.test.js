@@ -31,7 +31,7 @@ const HIDDEN_FOR_USERS = [
 
 test("a signed-in user sees only the minimal Settings sections", () => {
   withClasses(USER, () => {
-    for (const section of ["account", "media-servers", "trakt", "netflix-import", "changelog"]) {
+    for (const section of ["account", "media-servers", "trakt", "companion", "netflix-import", "changelog"]) {
       const route = parseSettingsRoute(`/settings/${section}`);
       assert.equal(route.kind, "task", section);
       assert.equal(route.path, `/settings/${section}`);
@@ -42,7 +42,7 @@ test("a signed-in user sees only the minimal Settings sections", () => {
       assert.equal(route.path, "/settings/media-servers");
     }
     assert.deepEqual(parseSettingsRoute("/settings/general").subPanels, ["general-login"]);
-    assert.deepEqual(parseSettingsRoute("/settings/connections").subPanels, ["tools-migration", "tools-one-time-imports"]);
+    assert.deepEqual(parseSettingsRoute("/settings/connections").subPanels, ["tools-migration", "companion", "tools-one-time-imports"]);
     assert.deepEqual(parseSettingsRoute("/settings/netflix-import").subPanels, ["tools-one-time-imports"]);
     assert.deepEqual(parseSettingsRoute("/settings/media-servers").subPanels, ["media-servers-unified"]);
   });
@@ -93,7 +93,7 @@ test("the install administrator keeps every section and Netflix stays inside One
     for (const section of ["one-time-imports", "seerr", "tautulli-live", "logs", "tools", "backup", "users", "sync-tuning"]) {
       assert.equal(parseSettingsRoute(`/settings/${section}`).kind, "task", section);
     }
-    assert.deepEqual(parseSettingsRoute("/settings/connections").subPanels, ["tools-migration", "tools-one-time-imports", "seerr", "tautulli-live"]);
+    assert.deepEqual(parseSettingsRoute("/settings/connections").subPanels, ["tools-migration", "companion", "tools-one-time-imports", "seerr", "tautulli-live"]);
   });
 });
 
@@ -107,7 +107,7 @@ test("an administrator's Open view of a user is unchanged", () => {
     assert.equal(parseSettingsRoute("/settings/netflix-import").kind, "overview");
     // The Tautulli connection is the install administrator's own.
     assert.equal(parseSettingsRoute("/settings/tautulli-live").kind, "overview");
-    assert.deepEqual(parseSettingsRoute("/settings/connections").subPanels, ["tools-migration", "tools-one-time-imports", "seerr"]);
+    assert.deepEqual(parseSettingsRoute("/settings/connections").subPanels, ["tools-migration", "companion", "tools-one-time-imports", "seerr"]);
   });
 });
 

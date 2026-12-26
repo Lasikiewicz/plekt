@@ -11,7 +11,9 @@ import { resetAdminAccount } from "../appConfig.js";
 import { POSTERS_DIR, BACKDROPS_DIR, PROFILES_DIR } from "../paths.js";
 import { isNonAdminTenantContext, ownsArtworkFiles } from "../utils/userContext.js";
 import { clearSharedProviderCaches, isSharedProviderCacheTable } from "../utils/sharedMetadataStore.js";
-import { discardAllTrackerWrites } from "../utils/trackerWriteIntents.js";
+import { withoutHistoryRowTriggers } from "../utils/bulkHistoryWrite.js";
+import { discardAllTrackerWrites } from "../utils/trackerWriteDiscard.js";
+import { replaceCompanionHistory } from "../utils/companion/history.js";
 import { fenceRewatchOutboundWork, rewatchWipeRevisionMatches, rewatchWipeSummary } from "../utils/rewatchState.js";
 
 // ---------------------------------------------------------------------------
@@ -42,6 +44,12 @@ const WIPE_SCOPES = {
       "watch_history",
       "initial_sync_items",
       "left_out_titles",
+      "managed_profile_plays",
+      "managed_profile_moves",
+      "managed_profile_runs",
+      "managed_profile_imported",
+      "managed_profile_accounts",
+      "managed_profile_sends",
       "simkl_full_sync_items",
       "simkl_full_sync_runs",
       "playstate",
@@ -61,6 +69,11 @@ const WIPE_SCOPES = {
       "rewatch_targets",
       "rewatch_episodes",
       "rewatch_runs",
+      // Links before the observations they point to (foreign key).
+      "companion_watch_links",
+      "companion_observations",
+      "companion_first_syncs",
+      "companion_deletions",
     ],
   },
   watchlist: {
@@ -102,6 +115,14 @@ WIPE_SCOPES.factory = {
     "show_merge_history",
     "initial_sync_items",
     "left_out_titles",
+    "managed_profile_plays",
+    "managed_profile_moves",
+    "managed_profile_runs",
+    "managed_profile_imported",
+    "managed_profile_accounts",
+    "managed_profile_sends",
+    "managed_profile_connections",
+    "managed_profile_pause",
     "simkl_full_sync_items",
     "simkl_full_sync_runs",
     "watch_history",
@@ -163,6 +184,13 @@ WIPE_SCOPES.factory = {
     "rewatch_targets",
     "rewatch_episodes",
     "rewatch_runs",
+    "companion_watch_links",
+    "companion_observations",
+    "companion_first_syncs",
+    "companion_deletions",
+    "companion_matches",
+    "companion_tokens",
+    "companion_state",
   ],
 };
 
@@ -266,11 +294,18 @@ export async function handleWipeData(req, res) {
     const stale = db.transaction(() => {
       if (!rewatchWipeRevisionMatches(scope, body?.rewatchRevision)) return true;
       if (def.tables.includes("rewatch_runs")) fenceRewatchOutboundWork();
-      if (def.tables.includes("watch_history")) discardAllTrackerWrites();
-      for (const table of def.tables) {
-        if (isSharedProviderCacheTable(table)) continue;
-        db.prepare(`DELETE FROM ${table}`).run();
+      if (def.tables.includes("watch_history")) {
+        discardAllTrackerWrites(db);
+        replaceCompanionHistory();
       }
+      const deleteRows = () => {
+        for (const table of def.tables) {
+          if (isSharedProviderCacheTable(table)) continue;
+          db.prepare(`DELETE FROM ${table}`).run();
+        }
+      };
+      if (def.tables.includes("watch_history")) withoutHistoryRowTriggers(db, deleteRows);
+      else deleteRows();
       if (def.tables.includes("watch_history")) db.prepare("DELETE FROM settings WHERE id='initial-outward-sync'").run();
       return false;
     }).immediate();

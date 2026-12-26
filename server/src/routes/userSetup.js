@@ -82,7 +82,7 @@ import { sendJson, methodNotAllowed } from "../utils/http.js";
 import { readJson } from "../utils/requestBody.js";
 import { disableStoredLegacyCredential, loadMediaConfig } from "../utils/configStore.js";
 import { hasPersonalConnection, personalConnectionServer } from "../utils/linkedProviderConfig.js";
-import { authoriseAuthFlow, completeAuthFlow, createAuthFlow, disableMediaConnection, getAuthFlow, getMediaConnection, getPlexLegacyAuthDevice, listMediaConnections, saveMediaConnection } from "../utils/mediaConnectionRepo.js";
+import { authoriseAuthFlow, completeAuthFlow, createAuthFlow, disableMediaConnection, getAuthFlow, getPlexLegacyAuthDevice, listMediaConnections, saveMediaConnection } from "../utils/mediaConnectionRepo.js";
 import { sameServerUrl } from "../utils/outbound.js";
 import { createPlexPin, plexAuthUrl, plexTokenExpiresAt, pollPlexPin } from "../utils/plexAuth.js";
 import { otherPlektUserOnPlexAccount } from "../utils/plexAccountClaims.js";

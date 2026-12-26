@@ -395,9 +395,12 @@ test("missed events: a completed play keeps the time it ended, and a mark older 
     LibraryContext: { Version: 1, ServerId: "missed-srv", ItemId: `i${tmdb}`, LibraryId: "lib", ResolutionStatus: "resolved" },
     Item: { Id: `i${tmdb}`, Type: "Movie", Name: `Film ${tmdb}`, ProviderIds: { Tmdb: tmdb }, RunTimeTicks: 60_000_000_000 }, ...extra,
   });
+  const deliveredAt = Date.now();
+  const missedAt = new Date(deliveredAt - 120_000).toISOString();
+  const setChangeTime = db.prepare("UPDATE playstate SET updated_at = ? WHERE tmdb_id = '9102'");
   const deliver = async (body) => {
     const res = { statusCode: 200, status(code) { this.statusCode = code; return this; }, set() { return this; }, send(b) { this.body = JSON.parse(b); return this; } };
-    await handleWebhook(feedWebhookRequest(feed.missedFeedPayload(body), conn.id, { at: Date.parse(body.Date), deliveredAt: Date.now() }), res);
+    await handleWebhook(feedWebhookRequest(feed.missedFeedPayload(body), conn.id, { at: Date.parse(body.Date), deliveredAt }), res);
     return res.body;
   };
   try {
@@ -407,12 +410,13 @@ test("missed events: a completed play keeps the time it ended, and a mark older 
     assert.equal(db.prepare("SELECT watched_at FROM watch_history WHERE tmdb_id = '9101'").get().watched_at, endedAt);
 
     await upsertPlaystateForMedia({ ...film("9102"), source: "manual" }, "watched", new Date().toISOString());
-    const stale = await deliver(payload("item.markunplayed", "9102", at(120)));
+    setChangeTime.run(deliveredAt - 60_000);
+    const stale = await deliver(payload("item.markunplayed", "9102", missedAt));
     assert.match(stale.reason, /changed in Plekt after this missed mark/);
     assert.equal((await getPlaystateForMedia(film("9102"))).state, "watched");
 
-    db.prepare("UPDATE playstate SET updated_at = ? WHERE tmdb_id = '9102'").run(Date.now() - 3_600_000);
-    await deliver(payload("item.markunplayed", "9102", at(120)));
+    setChangeTime.run(deliveredAt - 3_600_000);
+    await deliver(payload("item.markunplayed", "9102", missedAt));
     assert.equal((await getPlaystateForMedia(film("9102"))).state, "unwatched", "an unwatch made after Plekt's last change counts");
   } finally {
     globalThis.fetch = originalFetch;

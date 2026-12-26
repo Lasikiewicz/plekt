@@ -565,6 +565,7 @@ html #settings-view .settings-pane details.library-check-result:not([open]):is(:
   border-color: rgba(168, 85, 247, 0.5);
 }
 
+.source-companion,
 .source-plembfin {
   border-color: rgba(59, 130, 246, 0.55);
 }
@@ -590,6 +591,8 @@ html #settings-view .settings-pane details.library-check-result:not([open]):is(:
 }
 
 .source-meter .source-plembfin,
+.source-meter .source-companion,
+.timeline-event.source-companion::before,
 .timeline-event.source-plembfin::before {
   background: #3b82f6;
 }

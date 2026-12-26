@@ -4,6 +4,24 @@
 // (routes/plexShares.js) and administrator User Setup.
 import { assertSafeOutboundUrl, fetchWithTimeout } from "./outbound.js";
 import { discoverProviderLibraries } from "./librarySelection.js";
+import { plexClientHeaders } from "./plexAuth.js";
+
+export async function plexAccount(device, token) {
+  const response = await fetchWithTimeout("https://plex.tv/api/v2/user", { headers: plexClientHeaders(device, { token }) });
+  if (!response.ok) throw Object.assign(new Error(`Plex account verification failed with HTTP ${response.status}`), { status: 502 });
+  const body = await response.json();
+  const id = String(body.id || body.uuid || "");
+  if (!id) throw new Error("Plex account response did not contain a stable user ID");
+  return { id, username: String(body.username || body.friendlyName || body.title || "") };
+}
+
+export async function plexResources(device, token) {
+  const response = await fetchWithTimeout("https://plex.tv/api/v2/resources?includeHttps=1&includeRelay=1", { headers: plexClientHeaders(device, { token }) });
+  if (!response.ok) throw Object.assign(new Error(`Plex server discovery failed with HTTP ${response.status}`), { status: 502 });
+  const body = await response.json();
+  const resources = Array.isArray(body) ? body : body?.MediaContainer?.Device || [];
+  return resources.filter((item) => item.product === "Plex Media Server" || String(item.provides || "").split(",").includes("server"));
+}
 
 export function plexResourceId(server) {
   return String(server?.clientIdentifier || server?.machineIdentifier || "").trim();

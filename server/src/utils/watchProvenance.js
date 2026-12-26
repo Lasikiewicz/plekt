@@ -1,3 +1,4 @@
+import { isCompanionSource } from "./companion/sources.js";
 import { ALTERNATE_ORDERS } from "./tvdbOrderTypes.js";
 
 const MAX_TEXT_LENGTH = 240;
@@ -33,6 +34,7 @@ function inferredPath(source = "") {
   if (normalized === "manual") return "manual";
   if (normalized === "progress_resolve") return "manual_progress_resolve";
   if (normalized === "force_sync") return "force_sync";
+  if (isCompanionSource(normalized)) return "companion";
   if (normalized.includes("import")) return "historical_import";
   if (normalized.endsWith("_initial_sync")) return normalized;
   return "unknown";
@@ -111,6 +113,8 @@ export function normalizeWatchProvenance(value, defaults = {}) {
     ...(Number.isFinite(percentComplete) ? { percent_complete: Math.max(0, Math.min(100, percentComplete)) } : {}),
     ...(providerOverrides ? { provider_overrides: providerOverrides } : {}),
     ...(input.played_flag === true ? { played_flag: true } : {}),
+    // Whether an imported time is a real time or only a day (stored at noon UTC).
+    ...(["exact", "day"].includes(input.time_precision) ? { time_precision: input.time_precision } : {}),
     ...(input.episode_order && typeof input.episode_order === "object" ? { episode_order: { tvdbId:text(input.episode_order.tvdbId,100), dvdId:integer(input.episode_order.dvdId), airedId:integer(input.episode_order.airedId), ...(ALTERNATE_ORDERS.includes(input.episode_order.order) ? { order:input.episode_order.order } : {}) } } : {}),
     note: text(input.note || defaults.note || (confidence === "source_only" ? LEGACY_NOTE : ""), 400),
   };
@@ -194,5 +198,3 @@ export function provenanceTelemetryLines(value, defaults = {}) {
   if (provenance.note) lines.push(`Provenance note: ${provenance.note}`);
   return lines;
 }
-
-export const legacyProvenanceNote = LEGACY_NOTE;

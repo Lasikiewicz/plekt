@@ -340,6 +340,16 @@ test("no date anywhere: the item is queued to Manual Review, not imported", () =
   assert.equal(lone.reviews.length, 1);
 });
 
+test("equally near watched copies lend the first inventory date", () => {
+  const result = plan(snapshot(), [inv("c1", "plex",
+    server("c1", "z-first", "watched", episodeOf(1, 1), { lastPlayedAt: Date.parse("2022-05-05") }),
+    server("c1", "a-second", "watched", episodeOf(1, 1), { lastPlayedAt: Date.parse("2022-06-06") }),
+    undated("c1", "e2", "watched", episodeOf(1, 2)))]);
+  const borrowed = result.imports.find((action) => action.payload.media.episode === 2);
+  assert.equal(borrowed.payload.watchedAt, "2022-05-05T00:00:00.000Z");
+  assert.equal(borrowed.payload.dateSource, "preceding_episode");
+});
+
 test("an undated item reaches the review queue with the scan's library id, and the summary counts date sources", async () => {
   world.played.set("m", true); world.played.set("d", true); world.played.set("r", true);
   const t = await prepare({ p1: [

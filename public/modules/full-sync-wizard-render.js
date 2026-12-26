@@ -84,8 +84,6 @@ const REASONS = {
 // Counted only, never listed: nothing to do, or already done.
 const COUNT_ONLY_REASONS = new Set(["missing_item", "already_watched_in_plekt", "already_watched_on_server"]);
 export const reasonLabel = (code) => REASONS[code]?.[0] || humanize(code);
-export const reasonHint = (code) => REASONS[code]?.[1] || "";
-export const isListableReason = (code) => !COUNT_ONLY_REASONS.has(code);
 
 const STATUS_FILTERS = ["", "pending", "held", "in_flight", "succeeded", "failed", "skipped", "not_applied"];
 
@@ -836,20 +834,7 @@ function idMismatchHtml(stage, summary = {}, ctx) {
   return rows ? `<ul class="full-sync-list full-sync-tile">${rows}</ul>` : "";
 }
 
-// Titles a server does not have (push out) and the plays a tracker would be sent (trackers): counts with a paged list.
-function notOnServerHtml(stage, summary = {}, ctx) {
-  if (stage !== "push_out") return "";
-  const kept = Number(summary.notOnServerStored) > 0 || Array.isArray(summary.notOnServer);
-  const rows = (summary.servers || []).filter((server) => Number(server.unresolved?.missing_item) > 0).map((server) => listRowHtml(stage, {
-    label: `${ctx.serverLabel(server.connectionId)} not on server`, count: server.unresolved.missing_item, group: server.connectionId, status: "not_on_server",
-    note: kept ? "" : "Details weren't kept for this older run.", kept,
-  }, ctx)).join("");
-  // Its own disclosure row beside Couldn't match (same pattern as Items and the summary lists); it stays open while one of its lists is shown.
-  const total = (summary.servers || []).reduce((sum, server) => sum + (Number(server.unresolved?.missing_item) || 0), 0);
-  const open = ctx.view?.stage === stage && ctx.view?.status === "not_on_server";
-  const body = `<small class="full-sync-note">Plekt has these watched; this server does not have the title. Nothing is written.</small><ul class="full-sync-list">${rows}</ul>`;
-  return rows ? disclosure("Not on server", total, body, { open, attrs: 'data-fs-section="not-on-server"' }) : "";
-}
+// Plays a tracker would be sent (trackers): counts with a paged list.
 function trackerWritesHtml(stage, summary = {}, ctx) {
   if (stage !== "trackers") return "";
   const rows = (summary.trackers || []).filter((tracker) => Number(tracker.missing) > 0).map((tracker) => listRowHtml(stage, {

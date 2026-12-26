@@ -158,6 +158,7 @@ function parseUsersRegistry(text) {
         return {
           name,
           role,
+          ...(typeof entry?.id === "string" && entry.id ? { id: entry.id } : {}),
           disabled: Boolean(entry?.disabled),
           stopped: Boolean(entry?.stopped),
           sessionsValidAfter: Number(entry?.sessionsValidAfter) || 0,
@@ -280,17 +281,6 @@ export function ensureTenantDataDir(name, rootDataDir = DATA_DIR) {
   return dir;
 }
 
-export function resolveTenantFromRequestPath(pathname) {
-  const match = /^\/u\/([^/]+)(\/api(?:\/.*)?)?$/i.exec(String(pathname || ""));
-  if (!match) return null;
-  const validated = validateUserName(match[1]);
-  if (!validated.ok) return null;
-  return {
-    name: validated.name,
-    apiPath: match[2] || "/api",
-  };
-}
-
 // --- User account management helpers (Step 7) ------------------------------
 
 function isNameTaken(rootDataDir, registry, name) {
@@ -345,6 +335,7 @@ export function addUserAccount({ dataDir = DATA_DIR, name: rawName, password, wi
   ensureTenantDataDir(name, dataDir);
   registry.users.push({
     name,
+    id: crypto.randomUUID(),
     role: USER_ROLE,
     disabled: false,
     stopped: false,
@@ -366,6 +357,41 @@ export function setUserPasswordAccount({ dataDir = DATA_DIR, name: rawName, pass
   user.sessionsValidAfter = Date.now();
   saveUsersRegistry(registry, dataDir);
   return { status: 200, body: { ok: true, user: { name: user.name } } };
+}
+
+// A user's lasting ID. It stays through a rename and is never reused, unlike the
+// name and folder, which a new user can take over after a removal. The install
+// administrator cannot be removed, so that account has a fixed one.
+export const INSTALL_ADMIN_ID = "install-admin";
+
+export function resolveUserAccount(name, rootDataDir = DATA_DIR) {
+  const normalized = normalizeUserName(name);
+  if (!normalized) return null;
+  if (isAdminUserName(normalized, rootDataDir)) {
+    return { id: INSTALL_ADMIN_ID, name: resolveAdminUserName(rootDataDir), role: ADMIN_ROLE, dataDir: rootDataDir, disabled: false, stopped: false };
+  }
+  const user = findUser(normalized, rootDataDir);
+  return user ? { id: user.id || "", name: user.name, role: USER_ROLE, dataDir: tenantDataDir(user.name, rootDataDir), disabled: user.disabled, stopped: user.stopped } : null;
+}
+
+export function userAccountId(name, rootDataDir = DATA_DIR) {
+  return resolveUserAccount(name, rootDataDir)?.id || "";
+}
+
+// Users added before lasting IDs existed get one the first time it is needed.
+export function ensureUserAccountId(name, rootDataDir = DATA_DIR) {
+  const user = resolveUserAccount(name, rootDataDir);
+  if (!user || user.id) return user?.id || "";
+  const id = crypto.randomUUID();
+  const result = updateUserEntry(rootDataDir, user.name, (entry) => { entry.id = id; });
+  return result.status === 200 ? id : "";
+}
+
+export function findUserByAccountId(id, rootDataDir = DATA_DIR) {
+  if (!id) return null;
+  if (id === INSTALL_ADMIN_ID) return resolveUserAccount(ADMIN_KEY, rootDataDir);
+  const user = loadUsersRegistry(rootDataDir).users.find((entry) => entry.id === id);
+  return user ? resolveUserAccount(user.name, rootDataDir) : null;
 }
 
 function updateUserEntry(dataDir, rawName, mutator) {

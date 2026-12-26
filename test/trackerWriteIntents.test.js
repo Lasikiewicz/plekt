@@ -380,7 +380,7 @@ test("30-day cleanup removes settled intents, retains permanent acknowledgements
   ledger.finishTrackerWriteIntent(settled.id, "settled");
   db.prepare("UPDATE tracker_write_intents SET settled_at=? WHERE id=?").run(old, settled.id);
   repo.recordTrackerPlay("trakt", { historyId: "permanent", mediaKey: adapter.identity.key(media()), watchedAt: media().watched_at, watchRecordId: "settled" });
-  ledger.maintainTrackerWriteIntents(now);
+  ledger.maintainTrackerWriteIntents(now, { prune: true });
   assert.equal(get(settled.id), undefined);
   assert.equal(get(pending.id).status, "review");
   assert.equal(ledger.trackerWriteAttentionItems().length, 1);
@@ -390,7 +390,7 @@ test("30-day cleanup removes settled intents, retains permanent acknowledgements
 test("automatic discovery throttles pruning but still reviews expired pending writes", () => {
   const connection = connect();
   const now = Date.now();
-  ledger.maintainTrackerWriteIntents(now);
+  ledger.maintainTrackerWriteIntents(now, { prune: true });
   const old = now - ledger.TRACKER_INTENT_RETENTION_MS - 1000;
   const settled = create(connection, media(), "throttled-settled", old);
   const pending = create(connection, media(), "throttled-pending", old);
@@ -594,6 +594,7 @@ test("Simkl duplicate maintenance auto-cancels settled unsent copies and preserv
 
   // Once the exact counterpart is settled, maintenance auto-cancels only that unsent copy.
   db.prepare("UPDATE tracker_write_intents SET status='settled' WHERE id=?").run(original.id);
+  ledger.maintainTrackerWriteIntents();
   items = ledger.trackerWriteAttentionItems();
   assert.equal(get(original.id).status, "settled");
   assert.equal(get(unsentCopy.id).status, "cancelled");
@@ -611,6 +612,7 @@ test("Simkl duplicate maintenance auto-cancels settled unsent copies and preserv
   ledger.finishTrackerWriteIntent(copyA.id, "review", reason);
   ledger.finishTrackerWriteIntent(copyB.id, "review", reason);
 
+  ledger.maintainTrackerWriteIntents();
   items = ledger.trackerWriteAttentionItems();
   for (const row of [copyA, copyB]) {
     assert.equal(get(row.id).status, "review");

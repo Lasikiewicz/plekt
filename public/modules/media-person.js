@@ -1,8 +1,8 @@
 import { state, elements } from "./state.js?v=2.7.1.2.0";
 import { escapeHtml, escapeAttribute, slug, movieHref, movieTmdbHref, tvShowTmdbHref, tvShowTvdbHref, showTitleFrom, showEpisodeKey } from "./utils.js?v=2.7.1.2.0";
-import { tmdbProfile, tmdbPoster, hydratePosters } from "./images.js?v=2.7.1.2.0";
+import { tmdbProfile, tmdbPoster } from "./images.js?v=2.7.1.2.0";
 import { isWatchedHistoryAction } from "./sync.js?v=2.7.1.2.0";
-import { fetchTmdbDetails, fetchTmdbSeasonDetails } from "./tmdb.js?v=2.7.1.2.0";
+import { fetchTmdbDetails } from "./tmdb.js?v=2.7.1.2.0";
 import { movieBySlugOrId, clearMediaDetailState, mediaDetailRoot, mediaDetailLoaderHtml } from "./media-detail.js?v=2.7.1.2.0";
 import { registerMediaDetailCleanup } from "./media-detail-context.js?v=2.7.1.2.0";
 import { FILMOGRAPHY_PAGE_SIZE, resolvedTmdbCache } from "./explorer.js?v=2.7.1.2.0";

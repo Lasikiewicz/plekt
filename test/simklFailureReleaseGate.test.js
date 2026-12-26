@@ -8,6 +8,7 @@ const repo = await import("../server/src/utils/trackerConnectionRepo.js");
 const observations = await import("../server/src/utils/trackers/simklObservations.js");
 const { syncSimklObservations } = await import("../server/src/utils/trackers/simklSync.js");
 const { simklTransport } = await import("../server/src/utils/trackers/simklTransport.js");
+const { resetOutboundGovernor } = await import("../server/src/utils/outboundGovernor.js");
 
 const cursor = "2026-10-22T12:00:00Z";
 const nextCursor = "2026-10-22T13:00:00Z";
@@ -204,7 +205,12 @@ test("Simkl 429 Retry-After (injected) cools down through the production sync ad
     assert.equal(calls, afterFirst, "cooldown blocks the immediate second read before any fetch");
     assert.equal(observations.simklObservationCursor(connection), cursor);
     assert.equal(db.prepare("SELECT status FROM tracker_observations WHERE id=?").get(inboxId).status, "pending");
-  } finally { globalThis.fetch = previous; simklTransport.resetForTests(); }
+  } finally {
+    globalThis.fetch = previous;
+    simklTransport.resetForTests();
+    // The shared HTTP governor tracks the same Retry-After separately from the Simkl transport.
+    resetOutboundGovernor();
+  }
 });
 
 // ---- Rating queue worker path (all responses INJECTED, no real network) ----

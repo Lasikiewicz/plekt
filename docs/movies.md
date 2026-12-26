@@ -18,8 +18,8 @@ the movie detail page ([media-detail.md](media-detail.md)).
 ## Data model
 
 A "movie" is derived from `watch_history` rows with `media_type = "movie"`.
-`getCachedMovies()` (`dataRepo.js`) groups history rows into one entry per movie
-(latest watch wins), memoized in-process and invalidated by `bumpDataVersion()` whenever
+`getCachedMovies()` (`dataRepo.js`) takes the movie rows from the shared in-memory history, and
+the movie list groups them into one entry per movie (latest watch wins), memoized in-process and invalidated by `bumpDataVersion()` whenever
 history changes. `queryMovies({ search, sort, limit, offset })` filters/sorts/pages that
 cache. Sort modes: `title_asc`, `title_desc`, `watched_asc`, and watched-date descending
 (default order for recency), plus release/year ordering applied client-side.

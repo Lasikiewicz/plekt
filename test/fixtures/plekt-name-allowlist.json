@@ -4667,7 +4667,7 @@
       "reason": "compatibility",
       "lines": [
         [
-          "if (!/plembfin/i.test(line)) return;",
+          "const oldName = /plembfin/i;",
           1
         ]
       ]
@@ -12071,6 +12071,33 @@
         ],
         [
           ".changelog-plembfin-warning code {",
+          1
+        ]
+      ]
+    },
+    "server/src/utils/managedProfilePause.js": {
+      "reason": "internal",
+      "lines": [
+        [
+          "/^(?:import|backup\\/import|plembfin-backups\\/restore|setup\\/import|setup\\/restart|setup\\/initial-sync\\/.*)$/,",
+          1
+        ]
+      ]
+    },
+    "test/companionHttp.test.js": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "for (const cookie of [{}, { cookie: \"plembfin_session=x\" }]) {",
+          1
+        ]
+      ]
+    },
+    "test/managedProfileMove.test.js": {
+      "reason": "internal",
+      "lines": [
+        [
+          "for (const path of [\"force-sync\", \"import\", \"tautulli/import\", \"sync-wizard/run\", \"plembfin-backups/restore\", \"server-initial-sync\"]) assert.equal(pause.isRefusedWhilePaused(path, \"POST\"), true, path);",
           1
         ]
       ]

@@ -5,14 +5,41 @@ import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import Database from "better-sqlite3";
+import { migrationsFrom64 } from "../server/src/migrationsFrom64.js";
+
+test("the merged migration repairs either variant of migration 84", () => {
+  const migrateCompanion = migrationsFrom64.find(({ id }) => id === 84);
+  const reconcile = migrationsFrom64.find(({ id }) => id === 87);
+  for (const hasCompanion of [false, true]) {
+    const database = new Database(":memory:");
+    try {
+      database.exec(`CREATE TABLE watch_history (
+        id TEXT PRIMARY KEY, title TEXT, media_type TEXT, watched_at TEXT,
+        source TEXT, sync_dispatch_telemetry TEXT, sync_dispatch_json TEXT
+      )`);
+      if (hasCompanion) {
+        migrateCompanion.up(database);
+        database.prepare("INSERT INTO companion_state (id, history_id, changed_at) VALUES (1, 'existing-history', 1)").run();
+      }
+      reconcile.up(database);
+      reconcile.up(database);
+      const columns = new Set(database.pragma("table_info(companion_observations)").map(({ name }) => name));
+      assert.ok(columns.has("match_rules") && columns.has("session_ms"));
+      assert.ok(database.pragma("index_list(watch_history)").some(({ name }) => name === "idx_watch_history_outstanding"));
+      if (hasCompanion) assert.equal(database.prepare("SELECT history_id FROM companion_state").pluck().get(), "existing-history");
+    } finally {
+      database.close();
+    }
+  }
+});
 
 test("legacy schema migration is idempotent under concurrent process startup", async () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "plembfin-legacy-concurrent-"));
   const dbPath = path.join(dataDir, "plembfin.db");
   const legacy = new Database(dbPath);
   legacy.exec(`CREATE TABLE watch_history (
-    id TEXT PRIMARY KEY, title_lower TEXT, media_type TEXT, watched_at TEXT,
-    media_key TEXT, show_title_lower TEXT
+    id TEXT PRIMARY KEY, title TEXT, title_lower TEXT, media_type TEXT, watched_at TEXT,
+    media_key TEXT, show_title_lower TEXT, sync_dispatch_telemetry TEXT
   ); INSERT INTO watch_history (id) VALUES ('legacy-row');
   CREATE TABLE sync_history (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -47,7 +74,9 @@ test("legacy schema migration is idempotent under concurrent process startup", a
     const columns = new Set(upgraded.pragma("table_info(watch_history)").map((column) => column.name));
     for (const name of ["logo_url", "backdrop_url", "sync_retry_count", "sync_next_retry_at", "watch_provenance", "sync_match_ignored_at", "episode_title", "episode_title_status", "episode_title_checked_at", "episode_title_resolution_error"]) assert.ok(columns.has(name));
     assert.equal(upgraded.prepare("SELECT id FROM watch_history WHERE id='legacy-row'").get()?.id, "legacy-row");
-    assert.deepEqual(upgraded.prepare("SELECT id FROM schema_migrations ORDER BY id").all().map((row) => row.id), Array.from({ length: 83 }, (_, index) => index + 1));
+    assert.deepEqual(upgraded.prepare("SELECT id FROM schema_migrations ORDER BY id").all().map((row) => row.id), Array.from({ length: 87 }, (_, index) => index + 1));
+    const historyIndexes = new Set(upgraded.pragma("index_list(watch_history)").map((row) => row.name));
+    assert.ok(historyIndexes.has("idx_watch_history_outstanding") && historyIndexes.has("idx_watch_history_movie_retry_title"));
     assert.ok(upgraded.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='silo_playback_checkpoints'").get());
     const posterIndexes = new Set(upgraded.prepare("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='poster_cache'").all().map((row) => row.name));
     assert.ok(posterIndexes.has("idx_poster_cache_media_variant") && posterIndexes.has("idx_poster_cache_storage_path"));

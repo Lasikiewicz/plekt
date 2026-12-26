@@ -34,10 +34,6 @@ function listActivePlexRows() {
   return db.prepare("SELECT * FROM media_connections WHERE provider='plex' AND status IN ('connected','reauth_required') ORDER BY COALESCE(server_owned, 1) DESC, created_at ASC, updated_at DESC, id ASC").all();
 }
 
-export function listActivePlexConnectionIds() {
-  return listActivePlexRows().map((row) => row.id);
-}
-
 function canonicalAccountLeaseRowId(row) {
   if (!row?.remote_user_id) return row?.id || "";
   const canonical = db.prepare(`SELECT id FROM media_connections

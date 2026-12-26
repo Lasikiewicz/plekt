@@ -12,13 +12,14 @@ const jobs = await import("../server/src/utils/backgroundJobs.js");
 const runtime = await import("../server/src/utils/configStore.js");
 const roles = await import("../server/src/utils/processRole.js");
 
-test("shared cache version observes another SQLite connection within the staleness bound", async () => {
+test("shared cache version observes another SQLite connection within the staleness bound", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const before = dbModule.getDataVersion();
   const other = new Database(path.join(dataDir, "plekt.db"));
   other.pragma("busy_timeout = 5000");
   other.prepare("UPDATE cache_versions SET version=version+1, updated_at=? WHERE id='history'").run(Date.now());
   other.close();
-  await new Promise((resolve) => setTimeout(resolve, 550));
+  t.mock.timers.tick(550);
   assert.ok(dbModule.getDataVersion() > before);
 });
 

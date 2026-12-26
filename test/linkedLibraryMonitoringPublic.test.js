@@ -1,9 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { makeTempDataDir } from "./helpers.js";
+import { makeTempDataDir, setTestEnv } from "./helpers.js";
 
-process.env.PLEKT_CREDENTIAL_KEY = "67".repeat(32);
-process.env.ADMIN_PASSWORD = "admin-test-password-123";
+setTestEnv({
+  PLEKT_CREDENTIAL_KEY: "67".repeat(32),
+  ADMIN_PASSWORD: "admin-test-password-123",
+});
 makeTempDataDir("plekt-linked-library-public-");
 
 const { monitoringConnectionsWithRows } = await import("../server/src/utils/connectionConfig.js");

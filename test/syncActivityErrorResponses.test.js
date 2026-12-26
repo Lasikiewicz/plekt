@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { makeTempDataDir } from "./helpers.js";
+import { makeTempDataDir, setTestEnv } from "./helpers.js";
 
 makeTempDataDir("plembfin-sync-activity-errors-");
-process.env.API_KEY = "sync-activity-error-test-api-key-1234567890";
+setTestEnv({ API_KEY: "sync-activity-error-test-api-key-1234567890" });
 
 const { handleRetrySyncActivityGroup } = await import("../server/src/routes/sync.js");
 

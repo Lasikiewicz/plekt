@@ -17,6 +17,18 @@ const { getOrCreateAuthDevice, saveMediaConnection } = await import("../server/s
 const { saveManualSiloWriteback } = await import("../server/src/utils/siloWriteback.js");
 const { activityGroupKeyFor } = await import("../server/src/utils/syncActivityIdentity.js");
 const { dismissSyncActivityEntry, handleRetrySyncHistory } = await import("../server/src/routes/sync.js");
+const { currentWatchRecordForSyncActivity } = await import("../server/src/routes/syncActivity.js");
+
+test("legacy movie retries keep punctuation-insensitive matching and action preference", async () => {
+  const add = (title, action, date) => insertWatchRecord({
+    title, media_type: "movie", sync_action: action, watched_at: date, source: "plex",
+  });
+  const watched = await add("É A.B.C.", "watched", "2026-01-01T00:00:00.000Z");
+  const unwatched = await add("A B-C", "unwatched", "2026-01-02T00:00:00.000Z");
+  const entry = { mediaType: "movie", title: "ABC" };
+  assert.equal(currentWatchRecordForSyncActivity({ ...entry, action: "watched" })?.id, watched.id);
+  assert.equal(currentWatchRecordForSyncActivity({ ...entry, action: "unwatched" })?.id, unwatched.id);
+});
 
 function request(body) {
   return {

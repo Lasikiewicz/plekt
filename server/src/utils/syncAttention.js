@@ -526,7 +526,3 @@ export function syncAttentionState(runtime = {}, onboarding = {}) {
 export function syncAttentionItemIsAuthoritativeRestore(item = {}) {
   return item.source === "restore" && AUTHORITATIVE_RESTORE_KINDS.has(String(item.context?.restoreKind || ""));
 }
-
-export function syncAttentionFailureReason(result = {}) {
-  return failureReason(result);
-}

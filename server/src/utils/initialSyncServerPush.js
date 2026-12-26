@@ -131,7 +131,7 @@ export async function planInitialServerPush({ config, provider, connectionIds = 
  * Plan, then send each planned write one at a time: recheck, write, readback, under the caller's lease.
  * `setItems(rows)` stores the destination's rows, `updateItems(outcomes)` changes them, `current()` is the
  * async guard, `lease()` the synchronous one the handlers call before each write, `backup()` runs once before the first write.
- * `keepPositions` (the first sync): a title the person is part way through on that server is not marked there (keptPositions.js).
+ * `keepPositions` (the first sync and Send watched to servers): a title the person is part way through on that server is not marked there (keptPositions.js).
  */
 export async function runInitialServerPush({ config, provider, connectionIds = null, current, lease, setItems, updateItems, backup, verifyPlan, isCancelled, skipLeftOut = false, keepPositions = false, loopStore = null, deps = {} }) {
   // A left-out title the server already shows as watched is resolved there. Settled only once nothing can fail before the first write.

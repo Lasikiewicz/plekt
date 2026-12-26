@@ -6,8 +6,8 @@ import { handleWebhook, runRetryAllSyncActivityJob } from "./routes/sync.js";
 import { collectServerWatchedItems, buildForceSyncPlan } from "./utils/forceSyncPlanner.js";
 import { requestWizardShutdown, resetWizardShutdown, runSyncWizardJob } from "./utils/syncWizardRuntime.js";
 import { createSyncPlanRecord } from "./utils/syncPlans.js";
-import { getCachedHistory, getPlaystateForMediaSync } from "./utils/dataRepo.js";
-import { loadMediaConfig } from "./utils/configStore.js";
+import { getCachedHistory, getPlaystateForMediaSync, backfillUnknownShowTitles, backfillMissingEpisodeSeasons } from "./utils/dataRepo.js";
+import { loadMediaConfig, setRuntimeState } from "./utils/configStore.js";
 import {
   runScheduledTick,
   startPlexNotificationListener,
@@ -22,11 +22,11 @@ import {
 } from "./scheduler.js";
 import { refreshPluginEventFeed, startPluginEventFeed, stopPluginEventFeed } from "./utils/pluginEventFeed.js";
 import { refreshUpcomingCalendarCache } from "./utils/upcomingCalendarCache.js";
-import { backfillUnknownShowTitles, backfillMissingEpisodeSeasons } from "./utils/dataRepo.js";
 import { UP_NEXT_AUTO_SYNC_JOB, UP_NEXT_PRIORITY_SYNC_JOB, requestUpNextAutoSync, runAutomaticUpNextSync } from "./utils/upNextAutoSync.js";
 import { db } from "./db.js";
-import { setRuntimeState } from "./utils/configStore.js";
 import { yieldToEventLoop } from "./utils/eventLoop.js";
+import { runCompanionChunk } from "./utils/companion/job.js";
+import { COMPANION_MATCH_JOB, queueCompanionMatching } from "./utils/companion/matchJob.js";
 import { waitForStartupDatabaseUpgrade } from "./utils/storageUpgrade.js";
 import { brandEnv } from "./utils/brandEnv.js";
 import { listActiveTenants } from "./utils/tenancy.js";
@@ -61,6 +61,7 @@ const TICK_MS = timing("TEST_TICK_MS", 60_000);
 const FIRST_TICK_MS = timing("TEST_FIRST_TICK_MS", 10_000);
 const JOB_POLL_MS = timing("TEST_JOB_POLL_MS", 1_000);
 const JOB_PRUNE_INTERVAL_MS = 5 * 60_000;
+const COMPANION_CHECK_MS = timing("TEST_COMPANION_CHECK_MS", 30_000);
 // Useful for diagnostics that need the real-time provider listeners without
 // letting an existing scheduled/backlog pass compete with the event under
 // test. The default remains the normal combined worker behavior.
@@ -84,10 +85,12 @@ export function nextTickDelayMs(elapsedMs, tickMs) {
   return tickMs - (elapsed % tickMs);
 }
 
-export function createWorkerCoordinator({ holderId, role }) {
+/** `tick` is only replaced in tests. */
+export function createWorkerCoordinator({ holderId, role, tick = runScheduledTick }) {
   let lease = null;
   let stopped = false;
   let tickRunning = false;
+  let tickRefreshing = false; // the running tick only waits for metadata
   let jobRunning = false;
   let activeTickPromise = null;
   let activeJobPromise = null;
@@ -95,6 +98,8 @@ export function createWorkerCoordinator({ holderId, role }) {
   let lastSettingsUpdatedAt = null;
   let startupScanGeneration = null;
   let lastJobPruneAt = null;
+  let lastCompanionCheckAt = 0;
+  let lastCompanionUser = null;
   const timers = new Set();
 
   const isLeader = () => Boolean(lease && validateSchedulerLease({ holderId, generation: lease.generation }));
@@ -246,6 +251,12 @@ export function createWorkerCoordinator({ holderId, role }) {
     }
   }
 
+  async function setRefreshing(on) {
+    tickRefreshing = on;
+    // The next user's sync steps start only after a Companion chunk that began meanwhile.
+    if (!on) await activeJobPromise?.catch(() => null);
+  }
+
   // The next tick is timed from this tick's START, not from when it finishes.
   // Waiting a full TICK_MS after completion makes the real period
   // `TICK_MS + tick duration`, so every slow tick permanently delays every
@@ -267,11 +278,11 @@ export function createWorkerCoordinator({ holderId, role }) {
         try {
           markSchedulerTick({ holderId, generation: lease.generation });
           activeTickPromise = (async () => {
-            await runScheduledTick({ isLeader });
+            await tick({ isLeader, refreshing: setRefreshing });
             for (const tenant of listActiveTenants()) {
               if (stopped || !isLeader()) break;
               try {
-                await runWithUserContext(tenant, () => runScheduledTick({ isLeader }));
+                await runWithUserContext(tenant, () => tick({ isLeader, refreshing: setRefreshing }));
               } catch (error) {
                 console.error(`Scheduled tick failed for user ${tenant.name}`, error);
               }
@@ -282,6 +293,7 @@ export function createWorkerCoordinator({ holderId, role }) {
           console.error("Scheduled tick failed", error);
         } finally {
           tickRunning = false;
+          tickRefreshing = false;
           activeTickPromise = null;
         }
       }
@@ -339,6 +351,10 @@ export function createWorkerCoordinator({ holderId, role }) {
         result = await runPlaystateAliasRepairJob(log, {
           isCancelled: async () => getBackgroundJob(job.id)?.cancelRequested === true,
         });
+      } else if (job.type === COMPANION_MATCH_JOB) {
+        result = await runCompanionChunk({ isCancelled: async () => stopped || getBackgroundJob(job.id)?.cancelRequested === true });
+        // The rest waits in the queue, behind every other user's work.
+        if ((result.more || stopped) && releaseBackgroundJob(token)) return;
       } else if (job.type === "retry_all_sync_activity") {
         log("Retry all failed sync activity started...");
         result = await runRetryAllSyncActivityJob(log, {
@@ -389,25 +405,50 @@ export function createWorkerCoordinator({ holderId, role }) {
     }
   }
 
+  // `null` is the install administrator, who has no user folder.
+  function claimJobFor(users, filter) {
+    for (const user of users) {
+      const claim = () => claimNextBackgroundJob({ holderId, generation: lease.generation, ...filter });
+      const job = user ? runWithUserContext(user, claim) : claim();
+      if (job) return { job, user };
+    }
+    return null;
+  }
+
+  // Companion matching runs in chunks. A chunk starts only when no user has another
+  // job waiting, and the users take turns, so a large first sync holds nobody up.
+  function claimCompanionChunk(users) {
+    const last = users.findIndex((user) => (user?.name ?? null) === lastCompanionUser);
+    const turns = [...users.slice(last + 1), ...users.slice(0, last + 1)];
+    if (Date.now() - lastCompanionCheckAt >= COMPANION_CHECK_MS) {
+      lastCompanionCheckAt = Date.now();
+      for (const user of turns) {
+        try {
+          if (user) runWithUserContext(user, () => queueCompanionMatching());
+          else queueCompanionMatching();
+        } catch (error) {
+          console.error("Plekt Companion matching could not be queued", error);
+        }
+      }
+    }
+    const claimed = claimJobFor(turns, { only: COMPANION_MATCH_JOB });
+    if (claimed) lastCompanionUser = claimed.user?.name ?? null;
+    return claimed;
+  }
+
   async function pollJobs() {
     if (stopped) return;
     try {
       // Keep the durable job queue separate from the scheduled tick. In
       // particular, an event-triggered Up Next push must not race the catch-up
       // feed refresh that is discovering the queue it is about to send.
-      if (!jobRunning && !tickRunning && isLeader()) {
-        let claimedJob = claimNextBackgroundJob({ holderId, generation: lease.generation });
-        let claimedTenant = null;
-        if (!claimedJob) {
-          for (const tenant of listActiveTenants()) {
-            claimedJob = runWithUserContext(tenant, () => claimNextBackgroundJob({ holderId, generation: lease.generation }));
-            if (claimedJob) {
-              claimedTenant = tenant;
-              break;
-            }
-          }
-        }
-        if (claimedJob) {
+      // Companion matching sends nothing, so it also runs while a tick only refreshes
+      // air dates and the calendar.
+      if (!jobRunning && (!tickRunning || tickRefreshing) && isLeader()) {
+        const users = [null, ...listActiveTenants()];
+        const claimed = (tickRunning ? null : claimJobFor(users, { except: COMPANION_MATCH_JOB })) || claimCompanionChunk(users);
+        if (claimed) {
+          const { job: claimedJob, user: claimedTenant } = claimed;
           jobRunning = true;
           try {
             activeJobPromise = claimedTenant

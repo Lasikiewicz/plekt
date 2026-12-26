@@ -82,6 +82,8 @@ function ssePair({ cookies = {}, headers = {} } = {}) {
   req.cookies = cookies;
   req.get = (name) => req.headers[name.toLowerCase()] || "";
   const chunks = [];
+  let resolveClosed;
+  const closed = new Promise((resolve) => { resolveClosed = resolve; });
   const res = {
     statusCode: 200,
     writableEnded: false,
@@ -93,13 +95,14 @@ function ssePair({ cookies = {}, headers = {} } = {}) {
     end(chunk) {
       if (chunk) chunks.push(chunk);
       this.writableEnded = true;
+      resolveClosed();
       return this;
     },
     once() {},
   };
   req.once = () => {};
   req.on = () => {};
-  return { req, res, output: () => chunks.join("") };
+  return { req, res, closed, output: () => chunks.join("") };
 }
 
 beforeEach(() => {
@@ -182,7 +185,7 @@ test("item 48: webhook test unmark and timeout check the connection that was tes
 
 test("item 49: live-updates SSE closes after session sign-out and stops delivering events", async () => {
   const token = signSession("admin");
-  const { req, res, output } = ssePair({ cookies: { [sessionCookieName()]: token } });
+  const { req, res, closed, output } = ssePair({ cookies: { [sessionCookieName()]: token } });
   await handleLiveUpdates(req, res);
   assert.equal(res.statusCode, 200);
   assert.match(output(), /"type":"ready"/);
@@ -192,7 +195,15 @@ test("item 49: live-updates SSE closes after session sign-out and stops deliveri
     Date.now() + 60_000,
   );
   bumpDataVersion();
-  await new Promise((resolve) => setTimeout(resolve, 700));
+  let timer;
+  try {
+    await Promise.race([
+      closed,
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("SSE did not close after sign-out")), 4000); }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 
   const after = output();
   assert.equal(res.writableEnded, true);
@@ -288,14 +299,20 @@ test("item 67: Now Playing header padding does not collapse the title at 390px",
   const css = fs.readFileSync(path.join(ROOT, "public/styles.css"), "utf8");
   const rule = "html:root #nowPlayingGrid .live-now-card:has(.stream-indicator:not(.is-paused)) .now-card-header";
   assert.match(css, new RegExp(rule.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
-  const marker = "/* At phone widths the 9rem reserve";
-  const start = css.indexOf(marker);
-  assert.ok(start >= 0, "expected a narrow-viewport override for the Now Playing header padding");
-  const block = css.slice(start, start + 700);
-  assert.match(block, /@media\s*\(max-width:\s*420px\)/);
-  const padding = block.match(/now-card-header\s*\{[^}]*padding-right:\s*([^;]+);/);
-  assert.ok(padding, "narrow header rule should set padding-right");
-  assert.notEqual(padding[1].trim(), "9rem");
-  const rem = padding[1].trim().match(/^([\d.]+)rem$/);
-  if (rem) assert.ok(Number(rem[1]) < 4, `narrow padding-right ${padding[1]} is still too large`);
+  const mediaMatches = [...css.matchAll(/@media\s*\(max-width:\s*420px\)\s*\{/g)];
+  let narrowPadding = null;
+  for (const m of mediaMatches) {
+    let depth = 1, i = m.index + m[0].length;
+    for (; i < css.length && depth > 0; i += 1) {
+      if (css[i] === "{") depth += 1;
+      else if (css[i] === "}") depth -= 1;
+    }
+    const block = css.slice(m.index, i);
+    const pad = block.match(/now-card-header\s*\{[^}]*padding-right:\s*([^;]+);/);
+    if (pad) narrowPadding = pad[1].trim();
+  }
+  assert.ok(narrowPadding, "expected a @media (max-width: 420px) override setting .now-card-header padding-right");
+  assert.notEqual(narrowPadding, "9rem");
+  const rem = narrowPadding.match(/^([\d.]+)rem$/);
+  if (rem) assert.ok(Number(rem[1]) < 4, `narrow padding-right ${narrowPadding} is still too large`);
 });

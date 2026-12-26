@@ -59,6 +59,7 @@ behavior, configuration, operations, and integration contracts.
 | [stats.md](stats.md) | Stats page and report payload. |
 | [posters-artwork.md](posters-artwork.md) | Poster, backdrop, logo, and artwork fetch/cache behavior. |
 | [settings.md](settings.md) | Settings routes, connection persistence, maintenance tools, and in-app help. |
+| [companion.md](companion.md) | Plekt Companion browser extension: tokens, routes, first sync, stored uploads, matching, and the review page. |
 | [backups.md](backups.md) | Backup subsystems, restore workflows, and remote destinations. |
 | [watch-history-backups.md](watch-history-backups.md) | Watch-history backup format, scheduling, storage, remote copies, and restore behavior. |
 

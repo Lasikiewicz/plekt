@@ -42,11 +42,6 @@ export const PLEX_HISTORICAL_SYNC_HELP_HTML = [
 // What actually changes when the setting is off. Kept as data so the setup
 // wizard can show it collapsed and Settings can show it inline without either
 // place rewriting it.
-export const PLEX_HISTORICAL_SYNC_OFF_CONSEQUENCES = Object.freeze([
-  "Older items may stay unwatched in Plex, so counts can differ.",
-  "Imported or restored watches will not appear in Plex activity.",
-  "Existing Plex history is unchanged; new watches still sync normally.",
-]);
 
 // The distinction the setup preview and every import confirmation has to make:
 // this is a Plex date limitation, not a general one.
@@ -54,12 +49,6 @@ export const PROVIDER_DATE_NOTE_HTML = [
   "<b>Trakt</b>, <b>Emby</b>, and <b>Jellyfin</b> keep the original date.",
   "<b>Plex</b> receives the watched state only, so its activity date may show as today.",
 ].join("<br>");
-
-export function plexHistoricalSyncOffWarningHtml() {
-  return `Turning this off means:<ul class="policy-consequence-list">${
-    PLEX_HISTORICAL_SYNC_OFF_CONSEQUENCES.map((line) => `<li>${line}</li>`).join("")
-  }</ul>Day-to-day watching is not affected. New watches still sync to Plex normally.`;
-}
 
 // ── Provider outcome reporting ─────────────────────────────────────────────
 // The server returns per-provider counts (see summarizeProviderOutcomes in
@@ -78,6 +67,7 @@ export function mergeProviderOutcomes(batches = []) {
     }
     const merged = byTarget.get(target);
     for (const key of DECISION_KEYS) merged[key] += Number(bucket?.[key] || 0);
+    if (bucket?.waiting) merged.waiting = (merged.waiting || 0) + Number(bucket.waiting);
   }
   return [...byTarget.values()];
 }
@@ -103,6 +93,8 @@ export function providerOutcomeNotice(outcomes = []) {
       notes.push(`${providerLabel(bucket.target)} already matched ${bucket.already_matching}`);
     }
   }
+  const waiting = merged.filter((bucket) => bucket.waiting > 0).map((bucket) => providerLabel(bucket.target));
+  if (waiting.length) notes.push(`${waiting.join(", ")} waiting until syncing resumes`);
   return notes.length ? ` ${notes.join("; ")}.` : "";
 }
 

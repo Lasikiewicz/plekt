@@ -102,10 +102,6 @@ export function loadRewatchStatus(show, { force = false } = {}) {
 }
 
 // Card banner data: the run summary already cached for this show, only while its run is active. Never fetches.
-export function cachedActiveRewatchSummary(show = {}) {
-  const summary = summaryFor(show);
-  return summary?.active ? summary : null;
-}
 
 function setSummary(show, rewatch) {
   const entry = entryFor(show) || { connections: [] };

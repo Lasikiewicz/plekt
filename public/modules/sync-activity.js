@@ -172,21 +172,6 @@ function appendActivityNote(id, text) {
   activityNotes.set(key, list.slice(-10));
 }
 
-export function setSyncActivityActionStatus(text, tone = "muted", { duration = 0 } = {}) {
-  if (syncActivityActionStatusTimer) window.clearTimeout(syncActivityActionStatusTimer);
-  syncActivityActionStatusTimer = null;
-  const message = String(text || "").trim();
-  syncActivityActionStatus = message ? { text: message, tone: String(tone || "muted").trim().toLowerCase() || "muted" } : null;
-  renderSyncActivityStatus();
-  if (syncActivityActionStatus && Number(duration) > 0) {
-    syncActivityActionStatusTimer = window.setTimeout(() => {
-      syncActivityActionStatus = null;
-      syncActivityActionStatusTimer = null;
-      renderSyncActivityStatus();
-    }, Number(duration));
-  }
-}
-
 function activitySourceInfo(entry = {}) {
   const platform = activityPlatform(entry.source);
   const ref = {

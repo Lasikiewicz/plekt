@@ -1197,32 +1197,35 @@ test("delayed watched updates on Emby, Plex, and canonical playstate never recor
   assert.equal(calls.some((c) => c.url.pathname === "/actions/removeFromContinueWatching" || c.url.pathname.endsWith("/HideFromResume")), false);
 });
 
-test("duplicate native item IDs across two Emby connections skip only source_connection_id and still hide secondary Emby", async (t) => {
+async function configureTwoEmbyConnections() {
   resetTestState();
   const plexDev = getOrCreatePlexAuthDevice({ deviceName: "Plex" });
   const embyDev = getOrCreateAuthDevice("emby", { deviceName: "Emby" });
   const plex = saveMediaConnection({
     provider: "plex", baseUrl: "http://plex.test", serverId: "plex-srv", serverName: "Plex",
     authDeviceId: plexDev.id, remoteUserId: "1", remoteUsername: "owner", authKind: "plex_legacy",
-    credential: "plex-token", serverCredential: "plex-token", isPrimary: true,
+    credential: "plex-token", serverCredential: "plex-token",
   });
   const embyPrimary = saveMediaConnection({
     provider: "emby", baseUrl: "http://emby.test", serverId: "emby-srv-1", serverName: "Emby Primary",
     authDeviceId: embyDev.id, remoteUserId: "emby-user", remoteUsername: "owner", authKind: "emby_user",
-    credential: "emby-key-1", isPrimary: true,
+    credential: "emby-key-1",
   });
   const embySecondary = saveMediaConnection({
     provider: "emby", baseUrl: "http://emby2.test", serverId: "emby-srv-2", serverName: "Emby Secondary",
     authDeviceId: embyDev.id, remoteUserId: "emby2-user", remoteUsername: "owner", authKind: "emby_user",
-    credential: "emby-key-2", isPrimary: false,
+    credential: "emby-key-2",
   });
   await saveMediaConfig({ upNextSync: { enabled: true } });
+  // Provider-wide settings follow whichever connection is the default. Each fixture owns a distinct library.
   saveConnectionLibraryMonitoring(plex.id, { serverId: "plex-srv", selectedIds: ["plex-lib"] });
   saveConnectionLibraryMonitoring(embyPrimary.id, { serverId: "emby-srv-1", selectedIds: ["emby-lib"] });
   saveConnectionLibraryMonitoring(embySecondary.id, { serverId: "emby-srv-2", selectedIds: ["emby2-lib"] });
-  await saveProviderLibraryMonitoring("plex", { serverId: "plex-srv", selectedIds: ["plex-lib"] });
-  await saveProviderLibraryMonitoring("emby", { serverId: "emby-srv-1", selectedIds: ["emby-lib"] });
+  return { embyPrimary, embySecondary };
+}
 
+test("duplicate native item IDs across two Emby connections skip only source_connection_id and still hide secondary Emby", async (t) => {
+  const { embyPrimary, embySecondary } = await configureTwoEmbyConnections();
   const recentMs = Date.now() - 300_000;
   const recentIso = new Date(recentMs).toISOString();
   const dupItem1 = embyResumeMovie({ id: "same-id", lastPlayedIso: recentIso });
@@ -1273,30 +1276,7 @@ test("duplicate native item IDs across two Emby connections skip only source_con
 });
 
 test("one-connection outage, failed secondary destination retry, and next-run recovery retry only the failed destination", async (t) => {
-  resetTestState();
-  const plexDev = getOrCreatePlexAuthDevice({ deviceName: "Plex" });
-  const embyDev = getOrCreateAuthDevice("emby", { deviceName: "Emby" });
-  const plex = saveMediaConnection({
-    provider: "plex", baseUrl: "http://plex.test", serverId: "plex-srv", serverName: "Plex",
-    authDeviceId: plexDev.id, remoteUserId: "1", remoteUsername: "owner", authKind: "plex_legacy",
-    credential: "plex-token", serverCredential: "plex-token", isPrimary: true,
-  });
-  const embyPrimary = saveMediaConnection({
-    provider: "emby", baseUrl: "http://emby.test", serverId: "emby-srv-1", serverName: "Emby Primary",
-    authDeviceId: embyDev.id, remoteUserId: "emby-user", remoteUsername: "owner", authKind: "emby_user",
-    credential: "emby-key-1", isPrimary: true,
-  });
-  const embySecondary = saveMediaConnection({
-    provider: "emby", baseUrl: "http://emby2.test", serverId: "emby-srv-2", serverName: "Emby Secondary",
-    authDeviceId: embyDev.id, remoteUserId: "emby2-user", remoteUsername: "owner", authKind: "emby_user",
-    credential: "emby-key-2", isPrimary: false,
-  });
-  await saveMediaConfig({ upNextSync: { enabled: true } });
-  saveConnectionLibraryMonitoring(plex.id, { serverId: "plex-srv", selectedIds: ["plex-lib"] });
-  saveConnectionLibraryMonitoring(embyPrimary.id, { serverId: "emby-srv-1", selectedIds: ["emby-lib"] });
-  saveConnectionLibraryMonitoring(embySecondary.id, { serverId: "emby-srv-2", selectedIds: ["emby2-lib"] });
-  await saveProviderLibraryMonitoring("plex", { serverId: "plex-srv", selectedIds: ["plex-lib"] });
-  await saveProviderLibraryMonitoring("emby", { serverId: "emby-srv-1", selectedIds: ["emby-lib"] });
+  const { embyPrimary, embySecondary } = await configureTwoEmbyConnections();
 
   const recentMs = Date.now() - 300_000;
   const recentIso = new Date(recentMs).toISOString();

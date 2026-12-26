@@ -140,6 +140,7 @@ None of these talk to each other - they all talk to Plekt.
   **Watch updates on hold** in Sync Activity groups updates by movie or show and identifies each tracker. **Check watch status** checks the trackers and shows how many updates are still on hold. Plekt clears stale unsent Trakt unwatch entries when local records confirm that the same unwatch already succeeded. **Cancel selected updates** removes the updates for selected titles from the queue and preserves local and tracker watch history. For alternate-order episodes skipped by Simkl, **Review Simkl updates** on the show matches each skipped watch by title and air date and sends only the selected watches that match exactly one Simkl episode with the same aired numbering.
   **Retry failed** on a Sync Activity item shows what failed and what Plekt will retry. The popup stays open and shows the retry result and any app errors. A Simkl update that was never sent because the watch arrived without IDs is queued again for the next Simkl batch.
   Bulk manual watched actions gather Simkl writes into chunks of up to 100, independently of LAN concurrency, and queued captured intents gather up to 100 per run with individual watch-row outcomes. Single watches remain immediate. Batch preflights respect the known quota reserve; failed or invalid preflights save a hold until quota reset, surviving restarts. Four requests apply per chunk; unrelated sequential watches can form separate chunks. Manual full sync requires a one-hour item preview with deselection, fresh-state rechecks and a verified backup. First-run selected history imports start on Continue without a separate preview approval, retaining the backup and freshness guards. Selected imports propagate to their listed media-server destinations; dates already on a destination are preserved. Simkl selected sends show request estimates and retain the quota reserve. Sends audited as missing from Simkl's current progress remain held for review and skipped by later previews. Incremental checks read a separate ratings delta only when rating activity changes, so rating-only edits and explicit clears are captured. After first-run imports finish, the add-only initial outward pass exposes per-destination progress and remaining or held items above Sync / Idle.
+- **Plekt Companion (server side)** - Connect browsers for the Plekt Companion extension, which reads Netflix and Prime Video history. Each browser has its own token that can be revoked. Uploads are matched to films and episodes and added to your watch history, without duplicates of watches Plekt already has. Watches from the last 3 days also go to your media servers, Trakt and Simkl; older ones stay in Plekt, after a backup. Anything unclear waits on the Companion review page, where you can approve it, choose a match or dismiss it. While an import runs, that page also shows how far it is and what it waits for. The extension is not released yet
 - **Seerr integration** - Discover and request movies and TV shows directly from detail pages via Overseerr or Jellyseerr; opening Settings skips automatic Seerr capability requests
 - **Movie collections** - Explore related franchise entries, sequels, prequels, and spin-offs from movie detail pages and collection search results
 - **Direct server deep links** - Quick one-click links to jump directly to any title in Plex, Emby, or Jellyfin
@@ -686,7 +687,7 @@ playstate together or leaves both unchanged if it fails.
 `history.json`) is needed; per-show summaries and collection files from a full export are
 skipped because they are not individual watches. Imported watches propagate automatically; use
 **Settings → Sync → Sync Tools → Send watched to servers** afterward to check your
-servers and add the watches they are missing.
+servers and add the watches they are missing. A title you are part way through on a server keeps its place.
 
 **Tautulli live connection:** save the Tautulli URL and API key once under
 **Settings → Connections → Tautulli - Live connection**. Plekt keeps using it and only
@@ -847,6 +848,8 @@ If someone uses different names on different servers, select their accounts and 
 Set their password on their user card, where **Link Emby** or **Link Jellyfin** also links an existing user to their account and imports its history once. For new Plex plays, use **Link Plex** there to connect their own Plex account;
 Plex shows as set up only after a valid link. Plex Home managed profiles get a warning: their
 Tautulli history can be imported, but new plays need a separate Plex account that can use Link Plex.
+To give a Plex managed user their own Plex account, use **Move a managed profile** on the same page. It copies their Plex plays into Plekt with the real dates,
+then marks those titles watched on the new account, where Plex shows them as watched today. The old profile is not changed.
 Unlinking Plex also disables that user's Plex sign-in, so the Plex account is free for another user.
 An Emby or Jellyfin account that another Plekt user has connected as their own cannot be linked
 to someone else, so one user's writes never come back as another user's plays.

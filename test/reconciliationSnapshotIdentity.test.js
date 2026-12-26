@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { groupReconciliationRecords } from "../server/src/utils/reconciliationIdentity.js";
 import { readReconciliationSnapshot, reconciliationRecordsFromSnapshot } from "../server/src/utils/reconciliationSnapshot.js";
 import { collectReconciliationInventory } from "../server/src/utils/reconciliationInventory.js";
-import { buildReconciliationReport } from "../server/src/utils/reconciliationReport.js";
 import { createSiloReconciliationAdapter } from "../server/src/utils/siloReconciliationInventory.js";
 
 const ep = (ids, extra = {}, media = {}) => ({ media: { type: "episode", season: 1, episode: 1, title: "Show", ids, ...media }, ...extra });
@@ -23,31 +22,6 @@ test("snapshot is tenant scoped, reads playstate first and carries last_source",
   assert.equal(records[0].plektUnwatch, true);
   assert.equal(records[0].tenantId, "a");
   assert.equal(reconciliationRecordsFromSnapshot(readReconciliationSnapshot(tenantB, { tenantId: "b" }))[0].plektUnwatch, false);
-  const inventory = { complete: true, inventories: [] };
-  assert.equal(buildReconciliationReport({ snapshot: a, inventory, mode: "plekt", tenantId: "b" }).reason, "tenant_mismatch");
-});
-
-test("playstate-only unwatch beats stale history and only Plekt unwatches propagate", () => {
-  const snapshot = (lastSource) => ({ tenantId: "t", queryCount: 3,
-    playstate: [{ media_type: "movie", imdb_id: "tt1", state: "unwatched", last_source: lastSource, updated_at: 5 }],
-    history: [{ media_type: "movie", imdb_id: "tt1", sync_action: "watched", watched_at: "2025-01-01T00:00:00Z" }], progress: [] });
-  const inventory = { complete: true, inventories: [{ connectionId: "c", records: [
-    { source: "provider", kind: "playstate", connectionId: "c", itemId: "x", state: "watched", media: { type: "movie", ids: { imdb: "tt1" } } }] }] };
-  const manual = buildReconciliationReport({ snapshot: snapshot("manual"), inventory, mode: "plekt", tenantId: "t" });
-  assert.deepEqual(manual.actions.map((a) => [a.itemId, a.state]), [["x", "unwatched"]]);
-  const webhook = buildReconciliationReport({ snapshot: snapshot("emby"), inventory, mode: "plekt", tenantId: "t" });
-  assert.equal(webhook.actions.length, 0);
-  assert.equal(webhook.unresolved[0].reason, "unwatch_not_made_in_plekt");
-});
-
-test("connection scope: merge app ignores other connections and unknown connections fail", () => {
-  const snapshot = { tenantId: "t", playstate: [], history: [], progress: [] };
-  const rec = (connectionId, state) => ({ source: "provider", kind: "playstate", connectionId, itemId: connectionId, state, media: { type: "movie", ids: { imdb: "tt1" } } });
-  const inventory = { complete: true, inventories: [{ connectionId: "a", records: [rec("a", "watched")] }, { connectionId: "b", records: [rec("b", "unwatched")] }] };
-  const report = buildReconciliationReport({ snapshot, inventory, mode: "merge_app", connectionId: "a" });
-  assert.ok(report.actions.every((a) => a.target === "plekt"));
-  assert.equal(report.actions.some((a) => a.itemId === "b"), false);
-  assert.equal(buildReconciliationReport({ snapshot, inventory, mode: "merge_app", connectionId: "zzz" }).complete, false);
 });
 
 test("flags conflicting IDs, remakes, episode/series mismatches, alternate order and aliases", () => {
@@ -74,15 +48,6 @@ test("flags conflicting IDs, remakes, episode/series mismatches, alternate order
   assert.ok(alias.flagged.some((f) => f.reason === "multiple_ids"));
   const unordered = groupReconciliationRecords([ep({ imdb: "tt1" }, {}, { episode: undefined })]);
   assert.equal(unordered.ambiguous[0].reason, "invalid_episode_coordinate");
-});
-
-test("duplicate quality copies keep native IDs in one group and are both targeted", () => {
-  const snapshot = { tenantId: "t", playstate: [{ media_type: "episode", imdb_id: "tt1", season: 1, episode: 1, state: "watched", last_source: "manual" }], history: [], progress: [] };
-  const copy = (itemId, state) => ({ source: "provider", kind: "playstate", connectionId: "c", itemId, copies: [itemId], state,
-    media: { type: "episode", season: 1, episode: 1, ids: { imdb: "tt1" } } });
-  const inventory = { complete: true, inventories: [{ connectionId: "c", records: [copy("1080p", "unwatched"), copy("4k", "unwatched")] }] };
-  const report = buildReconciliationReport({ snapshot, inventory, mode: "plekt", tenantId: "t" });
-  assert.deepEqual(report.actions.map((a) => a.itemId).sort(), ["1080p", "4k"]);
 });
 
 test("inventory returns an error result, never empty, and emits page checkpoints", async () => {

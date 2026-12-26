@@ -50,6 +50,9 @@ function pragmaWithRetry(statement, { attempts = 20, delayMs = 50, database = ad
 
 pragmaWithRetry("busy_timeout = 5000");
 pragmaWithRetry("journal_mode = WAL");
+pragmaWithRetry("synchronous = NORMAL");
+pragmaWithRetry("temp_store = MEMORY");
+pragmaWithRetry("cache_size = -32768");
 pragmaWithRetry("journal_size_limit = 16777216");
 pragmaWithRetry("foreign_keys = ON");
 
@@ -287,6 +290,25 @@ function createRoutedStatement(sql) {
   return wrapper;
 }
 
+const otherWriterDatabases = new Set();
+// Call before another connection (the restore worker) writes to this user's
+// database. Writes here then wait for it instead of failing after the
+// usual five seconds. Returns the function that ends it.
+export function expectOtherWriter(database) {
+  const previous = database.pragma("busy_timeout", { simple: true });
+  database.pragma("busy_timeout = 600000");
+  otherWriterDatabases.add(database);
+  return () => {
+    otherWriterDatabases.delete(database);
+    if (database.open) database.pragma(`busy_timeout = ${previous}`);
+  };
+}
+
+// True while a write to this user's database would wait for that connection.
+export function isOtherWriterExpected() {
+  return otherWriterDatabases.has(getActiveUserDb());
+}
+
 function createRoutedTransaction(fn) {
   const baseTx = adminDb.transaction(fn);
   const perDbTx = new WeakMap();
@@ -303,7 +325,9 @@ function createRoutedTransaction(fn) {
     return tx;
   };
 
-  const wrapped = (...args) => resolveTx()(...args);
+  // While another connection may write, a transaction that reads before it writes
+  // must take the lock first: its snapshot could be out of date by the write.
+  const wrapped = (...args) => (otherWriterDatabases.has(getActiveUserDb()) ? resolveTx().immediate(...args) : resolveTx()(...args));
   wrapped.deferred = (...args) => resolveTx().deferred(...args);
   wrapped.immediate = (...args) => resolveTx().immediate(...args);
   wrapped.exclusive = (...args) => resolveTx().exclusive(...args);
@@ -393,21 +417,21 @@ function getTenantVersionEntry(dataDir) {
   return entry;
 }
 
-export function getDataVersion({ fresh = false } = {}) {
+export function getDataVersion({ fresh = false, observedVersion } = {}) {
   if (isNonAdminTenantContext(DATA_DIR)) {
     const entry = getTenantVersionEntry(getUserContext().dataDir);
     const checkedAt = Date.now();
-    if (fresh || checkedAt - entry.lastCheckAt >= CACHE_VERSION_POLL_MS) {
+    if (observedVersion != null || fresh || checkedAt - entry.lastCheckAt >= CACHE_VERSION_POLL_MS) {
       entry.lastCheckAt = checkedAt;
-      const shared = Number(selectHistoryVersion.get()?.version || 1);
+      const shared = Number((observedVersion ?? selectHistoryVersion.get()?.version) || 1);
       if (shared > entry.dataVersion) entry.dataVersion = shared;
     }
     return entry.dataVersion;
   }
   const checkedAt = Date.now();
-  if (fresh || checkedAt - lastDataVersionCheckAt >= CACHE_VERSION_POLL_MS) {
+  if (observedVersion != null || fresh || checkedAt - lastDataVersionCheckAt >= CACHE_VERSION_POLL_MS) {
     lastDataVersionCheckAt = checkedAt;
-    const shared = Number(selectHistoryVersion.get()?.version || 1);
+    const shared = Number((observedVersion ?? selectHistoryVersion.get()?.version) || 1);
     if (shared > dataVersion) dataVersion = shared;
   }
   return dataVersion;

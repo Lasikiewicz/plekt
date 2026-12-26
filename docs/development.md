@@ -218,12 +218,11 @@ Grandfathered files, already over their limit (measured 2026-09-08):
 
 ## The build check (`scripts/build-check.js`)
 
-`npm run build` is the gate used by the pre-push hook and every CI job. It:
+The pre-push hook, main release workflow, and Windows installer release job run `npm run build`. It does the following.
 
-1. runs `node --check` over every `.js` file in `public/`, `server/`, `scripts/`
-2. runs the `node:test` suite (the same tests exposed by `npm test`)
-3. runs `scripts/docs-check.js` to keep the README's released-version marker, Node.js,
-   and password setup guidance aligned with the enforced package/runtime configuration
+1. runs `node --check` over every `.js` file in `public/`, `server/`, and `scripts/`, using up to four concurrent processes
+2. checks README and runtime guidance, asset version references, and approved compatibility references to the old name
+3. runs the `node:test` suite (the same tests exposed by `npm test`)
 4. parses `package.json`, `package-lock.json`, `changelog.json`
 5. verifies every routed API handler is either intentionally public or calls
    `requireAdmin`, `requireInstallAdmin`, `resolveAdminPrincipal`, or `verifyWebhookToken`
@@ -232,6 +231,10 @@ Grandfathered files, already over their limit (measured 2026-09-08):
    initial and redirected URLs
 7. boots the real server once against a temp `DATA_DIR` with
    `PLEKT_BUILD_CHECK=1` (the server exits immediately after `listening`)
+
+The final `Build timings` block reports elapsed time per stage and the total.
+A failed build labels the stage that stopped it and includes the exit status.
+The same summary appears in the GitHub Actions jobs that run the build gate.
 
 ## Git hooks
 
@@ -768,9 +771,15 @@ not valid semver. See `docs/decisions.md` entry 18.
 | `scripts/seed-demo-content.js` | Seed fictional demo content for screenshots/dev |
 | `scripts/generate-synthetic-library.js` | Build a disposable library at a stated scale for performance measurement: `node scripts/generate-synthetic-library.js --data-dir <path> [--movies 3000] [--shows 400] [--episodes-per-show 24] [--history-rows N] [--tmdb-entries N] [--tmdb-blob-kb 24] [--posters 8] [--seed 1]`. Refuses the repository's own `data/` directory and any directory holding a database it did not create. |
 | `scripts/benchmark-surfaces.js` | Record the server-side surface baseline against a generated library: `node scripts/benchmark-surfaces.js --data-dir <path> [--runs 5] [--output docs/benchmarks/<file>.json]` |
+| `scripts/benchmark-full-sync.js` | Run scan, previews and apply against a loopback Emby fixture with a fresh SQLite database. Run `node scripts/benchmark-full-sync.js baseline` or select `slow`, `interrupted`, or `resumed`. See the [Full Sync benchmark results](benchmarks/full-sync-loopback.md). |
 | `npm run assets:update` | Restamp every local `public/` asset reference with the current build's version. Both promotion scripts run it automatically; run it by hand after editing frontend files locally, since versioned assets are cached immutably and the browser will otherwise keep the previous copy |
 
 ## Performance measurement
+
+The admin, tenant and shared metadata databases use SQLite WAL with
+`synchronous=NORMAL` and in-memory temporary tables. The page cache target is
+32 MiB for the admin connection and 16 MiB per tenant or shared metadata connection.
+Recent commits can roll back after a power loss or OS crash before SQLite syncs the WAL.
 
 Two debug env flags produce numbers without a profiler, in the same style as
 `PLEKT_DEBUG_OUTBOUND`. Both log through the diagnostic logger, so their output is

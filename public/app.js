@@ -48,6 +48,8 @@ const live = (read) => (...args) => read()(...args);
 const viaModule = (key, read) => (...args) => (isRouteModuleLoaded(key)
   ? read()(...args)
   : loadRouteModule(key).then(() => read()(...args)));
+const startCompanionReviewPage = ifLoaded("companion-review", "startCompanionReviewPage");
+const stopCompanionReviewPage = ifLoaded("companion-review", "stopCompanionReviewPage");
 const renderSettingsInlineHelp = ifLoaded("help-content", "renderSettingsInlineHelp");
 const loadSettingsUsersForRoute = ifLoaded("settings-events", "loadSettingsUsers");
 const renderChangelog = viaModule("changelog-channels", () => renderChangelogFromModule);
@@ -251,6 +253,9 @@ const ROUTE_MODULE_INITIALIZERS = {
     ({ initTrackerSettings, refreshTrackerPolicyNotes, refreshTrackerSettings } = module);
     initTrackerSettings({ authHeaders });
   },
+  "companion-settings"(module) {
+    module.initCompanionSettings({ copyToClipboard });
+  },
   "rating-sync-settings"(module) {
     ({ initRatingSyncSettings, applyRatingSyncConfig, refreshRatingSyncStatus, resumeRatingSyncSettings, stopRatingSyncSettings, runRatingSyncNow } = module);
     initRatingSyncSettings({
@@ -281,6 +286,9 @@ const ROUTE_MODULE_INITIALIZERS = {
     ({ initManualWatchReview, loadManualWatchReview, renderManualWatchReviewPage, renderManualWatchReviewSummary, startManualWatchReviewPolling, stopManualWatchReviewPolling } = module);
     initManualWatchReview({ setMessage, navigateTo, openConfirmDialog, clearDerivedUiCaches });
     renderManualWatchReviewSummary();
+  },
+  "companion-review"(module) {
+    module.initCompanionReview();
   },
   "initial-sync-page"(module) {
     ({ initInitialSyncPage, loadInitialSyncPage, renderInitialSyncPage, startInitialSyncPage, stopInitialSyncPage } = module);
@@ -337,6 +345,8 @@ function routeModulesForState() {
       return ["manual-watch-review"];
     case "initialSync":
       return ["initial-sync-page"];
+    case "companionReview":
+      return ["companion-review"];
     default:
       return [];
   }
@@ -632,7 +642,7 @@ function setMessage(text, tone = "muted", options = {}) {
   }
 }
 
-const DEMO_RESTRICTED_VIEWS = new Set(["syncActivity", "manualWatchReview", "initialSync", "setup", "importer"]);
+const DEMO_RESTRICTED_VIEWS = new Set(["syncActivity", "manualWatchReview", "companionReview", "initialSync", "setup", "importer"]);
 
 function applyDemoSettingsReadOnly() {
   const settingsView = document.querySelector("#settings-view");
@@ -773,6 +783,7 @@ function isConfigSensitiveRoute(path = "") {
     || path.startsWith("/custom-lists")
     || path.startsWith("/setup")
     || path.startsWith("/manual-watch-review")
+    || path.startsWith("/companion-review")
     || path.startsWith("/initial-sync");
 }
 
@@ -1051,6 +1062,7 @@ function handleRoutingNow(path) {
     || pathname === "/logs"
     || pathname === "/sync-activity"
     || pathname === "/manual-watch-review"
+    || pathname === "/companion-review"
     || pathname === "/initial-sync"
   )) {
     // The demo deliberately has no onboarding, sync, backup, or provider-
@@ -1061,6 +1073,10 @@ function handleRoutingNow(path) {
     history.replaceState(history.state, "", "/");
   } else if (pathname === "/sync-activity") {
     state.activeView = "syncActivity";
+    state.mediaDetailInline = false;
+    clearMediaDetailState();
+  } else if (pathname === "/companion-review") {
+    state.activeView = "companionReview";
     state.mediaDetailInline = false;
     clearMediaDetailState();
   } else if (pathname === "/initial-sync") {
@@ -1359,6 +1375,8 @@ function selectView(view, { fresh = false } = {}) {
     url = `/search${q ? `?q=${encodeURIComponent(q)}` : ""}`;
   } else if (targetView === "manualWatchReview") {
     url = "/manual-watch-review";
+  } else if (targetView === "companionReview") {
+    url = "/companion-review";
   } else if (targetView === "initialSync") {
     url = "/initial-sync";
   } else if (targetView !== "dashboard") {
@@ -1546,6 +1564,8 @@ function applyActiveViewNow() {
     renderManualWatchReviewPage();
     if (state.token) loadManualWatchReview().catch((error) => setMessage(error.message, "error"));
   }
+  if (state.activeView === "companionReview") startCompanionReviewPage();
+  else stopCompanionReviewPage();
   if (state.activeView === "initialSync") {
     renderInitialSyncPage();
     startInitialSyncPage();
@@ -2383,6 +2403,10 @@ function primeSensitiveRouteState(path = "") {
     state.activeView = "manualWatchReview";
     return true;
   }
+  if (pathname === "/companion-review") {
+    state.activeView = "companionReview";
+    return true;
+  }
   if (pathname === "/initial-sync") {
     state.activeView = "initialSync";
     return true;
@@ -2457,7 +2481,7 @@ function startAppLiveUpdates() {
   startLiveUpdates({
     authHeaders,
     isAuthenticated: () => Boolean(state.token),
-    onHistoryVersion: (version, { changes = [], reconnect = false } = {}) => {
+    onHistoryVersion: (version, { changes = [], reconnect = false, event } = {}) => {
       const changedTables = changes.map((change) => String(change.sourceTable || change.source_table || "").toLowerCase());
       const upNextRelevantChange = !changes.length || changedTables.some((table) => ["watch_history", "playstate", "playback_progress"].includes(table));
       if (upNextRelevantChange && state.activeView === "dashboard") {
@@ -2470,8 +2494,9 @@ function startAppLiveUpdates() {
       }
       // A reconnect (tab shown again, wake from sleep) reports that data
       // changed while this tab was not listening, without saying what.
-      // Reload every visible list instead of dropping the empty change set.
-      queueLiveHistoryRefresh({ changes, fullRefresh: reconnect });
+      // A restore or wipe says that everything changed. Reload every visible list
+      // for both instead of dropping the empty change set.
+      queueLiveHistoryRefresh({ changes, fullRefresh: reconnect || event?.everything === true });
       if (!changes.length || changedTables.includes("watch_history")) { ifLoaded("upcoming", "refreshUpcomingHistory")(); ifLoaded("explorer", "invalidateHistoryPageSnapshots")(); }
       if (state.activeView === "syncActivity") queueSyncActivityRefresh();
     },

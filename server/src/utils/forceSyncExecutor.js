@@ -1,4 +1,4 @@
-import { getCachedHistory, getCanonicalWatchState, deleteWatchRecordById, insertWatchRecord, mediaToWatchRecord, upsertPlaystateForMedia } from "./dataRepo.js";
+import { getCanonicalWatchState, deleteWatchRecordById, insertWatchRecord, mediaToWatchRecord, upsertPlaystateForMedia } from "./dataRepo.js";
 import { markPlexPlayed, markPlexUnplayed } from "./plexClient.js";
 import { markEmbyPlayed, markEmbyUnplayed } from "./embyClient.js";
 import { markJellyfinPlayed, markJellyfinUnplayed } from "./jellyfinClient.js";

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { makeTempDataDir } from "./helpers.js";
+import { makeTempDataDir, setTestEnv } from "./helpers.js";
 
 makeTempDataDir("plembfin-playlist-route-");
 // A web-only role never starts a sync, so no test here touches the network.
-process.env.ROLE = "web";
+setTestEnv({ ROLE: "web" });
 
 const { AUTH } = await import("../server/src/appConfig.js");
 const { db } = await import("../server/src/db.js");

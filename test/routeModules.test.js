@@ -95,7 +95,7 @@ test("module groups only name registered modules", () => {
   // The watch-date prompt's close and preset buttons are handled there, and a
   // dashboard card menu opens the prompt without the detail route loaded.
   assert.ok(routeModuleDeps("watch-action").includes("media-detail-events"));
-  assert.deepEqual([...SETTINGS_ROUTE_MODULES], ["settings-services", "tracker-settings", "rating-sync-settings", "watchlist-sync-settings", "tautulli-import", "netflix-import", "settings-events", "full-sync-wizard", "add-missing-watches", "get-watched"]);
+  assert.deepEqual([...SETTINGS_ROUTE_MODULES], ["settings-services", "tracker-settings", "companion-settings", "rating-sync-settings", "watchlist-sync-settings", "tautulli-import", "netflix-import", "settings-events", "full-sync-wizard", "add-missing-watches", "get-watched"]);
   assert.ok(!SHELL_ROUTE_MODULES.includes("rating-sync-settings"), "settings status modules must not be global shell work");
 });
 

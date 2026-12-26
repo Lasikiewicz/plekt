@@ -1,6 +1,6 @@
 import { buildAuthHeaders } from "./auth.js?v=2.7.1.2.0";
 import { state } from "./state.js?v=2.7.1.2.0";
-import { escapeAttribute, escapeHtml, formatDate, movieTmdbHref, showTitleFrom, tvShowTmdbHref, tvShowTvdbHref } from "./utils.js?v=2.7.1.2.0";
+import { escapeAttribute, escapeHtml, formatDate, movieTmdbHref, tvShowTmdbHref, tvShowTvdbHref } from "./utils.js?v=2.7.1.2.0";
 import {
   beginButtonBusy,
   describeDvdOrderWarning,
@@ -31,26 +31,6 @@ let trackerReviewAction = "";
 let trackerReviewStatus = "";
 let trackerHoldOpen = false;
 let simklReviewPending = false;
-
-export function isTrackerHoldOpen() {
-  return trackerHoldOpen;
-}
-
-export function setTrackerHoldOpen(open) {
-  trackerHoldOpen = Boolean(open);
-}
-
-export function isTrackerReviewBusy() {
-  return trackerReviewBusy;
-}
-
-export function getTrackerReviewStatus() {
-  return trackerReviewStatus;
-}
-
-export function setTrackerReviewStatus(text = "") {
-  trackerReviewStatus = String(text || "").trim();
-}
 
 export function syncActivityResultSummary(entry = {}) {
   const translated = plainActivitySummary(entry);

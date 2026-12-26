@@ -29,6 +29,12 @@ let historyRows = [];
 let tautulliConfigured = true;
 let requests = [];
 let dispatched = [];
+test.beforeEach(() => {
+  historyRows = [];
+  tautulliConfigured = true;
+  requests = [];
+  dispatched = [];
+});
 
 function json(body) {
   return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });

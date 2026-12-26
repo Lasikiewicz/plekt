@@ -42,7 +42,8 @@ export function createHistoryInserts({
   // `id` lets a caller that is replacing a row keep that row's identity - see
   // applyManualUnwatch, where a superseding unwatched record stands in for the
   // watched one it replaced. It must name a row that no longer exists.
-  function insertWatchRecordSync(record, { id: presetId = "", watchlistConfig = null, allowDuringRestore = false } = {}) {
+  // `plektOnly` is for an older watch that stays in Plekt: no watchlist change and nothing queued.
+  function insertWatchRecordSync(record, { id: presetId = "", watchlistConfig = null, allowDuringRestore = false, plektOnly = false, keepWatchlist = false } = {}) {
     const normalized = normalizeWatchRecord(record, record.source); assertOrderInsert(normalized);
     const errors = validateWatchRecord(normalized);
     if (errors.length) throw new Error(errors.join(", "));
@@ -59,7 +60,7 @@ export function createHistoryInserts({
     // completed watch. Callers with a resolved provider config can queue the
     // fanout immediately; older/import paths without one are repaired by the
     // durable watchlist worker on its next pass.
-    if (normalized.source !== "plex_personal_media" && isWatchedAction(normalized) && ["movie", "tv"].includes(normalized.media_type)) {
+    if (!plektOnly && !keepWatchlist && normalized.source !== "plex_personal_media" && isWatchedAction(normalized) && ["movie", "tv"].includes(normalized.media_type)) {
       recordCompletedWatchRemoval(normalized, { config: watchlistConfig, timestamp: storedAt, eventId: id });
     }
     recordWatchAuditEvent({
@@ -94,7 +95,7 @@ export function createHistoryInserts({
         storedAt,
       },
     });
-    if (!String(normalized.source || "").toLowerCase().includes("import")) {
+    if (!plektOnly && !String(normalized.source || "").toLowerCase().includes("import")) {
       recordWatchAuditEvent({
         eventType: "sync_queued",
         timestamp: storedAt,

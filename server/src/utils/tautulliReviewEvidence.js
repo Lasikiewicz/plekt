@@ -44,14 +44,12 @@ import {
   upsertPlaystateForMedia,
 } from "./dataRepo.js";
 import { insertRecentWatchIfMissing } from "./recentWatchImportInsert.js";
-import { appendSyncHistory } from "./configStore.js";
+import { appendSyncHistory, isAuthoritativeRestoreActive } from "./configStore.js";
 import { createLoopStore } from "./loopStore.js";
 import { syncMediaPlaystate } from "./syncOrchestrator.js";
-import { provenanceTelemetryLines } from "./watchProvenance.js";
-import { buildWatchProvenance } from "./watchProvenance.js";
+import { provenanceTelemetryLines, buildWatchProvenance } from "./watchProvenance.js";
 import { keepOrderProvenance } from "./episodeOrderWatch.js";
 import { readEpisodeOrder } from "./episodeOrder.js";
-import { isAuthoritativeRestoreActive } from "./configStore.js";
 import { loadWatchBackupRuntime } from "./watchHistoryBackups.js";
 import { recordWatchAuditEvent } from "./watchAudit.js";
 import { getActiveUserName } from "./userContext.js";

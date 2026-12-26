@@ -25,6 +25,11 @@ saved title snapshots. Restoring them invalidates Up Next so dropped titles rema
 Watch-history-only backups do not include queue preferences such as Dropped. Wipe Data removes
 dropped titles with the other Up Next state.
 
+Full and portable backups include Plekt Companion's saved matches and remembered deletions. Watch-history backups
+include remembered deletions; an older backup without them keeps the current list. Companion tokens and uploads that
+have not become watches are never included, and replacing watch history clears those uploads
+([companion.md](companion.md)).
+
 Encrypted full backups retain tracker observation cursors, inbox/review decisions and
 write intents with their original connection/account fences. Restored unfinished known
 tracker work is held for review because remote history did not roll back with the backup.
@@ -72,7 +77,14 @@ Small, automatic backups of just the data needed to restore watch state.
   tables first), and **dry run** (validate + report expected changes without writing).
   Uploaded files restore via `importWatchHistoryBackupFile`. Restores pause the cron
   sync (`pauseCronSync`, default 10 minutes) so the catch-up sync can't fight the
-  restore, and stamp `lastRestoreAt`.
+  restore, and stamp `lastRestoreAt`. The restore runs in a worker thread
+  (`watchHistoryRestoreWorker.js`), so pages keep loading. The worker reads and checks the
+  file first, then replaces everything in one transaction, which is all or nothing: an error
+  or a crash leaves the old history, personal sections and waiting tracker writes as they were.
+  Requests that change something wait until the replacement ends and then apply to the
+  restored history. The per-row change triggers are set aside inside that transaction, and one
+  marker per table tells open pages and caches to read everything again
+  (`bulkHistoryWrite.js`).
 - **Restore and Trakt** - a watch-history restore only adds plays Trakt is missing, with their
   original dates. It never removes anything from Trakt, whether the media servers are merged or
   replaced. A title Trakt already has is left alone, even when its date is wrong or the backup
@@ -235,7 +247,9 @@ Nightly encrypted snapshots of the entire portable backup document.
   to "same collections": browser exports leave them out, but a server-side restore of a
   full backup brings them back, with every open target quarantined (generation bumped,
   in-flight writes marked uncertain) so nothing is sent to a media server before a fresh
-  read. Restoring watch history also rebuilds the show progress
+  read. Plays held or imported from a Plex managed user (the `managedProfile*` collections) follow
+  the same rule: full backups only, and every restored move comes back interrupted.
+  Restoring watch history also rebuilds the show progress
   cache about 1.5 seconds after the last batch (`scheduleShowProgressRebuild`), so
   restored shows get their totals and removed shows leave the cache without a restart;
   a data wipe and a watch-history backup restore do the same. A wrong passphrase or damaged
@@ -333,8 +347,9 @@ then reports `Import complete` while explaining that Plekt is now syncing the im
 watches to the connected media servers.
 
 The merge is identity-aware and same-local-day: provider IDs are compared
-independently, episodes can match by show/season/episode, and movies can match by
-title when identity is unambiguous. A different local day is not automatically a rewatch -
+independently and only against the same kind of ID, episodes can match by show/season/episode, and movies can match by
+title when identity is unambiguous. Two movies whose IMDb or TMDB IDs differ are different films, even with the same title
+on the same day, so the play is imported. Without a shared kind of ID, the title and year decide. A different local day is not automatically a rewatch -
 see the next section. Imported
 rows use the `tautulli_import` source and retain the selected Tautulli user, source
 item ID, history-import event, and source timestamp in provenance. The Tautulli

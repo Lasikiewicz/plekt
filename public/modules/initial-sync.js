@@ -9,7 +9,6 @@ import { escapeAttribute, escapeHtml, isDemoMode } from "./utils.js?v=2.7.1.2.0"
 // followed on the Initial sync page (sidebar chip and hold lines link there).
 // Settings → Sync tools keeps a short deep link to the same page.
 const VISIBLE_STATUSES = new Set(["waiting", "planning", "running", "waiting_quota", "interrupted", "partial", "failed"]);
-export const VISIBLE_INITIAL_SYNC_STATUSES = VISIBLE_STATUSES;
 export const ACTIVE_INITIAL_SYNC_STATUSES = new Set(["waiting", "planning", "running", "waiting_quota"]);
 const ACTIVE_STATUSES = ACTIVE_INITIAL_SYNC_STATUSES;
 export const INITIAL_SYNC_RESULTS_PATH = "/initial-sync";
@@ -274,19 +273,6 @@ export function transferLineMarkup(destination, holds = [], { links = true } = {
         <div class="setup-import-result-head"><span class="setup-transfer-line-label">Sent</span><span class="${badgeClass(status)}">${escapeHtml(statusLabel(status))}</span><span class="muted-copy">${detailText}</span>${compact ? action : ""}</div>
         ${compact ? "" : `${notSent}${holdLines(destination, holds)}${action ? `<div class="setup-transfer-actions">${action}</div>` : ""}`}
       </div>`;
-}
-
-// Redraw only the Sent lines already on the page. Returns false when the page
-// shows a different set of destinations, so the caller redraws everything.
-export function patchTransferLines(root, data = summary, { links = false } = {}) {
-  const lines = [...(root?.querySelectorAll?.("[data-initial-sync-destination]") || [])];
-  const destinations = Array.isArray(data?.destinations) ? data.destinations : [];
-  if (!lines.length || lines.length !== destinations.length) return false;
-  const byKey = new Map(destinations.map((destination) => [transferDestinationKey(destination), destination]));
-  if (lines.some((line) => !byKey.has(line.dataset.initialSyncDestination))) return false;
-  const holds = Array.isArray(data?.holds) ? data.holds : [];
-  for (const line of lines) line.outerHTML = transferLineMarkup(byKey.get(line.dataset.initialSyncDestination), holds, { links });
-  return true;
 }
 
 export function transferRowMarkup(destination, holds = [], options = {}) {

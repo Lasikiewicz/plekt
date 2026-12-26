@@ -52,6 +52,7 @@ const { closeAllTenantDatabases } = await import("./src/utils/tenantDatabase.js"
 const { runWithUserContext } = await import("./src/utils/userContext.js");
 const { listActiveTenants } = await import("./src/utils/tenancy.js");
 const { resolveSessionTenantContext } = await import("./src/utils/auth.js");
+const { COMPANION_BODY_LIMIT_BYTES, isCompanionApiPath } = await import("./src/utils/companion/paths.js");
 const { enableTmdbMetadataWarmup } = await import("./src/utils/tmdbGateway.js");
 const { clearRestoreSyncState, loadMediaConfig, loadRuntimeState, RESTORE_KIND_FULL_SYNC } = await import("./src/utils/configStore.js");
 const { createCspImageOriginMemo, createHttpTimingMiddleware, createResponseCompression, setPublicAssetCacheHeaders } = await import("./src/utils/httpPerformance.js");
@@ -401,7 +402,8 @@ const isRootOnlyApiPath = (pathOnly) => (
 );
 const handleApiDispatch = (req, res) => {
   const pathOnly = String(req.path || req.url || "").split("?")[0];
-  const sessionTenant = isRootOnlyApiPath(pathOnly) ? null : resolveSessionTenantContext(req);
+  // Unprefixed Companion routes always mean the administrator, whatever cookie comes with them.
+  const sessionTenant = isRootOnlyApiPath(pathOnly) || isCompanionApiPath(pathOnly) ? null : resolveSessionTenantContext(req);
   const invoke = () => dispatch(req, res);
   const promise = sessionTenant
     ? Promise.resolve(runWithUserContext(sessionTenant, invoke))
@@ -424,10 +426,17 @@ const handleApiDispatch = (req, res) => {
 };
 const smallApiBody = express.raw({ type: "*/*", limit: "32kb" });
 const webhookBody = express.raw({ type: "*/*", limit: "1mb" });
+const companionBody = express.raw({ type: "*/*", limit: COMPANION_BODY_LIMIT_BYTES });
 const regularApiBody = express.raw({ type: "*/*", limit: "15mb" });
 function parseApiBody(req, res, next) {
   if (isStreamedUpload(req) || isStreamedTenantUpload(req)) return next();
   const path = String(req.path || "").replace(/^\/u\/[^/]+/i, "");
+  if (isCompanionApiPath(path)) {
+    return companionBody(req, res, (error) => {
+      if (error?.type !== "entity.too.large") return next(error);
+      return res.status(413).json({ error: "Send fewer items at a time", code: "COMPANION_TOO_LARGE" });
+    });
+  }
   const parser = /^\/api\/(?:login|auth\/claim)\/?$/i.test(path) ? smallApiBody
     : /^\/api\/webhook\/?$/i.test(path) ? webhookBody : regularApiBody;
   return parser(req, res, next);

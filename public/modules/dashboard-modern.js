@@ -1,4 +1,4 @@
-import { episodeCode, escapeAttribute, escapeHtml, showName } from "./utils.js?v=2.7.1.2.0";
+import { episodeCode, escapeHtml, showName } from "./utils.js?v=2.7.1.2.0";
 import { state } from "./state.js?v=2.7.1.2.0";
 import { artKey, requestArtKey } from "./card-art.js?v=2.7.1.2.0";
 import { ART_TOGGLE_EVENT, isArtEnabled } from "./appearance.js?v=2.7.1.2.0";

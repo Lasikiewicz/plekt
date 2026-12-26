@@ -181,6 +181,10 @@ same-name TMDB candidates remain reviewable unless episode evidence, a hard fact
 "Netflix title + clear winner" rule (`reportedCandidates`, see docs/settings.md and
 docs/decisions.md entry 54) resolves them. Missing/unreadable snapshot data retains the previous matching behavior.
 
+`server/resources/netflix-ids.json` holds the TMDB id of Netflix title numbers, for Plekt Companion ([companion](companion.md)).
+The pairs come from Wikidata (P1874 with P4947 or P4983, CC0); a number with several TMDB ids is left out. Refresh it with
+`node scripts/update-netflix-ids.js`. Plekt reads the file only and never asks Wikidata about a Netflix number.
+
 Refresh the bundled snapshot with `python scripts/update-netflix-catalogue.py` (Python 3,
 standard library only). The updater caches official workbooks outside the repository and
 records skipped sources. `--generated-at <ISO-UTC-time>` makes regeneration reproducible.

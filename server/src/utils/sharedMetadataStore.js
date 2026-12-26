@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import Database from "better-sqlite3";
 import { DATA_DIR, DEFAULT_DATA_DIR, SHARED_METADATA_DB_FILE } from "../paths.js";
+import { parseCompressedJson } from "./jsonCompression.js";
 
 // Install-wide SQLite store for provider metadata caches (TMDB, TVDB, Fanart,
 // OMDb, YouTube) and shared provider API keys. One file under DATA_DIR, shared
@@ -32,6 +33,7 @@ CREATE TABLE IF NOT EXISTS tmdb_metadata_cache (
   media_type TEXT,
   title TEXT,
   details TEXT,
+  runtime_minutes INTEGER,
   poster_path TEXT,
   status TEXT,
   cached_poster_url TEXT,
@@ -106,6 +108,7 @@ CREATE TABLE IF NOT EXISTS shared_provider_keys (
 
 const SHARED_INDEXES = `
 CREATE INDEX IF NOT EXISTS idx_tmdb_metadata_cache_type_tmdb_id ON tmdb_metadata_cache(media_type, tmdb_id, updated_at_ms);
+CREATE INDEX IF NOT EXISTS idx_tmdb_metadata_cache_runtime ON tmdb_metadata_cache(media_type, tmdb_id, updated_at_ms, runtime_minutes) WHERE runtime_minutes > 0;
 CREATE INDEX IF NOT EXISTS idx_tmdb_metadata_cache_tv_tvdb_id ON tmdb_metadata_cache(COALESCE(tvdb_id, CASE WHEN typeof(details) = 'text' AND json_valid(details) THEN CAST(json_extract(details, '$.external_ids.tvdb_id') AS TEXT) END), updated_at_ms) WHERE media_type = 'tv';
 CREATE INDEX IF NOT EXISTS idx_tmdb_season_cache_show ON tmdb_season_cache(tmdb_id, season_number);
 CREATE INDEX IF NOT EXISTS idx_tvdb_metadata_cache_tvdb_id ON tvdb_metadata_cache(tvdb_id, updated_at_ms);
@@ -121,6 +124,13 @@ export function extractTmdbExternalTvdbId(details) {
   const clean = String(raw).trim();
   if (!clean || clean === "0") return null;
   return clean;
+}
+
+export function extractTmdbRuntimeMinutes(details) {
+  const value = details?.runtime ?? details?.episode_run_time?.[0];
+  if (typeof value !== "number" && typeof value !== "string") return null;
+  const runtime = Math.trunc(Number(value));
+  return Number.isSafeInteger(runtime) && runtime > 0 ? runtime : null;
 }
 
 export function extractTmdbSeasonPosters(details) {
@@ -150,6 +160,22 @@ export function extractTmdbSeasonPosters(details) {
 const PROVIDER_KEYS_ROW_ID = "providerKeys";
 const TVDB_TOKEN_ROW_ID = "tvdbToken";
 const cache = new Map();
+const tmdbRuntimeSnapshots = new WeakMap();
+
+function backfillTmdbRuntimes(database) {
+  const select = database.prepare(`SELECT rowid, details FROM tmdb_metadata_cache WHERE rowid > ? AND details IS NOT NULL ORDER BY rowid LIMIT 128`);
+  const update = database.prepare("UPDATE tmdb_metadata_cache SET runtime_minutes = ? WHERE rowid = ?");
+  let cursor = Number.MIN_SAFE_INTEGER;
+  for (;;) {
+    const rows = select.all(cursor);
+    if (!rows.length) return;
+    for (const row of rows) {
+      const minutes = extractTmdbRuntimeMinutes(parseCompressedJson(row.details));
+      if (minutes) update.run(minutes, row.rowid);
+    }
+    cursor = rows.at(-1).rowid;
+  }
+}
 
 function assertSafeSharedDir(dataDir) {
   const underTestRunner = Boolean(process.env.NODE_TEST_CONTEXT) || process.execArgv.includes("--test");
@@ -188,23 +214,23 @@ export function getSharedMetadataDb(rootDataDir = DATA_DIR) {
   try { fs.chmodSync(dbPath, 0o600); } catch { /* non-POSIX */ }
   pragmaWithRetry(database, "busy_timeout = 5000");
   pragmaWithRetry(database, "journal_mode = WAL");
+  pragmaWithRetry(database, "synchronous = NORMAL");
+  pragmaWithRetry(database, "temp_store = MEMORY");
+  pragmaWithRetry(database, "cache_size = -16384");
   pragmaWithRetry(database, "journal_size_limit = 16777216");
   pragmaWithRetry(database, "foreign_keys = ON");
   database.exec(SHARED_SCHEMA);
 
-  const tmdbCols = new Set(database.pragma("table_info(tmdb_metadata_cache)").map((c) => c.name));
-  if (!tmdbCols.has("original_language")) {
-    database.exec("ALTER TABLE tmdb_metadata_cache ADD COLUMN original_language TEXT");
-  }
-  if (!tmdbCols.has("status")) {
-    database.exec("ALTER TABLE tmdb_metadata_cache ADD COLUMN status TEXT");
-  }
-  if (!tmdbCols.has("tvdb_id")) {
-    database.exec("ALTER TABLE tmdb_metadata_cache ADD COLUMN tvdb_id TEXT");
-  }
-  if (!tmdbCols.has("season_posters")) {
-    database.exec("ALTER TABLE tmdb_metadata_cache ADD COLUMN season_posters TEXT");
-  }
+  database.transaction(() => {
+    const tmdbCols = new Set(database.pragma("table_info(tmdb_metadata_cache)").map((c) => c.name));
+    for (const column of ["original_language", "status", "tvdb_id", "season_posters"]) {
+      if (!tmdbCols.has(column)) database.exec(`ALTER TABLE tmdb_metadata_cache ADD COLUMN ${column} TEXT`);
+    }
+    if (!tmdbCols.has("runtime_minutes")) {
+      database.exec("ALTER TABLE tmdb_metadata_cache ADD COLUMN runtime_minutes INTEGER");
+      backfillTmdbRuntimes(database);
+    }
+  }).immediate();
   const existingTvdbIdx = database
     .prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'idx_tmdb_metadata_cache_tv_tvdb_id'")
     .get();
@@ -221,8 +247,28 @@ export function getSharedMetadataDb(rootDataDir = DATA_DIR) {
   return database;
 }
 
-export function providerCacheTableNames() {
-  return [...PROVIDER_CACHE_TABLES];
+export function getTmdbRuntimeMap() {
+  const database = getSharedMetadataDb();
+  let snapshot = tmdbRuntimeSnapshots.get(database);
+  if (!snapshot) {
+    snapshot = {
+      versions: database.prepare("SELECT total_changes() AS local, data_version AS remote FROM pragma_data_version"),
+      rows: database.prepare(`SELECT media_type, tmdb_id, runtime_minutes
+        FROM tmdb_metadata_cache INDEXED BY idx_tmdb_metadata_cache_runtime
+        WHERE runtime_minutes > 0 ORDER BY media_type, tmdb_id, updated_at_ms`),
+    };
+    tmdbRuntimeSnapshots.set(database, snapshot);
+  }
+  const { local, remote } = snapshot.versions.get();
+  if (local !== snapshot.local || remote !== snapshot.remote) {
+    const runtimes = new Map();
+    for (const { media_type, tmdb_id, runtime_minutes } of snapshot.rows.iterate()) {
+      const id = String(tmdb_id || "").trim();
+      if (id) runtimes.set(`${media_type}:${id}`, runtime_minutes);
+    }
+    Object.assign(snapshot, { local, remote, runtimes });
+  }
+  return snapshot.runtimes;
 }
 
 export function isSharedProviderCacheTable(table) {
@@ -307,12 +353,16 @@ export function migrateProviderCachesFromAdmin(adminDb, rootDataDir = DATA_DIR) 
     if (!useColumns.length) return 0;
     const rows = adminDb.prepare(`SELECT ${useColumns.join(", ")} FROM ${table}`).all();
     if (!rows.length) return 0;
-    const placeholders = useColumns.map(() => "?").join(", ");
+    const deriveRuntime = table === "tmdb_metadata_cache" && !useColumns.includes("runtime_minutes");
+    const insertColumns = deriveRuntime ? [...useColumns, "runtime_minutes"] : useColumns;
+    const placeholders = insertColumns.map(() => "?").join(", ");
     const insert = shared.prepare(
-      `INSERT OR IGNORE INTO ${table} (${useColumns.join(", ")}) VALUES (${placeholders})`,
+      `INSERT OR IGNORE INTO ${table} (${insertColumns.join(", ")}) VALUES (${placeholders})`,
     );
     for (const row of rows) {
-      insert.run(...useColumns.map((name) => row[name]));
+      const values = useColumns.map((name) => row[name]);
+      if (deriveRuntime) values.push(extractTmdbRuntimeMinutes(parseCompressedJson(row.details)));
+      insert.run(...values);
     }
     return rows.length;
   });

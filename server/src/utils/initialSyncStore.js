@@ -1,3 +1,4 @@
+import { managedMoveLeftOut } from './managedProfilePause.js';
 import { randomUUID } from 'node:crypto';
 import { db } from '../db.js';
 import { getOnboardingState, saveOnboardingState } from './onboardingStore.js';
@@ -113,7 +114,7 @@ export function firstSyncLeftOut(job = readInitialSyncHeader()) {
 // out of it; a newer one goes everywhere as usual.
 export function leftOutForOlderWatch(watchedAt) {
   const { connectionIds, startedAt } = firstSyncLeftOut();
-  return Date.parse(watchedAt) < startedAt ? connectionIds : [];
+  return [...(Date.parse(watchedAt) < startedAt ? connectionIds : []), ...managedMoveLeftOut(watchedAt)];
 }
 // The same rule for a tracker, applied where every automatic tracker send is checked (trackers/backlogGate.js).
 export function trackerLeftOutForOlderWatch(provider, watchedAt) {

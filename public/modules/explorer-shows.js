@@ -1,6 +1,6 @@
 import { buildAuthHeaders } from "./auth.js?v=2.7.1.2.0";
 import { state } from "./state.js?v=2.7.1.2.0";
-import { escapeHtml, escapeAttribute, slug, showName, tvShowTmdbHref, tvShowTvdbHref, platformBadge, sourceClass, formatDate, sanitizeTitle, episodeTitle } from "./utils.js?v=2.7.1.2.0";
+import { escapeHtml, escapeAttribute, slug, tvShowTmdbHref, tvShowTvdbHref, platformBadge, sourceClass, formatDate, sanitizeTitle, episodeTitle } from "./utils.js?v=2.7.1.2.0";
 import { posterMarkup } from "./images.js?v=2.7.1.2.0";
 import { renderSyncStatusDot, isWatchedHistoryAction } from "./sync.js?v=2.7.1.2.0";
 import { renderDashboardHistoryPageCard } from "./dashboard.js?v=2.7.1.2.0";
@@ -252,14 +252,6 @@ export function sortExplorerItems(items, sortMode) {
     return watchedTime(b) - watchedTime(a) || String(a.title).localeCompare(String(b.title));
   });
 }
-function sortShowEntries(entries, sortMode) {
-  return [...entries].sort(([titleA, seasonsA], [titleB, seasonsB]) => {
-    if (sortMode === "title_asc") return titleA.localeCompare(titleB) || latestWatched(seasonsB) - latestWatched(seasonsA);
-    if (sortMode === "title_desc") return titleB.localeCompare(titleA) || latestWatched(seasonsB) - latestWatched(seasonsA);
-    if (sortMode === "watched_asc") return earliestWatched(seasonsA) - earliestWatched(seasonsB) || titleA.localeCompare(titleB);
-    return latestWatched(seasonsB) - latestWatched(seasonsA) || titleA.localeCompare(titleB);
-  });
-}
 function watchedTime(entry) {
   const time = new Date(entry?.watched_at || "").getTime();
   return Number.isFinite(time) ? time : 0;
@@ -267,28 +259,8 @@ function watchedTime(entry) {
 function allSeasonEpisodes(seasons) {
   return [...seasons.values()].flat();
 }
-function latestWatched(seasons) {
-  return Math.max(...allSeasonEpisodes(seasons).map(watchedTime), 0);
-}
-function earliestWatched(seasons) {
-  const times = allSeasonEpisodes(seasons).map(watchedTime).filter(Boolean);
-  return times.length ? Math.min(...times) : 0;
-}
 export function representativeEpisode(seasons) {
   return sortExplorerItems(allSeasonEpisodes(seasons), "watched_desc")[0] || {};
-}
-function groupShows(episodes) {
-  const shows = new Map();
-  for (const episode of episodes) {
-    if (!isWatchedHistoryAction(episode)) continue;
-    const title = showName(episode.title);
-    if (!shows.has(title)) shows.set(title, new Map());
-    const seasons = shows.get(title);
-    const season = Number(episode.season) || 0;
-    if (!seasons.has(season)) seasons.set(season, []);
-    seasons.get(season).push(episode);
-  }
-  return shows;
 }
 export function seasonsFromShowRecord(show = {}) {
   const seasons = new Map();

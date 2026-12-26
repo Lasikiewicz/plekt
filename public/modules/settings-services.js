@@ -655,10 +655,6 @@ export function openServiceEditModal(serviceId) {
   });
 }
 
-export function renderMediaServerPanels() {
-  renderUnifiedMediaServers();
-}
-
 function renderSeerrStatus() {
   const status = document.querySelector("#seerrStatus");
   if (!status) return;

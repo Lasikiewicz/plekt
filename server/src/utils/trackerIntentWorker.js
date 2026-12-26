@@ -3,6 +3,7 @@ import { finishTrackerWriteIntent, listDueTrackerWriteIntents } from "./trackerW
 import { simklBacklogIntentCurrent, recordSimklBacklogResult } from './trackers/simklBacklogDispatch.js';
 import { invalidateHistoryDerivedCaches } from './dataRepo.js';
 import { db } from '../db.js';
+import { isManagedMovePaused } from './managedProfilePause.js';
 import { authorizeQueuedLibraryWatch } from "./queuedLibraryMonitoring.js";
 import { recheckHeldSimklWrites } from "./trackers/simklHeldWrites.js";
 import { recheckHeldTraktWrites } from "./trackerWriteReviewActions.js";
@@ -11,10 +12,12 @@ const deferUnverifiedIntent = db.prepare(`UPDATE tracker_write_intents SET due_a
   WHERE id = ? AND status = ? AND due_at = ?`);
 
 export async function syncPendingTrackerWriteIntents(logger = console.log) {
+  if (isManagedMovePaused()) return 0;
   let completed = 0;
   let telemetryWritten = false;
   const dispatch = async (intent) => {
     try {
+      if(isManagedMovePaused())return;
       if(intent.provider==='simkl'&&!simklBacklogIntentCurrent(intent))return;
       const media = { ...JSON.parse(intent.media_json), watched_at: intent.watched_at,
         watchRecordId: intent.watch_record_id, trackerWriteIntentId: intent.id, syncTargets: [intent.provider], trackerHoldApplies: true };

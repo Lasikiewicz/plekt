@@ -9,9 +9,9 @@
 //   existing user section list in settings-shell.js.
 // - "user": a user signed in with their own login. Only the sections below.
 
-// Account, Media Servers, Trakt/Simkl, Netflix import, Changelog.
+// Account, Media Servers, Trakt/Simkl, Plekt Companion, Netflix import, Changelog.
 export const USER_ROLE_SECTIONS = Object.freeze([
-  "account", "media-servers", "trakt", "netflix-import", "changelog",
+  "account", "media-servers", "trakt", "companion", "netflix-import", "changelog",
 ]);
 
 // Sections that exist only for the "user" viewer. Administrators keep Netflix

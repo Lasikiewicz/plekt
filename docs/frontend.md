@@ -829,6 +829,7 @@ The size limits and grandfathered files that constrain these modules are in `CLA
 | Backup/restore tools (Settings route) | `modules/tools-backups.js` |
 | Remote backup destination forms, picker, and OAuth/device-code modals (shared by Settings and `/setup`) | `modules/backup-destinations.js` |
 | Per-user Backups section on the Users page | `modules/user-backups-panel.js` |
+| Settings → Users **Move a managed profile** (install administrator only): requests and stages in the panel, HTML and wording in the view; unit-tested in `test/managedMoveScreen.test.js` | `modules/managed-move-panel.js`, `modules/managed-move-view.js` |
 | Settings → Users **Add from server** panel (install administrator only): one row per person with a tick column per server, ticked accounts combined by username, `POST /api/users/add-from-server` | `modules/user-setup-panel.js` |
 | "Send history to their servers" option and window on a user's card (`/api/users/:name/send-history`) | `modules/user-send-history.js` |
 | User card additions for users added from the server: links with Unlink, watch count, history import status (polled while running), "No password yet" with Set password, Link Plex sign-in (`GET /api/users/setup-status`, `/api/users/:name/plex/link`) | `modules/user-setup-cards.js` |
@@ -863,6 +864,8 @@ The size limits and grandfathered files that constrain these modules are in `CLA
 | Silo outbound writeback configuration modal (auto-provision, manual webhook fallback, and clear; lazy-loaded from Silo server editor) | `modules/silo-writeback-settings.js` |
 | Live Trakt connection/initial-sync controls and gated Simkl device sign-in | `modules/tracker-settings.js` |
 | Tracker card progress, date preference and optional full sync | `modules/tracker-full-sync.js` |
+| Companion review page, Choose match dialog and sidebar count | `modules/companion-review.js`, `modules/companion-review-view.js`, `modules/companion-review-progress.js`, `modules/companion-review-match.js`, `modules/companion-review-nav.js` |
+| Plekt Companion browsers and one-time token display; **Sign out all sessions** on the Account card | `modules/companion-settings.js` |
 | Authenticated live watch-state refresh stream | `modules/live-updates.js` |
 | Backup tools and appearance save actions | `modules/tools-backups.js`; `modules/appearance.js` owns the always-available defaults/body/loading helper |
 | Maintenance diagnostics, cache tools, sync repair tools, and sync health | `modules/tools-maintenance.js`, `modules/tools-health.js` |

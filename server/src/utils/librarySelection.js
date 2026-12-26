@@ -189,8 +189,6 @@ export function normalizeLibraryMonitoringSection(section = {}) {
   };
 }
 
-export const DEFAULT_LIBRARY_MONITORING = Object.freeze(normalizeLibraryMonitoringSection({}));
-
 function isSectionConnectedForMonitoring(provider, section = {}) {
   const normalized = normalizeProvider(provider);
   if (!normalized || !section || section.disabled) return false;

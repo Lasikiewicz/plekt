@@ -1,147 +1,25 @@
 import { randomUUID } from "node:crypto";
 import { titleKey, parseNetflixEpisodePart, readNetflixCsv } from "./netflixCsv.js";
-import { episodesInLists, episodeInterpretations, evidenceKey, resolveShowEvidence, looseEpisodeMatch, rowEpisodes, learnedNetflixSeason, learnedNetflixSeasonLabel, impliedSeasonHint, episodeSuggestions } from "./netflixEpisodes.js";
+import { episodesInLists, episodeInterpretations, evidenceKey, rowEpisodes, learnedNetflixSeason, learnedNetflixSeasonLabel, impliedSeasonHint, episodeSuggestions } from "./netflixEpisodes.js";
+import { candidateYear, clearReportedWinner, createTitleMatcher, pickByWatchYear, releasedByWatchYear, tmdbMovieRuntime, watchYear } from "./titleMatcher.js";
 export { NETFLIX_MIN_WATCH_SECONDS, parseNetflixDate, parseNetflixEpisodePart, netflixCsvProfiles, readNetflixCsv, parseNetflixCsv } from "./netflixCsv.js";
 export { learnedNetflixSeason } from "./netflixEpisodes.js";
+export { clearReportedWinner, pickByWatchYear, releasedByWatchYear } from "./titleMatcher.js";
 import { batchInsertWatchRecords, getCachedHistory, getPlaystateForMediaSync, mediaKeyFor } from "./dataRepo.js";
-import { searchTmdb, getTmdbDetails, getTmdbShowSeasonLists, getTmdbAlternativeTitles } from "./tmdbGateway.js";
+import { searchTmdb, getTmdbShowSeasonLists, getTmdbAlternativeTitles } from "./tmdbGateway.js";
 import { getNetflixEpisodeAliases, resolveNetflixVerifiedRow } from "./netflixEpisodeAliases.js";
 import { getNetflixCatalogue } from "./netflixCatalogue.js";
 import { createPerUserState } from "./perUserState.js";
+import { csvDayReader } from "./companion/csvDays.js";
 import { unwatchTimeLookup } from "./tautulliImport.js";
 
 export const NETFLIX_SOURCE = "netflix_import";
 
 const PREVIEW_TTL_MS = 30 * 60 * 1000;
-const ALTERNATIVE_TITLE_CANDIDATES = 5;
 const previewsByUser = createPerUserState(() => new Map());
 
-
-async function tmdbMovieRuntime(id) {
-  const details = await getTmdbDetails({ mediaType: "movie", tmdbId: String(id), light: true, lane: "sync" });
-  return Number(details?.runtime) || null;
-}
-
-// A same-named show is ruled out when it lacks a season and episode number the rows
-// name. Only a single survivor is returned; incomplete TMDB data leaves it in review.
-async function showsWithEpisodes(candidates, references, seasons) {
-  if (!references?.size || candidates.length < 2 || candidates.length > 12) return null;
-  const survivors = [];
-  for (const candidate of candidates) {
-    const present = new Set(episodesInLists(await seasons(String(candidate.id)))
-      .map((episode) => `${episode.season_number}:${episode.episode_number}`));
-    if ([...references].every((reference) => present.has(reference))) survivors.push(candidate);
-  }
-  return survivors.length === 1 ? survivors[0] : null;
-}
-
-// Netflix's bookmark is a playback position, so a film shorter than it cannot be the
-// one watched. Unknown runtimes are kept; the allowance covers cuts and rounding.
-async function moviesLongEnough(candidates, bookmarkSeconds, runtime) {
-  // A TMDB search page has up to 20 results. Do not skip the same hard-fact check
-  // for crowded names such as Eli or The Interview merely because there are 13+.
-  if (!bookmarkSeconds || candidates.length < 2 || candidates.length > 20) return candidates;
-  const kept = [];
-  for (const candidate of candidates) {
-    const minutes = await runtime(String(candidate.id));
-    if (!minutes || minutes * 60 * 1.05 + 300 >= bookmarkSeconds) kept.push(candidate);
-  }
-  return kept.length ? kept : candidates;
-}
-
-// Your decision, 24 October 2026 ("Netflix title + clear winner"): when no hard fact
-// splits same-named titles, take the only one Netflix's reports can be, and only when
-// it has at least ten times the TMDB votes of every other candidate.
-const CLEAR_WINNER_VOTE_RATIO = 10;
-const CLEAR_WINNER_MIN_VOTES = 50;
-
-export function clearReportedWinner(candidates, mediaType, catalogue) {
-  if (candidates.length < 2 || !catalogue.reportedCandidates) return null;
-  const reported = catalogue.reportedCandidates(mediaType, candidates);
-  if (reported.length !== 1) return null;
-  const [winner] = reported;
-  const votes = Number(winner.vote_count || 0);
-  if (votes < CLEAR_WINNER_MIN_VOTES) return null;
-  return candidates.every((candidate) => candidate === winner || votes >= CLEAR_WINNER_VOTE_RATIO * Number(candidate.vote_count || 0))
-    ? winner : null;
-}
-
-function candidateTitle(candidate, mediaType) {
-  return mediaType === "tv" ? candidate.name : candidate.title;
-}
-
-const ROMAN = { ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8, ix: 9, x: 10 };
-const CARDINAL = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9,
-  ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16,
-  seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40,
-  fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
-
-// "&" and "and", and a trailing sequel numeral ("Ghostbusters II"), are the same title.
-function exactTitleKey(value = "", normalizeCardinal = true) {
-  let key = titleKey(String(value || "").replace(/&/g, " and "));
-  if (normalizeCardinal) key = key.replace(/^([a-z]+)(?: ([a-z]+))?(?= )/, (full, first, second) => {
-      const number = CARDINAL[first];
-      if (!number) return full;
-      if (number >= 20 && number % 10 === 0 && CARDINAL[second] < 10) return String(number + CARDINAL[second]);
-      return `${number}${second ? ` ${second}` : ""}`;
-    });
-  return key.replace(/ (ii|iii|iv|v|vi|vii|viii|ix|x)$/, (_, numeral) => ` ${ROMAN[numeral]}`);
-}
-
-function exactCandidates(results = [], query, mediaType) {
-  const find = (normalizeCardinal) => results.filter((candidate) => (candidate.media_type || mediaType) === mediaType
-    && [candidateTitle(candidate, mediaType), mediaType === "tv" ? candidate.original_name : candidate.original_title]
-      .some((title) => title && exactTitleKey(title, normalizeCardinal) === exactTitleKey(query, normalizeCardinal)));
-  const literal = find(false);
-  return literal.length ? literal : find(true);
-}
-
-function containsTitleWords(title, query) {
-  const words = exactTitleKey(query).split(" ").filter(Boolean);
-  if (!words.length) return false;
-  let next = 0;
-  for (const word of exactTitleKey(title).split(" ")) if (word === words[next]) next += 1;
-  return next === words.length;
-}
-
-const COUNTRY_SUFFIXES = { us: "US", usa: "US", uk: "GB", au: "AU", ca: "CA", nz: "NZ", ie: "IE" };
-
-// Netflix's "(U.S.)" or "(UK)" after a title names the country it was made in.
-function countrySuffix(value = "") {
-  const found = /\s*\(([a-z.]+)\)\s*$/i.exec(String(value || ""));
-  const code = found && COUNTRY_SUFFIXES[found[1].replace(/\./g, "").toLowerCase()];
-  return code ? { code, index: found.index } : null;
-}
-
-function candidateYear(candidate = {}) {
-  return String(candidate.release_date || candidate.first_air_date || "").slice(0, 4);
-}
-
-function watchYear(watchedAt = "") {
-  return String(watchedAt || "").slice(0, 4);
-}
-
-// When several TMDB titles share an exact name, prefer the one whose release/air
-// year matches the Netflix watch year. Only auto-resolve when that year is unique.
-export function pickByWatchYear(candidates = [], watchedAt = "") {
-  const year = watchYear(watchedAt);
-  if (!/^\d{4}$/.test(year) || candidates.length < 2) return null;
-  const matched = candidates.filter((candidate) => candidateYear(candidate) === year);
-  return matched.length === 1 ? matched[0] : null;
-}
-
-// A title first released after the watch year cannot be what was watched. Undated
-// candidates are unknown, so any of them keeps the full list in place.
-export function releasedByWatchYear(candidates = [], watchedAt = "") {
-  const year = watchYear(watchedAt);
-  if (!/^\d{4}$/.test(year) || candidates.length < 2) return candidates;
-  if (candidates.some((candidate) => !/^\d{4}$/.test(candidateYear(candidate)))) return candidates;
-  const released = candidates.filter((candidate) => candidateYear(candidate) <= year);
-  return released.length ? released : candidates;
-}
-
 // Two matched neighbours in the same season pin the episode between them.
-function fillSeasonNeighbourGaps(reviews, matchedByRow, showSeasonCache, rows, records, existing) {
+function fillSeasonNeighbourGaps(reviews, matchedByRow, seasonsOf, rows, records, existing) {
   const leftover = [];
   for (const review of reviews) {
     const showId = String(review.showCandidate?.id || "");
@@ -160,7 +38,7 @@ function fillSeasonNeighbourGaps(reviews, matchedByRow, showSeasonCache, rows, r
       continue;
     }
     const episodeNumber = (prev.episode + next.episode) / 2;
-    const episode = episodesInLists(showSeasonCache.get(showId) || [])
+    const episode = episodesInLists(seasonsOf(showId))
       .find((entry) => Number(entry.season_number) === season && Number(entry.episode_number) === episodeNumber);
     if (!episode) {
       leftover.push(review);
@@ -211,6 +89,7 @@ function makeRecord(row, { mediaType, tmdbId, title, showTitle = "", episodeTitl
       source: NETFLIX_SOURCE,
       source_timestamp: row.watchedAt,
       source_title: row.title,
+      time_precision: row.timePrecision || "exact",
     },
   };
 }
@@ -326,20 +205,17 @@ export async function prepareNetflixImport(csv, {
 } = {}) {
   const { format, records: rows, excluded } = readNetflixCsv(csv, { profiles });
   const history = await getHistory();
-  const existing = new Set(history.map((record) => `${mediaKeyFor(record)}|${String(record.watched_at || "").slice(0, 10)}`));
+  const dayOf = csvDayReader(rows[0]?.timePrecision === "day");
+  const existing = new Set(history.map((record) => `${mediaKeyFor(record)}|${dayOf(record)}`));
   // Title+date fingerprints from earlier Netflix commits. Skip before TMDB so a
   // later full Viewing Activity re-export does not rematch already-imported rows.
   const importedCsvRows = importedNetflixCsvKeys(history);
   const records = [];
   const reviews = [];
   const skipped = [];
-  const cache = new Map();
-  const showSeasonCache = new Map();
-  const searchCache = new Map();
   const evidenceCache = new Map();
   const groups = new Map();
   const evidenceMatches = new Map();
-  const aliasCache = new Map();
   const matchedByRow = new Map();
   // Season and episode numbers each show's rows name, for ruling out same-named shows.
   const structure = new Map();
@@ -356,106 +232,12 @@ export async function prepareNetflixImport(csv, {
       }
     }
   }
-  const structureCache = new Map();
-  async function structureMatch(showTitle, candidates) {
-    const key = titleKey(showTitle);
-    const cacheKey = `${key}|${candidates.map((candidate) => candidate.id).join(",")}`;
-    if (!structureCache.has(cacheKey)) structureCache.set(cacheKey, await showsWithEpisodes(candidates, structure.get(key), seasonsOnce));
-    return structureCache.get(cacheKey);
-  }
-  const runtimeCache = new Map();
-  async function runtimeOnce(id) {
-    if (!runtimeCache.has(id)) runtimeCache.set(id, await getMovieRuntime(id).catch(() => null));
-    return runtimeCache.get(id);
-  }
+  const matcher = createTitleMatcher({ catalogue, referencesFor: (showTitle) => structure.get(titleKey(showTitle)),
+    search, getSeasonLists, getEpisodeAliases, getMovieRuntime, getAlternativeTitles });
+  const { titleCandidates: titleCandidatesOnce, seasons: seasonsOnce, longEnough } = matcher;
   const labelledSeasons = new Map([...groups].map(([key, parts]) => [key,
     new Set(parts.map((part) => part.seasonHint).filter((season) => season != null))]));
-  async function searchOnce(query, mediaType) {
-    const key = `${mediaType}:${titleKey(query)}`;
-    if (!searchCache.has(key)) searchCache.set(key, await search({ query, mediaType }));
-    return searchCache.get(key);
-  }
-  async function seasonsOnce(id) {
-    if (!showSeasonCache.has(id)) showSeasonCache.set(id, await getSeasonLists({ tmdbId: id, lane: "sync" }));
-    return showSeasonCache.get(id);
-  }
-  const alternativeTitleCache = new Map();
   const seasonMapCache = new Map();
-  // Netflix's name is one TMDB records for the title ("Mako Mermaids" for Mako: Island
-  // of Secrets, "Daniel Tiger's Neighbourhood"). Only the top search results are checked.
-  async function alternativeTitleMatches(pool, query, mediaType) {
-    const key = exactTitleKey(query);
-    const found = [];
-    for (const candidate of pool.slice(0, ALTERNATIVE_TITLE_CANDIDATES)) {
-      const cacheKey = `${mediaType}:${candidate.id}`;
-      if (!alternativeTitleCache.has(cacheKey)) {
-        alternativeTitleCache.set(cacheKey, await getAlternativeTitles({ mediaType, tmdbId: candidate.id }).catch(() => []));
-      }
-      if (alternativeTitleCache.get(cacheKey).some((title) => exactTitleKey(title) === key)) found.push(candidate);
-    }
-    return found;
-  }
-  async function titleCandidatesOnce(query, mediaType) {
-    const id = `${mediaType}:${titleKey(query)}`;
-    if (!cache.has(id)) {
-      // TMDB finds nothing for "Beauty and the Beast (2017)"; the year is applied per row.
-      const result = await searchOnce(query.replace(/\s*\(\d{4}\)\s*$/, ""), mediaType);
-      let pool = (result.results || []).filter((candidate) => (candidate.media_type || mediaType) === mediaType);
-      let matches = exactCandidates(pool, query, mediaType);
-      const references = mediaType === "tv" && structure.get(titleKey(query));
-      const present = matches.length === 1 && references?.size
-        ? new Set(episodesInLists(await seasonsOnce(String(matches[0].id))).map((episode) => `${episode.season_number}:${episode.episode_number}`)) : null;
-      // An exact namesake missing explicit CSV coordinates is not the whole search:
-      // Netflix's recorded alias may name the other show (The Golden Hour / Het gouden uur).
-      // Empty metadata cannot establish that contradiction. Retain the original candidate.
-      if (!matches.length || (present?.size && [...references].some((reference) => !present.has(reference)))) {
-        const aliases = catalogue.aliases(query, mediaType);
-        for (const alias of aliases.slice(0, 3)) {
-          const alternate = await searchOnce(alias, mediaType);
-          pool.push(...(alternate.results || []).filter((candidate) => (candidate.media_type || mediaType) === mediaType));
-        }
-        pool = [...new Map(pool.map((candidate) => [String(candidate.id), candidate])).values()];
-        // Incomplete alias searches may supply suggestions but cannot auto-resolve.
-        if (aliases.length <= 3) matches = [...new Map([...matches, ...catalogue.aliasMatches(query, mediaType, pool)]
-          .map((candidate) => [String(candidate.id), candidate])).values()];
-      }
-      if (!matches.length) {
-        // TMDB finds "Kate & Mim-Mim" but nothing for Netflix's "Kate and Mim-Mim".
-        const swapped = /&/.test(query) ? query.replace(/\s*&\s*/g, " and ") : query.replace(/\s+and\s+/gi, " & ");
-        if (swapped !== query) {
-          const alternate = await searchOnce(swapped, mediaType);
-          pool.push(...(alternate.results || []).filter((candidate) => (candidate.media_type || mediaType) === mediaType));
-          pool = [...new Map(pool.map((candidate) => [String(candidate.id), candidate])).values()];
-          matches = exactCandidates(pool, query, mediaType);
-        }
-      }
-      if (!matches.length) matches = await alternativeTitleMatches(pool, query, mediaType);
-      const widen = async (bare) => {
-        const found = ((await searchOnce(bare, mediaType)).results || []).filter((candidate) => (candidate.media_type || mediaType) === mediaType);
-        pool = [...new Map([...pool, ...found].map((candidate) => [String(candidate.id), candidate])).values()];
-        return exactCandidates(pool, bare, mediaType);
-      };
-      // "Shameless (U.S.)" is the same name made in that country (the US 2011 show, not the
-      // British 2004 one); a candidate with no recorded country never qualifies.
-      const country = countrySuffix(query);
-      if (!matches.length && country) {
-        matches = (await widen(query.slice(0, country.index).trim()))
-          .filter((candidate) => (candidate.origin_country || []).includes(country.code));
-      }
-      // TMDB names it "Dublin Murders" and finds nothing for Netflix's "The Dublin Murders".
-      if (!matches.length && /^the\s+\S/i.test(query)) matches = await widen(query.replace(/^the\s+/i, ""));
-      // The reverse spelling also occurs ("Swan Princess: A Royal Family Tale").
-      if (!matches.length && !/^the\s+/i.test(query)) matches = await widen(`The ${query}`);
-      const evidenceCandidates = [...new Map([...matches, ...pool.filter((candidate) =>
-        String(candidateTitle(candidate, mediaType) || "").split(":").some((segment) => exactTitleKey(segment) === exactTitleKey(query))
-          || containsTitleWords(candidateTitle(candidate, mediaType), query))]
-        .map((candidate) => [String(candidate.id), candidate])).values()];
-      cache.set(id, { matches: catalogue.rankCandidates(query, mediaType, matches),
-        evidenceCandidates,
-        suggestions: catalogue.rankCandidates(query, mediaType, pool).slice(0, 8) });
-    }
-    return cache.get(id);
-  }
   async function evidenceFor(part) {
     const key = titleKey(part.showTitle);
     if (!evidenceCache.has(key)) {
@@ -468,11 +250,7 @@ export async function prepareNetflixImport(csv, {
         evidenceCache.set(key, null);
         return null;
       }
-      const titles = await titleCandidatesOnce(part.showTitle, "tv");
-      // A longer provider name may contain Netflix's shorter name. Suggestions can
-      // establish identity only through the same multi-episode evidence as exact names.
-      const candidates = titles.evidenceCandidates;
-      evidenceCache.set(key, await resolveShowEvidence(parts, candidates, seasonsOnce));
+      evidenceCache.set(key, await matcher.showEvidence(part.showTitle, parts));
     }
     return evidenceCache.get(key);
   }
@@ -541,10 +319,7 @@ export async function prepareNetflixImport(csv, {
           const id = String(evidence.candidate.id);
           const lists = await seasonsOnce(id);
           let found = rowEpisodes(lists, part);
-          if (!found.episodes && !found.matches.length) {
-            if (!aliasCache.has(id)) aliasCache.set(id, await getEpisodeAliases({ tmdbId: id, tmdbLists: lists }));
-            found = rowEpisodes(aliasCache.get(id), part);
-          }
+          if (!found.episodes && !found.matches.length) found = rowEpisodes(await matcher.aliasedSeasons(id, lists), part);
           if (found.episodes) alternatives.push({ part, evidence });
         }
       }
@@ -589,7 +364,7 @@ export async function prepareNetflixImport(csv, {
         const television = (await titleCandidatesOnce(showTitle, "tv")).matches;
         const released = (await titleCandidatesOnce(row.title, "movie")).matches
           .filter((candidate) => candidateYear(candidate) ? candidateYear(candidate) <= year : !television.length);
-        const films = await moviesLongEnough(released, row.bookmarkSeconds, runtimeOnce);
+        const films = await longEnough(released, row.bookmarkSeconds);
         if (films.length === 1) {
           let competingEpisode = television.length > 12;
           for (const candidate of television.slice(0, 12)) {
@@ -618,9 +393,8 @@ export async function prepareNetflixImport(csv, {
     const type = isEpisode ? "tv" : "movie";
     const titleCandidates = await titleCandidatesOnce(query, type);
     const matches = releasedByWatchYear(titleCandidates.matches, row.watchedAt);
-    let match =boundaryConflict ? null : showEvidence?.candidate || (matches.length === 1 ? matches[0] : null);
-    if (!match && !boundaryConflict && matches.length > 1 && isEpisode) match = await structureMatch(showTitle, matches);
-    if (!match && !boundaryConflict && matches.length > 1 && isEpisode) match = clearReportedWinner(matches, "tv", catalogue);
+    let match = boundaryConflict ? null : isEpisode ? await matcher.pickShow(showTitle, matches, showEvidence)
+      : matches.length === 1 ? matches[0] : null;
     // Netflix sometimes names the year itself ("Beauty and the Beast (2017)"); the one
     // same-named film from within a year of it is the one watched.
     const labelYear = isEpisode ? 0 : Number(row.title.match(/\((\d{4})\)\s*$/)?.[1] || 0);
@@ -629,11 +403,11 @@ export async function prepareNetflixImport(csv, {
       if (labelled.length === 1) match = labelled[0];
     }
     if (!match && matches.length > 1 && !isEpisode) {
-      const playable = await moviesLongEnough(matches, row.bookmarkSeconds, runtimeOnce);
+      const playable = await longEnough(matches, row.bookmarkSeconds);
       match = playable.length === 1 ? playable[0] : clearReportedWinner(playable, "movie", catalogue);
     }
     if (!match && matches.length > 1 && !isEpisode) {
-      match = pickByWatchYear(await moviesLongEnough(matches, row.bookmarkSeconds, runtimeOnce), row.watchedAt);
+      match = pickByWatchYear(await longEnough(matches, row.bookmarkSeconds), row.watchedAt);
       if (match && !isEpisode) {
         reviews.push({
           ...reviewEntry(row, "movie", matches),
@@ -670,49 +444,25 @@ export async function prepareNetflixImport(csv, {
     }
 
     const showKey = String(match.id);
-    let seasonLists = showSeasonCache.get(showKey);
-    if (!seasonLists) {
-      seasonLists = await getSeasonLists({ tmdbId: showKey, lane: "sync" });
-      showSeasonCache.set(showKey, seasonLists);
-    }
-    const part = { episodeTitle, showTitle, ...episodeHints };
-    if (part.seasonHint == null && episodeTitle.includes(":")) {
-      const labelKey = `${showKey}|${showTitle}|label:${episodeTitle.slice(0, episodeTitle.indexOf(":"))}`;
-      if (!seasonMapCache.has(labelKey)) seasonMapCache.set(labelKey, learnedNetflixSeasonLabel(rows, showTitle, episodeTitle, seasonLists));
-      const labelled = seasonMapCache.get(labelKey);
-      if (labelled != null) part.seasonHint = labelled;
-    }
-    let resolved = rowEpisodes(seasonLists, part);
-    if (!resolved.episodes && !resolved.matches.length) {
-      if (!aliasCache.has(showKey)) aliasCache.set(showKey, await getEpisodeAliases({ tmdbId: showKey, tmdbLists: seasonLists }));
-      seasonLists = aliasCache.get(showKey);
-      resolved = rowEpisodes(seasonLists, part);
-    }
-    if (!resolved.episodes && !resolved.matches.length && part.seasonHint != null) {
-      const mapKey = `${showKey}|${showTitle}|${part.seasonHint}`;
-      if (!seasonMapCache.has(mapKey)) seasonMapCache.set(mapKey, learnedNetflixSeason(rows, showTitle, part.seasonHint, seasonLists));
-      const mapped = seasonMapCache.get(mapKey);
-      // Netflix's own episode numbers follow its numbering, so they are not used here.
-      const remapped = mapped == null ? null : rowEpisodes(seasonLists, { episodeTitle, showTitle, seasonHint: mapped });
-      if (remapped?.episodes) resolved = remapped;
-    }
-    let crossSeason = false;
-    if (!resolved.episodes && !resolved.matches.length && part.episodeHint == null && !String(episodeTitle).includes("/")) {
-      const loose = looseEpisodeMatch(seasonLists, part);
-      if (loose) {
-        resolved = { episodes: [loose.episode], matches: [] };
-        crossSeason = loose.crossSeason;
-      }
-    }
+    const learned = (key, learn) => {
+      if (!seasonMapCache.has(key)) seasonMapCache.set(key, learn());
+      return seasonMapCache.get(key);
+    };
+    const resolved = await matcher.resolveEpisodes(showKey, { episodeTitle, showTitle, ...episodeHints }, {
+      learnLabel: (lists) => learned(`${showKey}|${showTitle}|label:${episodeTitle.slice(0, episodeTitle.indexOf(":"))}`,
+        () => learnedNetflixSeasonLabel(rows, showTitle, episodeTitle, lists)),
+      learnSeason: (season, lists) => learned(`${showKey}|${showTitle}|${season}`,
+        () => learnedNetflixSeason(rows, showTitle, season, lists)),
+    });
     // "Alvin and the Chipmunks: The Road Chip" sits under a real show but names no
     // episode: with no season or number, it is a film when exactly one released film,
     // long enough for the bookmark, has the full title.
     if (!resolved.episodes && !resolved.matches.length && row.episodeNumber == null
-      && part.seasonHint == null && part.episodeHint == null) {
+      && resolved.seasonHint == null && episodeHints.episodeHint == null) {
       const year = watchYear(row.watchedAt);
       const released = (await titleCandidatesOnce(row.title, "movie")).matches
         .filter((candidate) => /^\d{4}$/.test(candidateYear(candidate)) && (!/^\d{4}$/.test(year) || candidateYear(candidate) <= year));
-      const films = await moviesLongEnough(released, row.bookmarkSeconds, runtimeOnce);
+      const films = await longEnough(released, row.bookmarkSeconds);
       if (films.length === 1) {
         const record = makeRecord(row, { mediaType: "movie", tmdbId: films[0].id, title: films[0].title });
         const key = `${mediaKeyFor(record)}|${row.watchedAt.slice(0, 10)}`;
@@ -729,7 +479,7 @@ export async function prepareNetflixImport(csv, {
       const episodes = resolved.matches;
       const suggestions = episodes.length
         ? episodes.map((entry) => ({ ...entry, showTmdbId: showKey }))
-        : episodeSuggestions(seasonLists, episodeTitle, showKey, episodeHints);
+        : episodeSuggestions(resolved.lists, episodeTitle, showKey, episodeHints);
       reviews.push({
         ...reviewEntry(row, "episode", suggestions),
         showTitle,
@@ -757,7 +507,7 @@ export async function prepareNetflixImport(csv, {
       records.push(record);
       added += 1;
     }
-    if (resolved.episodes.length === 1 && !crossSeason) {
+    if (resolved.episodes.length === 1 && !resolved.crossSeason) {
       const episode = resolved.episodes[0];
       matchedByRow.set(index, {
         showTmdbId: showKey,
@@ -769,7 +519,7 @@ export async function prepareNetflixImport(csv, {
     if (!added) skipped.push({ row: index, title: row.title, reason: "already_imported" });
     await onProgress(index + 1, rows.length);
   }
-  const openReviews = fillSeasonNeighbourGaps(reviews, matchedByRow, showSeasonCache, rows, records, existing);
+  const openReviews = fillSeasonNeighbourGaps(reviews, matchedByRow, matcher.loadedSeasons, rows, records, existing);
   const reviewGroups = groupNetflixReviews(openReviews);
   const matchedByYear = openReviews.filter((review) => review.reason === "matched_by_year").length;
   const needsReview = openReviews.length - matchedByYear;
@@ -834,7 +584,8 @@ export async function reviewNetflixPreview(previewId, { groupId, tmdbId, query }
       lists = await getEpisodeAliases({ tmdbId: id, tmdbLists: lists });
     }
     const history = await getHistory();
-    const keyFor = (record) => `${mediaKeyFor(record)}|${String(record.watched_at || "").slice(0, 10)}`;
+    const dayOf = csvDayReader(preview.sourceRows[0]?.timePrecision === "day");
+    const keyFor = (record) => `${mediaKeyFor(record)}|${dayOf(record)}`;
     const existing = new Set([...history, ...preview.records].map(keyFor));
     const additions = [];
     const skippedRows = [];
@@ -881,8 +632,7 @@ export async function reviewNetflixPreview(previewId, { groupId, tmdbId, query }
       if (episodes.length === 1) remember(item.row, episodes[0]);
       if (!added) skippedRows.push({ row: item.row, title: row.title, reason: "already_imported" });
     }
-    const showSeasonCache = new Map([[id, lists]]);
-    const stillOpen = fillSeasonNeighbourGaps(remaining, matchedByRow, showSeasonCache, preview.sourceRows, additions, existing);
+    const stillOpen = fillSeasonNeighbourGaps(remaining, matchedByRow, (showId) => (showId === id ? lists : []), preview.sourceRows, additions, existing);
     if (saved.expiresAt < Date.now()) throw Object.assign(new Error("The Netflix preview expired. Upload the CSV again."), { status: 410 });
     // Publish the complete result atomically; a metadata error leaves the old preview intact.
     preview.records.push(...additions);

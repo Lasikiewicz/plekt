@@ -532,12 +532,3 @@ export async function pushPlaylist(listId, { config = null, deps = {} } = {}) {
     deps: { ...playlistLibraryDeps, ...deps },
   }));
 }
-
-export async function pushAllPlaylists({ config = null, deps = {} } = {}) {
-  const resolvedConfig = config || await loadMediaConfig();
-  const results = [];
-  for (const { list_id: listId } of selectTargetedListsStmt.all()) {
-    results.push(await pushPlaylist(listId, { config: resolvedConfig, deps }));
-  }
-  return results;
-}

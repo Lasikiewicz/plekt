@@ -23,7 +23,7 @@ import { readTrackerFullSyncPlan } from './trackers/fullSyncPlans.js';
 import { queueUnwatchedImportReview } from './manualWatchReview.js';
 import { getOnboardingState, saveOnboardingState, trackerImportState } from "./onboardingStore.js";
 import { assertTrackerEnabled } from "./trackers/registry.js";
-import { readInitialSyncHeader, setupImportIsPlektOnly } from "./initialSyncStore.js";
+import { setupImportIsPlektOnly } from "./initialSyncStore.js";
 
 const MEDIA_SERVERS = ["plex", "emby", "jellyfin"];
 const cancelTokens = new Map();

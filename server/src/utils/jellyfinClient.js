@@ -453,10 +453,6 @@ registerLibrarySelectionInvalidator(({ provider }) => {
   }
 });
 
-export function __setJellyfinSeriesCacheNow(fn) {
-  jellyfinCacheNow = typeof fn === "function" ? fn : () => Date.now();
-}
-
 function invalidateJellyfinSeriesIdentity(config, media) {
   for (const alias of jellyfinSeriesAliases(config, media)) {
     const entry = jellyfinSeriesCache.get(alias);

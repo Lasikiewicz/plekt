@@ -644,11 +644,6 @@ export function getBulkRetryProgress() {
   return bulkRetryProgress;
 }
 
-export function hasGroupCachedEvents(groupKey, id) {
-  const cached = groupEventCache.get(groupEventCacheKey(groupKey, true));
-  return Boolean(cached && id && (cached.events || []).some((e) => String(e.id) === String(id)));
-}
-
 export function getGroupCachedEvents(groupKey) {
   return groupEventCache.get(groupEventCacheKey(groupKey, true));
 }

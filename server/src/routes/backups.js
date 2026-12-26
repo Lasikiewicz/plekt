@@ -10,7 +10,7 @@ import { fetchWithTimeout } from "../utils/outbound.js";
 import { db, parseJson, toCompressedJson, writeAuditLog } from "../db.js";
 import { createLoopStore } from "../utils/loopStore.js";
 import { listActiveSessions } from "../utils/activeSessions.js";
-import { claimSyncOperation, clearRestoreSyncState, isAuthoritativeRestoreActive, loadMediaConfig, loadRuntimeState, releaseSyncOperation, RESTORE_KIND_BACKUP, setRuntimeState, appendRuntimeLog, touchSyncOperation } from "../utils/configStore.js";
+import { claimSyncOperation, clearRestoreSyncState, isAuthoritativeRestoreActive, loadMediaConfig, loadRuntimeState, releaseSyncOperation, RESTORE_KIND_BACKUP, appendRuntimeLog, touchSyncOperation } from "../utils/configStore.js";
 import { markPlexUnplayedByRatingKey, fetchPlexWatchedItems } from "../utils/plexClient.js";
 import { markEmbyUnplayedById, fetchEmbyWatchedItems } from "../utils/embyClient.js";
 import { markJellyfinUnplayedById, fetchJellyfinWatchedItems } from "../utils/jellyfinClient.js";
@@ -18,14 +18,14 @@ import { recordOutboundUnplayedMarks, syncMediaPlaystate, syncMediaUnplayedPlays
 import { LEFT_OUT_TITLE_DETAIL, leftOutTitleReason } from "../utils/leftOutTitles.js";
 import { siloKeptNewerState, siloWritebackReady } from "../utils/syncConnectionRouting.js";
 import { replayTraktWatchHistory } from "../utils/trackerDispatcher.js";
-import { closeTrackerWritesForRestore } from "../utils/trackers/traktRestorePlan.js";
-import { buildCompoundEpisodeIndex, compoundEpisodeForRow } from "../utils/compoundEpisode.js";
+import { buildCompoundEpisodeIndexInSlices, compoundEpisodeForRow } from "../utils/compoundEpisode.js";
 import { createRestoreLookupCache } from "../utils/restoreLookupCache.js";
 import { cancelSyncJobsForAuthoritativeRestore } from "../utils/backgroundJobs.js";
 import { BACKUP_VERSION, backupManifest, exportCollectionPage, importCollectionBatch } from "../utils/backup.js";
 import { isBackupFormat } from "../utils/backupNames.js";
 import { brandEnv } from "../utils/brandEnv.js";
-import { batchInsertWatchRecords, requireDb } from "../utils/dataRepo.js";
+import { batchInsertWatchRecords } from "../utils/dataRepo.js";
+import { readTableInPages, readWatchedPlaysInPages } from "../utils/pagedTableReads.js";
 import { splitImplausibleImportRecords } from "../utils/importDateReview.js";
 import {
   createWatchHistoryBackup,
@@ -57,6 +57,7 @@ import {
   savePlektBackupConfig,
 } from "../utils/plektBackups.js";
 import { deviceCodeEndpoint, tokenEndpoint, ONEDRIVE_SCOPE } from "../utils/backupDestinations/onedrive.js";
+import { isOlderCompanionSource } from "../utils/companion/sources.js";
 import { resolveDropboxAppKey } from "../utils/dropboxAppConfig.js";
 import { watchBackupAccess, handleSharedBackupAction, refuseInstallAdminAction, refuseUnlessInstallAdmin, sendRemoteBackupDownload, statusForAccess } from "./watchBackupAccess.js";
 
@@ -582,9 +583,9 @@ function restoreProjectionIssue(row, outcome, historyRow = null) {
 async function pushRestoredStateToApps(config, logLine, { shouldCancel = async () => false } = {}) {
   const loopStore = createLoopStore();
   const lookupCache = createRestoreLookupCache();
-  const rows = requireDb().prepare("SELECT * FROM playstate").all();
-  const historyRows = requireDb().prepare("SELECT * FROM watch_history").all();
-  const compoundIndex = buildCompoundEpisodeIndex(historyRows);
+  const rows = await readTableInPages("playstate");
+  const historyRows = await readTableInPages("watch_history");
+  const compoundIndex = await buildCompoundEpisodeIndexInSlices(historyRows);
   const targets = ["plex", "emby", "jellyfin", "silo"].filter((target) => restoreTargetConfigured(config, target));
   const historyByMediaKey = new Map();
   for (const row of historyRows) {
@@ -884,7 +885,7 @@ function restoreFailureMessage(issues = [], fallback = "One or more restored pro
   return `${issues.length} restored item projection${issues.length === 1 ? "" : "s"} still need attention${providerText}.`;
 }
 
-// Background reconcile job, kicked off after the synchronous DB restore. Optionally wipes app
+// Background reconcile job, kicked off after the DB restore. Optionally wipes app
 // watchstates, pushes the restored state to all apps, then stamps lastRestoreAt (AFTER the push
 // so the pushes themselves fall under the cron's pre-restore filter) and clears the active flag.
 async function runRestoreReconcileJob(clearMode, ownerId) {
@@ -925,7 +926,8 @@ async function runRestoreReconcileJob(clearMode, ownerId) {
     const pushed = await pushRestoredStateToApps(config, log, { shouldCancel: async () => !(await restoreStillOwned()) });
     if (pushed.cancelled || !(await restoreStillOwned())) throw new Error("Authoritative restore was cancelled during app reconciliation");
     log(`Push complete: ${pushed.watched} watched, ${pushed.unwatched} unwatched, ${pushed.failed} failed row(s), ${pushed.issues.length} actionable target issue(s), ${pushed.expectedSkipCount || 0} expected availability skip(s).`);
-    const historyRows = requireDb().prepare("SELECT * FROM watch_history WHERE sync_action IS NULL OR sync_action NOT IN ('unwatched', 'unplayed') ORDER BY watched_at ASC, id ASC").all();
+    // Older Plekt Companion watches never go to a tracker by themselves (docs/companion.md).
+    const historyRows = (await readWatchedPlaysInPages()).filter((row) => !isOlderCompanionSource(row.source));
     log(`Checking ${historyRows.length} restored play(s) against Trakt; only plays missing from Trakt are added...`);
     let trakt;
     try {
@@ -1052,7 +1054,7 @@ async function runRestoreReconcileJob(clearMode, ownerId) {
   return result;
 }
 
-// Run the synchronous DB restore, then kick off the background clear/push job. Shared by the
+// Run the DB restore (in a worker thread), then kick off the background clear/push job. Shared by the
 // local "restore" and remote "restore-remote-backup" actions. Returns the response payload.
 async function startAuthoritativeRestore(filename, clearMode) {
   const restoreRunId = crypto.randomUUID();
@@ -1092,12 +1094,15 @@ async function startAuthoritativeRestore(filename, clearMode) {
     // tables are written. Their shared outbound gates also reject any later
     // batches that were already in flight when this claim was taken.
     cancelSyncJobsForAuthoritativeRestore();
-    // One transaction, so a crash cannot leave writes for the replaced history waiting to be sent.
-    restore = db.transaction(() => {
-      const summary = restoreWatchHistoryBackup(filename, { mode: "replace", dryRun: false });
-      closeTrackerWritesForRestore();
-      return summary;
-    }).immediate();
+    // Also closes, in the same transaction, tracker writes waiting for the replaced
+    // history, so a crash cannot leave them to be sent.
+    restore = await restoreWatchHistoryBackup(filename, {
+      mode: "replace",
+      ownerId: restoreRunId,
+      onHeartbeat: () => touchSyncOperation({
+        kind: RESTORE_KIND_BACKUP, ownerId: restoreRunId, values: { restoreSyncHeartbeat: Date.now() },
+      }).catch(() => null),
+    });
     writeAuditLog("backup.restored", { detail: { filename, clearMode, records: restore?.imported } });
   } catch (error) {
     const finishedAt = Date.now();
@@ -1214,7 +1219,7 @@ export async function handleWatchBackups(req, res) {
         // Replace-only: restore is always authoritative; merge is no longer offered.
         return sendJson(res, {
           ok: true,
-          restore: restoreWatchHistoryBackup(filename, { mode: "replace", dryRun: true }),
+          restore: await restoreWatchHistoryBackup(filename, { mode: "replace", dryRun: true }),
         });
       }
 
@@ -1248,7 +1253,7 @@ export async function handleWatchBackups(req, res) {
         return sendJson(res, {
           ok: true,
           pulled,
-          restore: restoreWatchHistoryBackup(pulled.name, { mode: "replace", dryRun: true }),
+          restore: await restoreWatchHistoryBackup(pulled.name, { mode: "replace", dryRun: true }),
         });
       }
       const clearMode = body.clearMode === "reconcile" ? "reconcile" : "wipe";

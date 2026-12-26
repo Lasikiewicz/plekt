@@ -4,32 +4,20 @@ import { requireInstallAdmin, resolveAdminPrincipal } from "../utils/auth.js";
 import { readJson } from "../utils/requestBody.js";
 import { sendJson, sendOptions, methodNotAllowed } from "../utils/http.js";
 import { fetchWithTimeout } from "../utils/outbound.js";
-import { AUTH, verifyWebhookToken } from "../appConfig.js";
 import { db, writeAuditLog } from "../db.js";
 import { createLoopStore } from "../utils/loopStore.js";
 import { buildSyncMatchReport } from "../utils/syncMatchReport.js";
-import { listActiveSessions, deleteActiveSession, upsertActiveSession } from "../utils/activeSessions.js";
-import { hydrateCachedSession, loadLiveTrackingCache } from "../utils/liveSessions.js";
-import { runForceSync } from "../utils/forceSyncRun.js";
-import { runScheduledSync } from "../scheduled.js";
 import { getActiveTargetsForConfig } from "../utils/syncDispatchQueue.js";
 import { getLogs as getDiagnosticLogs, clearLogs as clearDiagnosticLogs } from "../utils/diagnosticLogger.js";
 import { loadMediaConfig } from "../utils/configStore.js";
 import { findPlexItem } from "../utils/plexClient.js";
-import { probePlexNotificationSocket } from "../utils/plexNotificationListener.js";
-import { markEmbyPlayed, setEmbyProgress, markEmbyUnplayedById, fetchEmbyWatchedItems, findEmbyItems, fetchEmbySeriesEpisodes } from "../utils/embyClient.js";
-import { markJellyfinPlayed, setJellyfinProgress, markJellyfinUnplayedById, fetchJellyfinWatchedItems, findJellyfinItems, fetchJellyfinSeriesEpisodes } from "../utils/jellyfinClient.js";
 import { setJellyfinApiKey } from "../utils/jellyfinAuth.js";
-import { normalizeProviderIds, parseCustomWebhook, parseEmbyWebhook, parseJellyfinWebhook, parsePlexWebhook } from "../utils/parsers.js";
 import { syncCanonicalPlaystate } from "../utils/syncOrchestrator.js";
 import { runWithConcurrency } from "../utils/concurrency.js";
-import { watchedPlayedSyncEnabled } from "../utils/syncFlags.js";
 import { fetchPosterFromTmdb } from "../utils/tmdbClient.js";
 import { cachePosterFromUrl, getPosterCache, markPosterMissing, usableCachedPoster } from "../utils/posterCache.js";
 import { getTmdbDetails } from "../utils/tmdbGateway.js";
 import { resolveTvdbSeriesId, getTvdbSeriesArtwork, getTvdbSeriesExtended } from "../utils/tvdbGateway.js";
-import { getFanartMovieArt, getFanartTvArt, getAllFanartMovieImages, getAllFanartTvImages } from "../utils/fanartGateway.js";
-import { getOmdbRating } from "../utils/omdbGateway.js";
 import { outboundGovernorTelemetry } from "../utils/outboundGovernor.js";
 import { isVerboseLogging, setVerboseLogging } from "../utils/logVerbose.js";
 import capacityRanges from "../capacityRanges.json" with { type: "json" };
@@ -67,33 +55,6 @@ import { auditPhantomWatchHistory } from "../utils/phantomWatchAudit.js";
 import { findMalformedScheduledEpisodeRows, previewPhantomWatchRepair, repairMalformedScheduledEpisodeRows, repairPhantomWatchBursts } from "../utils/phantomWatchRepair.js";
 import { enqueueBackgroundJob, getLatestBackgroundJob, getBackgroundJobLogs, workerAvailable } from "../utils/backgroundJobs.js";
 
-function imagePath(path, params = {}) {
-  const cleanPath = String(path || "").trim();
-  if (!cleanPath) return "";
-  try {
-    const url = new URL(cleanPath, "https://media.local");
-    for (const [key, value] of Object.entries(params)) {
-      if (value) url.searchParams.set(key, value);
-    }
-    return `${url.pathname}${url.search}`;
-  } catch (error) {
-    return "";
-  }
-}
-
-function trimTrailingSlash(value = "") {
-  return String(value || "").replace(/\/+$/, "");
-}
-
-function posterPathFromMedia(media = {}) {
-  if (media.posterUrl) return media.posterUrl;
-  if (media.source === "plex" && media.poster?.path) return imagePath(media.poster.path);
-  if ((media.source === "emby" || media.source === "jellyfin") && media.poster?.itemId) {
-    return imagePath(`/Items/${encodeURIComponent(media.poster.itemId)}/Images/Primary`, { tag: media.poster.tag });
-  }
-  return "";
-}
-
 function configForPosterSource(config = {}, source = "") {
   const key = String(source || "").toLowerCase();
   if (key.includes("plex")) return { ...config.plex, source: "plex" };
@@ -121,10 +82,6 @@ function configuredPosterUrl(path = "", source = "", config = {}) {
   } catch (error) {
     return "";
   }
-}
-
-function isHttpsUrl(value = "") {
-  return /^https:\/\//i.test(String(value || "").trim());
 }
 
 function isHttpUrl(value = "") {
@@ -328,21 +285,6 @@ export async function handleAdminFixHistory(req, res) {
     console.error("History repair pass failed", error);
     return sendJson(res, { error: "Repair failed" }, 500);
   }
-}
-
-export async function handleMaintenanceStub(req, res, name) {
-  if (req.method === "OPTIONS") return sendOptions(res);
-  if (!(await requireInstallAdmin(req, res))) return;
-  if (req.method !== "GET" && req.method !== "POST") return methodNotAllowed(res);
-  if (name === "admin-backfill-status") return sendJson(res, { remaining: 0, missing: 0 });
-  return sendJson(res, {
-    ok: true,
-    retyped: 0,
-    converted: 0,
-    backfilled: 0,
-    tried: 0,
-    note: "Cloudflare-era maintenance repair jobs are not included.",
-  });
 }
 
 export async function handlePhantomWatchAudit(req, res) {

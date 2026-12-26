@@ -2,8 +2,6 @@
 // Provider feeds are deliberately normalized here rather than in route or UI
 // code so every ingest path makes the same safe merge decision.
 
-export const UP_NEXT_IDENTITY_VERSION = 1;
-
 const PROVIDERS = ["plex", "emby", "jellyfin"];
 const ID_NAMES = ["imdb", "tmdb", "tvdb"];
 
@@ -593,13 +591,6 @@ function episodeTitleCoordinateKey(candidate = {}) {
   return `episode|title:${showTitle}|s:${season}|e:${episode}`;
 }
 
-function hasSeriesIdentity(candidate = {}) {
-  return candidate.media_type === "episode" && Boolean(
-    hasExternalSeriesIdentity(candidate)
-      || candidate.series_provider_item_id,
-  );
-}
-
 function hasExternalSeriesIdentity(candidate = {}) {
   return candidate.media_type === "episode" && Boolean(
     candidate.show_imdb_id
@@ -1014,6 +1005,3 @@ export function mergeUpNextCandidates(candidates = [], { limit = 0 } = {}) {
 }
 
 // Friendly aliases for focused callers and tests.
-export const normalizeUpNextIdentity = normalizeUpNextCandidate;
-export const buildUpNextIdentity = canonicalUpNextKey;
-export const mergeUpNextQueueCandidates = mergeUpNextCandidates;

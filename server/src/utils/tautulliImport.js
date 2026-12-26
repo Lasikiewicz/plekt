@@ -1,6 +1,5 @@
 import { fetchPlexMetadataItem } from "./plexClient.js";
-import { batchInsertWatchRecords, getCachedHistory, mediaKeyFor } from "./dataRepo.js";
-import { canonicalShowTitleKey } from "./dataRepo.js";
+import { batchInsertWatchRecords, getCachedHistory, mediaKeyFor, canonicalShowTitleKey } from "./dataRepo.js";
 import { releaseDateForSourceItem } from "./watchDates.js";
 import { TARGET_DECISIONS, watchTargetPolicy } from "./watchSyncPolicy.js";
 import { trackerProviderIds } from "./trackers/registry.js";
@@ -150,7 +149,31 @@ function titleYear(value) {
 }
 
 function providerIds(record) {
-  return [record.imdb_id, record.tmdb_id, record.tvdb_id].filter(Boolean).map(String);
+  // With its type: a TMDB and a TVDB number can be equal and mean different titles.
+  return ["imdb", "tmdb", "tvdb"].filter((type) => text(record[`${type}_id`])).map((type) => `${type}:${text(record[`${type}_id`]).toLowerCase()}`);
+}
+
+// Decision 73: a film whose IMDb or TMDB id differs is another film, whatever its title. Movie TVDB ids are too
+// sparse to prove that. Episodes can carry their own or their show's ids (decision 15), so theirs prove nothing.
+function isAnotherFilm(record, existing) {
+  return record.media_type === "movie" && ["imdb_id", "tmdb_id"].some((key) => text(record[key]) && text(existing[key])
+    && text(record[key]).toLowerCase() !== text(existing[key]).toLowerCase());
+}
+
+// The same film or episode by ids, else by title (and year or episode number).
+function sameTitleOrEpisode(record, existing) {
+  if (isAnotherFilm(record, existing)) return false;
+  const existingIds = providerIds(existing);
+  if (providerIds(record).some((id) => existingIds.includes(id))) return true;
+  if (record.media_type === "episode") {
+    return Number(existing.season) === Number(record.season)
+      && Number(existing.episode) === Number(record.episode)
+      && canonicalShowTitleKey(existing.show_title || existing.title) === canonicalShowTitleKey(record.show_title || record.title);
+  }
+  if (titleKey(existing.title) !== titleKey(record.title)) return false;
+  const incomingYear = text(record._tautulli_year) || titleYear(record.title);
+  const existingYear = titleYear(existing.title);
+  return !incomingYear || !existingYear || incomingYear === existingYear;
 }
 
 // Tautulli ids can be show-level (a show's IMDb guid on every episode), so a
@@ -169,18 +192,7 @@ function identityMatches(record, existing) {
   const sameDay = dayKey(existing.watched_at) === dayKey(record.watched_at);
   if (!sameDay && !record._tautulli_missing_timestamp) return false;
   if (episodeCoordinatesDiffer(record, existing)) return false;
-  const incomingIds = providerIds(record);
-  const existingIds = providerIds(existing);
-  if (incomingIds.some((id) => existingIds.includes(id))) return true;
-  if (record.media_type === "episode") {
-    return Number(existing.season) === Number(record.season)
-      && Number(existing.episode) === Number(record.episode)
-      && canonicalShowTitleKey(existing.show_title || existing.title) === canonicalShowTitleKey(record.show_title || record.title);
-  }
-  if (titleKey(existing.title) !== titleKey(record.title)) return false;
-  const incomingYear = text(record._tautulli_year) || titleYear(record.title);
-  const existingYear = titleYear(existing.title);
-  return !incomingYear || !existingYear || incomingYear === existingYear;
+  return sameTitleOrEpisode(record, existing);
 }
 
 // A date Plembfin approximated rather than observed. The app writes these on a
@@ -215,38 +227,16 @@ function identityMatchesIgnoringDate(record, existing) {
   if (!existing || existing.media_type !== record.media_type) return false;
   if (String(existing.sync_action || "watched").toLowerCase() !== "watched") return false;
   if (episodeCoordinatesDiffer(record, existing)) return false;
-  const incomingIds = providerIds(record);
-  const existingIds = providerIds(existing);
-  if (incomingIds.some((id) => existingIds.includes(id))) return true;
-  if (record.media_type === "episode") {
-    return Number(existing.season) === Number(record.season)
-      && Number(existing.episode) === Number(record.episode)
-      && canonicalShowTitleKey(existing.show_title || existing.title) === canonicalShowTitleKey(record.show_title || record.title);
-  }
-  if (titleKey(existing.title) !== titleKey(record.title)) return false;
-  const incomingYear = text(record._tautulli_year) || titleYear(record.title);
-  const existingYear = titleYear(existing.title);
-  return !incomingYear || !existingYear || incomingYear === existingYear;
+  return sameTitleOrEpisode(record, existing);
 }
 
 // Same item as an existing history row, whatever its state or date. Episodes
 // must also share season and episode, because Tautulli ids can be show-level.
 function sameItemAnyState(record, existing) {
   if (!existing || existing.media_type !== record.media_type) return false;
-  if (record.media_type === "episode") {
-    if (Number(existing.season) !== Number(record.season) || Number(existing.episode) !== Number(record.episode)) return false;
-    const incomingIds = providerIds(record);
-    const existingIds = providerIds(existing);
-    return incomingIds.some((id) => existingIds.includes(id))
-      || canonicalShowTitleKey(existing.show_title || existing.title) === canonicalShowTitleKey(record.show_title || record.title);
-  }
-  const incomingIds = providerIds(record);
-  const existingIds = providerIds(existing);
-  if (incomingIds.some((id) => existingIds.includes(id))) return true;
-  if (titleKey(existing.title) !== titleKey(record.title)) return false;
-  const incomingYear = text(record._tautulli_year) || titleYear(record.title);
-  const existingYear = titleYear(existing.title);
-  return !incomingYear || !existingYear || incomingYear === existingYear;
+  if (record.media_type === "episode"
+    && (Number(existing.season) !== Number(record.season) || Number(existing.episode) !== Number(record.episode))) return false;
+  return sameTitleOrEpisode(record, existing);
 }
 
 // When the item was last unwatched, in epoch ms (0 if never). An unwatch row's

@@ -22,6 +22,8 @@ import { syncMediaPlaystate, syncMediaUnplayedPlaystate } from "./syncOrchestrat
 import { removeWatchlistAfterCompletedWatch } from "./personalWatchlistRepository.js";
 import { resolveOrderUpNextAction } from "./episodeOrderWatch.js";
 import { cancelRewatchForExplicitUnwatch, rewatchInboundUnplayedBlock, rewatchShieldedUnwatchResult } from "./rewatchShield.js";
+import { isPausedMoveConnection } from "./managedProfilePause.js";
+import { unconfirmedUnwatchResult, unwatchNeedsConfirmation } from "./managedProfileUnwatch.js";
 import { tryRewatchCompletion } from "./rewatchCompletion.js";
 import { settledDispatchTelemetry } from "./trackers/telemetry.js";
 
@@ -333,6 +335,7 @@ export async function applyUnwatchedTransition(media, config, loopStore, {
   // history (and never counts toward the burst guard); an explicit Plekt
   // unwatch wins and cancels that episode's outstanding rewatch work.
   if (!includeSourcePlatform && rewatchInboundUnplayedBlock(media)) return rewatchShieldedUnwatchResult(recordId);
+  if (!includeSourcePlatform && (isPausedMoveConnection(media.sourceConnectionId) || unwatchNeedsConfirmation(media))) return unconfirmedUnwatchResult(recordId);
   if (includeSourcePlatform) cancelRewatchForExplicitUnwatch(media);
   if (includeSourcePlatform) media = await resolveOrderUpNextAction(media, config);
   const existingRecord = recordId

@@ -15,6 +15,12 @@ let confirmAnswer = true;
 let dialogBody = "";
 // The last dialog's click listener, so a test can press its buttons.
 let dialogClick = null;
+test.beforeEach(() => {
+  requests.length = 0;
+  confirmAnswer = true;
+  dialogBody = "";
+  dialogClick = null;
+});
 function dialogFrame(title, body) {
   dialogBody = `${title}\n${body}`;
   dialogClick = null;

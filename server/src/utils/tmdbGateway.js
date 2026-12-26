@@ -1,6 +1,6 @@
 import crypto from "node:crypto"; import { episodeOrderSeason } from "./episodeOrder.js";
 import { bumpDiscoverVersion, db, parseJson, toCompressedJson } from "../db.js";
-import { extractTmdbExternalTvdbId, extractTmdbSeasonPosters } from "./sharedMetadataStore.js";
+import { extractTmdbExternalTvdbId, extractTmdbRuntimeMinutes, extractTmdbSeasonPosters } from "./sharedMetadataStore.js";
 import { fetchWithTimeout } from "./outbound.js";
 import { retryAfterMs } from "./retryAfter.js";
 import { loadMediaConfig, loadRuntimeState, setRuntimeState } from "./configStore.js";
@@ -18,8 +18,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const DETAILS_SCHEMA_VERSION = 15; // bumped: refetch structural-only TV rows so full metadata append data is restored
 const TV_SYNOPSIS_LANGUAGE_VERSION = 1;
 const TV_SYNOPSIS_LANGUAGE_RETRY_MS = 15 * 60 * 1000;
-// A show record built while TMDB was failing (timeout, 429, 5xx) is a stopgap:
-// it is reused for this long, then a full caller fetches it again.
+// Reuse a TMDB failure fallback for this long before fetching it again.
 const TMDB_INCOMPLETE_RETRY_MS = 5 * 60 * 1000;
 // The TMDB-supplied parts of a show record, carried over from the previous record
 // when TMDB cannot be reached for a refresh.
@@ -72,12 +71,12 @@ const metaGetByTvdbIdStmt = db.prepare(
 // not only backfilled by the migration, or a title refreshed after the upgrade
 // would read back NULL and lose its poster and status.
 const metaSetStmt = db.prepare(
-  `INSERT INTO tmdb_metadata_cache (id, tmdb_id, tvdb_id, media_type, title, details, status, poster_path, cached_poster_url,
+  `INSERT INTO tmdb_metadata_cache (id, tmdb_id, tvdb_id, media_type, title, details, runtime_minutes, status, poster_path, cached_poster_url,
      backdrop_path, cached_backdrop_url, tvdb_poster_url, season_posters, original_language, schema_version, updated_at_ms)
-   VALUES (@id, @tmdb_id, @tvdb_id, @media_type, @title, @details, @status, @poster_path, @cached_poster_url,
+   VALUES (@id, @tmdb_id, @tvdb_id, @media_type, @title, @details, @runtime_minutes, @status, @poster_path, @cached_poster_url,
      @backdrop_path, @cached_backdrop_url, @tvdb_poster_url, @season_posters, @original_language, @schema_version, @updated_at_ms)
    ON CONFLICT(id) DO UPDATE SET tmdb_id=excluded.tmdb_id, tvdb_id=excluded.tvdb_id, media_type=excluded.media_type, title=excluded.title,
-     details=excluded.details, status=excluded.status, poster_path=excluded.poster_path,
+     details=excluded.details, runtime_minutes=excluded.runtime_minutes, status=excluded.status, poster_path=excluded.poster_path,
      cached_poster_url=excluded.cached_poster_url, backdrop_path=excluded.backdrop_path,
      cached_backdrop_url=excluded.cached_backdrop_url, tvdb_poster_url=excluded.tvdb_poster_url,
      season_posters=excluded.season_posters, original_language=excluded.original_language,
@@ -109,6 +108,7 @@ function metaSet(id, value) {
     media_type: value.mediaType || null,
     title: value.title || null,
     details: value.details != null ? toCompressedJson(value.details) : null,
+    runtime_minutes: extractTmdbRuntimeMinutes(details),
     status: details.status || null,
     poster_path: details.poster_path || null,
     cached_poster_url: details.cached_poster_url || details.cachedPosterUrl || null,
@@ -1693,6 +1693,13 @@ export function getCachedTmdbSeasonEpisodes({ tmdbId, seasonNumber }) {
   const row = tmdbSeasonGetStmt.get(`${String(tmdbId || "")}_${Number(seasonNumber)}`);
   const details = row ? parseJson(row.details) : null;
   return details && typeof details === "object" ? shapeTmdbSeason(details) : null;
+}
+
+// TMDB's own record of one title: the source of search results and of the season
+// lists below. Unlike getTmdbDetails it needs no TVDB entry for a show.
+export async function getTmdbTitle({ mediaType, tmdbId, lane = "enrichment" }) {
+  const path = `${mediaType === "tv" ? "tv" : "movie"}/${String(tmdbId || "")}`;
+  return collapse(`title:${path}`, () => upstream(path, {}, 0, { lane }));
 }
 
 // Every TMDB season's episode list for one show, in the shape the season

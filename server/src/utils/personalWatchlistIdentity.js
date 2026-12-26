@@ -112,8 +112,3 @@ export function watchlistMediaForStorage(media = {}) {
   };
 }
 
-export function isSameWatchlistMedia(left, right) {
-  const leftAliases = new Set(personalWatchlistMediaAliases(left));
-  return personalWatchlistMediaAliases(right).some((alias) => leftAliases.has(alias));
-}
-

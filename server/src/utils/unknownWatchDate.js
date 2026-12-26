@@ -30,6 +30,7 @@ export function isImportDayDate(row = {}) {
   if (provenance && typeof provenance === "object") ingest = String(provenance.ingest_path || "");
   else { try { ingest = String(JSON.parse(provenance || "{}")?.ingest_path || ""); } catch { /* unparseable provenance */ } }
   const imported = ingest === "historical_import" || /_import$/.test(String(row.source || row.last_source || ""));
-  if (!imported) return false;
+  // Plex logged when these were played, so one from today really is from today.
+  if (!imported || String(row.source || row.last_source || "") === "managed_profile_import") return false;
   return Math.floor(watched / DAY_MS) === Math.floor(created / DAY_MS);
 }

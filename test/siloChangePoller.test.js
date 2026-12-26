@@ -62,7 +62,9 @@ test("many changes run one full reconcile and a refused key is reported", async 
   assert.equal(h.authErrors.length, 1);
 });
 
-test("a refused realtime ticket switches to change checks without reporting a broken key", async () => {
+test("a refused realtime ticket switches to change checks without reporting a broken key", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  const flush = async () => { for (let i = 0; i < 8; i += 1) await Promise.resolve(); };
   const invalid = [];
   let polls = 0, tickets = 0;
   const listener = createSiloRealtimeLaneListener({
@@ -72,14 +74,20 @@ test("a refused realtime ticket switches to change checks without reporting a br
     onCredentialInvalid: () => invalid.push(1),
     onFeedDeniedPoll: async () => { polls += 1; return { ok: true }; },
   });
+  t.after(() => listener.stop());
   listener.start();
-  await new Promise((resolve) => setTimeout(resolve, 80));
+  await flush();
+  t.mock.timers.tick(5);
+  await flush();
+  t.mock.timers.tick(5);
+  await flush();
   assert.ok(polls >= 2);
   assert.equal(tickets, 1);
   assert.equal(invalid.length, 0);
   assert.equal(listener.getStatus().feedDenied, true);
   listener.stop();
   const stoppedAt = polls;
-  await new Promise((resolve) => setTimeout(resolve, 30));
+  t.mock.timers.tick(30);
+  await flush();
   assert.equal(polls, stoppedAt);
 });

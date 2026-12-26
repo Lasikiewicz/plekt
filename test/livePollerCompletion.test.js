@@ -132,7 +132,8 @@ test("the poller records a rewatch when the last watch was on an earlier day", a
   assert.ok(rows.some((row) => row.watched_at !== earlier));
 });
 
-test("the poller does not add a second watch on the same day", async () => {
+test("the poller does not add a second watch on the same day", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 5, 15, 12, 0, 0) });
   const media = { title: "Poller Movie 900006", type: "movie", source: "jellyfin", isValid: true, ids: { tmdb: "900006" } };
   const earlierToday = new Date(Date.now() - 60_000).toISOString();
   await repo.insertWatchRecord({ title: media.title, media_type: "movie", tmdb_id: "900006", watched_at: earlierToday, source: "jellyfin", sync_action: "watched" });
@@ -143,7 +144,8 @@ test("the poller does not add a second watch on the same day", async () => {
   assert.equal((await watchRows("900006")).length, 1);
 });
 
-test("a same-day completed play after dropping restores the title without adding a history row", async () => {
+test("a same-day completed play after dropping restores the title without adding a history row", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 5, 15, 12, 0, 0) });
   const media = { title: "Poller Movie 900007", type: "movie", source: "jellyfin", isValid: true, ids: { tmdb: "900007" } };
   const earlierToday = new Date(Date.now() - 10_000).toISOString();
   await repo.insertWatchRecord({ title: media.title, media_type: "movie", tmdb_id: "900007", watched_at: earlierToday, source: "jellyfin", sync_action: "watched" });

@@ -115,14 +115,6 @@ export function forgetUpNextRailSeed(provider, providerItemId, { connectionId = 
     : deleteStmt.run(name, "", key).changes > 0;
 }
 
-export function expireUpNextRailSeeds({ now = Date.now() } = {}) {
-  return expireStmt.run(now - SEED_TTL_MS).changes;
-}
-
-export function countUpNextRailSeeds() {
-  return Number(countStmt.get()?.total || 0);
-}
-
 // True when this provider position is the one Plembfin wrote to make the item
 // visible on a calculated rail, rather than something the user actually
 // watched. Used by ingestion and provider-cleanup paths that would otherwise
@@ -169,6 +161,3 @@ export function mediaIsUpNextRailSeed(media = {}) {
   const connectionId = media?.connectionId ?? media?.connection_id ?? null;
   return isUpNextRailSeedPosition(provider, providerItemId, positionMs, { connectionId });
 }
-
-export const UP_NEXT_SEED_MATCH_TOLERANCE_MS = MATCH_TOLERANCE_MS;
-export const UP_NEXT_SEED_TTL_MS = SEED_TTL_MS;

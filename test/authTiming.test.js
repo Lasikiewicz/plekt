@@ -4,11 +4,15 @@ import { verifyUsername, verifyPassword, verifyWebhookToken, AUTH, isDefaultPass
 
 test("isDefaultPassword is memoized and follows credential changes", () => {
   updateAdminCredentials({ username: AUTH.username, password: "admin" });
+  const uncachedStart = process.hrtime.bigint();
   assert.equal(isDefaultPassword(), true);
+  const uncachedMs = Number(process.hrtime.bigint() - uncachedStart) / 1e6;
   const started = process.hrtime.bigint();
-  for (let i = 0; i < 20; i += 1) isDefaultPassword();
+  for (let i = 0; i < 20; i += 1) assert.equal(isDefaultPassword(), true);
   const elapsedMs = Number(process.hrtime.bigint() - started) / 1e6;
-  assert.ok(elapsedMs < 20, `20 repeat calls took ${elapsedMs}ms; scrypt is not memoized`);
+  // 20 unmemoized scrypt calls would take ~20x a single hash; allow generous headroom for loaded runners.
+  const boundMs = Math.max(250, uncachedMs * 5);
+  assert.ok(elapsedMs < boundMs, `20 repeat calls took ${elapsedMs.toFixed(1)}ms (single hash ${uncachedMs.toFixed(1)}ms); scrypt is not memoized`);
   updateAdminCredentials({ username: AUTH.username, password: "not-the-default-1" });
   assert.equal(isDefaultPassword(), false);
   updateAdminCredentials({ username: AUTH.username, password: "admin" });

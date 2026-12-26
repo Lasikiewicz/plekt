@@ -475,6 +475,104 @@ rule through `embyLikeUnplayedIsPartWatchedClear`. An old imported watch row und
 whose canonical state is already unwatched does not block the forced unwatch. See
 decision 66 in [decisions.md](decisions.md).
 
+## Moving a managed user to a full Plex account
+
+**Settings → Users → Move a managed profile**, for the install administrator only:
+
+1. **Pick** the managed profile and the Plekt user who gets the plays. Plekt reads the plays and shows the latest ones to confirm the person.
+2. **Sign in** to the new Plex account and confirm it and its libraries. Share the libraries and accept the invite first.
+3. **Check the summary:** how many titles will be marked watched and how many can't be moved. Unclear matches are asked about here.
+   One tick box, off at first, also marks the titles watched on the person's other media servers.
+4. **Move.** Syncing pauses for that person only. The page can be closed: when everything is sent, the server ends the move and syncing resumes.
+   **Continue** and **Cancel the move** appear only if it stopped.
+
+The result lists every title that did not move, with the reason, including doubtful dates and shows that use another episode order.
+Stop using the old profile before the move and keep it until the result is checked: Plex deletes a removed profile for good.
+Set the new account's own restrictions in Plex. Plex's **Sync My Watch State** is a separate setting that the move does not use.
+A setup left part way is kept for 90 days and opens where it was. A title marked watched by hand during the pause is reported as waiting.
+
+Code: `managed-move-panel.js` (requests and stages), `managed-move-view.js` (HTML and wording).
+
+### Reading a managed user's plays
+
+The install administrator reads the profile's play history (`/status/sessions/history/all?accountID=`)
+into a holding area in one Plekt user's database. Watch history is untouched and nothing syncs.
+
+- Needs an owned server connected by Plex sign-in. Only a clear managed profile is accepted:
+  restricted, not Guest or admin, with no username and no email.
+- The address must answer 401 to both a missing and an invalid token before the owner's token is
+  sent. An address in Plex's "allowed without auth" list answers everybody as the owner, so it is
+  refused. The read stays on the one address it started with.
+- Every row must carry the profile's account ID, or the whole read is dropped. Pages are read
+  oldest first and overlap by one row; if the list shifts or grows, it is read again.
+- A `ratingKey` counts only when its title, numbers and year still agree. Deleted and changed
+  titles are kept, unidentified.
+- A failed read keeps the last complete one. Held plays are removed after 90 days.
+
+Code: `managedProfileSource.js`, `managedProfileHolding.js`, `managedProfileRead.js`.
+
+### Importing the plays
+
+Routes: `/api/managed-profile-moves/preview`, `start`, `continue`, `finish`, `cancel`. `start` needs the new
+account connected first (next section but one). Importing itself sends nothing to Plex, another server or a tracker.
+
+- **Preview:** what would be added, what is already in Plekt, what needs an answer, and what cannot be identified. Within
+  3 hours, a Plex play and a Plekt play of the same title are one play. From 3 to 24 hours Plekt asks. Further apart they are
+  two plays. Matching is one to one and needs a shared verified ID; different IDs are different titles.
+- **Start:** pauses that user's syncing, reads the profile once more, takes a watch-history backup, then imports in batches.
+  If the last read changes a match, nothing is imported until the preview has been checked again. A failed backup imports nothing.
+- **Imported plays** keep Plex's own date and time, including rewatches on the same day. Their source is
+  `managed_profile_import` and their telemetry is settled, so no later sweep sends them. A play from before an unwatch is
+  history only. A date that cannot be right goes to Manual Watch review, and approving it there also stays in Plekt.
+- **Not added, only listed:** titles that cannot be identified, plays of a show that uses another episode order in Plekt, and a
+  second doubtful date for a title that already has a review waiting.
+- **Continue** carries on after a stop or restart without adding anything twice. **Cancel** keeps what was imported.
+
+### The pause
+
+While it is on, for that Plekt user only:
+
+- Scheduled sync, background jobs, Up Next, ratings, watchlist and tracker sends wait. Backups still run. Force Sync, Full Sync,
+  restores, wipes and other imports are refused with a message.
+- New plays, unwatches and resume positions are saved in Plekt with every destination marked waiting. They are sent first,
+  before any other syncing, once the move is finished or cancelled.
+- A last check just before every request refuses a write to a media server or tracker. The move's own marks pass it with a
+  permit for one exact request; a redirect or anything else is still refused.
+- The new account's connection is not read or listened to.
+
+Afterwards, scheduled sync sends the new account nothing watched before the move ended, and sends titles watched only through
+the move to no server, not even to put right a server that disagrees. An unwatched report for one of these titles is ignored until that server has had the title watched
+([decision 88](decisions.md)).
+
+Code: `managedProfileMove.js`, `managedProfileImport.js`, `managedProfilePause.js`, `managedProfileWaiting.js`,
+`managedProfileDrain.js`, `managedProfileUnwatch.js`, `managedProfileReview.js`, `managedProfilePausedTick.js`.
+
+### Connecting the new account and sending to it
+
+Routes: `/api/managed-profile-moves/sign-in`, `sign-in/check`, `sign-in/confirm`, `sign-in/forget`, `send-preview`,
+`results`.
+
+- **Sign-in:** the person signs in on plex.tv, Plekt shows which account it got, and the administrator confirms that account and
+  its libraries. Refused: the server's owner, the old profile, an account another Plekt user has, a user who already has a
+  different Plex account, and anything that cannot be checked. The sign-in is saved encrypted and nothing that syncs can see
+  it. It becomes a connection, for that one server only, in the same step that starts the pause.
+- **Send preview:** how many titles would be marked, are already watched, part watched, not visible to the account or outside the chosen
+  libraries, how many places carry over, and how many titles each other media server lacks. Nothing is written.
+  After a run it can be shown again: titles that run dealt with are counted as done, even if unwatched on the account since.
+- **Sync historical watched items to Plex** must be on. If it is off, the move stops before the pause and says so.
+- **Marks:** only titles from this move, by their exact Plex item. Each is read just before and just after its mark, and its result is saved.
+  A write with no clear answer is read again before it is repeated. Titles already watched or part watched are left as they are.
+  Account, server, access and settings are checked again every 25 titles, all on one address. If Plex stops answering, the move
+  stops and Continue carries on.
+- **Resume positions** go after the marks, to an account on a normal share or in Plex Home alike. Under a minute is
+  skipped, and a position already on the new account is never replaced. A title the old profile was rewatching keeps both its watched mark and its place.
+- **Other media servers** get the plays, with their real dates, only if named in `start` (`servers`). Trakt and Simkl get nothing.
+- **Plekt's own marks** are not taken for new plays: Plex dates them today, but a title still exactly as the move left it (views,
+  position and Plex's own time) is ignored, however late it is reported. For 15 minutes after the move, views and position alone decide.
+- **Unwatches** on the new account count for a title once Plekt has read it there as watched.
+
+Code: `managedProfileAccount.js`, `managedProfileSend.js`, `managedProfileOtherServers.js`, `managedProfileUser.js`.
+
 ## Outbound operations (`plexClient.js`)
 
 Used by the sync orchestrator and manual watch actions:

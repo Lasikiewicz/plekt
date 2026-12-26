@@ -171,17 +171,20 @@ test("a held rule check offers Confirm and Discard until confirmed, and sends th
   assert.deepEqual(requests, [{ action: "list-rule-held", list_id: "a1", decision: "discard" }]);
 });
 
-test("Refresh now and Stop updating send their requests; Stop asks first", async () => {
+test("Refresh now and Stop updating send their requests; Stop asks first", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const flush = async () => { for (let i = 0; i < 6; i += 1) await Promise.resolve(); };
   state.personalLists = [automatic()];
   requests.length = 0;
   messages.length = 0;
   assert.equal(clickOn("[data-playlist-refresh-rule]", { playlistRefreshRule: "a1" }), true);
   const button = lastButton;
-  await settle();
+  await flush();
   assert.equal(button.textContent, "Refreshing", "the menu item says it is working");
   assert.equal(indicator.hidden, false, "the spinner shows left of the title");
   assert.equal(button.disabled, true);
-  await new Promise((resolve) => setTimeout(resolve, 1000));
+  t.mock.timers.tick(1000);
+  await flush();
   assert.equal(button.textContent, "Button", "the label comes back when the check finishes");
   assert.equal(indicator.hidden, true);
   assert.equal(button.disabled, false);
@@ -191,11 +194,11 @@ test("Refresh now and Stop updating send their requests; Stop asks first", async
   requests.length = 0;
   confirmAnswer = false;
   clickOn("[data-playlist-stop-rule]", { playlistStopRule: "a1" });
-  await settle();
+  await flush();
   assert.deepEqual(requests, [], "keeping it automatic sends nothing");
   confirmAnswer = true;
   clickOn("[data-playlist-stop-rule]", { playlistStopRule: "a1" });
-  await settle();
+  await flush();
   assert.deepEqual(requests, [{ action: "list-stop-rule", list_id: "a1" }]);
 });
 

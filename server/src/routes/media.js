@@ -1,43 +1,24 @@
-import fs from "node:fs";
 import { markActiveRewatchRows, rewatchSummaryForShow } from "../utils/rewatchRunner.js";
-import nodePath from "node:path";
-import { requireAdmin, resolveAdminPrincipal } from "../utils/auth.js";
-import { readFormData, readJson } from "../utils/requestBody.js";
+import { requireAdmin } from "../utils/auth.js";
+import { readJson } from "../utils/requestBody.js";
 import { sendJson, sendOptions, methodNotAllowed } from "../utils/http.js";
-import { fetchWithTimeout, assertSafeOutboundUrl } from "../utils/outbound.js";
-import { AUTH, verifyWebhookToken } from "../appConfig.js";
-import { db, parseJson, toJson, writeAuditLog } from "../db.js";
+import { db, writeAuditLog } from "../db.js";
 import { createLoopStore } from "../utils/loopStore.js";
-import { listActiveSessions, deleteActiveSession, upsertActiveSession } from "../utils/activeSessions.js";
-import { hydrateCachedSession, loadLiveTrackingCache } from "../utils/liveSessions.js";
-import { runForceSync } from "../utils/forceSyncRun.js";
-import { runScheduledSync } from "../scheduled.js";
-import { activeSyncOperation, appendSyncHistory, claimSyncOperation, clearRestoreSyncState, isAuthoritativeRestoreKind, loadMediaConfig, mergeIncomingConfig, publicMediaConfig, releaseSyncOperation, saveMediaConfig, validateConfig, getSyncHistory, loadRuntimeState, RESTORE_KIND_FULL_SYNC, setRuntimeState, appendRuntimeLog, touchSyncOperation } from "../utils/configStore.js";
+import { activeSyncOperation, claimSyncOperation, clearRestoreSyncState, isAuthoritativeRestoreKind, loadMediaConfig, releaseSyncOperation, loadRuntimeState, RESTORE_KIND_FULL_SYNC, setRuntimeState, touchSyncOperation } from "../utils/configStore.js";
 import { cancelSyncJobsForAuthoritativeRestore } from "../utils/backgroundJobs.js";
-import { findPlexItem, markPlexPlayed, setPlexProgress, markPlexUnplayedByRatingKey, fetchPlexWatchedItems, fetchPlexMetadataItem, fetchPlexSeriesEpisodes } from "../utils/plexClient.js";
-import { probePlexNotificationSocket } from "../utils/plexNotificationListener.js";
-import { markEmbyPlayed, setEmbyProgress, markEmbyUnplayedById, fetchEmbyWatchedItems, findEmbyItems, fetchEmbySeriesEpisodes } from "../utils/embyClient.js";
-import { markJellyfinPlayed, setJellyfinProgress, markJellyfinUnplayedById, fetchJellyfinWatchedItems, findJellyfinItems, fetchJellyfinSeriesEpisodes } from "../utils/jellyfinClient.js";
-import { setJellyfinApiKey } from "../utils/jellyfinAuth.js";
-import { normalizeProviderIds, parseCustomWebhook, parseEmbyWebhook, parseJellyfinWebhook, parsePlexWebhook } from "../utils/parsers.js";
+import { markPlexPlayed, setPlexProgress } from "../utils/plexClient.js";
+import { markEmbyPlayed, setEmbyProgress } from "../utils/embyClient.js";
+import { markJellyfinPlayed, setJellyfinProgress } from "../utils/jellyfinClient.js";
 import { leftOutTitleReason } from "../utils/leftOutTitles.js";
-import { getTargetsForSource, recordOutboundPlayedMarks, shouldSyncResumeProgress, syncCanonicalPlaystate, syncMediaPlaystate, syncMediaProgress, syncMediaUnplayedPlaystate } from "../utils/syncOrchestrator.js";
-import { fetchPosterFromTmdb } from "../utils/tmdbClient.js";
-import { cacheBackdropFromUrl, cachePosterFromUrl, cacheProfileFromUrl, getPosterCache, markPosterMissing, usableCachedPoster } from "../utils/posterCache.js";
-import { getTmdbDetails, getTmdbImages, getTmdbPerson, getTmdbSeason, searchTmdb, getCachedTvdbId } from "../utils/tmdbGateway.js";
-import { searchTvdbSeriesList, resolveTvdbSeriesId, getTvdbSeriesArtwork } from "../utils/tvdbGateway.js";
-import { getFanartMovieArt, getFanartTvArt, getAllFanartMovieImages, getAllFanartTvImages } from "../utils/fanartGateway.js";
-import { getOmdbRating } from "../utils/omdbGateway.js";
+import { recordOutboundPlayedMarks, syncCanonicalPlaystate } from "../utils/syncOrchestrator.js";
+import { cacheBackdropFromUrl, cachePosterFromUrl } from "../utils/posterCache.js";
 import { canonicalMediaArtworkCacheKey, saveCanonicalPoster, saveCanonicalSeasonPoster } from "../utils/mediaArtwork.js";
-import { POSTERS_DIR, BACKDROPS_DIR, PROFILES_DIR, PUBLIC_DIR } from "../paths.js";
 import { formatDispatchTelemetry, recordSyncHistory } from "./sync.js"; import { handleHistoryPage, historyCursorEnabled } from "../utils/historyPage.js";
 import { statsPayloadForPeriod } from "../utils/statsPayload.js";
 import {
   countPlaybackProgressRows,
   countWatchedPlaystateRows,
   coalesceWatchDateRemovals,
-  deletePlaybackProgress,
-  deleteWatchRecord,
   deleteWatchRecordById,
   updateWatchRecord,
   getWatchDatesForRecord,
@@ -55,8 +36,6 @@ import {
   getHistoryCacheVersion,
   getWatchStats,
   invalidateHistoryDerivedCaches,
-  insertWatchRecord,
-  listLibraryItemsForRefresh,
   relatedPosterRows,
   rematchShowWatchRecords,
   setTraktEpisodeMatch,
@@ -64,106 +43,22 @@ import {
   setWatchBackdropUrl,
   listPlaybackProgressRowsForReplay,
   listWatchedPlaystateRowsForReplay,
-  mediaToPlaybackProgressRecord,
-  mediaToWatchRecord,
   mediaKeyFor,
   progressRowToMedia,
-  querySyncJobs,
   queryMovies,
   queryShowDetail,
   queryShows,
   queryWatchHistory,
   queryWatchHistoryPreview,
   requireDb,
-  updateWatchPosterUrl,
-  updatePlaybackProgressTelemetry,
   updateWatchTelemetry,
-  upsertPlaybackProgress,
-  upsertPlaystateForMedia,
-  normalizeWatchRecordForInsert,
   watchRowToMedia,
   watchRowsToMedia,
-  getCachedShows,
-  getCachedMovies,
-  findExistingWatch,
-  findWatchedByAnyMediaKey,
-  getPlaystateForMedia,
-  countMissingPosterTraktRows,
-  listMissingPosterTraktRows,
-  stampWatchPoster,
-  setWatchMediaType,
-  loadWatchKeyGroupsForDedup,
-  deleteWatchRecordsByIds,
   deleteMediaByWatchId,
   deletePosterCacheByMediaKey,
-  backfillUnknownShowTitles,
   clearRelatedWatchArtworkUrls,
 } from "../utils/dataRepo.js";
 import { listWatchAuditEvents, watchAuditEventForLegacyRecord } from "../utils/watchAudit.js";
-
-function imagePath(path, params = {}) {
-  const cleanPath = String(path || "").trim();
-  if (!cleanPath) return "";
-  try {
-    const url = new URL(cleanPath, "https://media.local");
-    for (const [key, value] of Object.entries(params)) {
-      if (value) url.searchParams.set(key, value);
-    }
-    return `${url.pathname}${url.search}`;
-  } catch (error) {
-    return "";
-  }
-}
-
-function trimTrailingSlash(value = "") {
-  return String(value || "").replace(/\/+$/, "");
-}
-
-function posterPathFromMedia(media = {}) {
-  if (media.posterUrl) return media.posterUrl;
-  if (media.source === "plex" && media.poster?.path) return imagePath(media.poster.path);
-  if ((media.source === "emby" || media.source === "jellyfin") && media.poster?.itemId) {
-    return imagePath(`/Items/${encodeURIComponent(media.poster.itemId)}/Images/Primary`, { tag: media.poster.tag });
-  }
-  return "";
-}
-
-function configForPosterSource(config = {}, source = "") {
-  const key = String(source || "").toLowerCase();
-  if (key.includes("plex")) return { ...config.plex, source: "plex" };
-  if (key.includes("emby")) return { ...config.emby, source: "emby" };
-  if (key.includes("jellyfin")) return { ...config.jellyfin, source: "jellyfin" };
-  return {};
-}
-
-function configuredPosterUrl(path = "", source = "", config = {}) {
-  const raw = String(path || "").trim();
-  const server = configForPosterSource(config, source);
-  const baseUrl = String(server.baseUrl || server.url || "").trim().replace(/\/+$/, "");
-  if (!raw || !baseUrl) return "";
-
-  try {
-    const url = new URL(raw, `${baseUrl}/`);
-    if (server.source === "plex" && (server.token || server.apiKey)) {
-      url.searchParams.set("X-Plex-Token", server.token || server.apiKey);
-    }
-    if (server.source === "emby" && (server.apiKey || server.api_key)) {
-      url.searchParams.set("api_key", server.apiKey || server.api_key);
-    }
-    if (server.source === "jellyfin") setJellyfinApiKey(url, server);
-    return url.toString();
-  } catch (error) {
-    return "";
-  }
-}
-
-function isHttpsUrl(value = "") {
-  return /^https:\/\//i.test(String(value || "").trim());
-}
-
-function isHttpUrl(value = "") {
-  return /^http:\/\//i.test(String(value || "").trim());
-}
 
 function isCachedStorageUrl(value = "") {
   const raw = String(value || "").trim();
@@ -295,7 +190,7 @@ export async function handleDeleteHistoryRecord(req, res) {
   try {
     const row = await getWatchRecordById(id);
     if (!row) return sendJson(res, { error: "History entry not found" }, 404);
-    await deleteWatchRecordById(id);
+    await deleteWatchRecordById(id, { byUser: true });
     writeAuditLog("history.record_deleted", { ip: req.ip || req.socket?.remoteAddress, detail: { id, title: row.title } });
     return sendJson(res, { ok: true, id }, 200, { "Cache-Control": "no-store" });
   } catch (error) {

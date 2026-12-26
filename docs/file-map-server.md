@@ -31,6 +31,8 @@ Part of the file map (with [file-map-public.md](file-map-public.md) and [file-ma
 | --- | --- |
 | `admin.js` | Settings/admin API handlers: config, appearance, Seerr/app links, connection tests, and Plex notification probe. |
 | `users.js` | Multi-user account management and switching routes (`/api/users`, `/api/users/password`, `/api/users/manage`): admin user listing, add user, self/admin password change, in-app user switch (`open`), start/stop/restart, sign-out, disable/enable, rename, and two-step remove. |
+| `companion.js`, `companionTokens.js` | Plekt Companion: the three routes the extension calls with its token, and the signed-in routes that list, create and revoke tokens. `companionReview.js` serves the Companion review page. See [companion.md](companion.md). |
+| `managedProfileMoves.js` | Install-admin-only routes behind Settings → Users **Move a managed profile**; ends a move by itself once everything is sent: `GET /api/managed-profile-moves/profiles`, `GET .../status`, `GET .../results`, `POST .../sign-in` (and `/check`, `/confirm`, `/forget`), `send-preview`, `read`, `preview`, `start`, `continue`, `finish`, `cancel`. |
 | `userSendHistory.js` | Install-admin-only `GET`/`POST /api/users/:name/send-history`: check, start, follow and stop an add-only transfer of a user's Plekt history to their own servers. Reached through `userSetup.js`. Also `GET`/`POST /api/add-missing-watches`, the same requests for the signed-in user's own servers (**Sync Tools → Send watched to servers**). |
 | `userSetup.js` | Install-admin-only "Add users from your server" routes: `GET /api/users/server-people`, `POST /api/users/add-from-server`, `POST /api/users/:name/links`, `GET /api/users/setup-status` (each added user's links, password state, watch count and import summary for their card), Link Plex (`/api/users/:name/plex/link[/:flowId]`), and the Tautulli history import (`POST /api/users/:name/import/tautulli`). |
 | `userSetupSilo.js` | Verifies the exact Silo account and household profile for a user link, creates and deletes the link's Silo key, and sets up the resulting profile-scoped connection with its libraries. |
@@ -78,6 +80,7 @@ Part of the file map (with [file-map-public.md](file-map-public.md) and [file-ma
 | File | What it is |
 | --- | --- |
 | `playstateRepository.js` | Identity-aware reads, writes and replay snapshots for playstate. |
+| `playstateSnapshot.js` | `loadPlaystateSnapshot()`: every playstate row for an Up Next build, read in short pages so it does not block the server, then brought up to date from the `live_change_events` log. |
 | `historyRepairs.js` | Audits and repairs for stale dispatches and inconsistent unwatches. |
 | `historySeriesIdentity.js`, `seriesRepairs.js` | Series profiles, title disambiguation, series and playstate alias repairs. |
 | `syncPreferences.js` | Sync defaults and normalization for scope, pacing, ratings, watchlists, Up Next and Now Playing. |
@@ -93,6 +96,7 @@ Part of the file map (with [file-map-public.md](file-map-public.md) and [file-ma
 | `userHistoryImport.js` | One-time background history import for users added from the server: backup first, Emby/Jellyfin pull through the link (`forceSyncLibraryState` pull), Plex through the admin's Tautulli (`commitTautulliImport`), settled telemetry, counts in the user's `settings` row `user_history_import`, and an admin sync-history entry. One import per user at a time. |
 | `tautulliReviewEvidence.js` | Tautulli history as play evidence for pending Plex manual watch reviews: looks up the admin's Tautulli `get_history` for the review's exact ratingKey and the user's exact Plex account ID (only when Tautulli watches the user's Plex server), and records a `tautulli_import` watch dispatched once as a Plex-sourced watch (like an approved review; Plex marked settled) or closes the review as already recorded. Runs for a newly queued review and in a rate-limited pass over pending reviews after the Plex catch-up poll. |
 | `netflixImport.js` | Netflix CSV validation, TMDB show/episode matching, show-grouped review (including show search for blank-name runs), and duplicate-safe watch-history commit. |
+| `titleMatcher.js` | Film, show and episode matching shared by the Netflix CSV import and Plekt Companion. |
 | `netflixCsv.js` | Netflix CSV parsing, profile choice, session filtering and episode-label parsing; re-exported by netflixImport.js. |
 | `netflixEpisodes.js` | Netflix episode matching, combined segments, season evidence and episode suggestions. |
 | `netflixCatalogue.js` | Offline Netflix report aliases and clear-winner evidence; separately loads sourced Netflix/producer title pairs from `server/resources/netflix-title-aliases.json`. |
@@ -171,6 +175,22 @@ Part of the file map (with [file-map-public.md](file-map-public.md) and [file-ma
 | `plexAuth.js` | Plex PIN authorization, account verification, resource discovery, and server selection. |
 | `plexFetch.js` | Plex-account HTTP boundary with Plex client identity headers and structured failures. |
 | `plexTokenManager.js` | Managed Plex account/server-token validity checks and refresh/recovery. |
+| `managedProfileSource.js` | Reads one Plex managed profile with the owner's server token: the strict profile rule, one pinned address that must refuse missing and invalid tokens, whole-list paging that detects shifts, the account check on every row, and matching to the library. |
+| `managedProfileHolding.js` | Holding area for those plays in the receiving user's database: ownership by lasting user ID, last complete read, 90-day expiry, backup and restore rules. Never touches watch history. |
+| `managedProfileRead.js` | Runs one read: Plex as the install administrator, saving in the chosen user's database in small batches. |
+| `managedProfileMove.js` | Runs one import: pause, last read, backup, import, then finish or cancel; continues after a stop or restart. |
+| `managedProfileAccount.js` | Sign-in for the new Plex account: who it may be, encrypted and out of sight of syncing, then saved as one connection when the pause starts. |
+| `managedProfileSend.js` | Sends watched marks, then resume positions, to the new account: exact item, read before and after, saved result. |
+| `managedProfileOtherServers.js` | Gives the move's titles to the ticked media servers through the checked push of Send watched to servers. |
+| `managedProfileUser.js` | Runs one step of a move as the receiving Plekt user. |
+| `managedProfileImport.js` | Preview and importer: one-to-one matching with existing plays, and batches saved with the ledger. |
+| `managedImportLedger.js` | The ledger check after a restore: a play whose record is gone can be imported again. Takes a connection, so the restore worker can use it. |
+| `managedProfilePause.js` | The saved per-user pause, the last write check before `fetch`, the routes refused while paused, and the connections made by a move. |
+| `managedProfileWaiting.js` | Dispatch results while paused (waiting, never skipped) and closing those lines after the real send. |
+| `managedProfileDrain.js` | Sends what waited, before scheduled sync does anything else. |
+| `managedProfilePausedTick.js` | The scheduler tick for a paused user: backups only. |
+| `managedProfileUnwatch.js` | When an unwatch of an imported title may be believed, and which titles repair leaves alone. |
+| `managedProfileReview.js` | Approving an imported play whose date was doubtful: saved in Plekt only. |
 | `plexAccountClaims.js` | Detects another Plekt user connected to the same Plex account before account sign-in completes. |
 | `plexServerLibraries.js` | Reaching one Plex server from its plex.tv resource entry: `verifyPlexServer()` (identity with the server's own token) and `discoverPlexResourceLibraries()` (video libraries, errors returned instead of thrown). Shared by the sign-in dialog, the Configure share list and User Setup. |
 | `plexAccountLayout.js` | Pure one-Plex-account-per-user helpers: main Plex connection (owned first, then earliest connected), its shares, second-account sign-in conflict, and the per-server share grouping. |
@@ -188,7 +208,7 @@ Part of the file map (with [file-map-public.md](file-map-public.md) and [file-ma
 | `initialSyncLeaveOut.js` | "Leave these out and resume sync" on the Initial sync page: when it is offered, taking it back, and the paged list of held and left-out titles. |
 | `leftOutTitles.js` | Titles left out of one media server: storage, matching, and the check every automatic write to a server makes. |
 | `recentMarkEvidence.js` | Whether the recently watched import must leave a dated title alone, because it may be a mark made by hand. |
-| `keptPositions.js` | Titles the first sync left part watched on a media server: reading positions, listing them, and which servers a repair may still mark. |
+| `keptPositions.js` | Titles the first sync or Send watched to servers left part watched on a media server: reading positions, listing them, and which servers a repair may still mark. |
 | `plektWatchDates.js` | The one rule for which Plekt watch date is sent to servers and trackers, and what happens when none is believable. |
 | `migrationReview.js`, `migrationBackfill.js` | Bind first-run recipients and later add-only transfers to the reviewed profile, libraries and missing plays. |
 | `initialSyncMatches.js` | Read-only lookup behind the Initial sync page's in-page Fix match / Fix watch date: the distinct shows or films Plekt holds under a held title, with an anchor history row each. |
@@ -309,9 +329,25 @@ Part of the file map (with [file-map-public.md](file-map-public.md) and [file-ma
 | `upNextCache.js` | Tenant-local unified dashboard queue snapshot (`<active data dir>/up-next-cache.json`): serves a warm mixed movie/episode result, revalidates stale canonical/source-ledger data in the background, and advances that tenant's `up_next` cache generation when the completed snapshot changes. |
 | `showProgressCache.js` | Tenant-local file-backed cache (`<active data dir>/tv_progress_cache.json`) of per-show watched/total episode counts. In-memory entries, pending updates, and flushes are isolated by tenant. Burst updates reuse recent metadata totals and atomically replace each tenant's file; SQLite watch history remains authoritative. |
 | `backup.js` | Portable full-backup format: exports/imports the core SQLite tables as versioned JSON collections (paged export, batched import, optional reset). Used by Settings → Backup / restore and the encrypted backup subsystem. |
+| `companion/contract.js`, `companion/errors.js`, `companion/paths.js` | Plekt Companion request validation, coded errors, and the shared test for which routes ignore cookies. See [companion.md](companion.md). |
+| `companion/tokens.js` | Create, list, revoke and check Companion tokens (hash only). |
+| `companion/firstSync.js`, `companion/observations.js` | First-sync state per profile and transactional storage of reported plays. |
+| `companion/history.js`, `companion/restoreGate.js`, `companion/backup.js` | Watch-history id, refusal during restores, and the Companion collections in backups. |
+| `companion/itemMatcher.js`, `companion/matchStore.js`, `companion/matchJob.js` | Match one stored item, claim and save items, and the matching half of the background job. |
+| `companion/job.js`, `companion/recordJob.js`, `companion/recorder.js` | One turn of the Companion job, its saving half, and the transaction that turns a matched item into watches. |
+| `companion/playRules.js`, `companion/titleRows.js`, `companion/runtimes.js` | The rules for same plays, repeats and older decisions, what Plekt already holds about a title, and how long titles run. |
+| `companion/sources.js`, `companion/deletions.js`, `companion/firstSyncBackup.js`, `companion/csvDays.js` | The two watch sources, remembered deletions, the backup before a first sync, and the day a watch has in a Netflix CSV. |
+| `companion/matches.js`, `companion/review.js`, `companion/reviewReasons.js` | Remembered matches, the review page's decisions, and why an item waits. |
+| `companion/progress.js` | What an import is doing, its counts and why it waits, for the review page. |
+| `companion/schema.js` | Migrations 84 and 85 and the Companion table definitions. |
 | `watchHistoryBackups.js` | Watch-history-only backup subsystem: gzip JSON of `watch_history` + `playstate` + `playback_progress` with checksum manifest, independent daily local and remote schedules with separate retention counts, dry-run/merge/replace restore, remote destination management (secrets kept server-side, redacted in every API response), cron-sync pausing around restores. See [backups.md](backups.md). |
 | `plektBackups.js` | Full encrypted backup subsystem: gzip-compressed, AES-256-GCM (PBKDF2) encrypted export of the entire portable backup, daily scheduling + retention, optional remote mirroring. |
 | `sharedBackupScope.js` | Shared backup destinations: runs destination and schedule reads in the install administrator's database (`inRootScope`), hands out each user's fixed remote folder name (`backupFolderKey`, a root registry prevents reuse), and stores the per-user schedule opt-out. |
+| `watchHistoryRestore.js`, `watchHistoryRestoreWorker.js`, `watchHistoryRestoreFile.js` | Watch-history restore away from the main thread: starts the worker and holds back requests that change something, the worker entry, and the file check plus the one all-or-nothing transaction. The worker must never import `db.js`. |
+| `bulkHistoryWrite.js` | `withoutHistoryRowTriggers()`: replaces or clears whole history tables without a change-log row per record, then logs one "everything changed" marker per table. Used by the restore and the wipe. |
+| `pagedTableReads.js` | Whole-table reads in short pages for the job after a restore, so it does not block the server. |
+| `personalSectionTables.js` | Checks and replaces the personal sections of a backup on a given connection; used by the restore worker and `personalBackupSections.js`. |
+| `trackerWriteDiscard.js` | Closes waiting tracker writes when a restore or wipe replaces the history they belong to, on a given connection. |
 | `personalBackupSections.js` | Personal sections of watch-history backups (ratings, watchlist, playlists, Up Next choices): the shared choice (root setting, all four by default) and per-user override, collecting their tables into a backup, and replacing them on restore without pushing (ratings keep provider ledgers, watchlist gets a restore revision, playlists come back unlinked). |
 | `plektRestore.js` | Server-side restore of a full backup file of any size: streamed base64/AES-GCM decrypt, a verify pass before any write, then import through `importCollectionBatch`; in-memory restore job and streamed uploads. |
 | `backupStreamScanner.js` | Incremental reader for the backup document that reports top-level fields and one collection document at a time, so a backup is never held as one string. |

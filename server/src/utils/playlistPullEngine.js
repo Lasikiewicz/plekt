@@ -560,14 +560,6 @@ function resolveDeps(deps) {
   return { ...playlistPullDeps, ...deps };
 }
 
-export async function pullPlaylist(listId, { config = null, deps = {}, countNotFound = false } = {}) {
-  return withPlaylistLock(listId, async (id) => runPlaylistPull(id, {
-    config: config || await loadMediaConfig(),
-    deps: resolveDeps(deps),
-    countNotFound,
-  }));
-}
-
 // Pull, then push, under one lock: app-side changes are imported before
 // Plembfin's state is written back out. `countNotFound` is for scheduled passes.
 export async function syncPlaylist(listId, { config = null, deps = {}, countNotFound = false } = {}) {

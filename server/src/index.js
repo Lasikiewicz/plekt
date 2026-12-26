@@ -1,6 +1,6 @@
 import { sendJson, sendApiError, notFound } from "./utils/http.js";
 import { isClaimRequired } from "./appConfig.js";
-import { handleLogin, handleLogout, handleAuthStatus, handleAuthApiKey, handleAuthWebhookSecret, handleAuthCredentials, handleAuthClaim, handleRevokeAllSessions, requireAdmin, isSameOrigin } from "./utils/auth.js";
+import { handleLogin, handleLogout, handleAuthStatus, handleAuthApiKey, handleAuthWebhookSecret, handleAuthCredentials, handleAuthClaim, handleRevokeAllSessions, requireAdmin, resolveAdminPrincipal, isSameOrigin } from "./utils/auth.js";
 import { backfillUnknownShowTitles } from "./utils/dataRepo.js";
 import { runScheduledTick, startPlexNotificationListener, stopPlexNotificationListener } from "./scheduler.js";
 import { handleBackupExport, handleBackupImport, handleImport, handlePlektBackups, handleWatchBackups } from "./routes/backups.js";
@@ -23,7 +23,7 @@ import { handleMediaDetailCore } from "./routes/mediaDetail.js";
 import { handleDiscover, handleDiscoverDismiss, handleFanartImages, handleFixMatchSearch, handleMediaSearch, handleOmdbRating, handlePoster, handlePosterBatch, handleRemoteArtwork, handleTmdbCollection, handleTmdbDetails, handleTmdbDetailsBatch, handleTmdbImages, handleTmdbPerson, handleTmdbPoster, handleTmdbProfile, handleTmdbSearch, handleTmdbSeason, handleTvdbImages, handleTvdbSearch, handleUpcoming, handleUpNext, handleUpNextShow, handleYoutubeMeta } from "./routes/metadata.js";
 import { handleUpNextReport } from "./routes/upNextReport.js";
 import { handleCalendarFeed, handleCalendarFeedSettings } from "./routes/calendarFeed.js";
-import { handleAdminFixHistory, handleBackfillStatus, handleBackfillTrakt, handleCacheStats, handleChangelog, handleClearCache, handleDebugPlexMatch, handleDiagnosticLogs, handleMaintenanceStub, handlePing, handleRefreshTmdbMetadata, handleRefreshTvdbMetadata, handleRematchTvShows, handleSyncHealth, handleSyncMatchReport, handleEpisodeTitleAudit, handleEpisodeTitleBackfill, handlePhantomWatchAudit, handlePhantomWatchRepair, handleStaleTraktImportAudit, handleStaleTraktImportRepair, handleStalePendingWatchAudit, handleStalePendingWatchRepair, handleSplitIdentityUnwatchAudit, handleSplitIdentityUnwatchRepair, handleLikelyFalseUnwatchAudit, handleLikelyFalseUnwatchRepair } from "./routes/maintenance.js";
+import { handleAdminFixHistory, handleBackfillStatus, handleBackfillTrakt, handleCacheStats, handleChangelog, handleClearCache, handleDebugPlexMatch, handleDiagnosticLogs, handlePing, handleRefreshTmdbMetadata, handleRefreshTvdbMetadata, handleRematchTvShows, handleSyncHealth, handleSyncMatchReport, handleEpisodeTitleAudit, handleEpisodeTitleBackfill, handlePhantomWatchAudit, handlePhantomWatchRepair, handleStaleTraktImportAudit, handleStaleTraktImportRepair, handleStalePendingWatchAudit, handleStalePendingWatchRepair, handleSplitIdentityUnwatchAudit, handleSplitIdentityUnwatchRepair, handleLikelyFalseUnwatchAudit, handleLikelyFalseUnwatchRepair } from "./routes/maintenance.js";
 import { handleWipeDataPreview, handleWipeData } from "./routes/wipeData.js";
 import { handleEmbyLikeAuth, handleMediaConnections, handlePlexAuth, handleSiloConnect, handleSiloWritebackConfig } from "./routes/mediaAuth.js";
 import { handlePlexShares } from "./routes/plexShares.js";
@@ -48,6 +48,8 @@ import { handleWebhookPort } from "./routes/webhookPort.js";
 import { handlePluginUpdates, notePluginWebhookRequest } from "./routes/pluginUpdates.js";
 import { handleWebhookTest } from "./routes/webhookTest.js";
 import { isDemoMode } from "./utils/demoMode.js";
+import { handleManagedProfileMoves } from "./routes/managedProfileMoves.js";
+import { PAUSED_CODE, PAUSED_MESSAGE, isManagedMovePaused, isRefusedWhilePaused } from "./utils/managedProfilePause.js";
 import { handleTautulli } from "./routes/tautulli.js";
 import { handleSiloHistory } from "./routes/siloHistory.js";
 import { handleNetflixImport } from "./routes/netflixImport.js";
@@ -60,6 +62,11 @@ import { handleImportSummary } from "./routes/importSummary.js";
 import { handleImportDateBursts, isImportDateBurstPath } from "./routes/importDateBursts.js";
 import { handleStorageCompactDb, handleStorageOptimizeArtwork, handleStorageRecompressBackups, handleStorageStatus, handleUpgradeStatus } from "./routes/storage.js";
 import { noteRequestActivity } from "./utils/cacheWarmup.js";
+import { handleCompanion } from "./routes/companion.js";
+import { handleCompanionReview } from "./routes/companionReview.js";
+import { handleCompanionTokens } from "./routes/companionTokens.js";
+import { isCompanionRoute } from "./utils/companion/paths.js";
+import { waitForHistoryReplacement } from "./utils/watchHistoryRestore.js";
 
 function routePath(req) {
   const path = req.path || new URL(req.originalUrl || req.url, "https://local").pathname;
@@ -77,7 +84,7 @@ const CLAIM_GATE_WHITELIST = new Set(["ping", "upgrade-status", "changelog", "lo
 // rejected before it reaches a normal route handler.
 const DEMO_DISABLED_ROUTE_PATTERNS = Object.freeze([
   /^setup(?:\/|$)/i,
-  /^users(?:\/|$)/i,
+  /^(?:users|managed-profile-moves)(?:\/|$)/i,
   /^auth\/(?:apikey|webhook-secret|credentials|claim|sessions\/revoke-all)(?:\/|$)/i,
   /^(?:media-auth|media-connections|tracker-auth|tracker-connections)(?:\/|$)/i,
   /^(?:backup|watch-backups|plembfin-backups)(?:\/|$)/i,
@@ -88,6 +95,7 @@ const DEMO_DISABLED_ROUTE_PATTERNS = Object.freeze([
   /^(?:tautulli)(?:\/|$)/i,
   /^(?:\/api\/)?silo\/history(?:\/|$)/i,
   /^(?:netflix)(?:\/|$)/i,
+  /^companion(?:-tokens|-review)?(?:\/|$)/i,
   /^anidb(?:\/|$)/i,
   /^(?:tmdb-search|tvdb-search|fix-match-search|fix-match-context|media-search|refresh-tmdb-metadata|refresh-tvdb-metadata)(?:\/|$)/i,
   /^(?:remote-artwork|tmdb-poster|tmdb-profile|fanart-images|tvdb-images|tmdb-images|season-poster-options|youtube-meta|omdb-rating)(?:\/|$)/i,
@@ -140,7 +148,10 @@ function demoMutationResponse(path, res) {
 async function dispatch(req, res) {
   try {
     const path = routePath(req);
-    if (!["GET", "HEAD", "OPTIONS"].includes(req.method) && !isSameOrigin(req)) {
+    // The Companion extension posts from its own origin. Those three routes need a bearer token and ignore
+    // cookies, so there is no session for another site to misuse.
+    const companionRoute = isCompanionRoute(path);
+    if (!companionRoute && !["GET", "HEAD", "OPTIONS"].includes(req.method) && !isSameOrigin(req)) {
       return sendJson(res, { error: "Cross-site request rejected", code: "ORIGIN_REJECTED", retryable: false }, 403);
     }
     // Health checks poll constantly and cost nothing; only real requests hold off the warm-up.
@@ -163,6 +174,11 @@ async function dispatch(req, res) {
     if (isClaimRequired() && !CLAIM_GATE_WHITELIST.has(path)) {
       return sendJson(res, { error: "This instance has not been claimed yet", code: "CLAIM_REQUIRED", retryable: false }, 403);
     }
+    if (!["GET", "HEAD", "OPTIONS"].includes(req.method)) await waitForHistoryReplacement();
+    if (companionRoute) return handleCompanion(req, res, path);
+    if (isRefusedWhilePaused(path, req.method) && isManagedMovePaused() && resolveAdminPrincipal(req)) {
+      return sendJson(res, { error: PAUSED_MESSAGE, code: PAUSED_CODE, retryable: false }, 409, { "Cache-Control": "no-store" });
+    }
     if (path === "ping") return handlePing(req, res);
     if (path === "live-updates") return handleLiveUpdates(req, res);
     if (path === "changelog") return handleChangelog(req, res);
@@ -174,6 +190,10 @@ async function dispatch(req, res) {
     if (path === "auth/claim") return handleAuthClaim(req, res);
     if (path === "users") return handleUsers(req, res);
     if (path === "users/password") return handleUserPassword(req, res);
+    if (path === "managed-profile-moves/profiles") return handleManagedProfileMoves(req, res, "profiles");
+    if (path === "managed-profile-moves/status") return handleManagedProfileMoves(req, res, "status");
+    if (path === "managed-profile-moves/results") return handleManagedProfileMoves(req, res, "results");
+    if (/^managed-profile-moves\/(?:read|preview|send-preview|start|continue|finish|cancel|sign-in(?:\/(?:check|confirm|forget))?)$/.test(path)) return handleManagedProfileMoves(req, res, path.slice(path.indexOf("/") + 1));
     if (path === "users/manage") return handleUserManage(req, res);
     if (isUserSetupPath(path)) return handleUserSetup(req, res, path);
     if (path === "dashboard/import-summary" || path === "dashboard/import-summary/dismiss") return handleImportSummary(req, res, path);
@@ -197,6 +217,8 @@ async function dispatch(req, res) {
     if (path === "auth/webhook-secret") return handleAuthWebhookSecret(req, res);
     if (path === "auth/sessions/revoke-all") return handleRevokeAllSessions(req, res);
     if (path === "auth/credentials") return handleAuthCredentials(req, res);
+    if (path === "companion-tokens" || /^companion-tokens\/[a-f\d-]+$/i.test(path)) return handleCompanionTokens(req, res, path);
+    if (path === "companion-review" || /^companion-review\/(?:show|approve|dismiss|match)$/i.test(path)) return handleCompanionReview(req, res, path);
     if (path === "media-auth/plex/shares" || path === "media-auth/plex/shares/connect") return handlePlexShares(req, res, path);
     if (path === "media-auth/plex/start" || /^media-auth\/plex\/[a-f\d-]+(?:\/(?:status|server))?$/i.test(path)) return handlePlexAuth(req, res, path);
     if (path === "media-auth/emby/login" || path === "media-auth/jellyfin/login" || path === "media-auth/jellyfin/quick-connect/start" || /^media-auth\/jellyfin\/quick-connect\/[a-f\d-]+\/status$/i.test(path)) return handleEmbyLikeAuth(req, res, path);
@@ -377,7 +399,6 @@ async function dispatch(req, res) {
     if (path === "admin-backfill-status") return handleBackfillStatus(req, res);
     if (path === "admin-backfill-trakt") return handleBackfillTrakt(req, res);
     if (path === "admin-fix-history") return handleAdminFixHistory(req, res);
-    if (["admin-ensure-columns", "admin-clear-mock"].includes(path)) return handleMaintenanceStub(req, res, path);
     return notFound(res);
   } catch (error) {
     console.error("API route failed", error);

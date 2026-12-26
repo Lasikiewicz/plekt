@@ -126,6 +126,20 @@ bulk.children = [
   Object.assign(new FakeEl("button"), { dataset: { tautulliReviewBulk: "merge" }, parent: bulk }),
 ];
 
+const originalDoc = {
+  getElementById: document.getElementById,
+  querySelector: document.querySelector,
+  querySelectorAll: document.querySelectorAll,
+  addEventListener: document.addEventListener,
+};
+const originalWin = {
+  setTimeout: window.setTimeout,
+  setInterval: window.setInterval,
+  clearInterval: window.clearInterval,
+};
+const originalCss = globalThis.CSS;
+const originalFetch = globalThis.fetch;
+
 document.getElementById = (id) => nodes.get(id) || null;
 document.querySelector = (selector) => nodes.get("tautulliReviewList").querySelector(selector);
 document.querySelectorAll = () => [];
@@ -135,9 +149,21 @@ window.setTimeout = (fn) => { fn(); return 1; };
 window.setInterval = () => 1;
 window.clearInterval = () => {};
 
+test.after(() => {
+  globalThis.fetch = originalFetch;
+  globalThis.CSS = originalCss;
+  Object.assign(document, originalDoc);
+  Object.assign(window, originalWin);
+});
+
 let previewResult = null;
 let lastConfirm = null;
 let lastImportBody = null;
+test.beforeEach(() => {
+  previewResult = null;
+  lastConfirm = null;
+  lastImportBody = null;
+});
 
 function jsonResponse(body, ok = true) {
   return { ok, json: async () => body };

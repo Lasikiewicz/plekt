@@ -1,3 +1,5 @@
+import { PAUSED_MESSAGE, isManagedMovePaused, managedMoveLeftOut } from "../utils/managedProfilePause.js";
+import { isManagedImportOnly } from "../utils/managedProfileUnwatch.js";
 import { leftOutTitleReason } from "../utils/leftOutTitles.js";
 import { REWATCH_WATCHED_SKIP, rewatchWatchedPushBlock } from "../utils/rewatchShield.js";
 import { createLoopStore } from "../utils/loopStore.js";
@@ -124,6 +126,10 @@ export async function applyWatchedStateToNewItem(media, loadedConfig = null) {
     return { applied: false, reason: "No watched record for this item" };
   }
 
+  if (isManagedMovePaused()) return { applied: false, reason: PAUSED_MESSAGE };
+  if (isManagedImportOnly(media) || managedMoveLeftOut(existing.watched_at).includes(media.sourceConnectionId || config[target]?.connectionId)) {
+    return { applied: false, reason: "Watched before this person moved from a Plex managed user, so it is not sent by itself" };
+  }
   const loopStore = createLoopStore();
   const markTargets = [media.sourceConnectionId ? { provider: target, connectionId: media.sourceConnectionId } : target];
   if (rewatchWatchedPushBlock(media, markTargets[0])) return { applied: false, reason: REWATCH_WATCHED_SKIP };

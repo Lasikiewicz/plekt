@@ -143,6 +143,10 @@ Manual cron and force-sync requests are stored in `background_jobs`; their order
 logs live in `background_job_logs`. The web process relays logs while the leaseholder
 executes the job, so disconnecting a browser does not stop it.
 
+The Plekt Companion job (`companion_match`) matches uploads and saves them as watches. It uses the same queue, checked
+every 30 seconds. It sends nothing itself: the pending sweep sends current watches. It runs in short chunks and goes back to the queue between them, so a large import cannot hold up another user's jobs. See
+[companion.md](companion.md).
+
 ## Event-triggered Up Next provider sync
 
 The unified Up Next projection is also reconciled automatically when a queue input

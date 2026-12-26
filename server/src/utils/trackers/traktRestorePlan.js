@@ -1,6 +1,4 @@
 import { db } from "../../db.js";
-import { discardTrackerWritesReplacedByRestore } from "../trackerWriteIntents.js";
-import { rewriteTargetTelemetry } from "../syncHistoryTelemetry.js";
 import { trackerMediaIdentityKeys, trackerMediaKey } from "./traktClient.js";
 
 // What a watch-history restore may send to Trakt (decision 84). A restore only adds plays, so nothing here can express
@@ -76,22 +74,4 @@ export function snapshotAfterRestore({ states = [], existing = [], added = [] } 
     .filter((item) => ![item.mediaKey, ...trackerMediaIdentityKeys(item.media)].some((key) => addedKeys.has(key)))
     .map((item) => ({ mediaKey: item.mediaKey, media: item.media, watchedAt: item.remoteWatchedAt }));
   return { items: [...kept, ...latest.values()], added: [...latest.values()] };
-}
-
-/**
- * Closes tracker writes that were still waiting for the history this restore replaced, and failed Trakt removals recorded
- * on restored unwatched rows. The background retry would otherwise send them afterwards. A full Plekt restore passes
- * queued: false, because it already holds its queued writes for review.
- */
-export function closeTrackerWritesForRestore({ queued = true, now = Date.now() } = {}) {
-  const detail = "Not sent: a watch-history restore never removes plays from Trakt";
-  const update = db.prepare("UPDATE watch_history SET sync_dispatch_telemetry=?, sync_dispatch_json=CASE WHEN sync_dispatch_json IS NULL THEN NULL ELSE ? END WHERE id=?");
-  return db.transaction(() => {
-    for (const row of db.prepare(`SELECT * FROM watch_history WHERE sync_action IN ('unwatched','unplayed')
-      AND (sync_dispatch_telemetry LIKE '%trakt%' OR sync_dispatch_json LIKE '%trakt%')`).all()) {
-      const next = rewriteTargetTelemetry(row, (entry) => entry.target === "trakt" && !["success", "fulfilled", "loop", "skipped"].includes(entry.status), () => ({ status: "skipped", detail }));
-      if (next) update.run(next.text, next.json, row.id);
-    }
-    if (queued) discardTrackerWritesReplacedByRestore(now);
-  }).immediate();
 }

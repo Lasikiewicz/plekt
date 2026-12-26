@@ -1,6 +1,6 @@
-import { traceLog } from "./logVerbose.js"; import { unmonitoredLibraryIds, unmonitoredLibraryDetail } from "./unmonitoredLibraryDetail.js"; import { prepareEpisodeOrderTarget, episodeOrderSkipResult, hasEpisodeOrderIdentity } from "./episodeOrderWatch.js";
+import { isVerboseLogging, traceLog } from "./logVerbose.js"; import { unmonitoredLibraryIds, unmonitoredLibraryDetail } from "./unmonitoredLibraryDetail.js"; import { prepareEpisodeOrderTarget, episodeOrderSkipResult, hasEpisodeOrderIdentity } from "./episodeOrderWatch.js";
 import { plexRatingSnapshotPage, ratingSnapshotArray } from "./ratingSnapshotSafety.js";
-import { fetchPlexWithRefresh, plexRequestHeaders } from "./plexFetch.js";
+import { fetchPlexWithRefresh } from "./plexFetch.js";
 import { compoundEpisodeForMedia, compoundEpisodeItemsForMedia } from "./compoundEpisode.js";
 import { restoreLookupKey } from "./restoreLookupCache.js";
 import { nativeProviderItemIds } from "./providerItemIds.js";
@@ -19,9 +19,6 @@ import {
 } from "./watchSyncPolicy.js";
 // Plex accepts the token as a header everywhere the query parameter works; the
 // header keeps it out of Plex/reverse-proxy access logs and our own error logs.
-export function plexAuthHeaders(tokenOrConfig, accept = "application/json") {
-  return typeof tokenOrConfig === "object" ? plexRequestHeaders(tokenOrConfig, accept) : plexRequestHeaders({ token: tokenOrConfig }, accept);
-}
 
 function trimTrailingSlash(value = "") {
   return String(value).replace(/\/+$/, "");
@@ -544,10 +541,6 @@ export function plexSectionMonitored(config = {}, sectionId) {
   return effectivePlexLibraryIds(config, null).map(String).includes(String(sectionId));
 }
 
-export function __setPlexIdentityCacheNow(fn) {
-  plexCacheNow = typeof fn === "function" ? fn : () => Date.now();
-}
-
 async function findPlexSeries(config, media) {
   // Namespaced separately from the item cache. For an episode both lookups derive
   // the same key from `media`, so a shared slot lets the episode's ratingKey
@@ -649,7 +642,7 @@ async function findPlexMovie(config, media) {
       const url = new URL(`${baseUrl}/library/all`);
       url.searchParams.set("guid", guid);
       url.searchParams.set("type", "1"); // 1 is Movie in Plex
-      console.log("Plex movie lookup started", { guid });
+      if (isVerboseLogging()) console.log("Plex movie lookup started", { guid });
       const response = await fetchPlexWithRefresh(config, url, { lane: media?.lane || "sync" });
       if (!response.ok) {
         console.error("Plex movie lookup failed", { status: response.status, guid });
@@ -665,7 +658,7 @@ async function findPlexMovie(config, media) {
       lookups.flatMap((r) => (r.status === "fulfilled" && Array.isArray(r.value) ? r.value : [])),
     );
     if (matchedMovies.length) {
-      console.log("Plex movie lookup matched item", { ratingKey: matchedMovies[0].ratingKey, ratingKeys: matchedMovies.map((m) => m.ratingKey) });
+      if (isVerboseLogging()) console.log("Plex movie lookup matched item", { ratingKey: matchedMovies[0].ratingKey, ratingKeys: matchedMovies.map((m) => m.ratingKey) });
       return packPlexMatchItems(matchedMovies);
     }
   }
@@ -870,10 +863,6 @@ async function findPlexEpisodeItems(config, media) {
   }
 
   return [];
-}
-
-async function findPlexEpisode(config, media) {
-  return (await findPlexEpisodeItems(config, media))[0];
 }
 
 async function findPlexItemUncached(config, media) {
@@ -1931,8 +1920,6 @@ export async function fetchPlexContinueWatchingItems(config, { limit = 0, onNati
   }
   return fetchPlexResumableItems(config, { limit });
 }
-
-export const fetchPlexContinueWatching = fetchPlexContinueWatchingItems;
 
 // ---------------------------------------------------------------------------
 // Personal ratings

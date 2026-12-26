@@ -156,11 +156,6 @@ function actualWatchCount(entry = {}) {
   return historyCount || (entry.watched_at ? 1 : 0);
 }
 
-function actualWatchText(entry = {}) {
-  const count = actualWatchCount(entry);
-  return count > 1 ? ` · ${count} actual watches` : "";
-}
-
 function actualWatchLabel(entry = {}) {
   const count = actualWatchCount(entry);
   if (count <= 1) return "";
@@ -236,54 +231,6 @@ export function mergeDashboardHistoryEntries(entries = []) {
 
 function historySourceBadges(entry = {}, options = {}) {
   return platformSourceValues(entry).map((source) => sourceBadgeHtml(source, options)).join(" ") || "None";
-}
-
-export function renderHistoryCard(entry) {
-  if (entry.isPartWatched || entry.part_watched) {
-    return renderDashboardHistoryPageCard(entry, { partWatched: true });
-  }
-
-  const isEpisode = entry.media_type === "episode";
-
-  if (isEpisode) {
-    const showTitle = entry.show_title || showTitleFrom(entry.title);
-    const { epTitle } = resolveEpisodeTitle(entry);
-
-    const canonicalShowName = entry.show_title || showName(entry.title);
-    const href = tvShowHrefFromHistoryEntry(entry, canonicalShowName);
-    const episodePoster = entry.season_poster_url || entry.show_poster_url;
-    const posterEntry = episodePoster
-      ? { ...entry, poster_url: episodePoster, prefer_raw_poster: true, cache_only_artwork: true }
-      : { ...entry, cache_only_artwork: true };
-
-    return `
-      <a class="history-mini-card" data-history-id="${escapeAttribute(entry.id)}" href="${escapeAttribute(href)}">
-        <span class="history-mini-card-poster-wrapper">
-          ${posterMarkup(posterEntry, "history-mini-poster")}
-          ${posterOverflowMenu(entry, { showTitle, label: showTitle })}
-        </span>
-        <div class="history-mini-card-details">
-          <b class="history-mini-card-title" title="${escapeAttribute(showTitle)}">${escapeHtml(showTitle)}</b>
-          <span class="history-mini-card-sub history-card-episode-title" data-episode-title-key="${escapeAttribute(dashboardEpisodeTitleKey(entry))}" title="${escapeAttribute(epTitle)}">${escapeHtml(epTitle)}</span>
-          <span class="history-mini-card-sub">${escapeHtml(episodeCode(entry.season, entry.episode))} · ${formatDate(entry.watched_at)}${actualWatchText(entry)}</span>
-        </div>
-      </a>
-    `;
-  } else {
-    const href = entry.tmdb_id ? movieTmdbHref(entry.tmdb_id, entry.title) : movieHref(entry);
-    return `
-      <a class="history-mini-card" data-history-id="${escapeAttribute(entry.id)}" href="${escapeAttribute(href)}">
-        <span class="history-mini-card-poster-wrapper">
-          ${posterMarkup({ ...entry, cache_only_artwork: true }, "history-mini-poster")}
-          ${posterOverflowMenu(entry)}
-        </span>
-        <div class="history-mini-card-details">
-          <b class="history-mini-card-title" title="${escapeAttribute(entry.title)}">${escapeHtml(entry.title)}</b>
-          <span class="history-mini-card-sub">${formatDate(entry.watched_at)}${actualWatchText(entry)}</span>
-        </div>
-      </a>
-    `;
-  }
 }
 
 function tvShowHrefFromHistoryEntry(entry = {}, title = "") {

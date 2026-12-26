@@ -1,6 +1,8 @@
 import { runWithUserContext } from "./userContext.js";
 import { findUser, isAdminUserName, resolveActiveTenant } from "./tenancy.js";
 import { resolveAdminPrincipal } from "./auth.js";
+import { isDemoMode } from "./demoMode.js";
+import { isCompanionApiPath } from "./companion/paths.js";
 
 // In-process /u/<name>/api/* routing for single-process multi-user mode.
 // Rewrites the request path to /api/... and runs dispatch inside that user's
@@ -21,10 +23,18 @@ function apiPathFromTenantRequest(req) {
 export function createTenantApiHandler(dispatch) {
   return function handleTenantApi(req, res) {
     const rawTenant = req.params?.tenant;
+    const apiPath = apiPathFromTenantRequest(req);
+    // Companion requests are never identified by a cookie, so an administrator's
+    // cookie must not change the answer for a stopped user either.
+    const companion = isCompanionApiPath(apiPath);
+    if (companion && isDemoMode()) {
+      res.status(403).json({ error: "This action is disabled in the public demo", code: "DEMO_DISABLED", retryable: false });
+      return;
+    }
     if (!isAdminUserName(rawTenant)) {
       const user = findUser(rawTenant);
       if (user?.stopped && !user.disabled) {
-        const principal = resolveAdminPrincipal(req);
+        const principal = companion ? null : resolveAdminPrincipal(req);
         if (principal?.role === "admin") {
           res.status(503).json({ error: "This user's instance is stopped.", code: "INSTANCE_STOPPED" });
         } else {
@@ -39,7 +49,6 @@ export function createTenantApiHandler(dispatch) {
       return;
     }
 
-    const apiPath = apiPathFromTenantRequest(req);
     const search = (() => {
       const original = String(req.originalUrl || req.url || "");
       const index = original.indexOf("?");

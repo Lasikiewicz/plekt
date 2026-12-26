@@ -379,6 +379,14 @@ test("provider outcomes distinguish sent, already matching, skipped by policy, u
   ]);
 });
 
+test("a destination held back while a Plex user is moved is waiting, not unsupported", async () => {
+  const { providerOutcomeNotice } = await import("../public/modules/plex-history-policy.js");
+  const states = [{ target: "plex", status: "pending", detail: "Waiting: syncing is paused while a Plex user is moved" }];
+  assert.deepEqual(summarizeProviderOutcomes(states), [{ target: "plex", sent: 0, already_matching: 0, skipped_by_policy: 0, unsupported: 0, failed: 0, waiting: 1 }]);
+  assert.deepEqual(formatProviderOutcomeSummary(states), ["Plex: 1 waiting"]);
+  assert.equal(providerOutcomeNotice(summarizeProviderOutcomes(states)), " Plex waiting until syncing resumes.");
+});
+
 test("the browser merges per-batch provider outcomes and reports a policy skip in plain words", async () => {
   const { mergeProviderOutcomes, providerOutcomeNotice, plexHistoricalSyncEnabled } =
     await import("../public/modules/plex-history-policy.js");

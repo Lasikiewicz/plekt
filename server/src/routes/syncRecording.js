@@ -26,7 +26,7 @@ export async function recordSyncHistory(media = {}, summary = {}, action = "watc
   const targetStates = Array.isArray(summary.targetStates) ? summary.targetStates : [];
   const auditBase = {
     timestamp,
-    eventType: action === "progress" ? "sync_dispatch" : "sync_dispatch",
+    eventType: "sync_dispatch",
     action,
     mediaKey: mediaKeyFor(media),
     mediaType: media.type || media.mediaType || "unknown",

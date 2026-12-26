@@ -104,14 +104,6 @@ export function clearBulkReviewSelection({ clearDecisions = false } = {}) {
   if (clearDecisions) inlineDateItems.clear();
 }
 
-export function isBulkReviewBusy() {
-  return bulkBusy;
-}
-
-export function setBulkReviewBusy(busy) {
-  bulkBusy = Boolean(busy);
-}
-
 export function pruneBulkReviewSelection(reviews = []) {
   const list = (Array.isArray(reviews) ? reviews : []).filter(isBulkSelectableReview);
   const validIds = new Set(list.map((review) => String(review.id)));

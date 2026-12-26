@@ -130,6 +130,7 @@ test("a queue mutation followed by the automatic sync costs exactly one build", 
 // version poll, so the snapshot was stamped older than the data it held and the
 // auto-sync built it again about a second later.
 test("a write just before a build does not make the stored snapshot look out of date", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const lines = captureLog(t);
   getDataVersion();
   // What a database trigger does for a playstate write from the Emby echo.
@@ -141,7 +142,7 @@ test("a write just before a build does not make the stored snapshot look out of 
   };
   await getUpNextCacheSnapshot(build, { trigger: "mutation x", refresh: true });
   assert.equal(builds, 1);
-  await new Promise((resolve) => setTimeout(resolve, 650));
+  t.mock.timers.tick(650);
   const reader = await getUpNextCacheSnapshot(build, { trigger: "auto-sync before push" });
   assert.equal(builds, 1, "the reader after the poll window finds the snapshot current and builds nothing");
   assert.equal(reader.stale, false);

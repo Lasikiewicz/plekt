@@ -559,6 +559,118 @@ CREATE INDEX IF NOT EXISTS idx_left_out_titles_imdb ON left_out_titles(imdb_id);
 CREATE INDEX IF NOT EXISTS idx_left_out_titles_tmdb ON left_out_titles(tmdb_id);
 CREATE INDEX IF NOT EXISTS idx_left_out_titles_tvdb ON left_out_titles(tvdb_id);
 
+-- Plays read from a Plex managed profile, waiting to be moved. Never watch history. Belongs to one Plekt user by lasting ID.
+CREATE TABLE IF NOT EXISTS managed_profile_moves (
+  id TEXT PRIMARY KEY,
+  owner_user_id TEXT NOT NULL,
+  server_id TEXT NOT NULL,
+  account_id INTEGER NOT NULL,
+  profile_title TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL,                       -- reading, ready, failed, interrupted
+  reading_id TEXT NOT NULL DEFAULT '',        -- the read being saved now
+  complete_read_id TEXT NOT NULL DEFAULT '',  -- the last read that finished; the only one shown
+  counts_json TEXT NOT NULL DEFAULT '{}',
+  error TEXT NOT NULL DEFAULT '',
+  last_complete_read_at INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_managed_profile_moves_profile ON managed_profile_moves(owner_user_id, server_id, account_id);
+
+CREATE TABLE IF NOT EXISTS managed_profile_plays (
+  move_id TEXT NOT NULL,
+  read_id TEXT NOT NULL,
+  history_key TEXT NOT NULL,
+  rating_key TEXT NOT NULL DEFAULT '',
+  media_type TEXT NOT NULL,
+  title TEXT NOT NULL DEFAULT '',
+  show_title TEXT NOT NULL DEFAULT '',
+  season INTEGER,
+  episode INTEGER,
+  release_date TEXT NOT NULL DEFAULT '',
+  viewed_at INTEGER,
+  match_state TEXT NOT NULL,                  -- matched, deleted, changed, no_ids
+  imdb_id TEXT NOT NULL DEFAULT '',           -- the show's IDs for an episode
+  tmdb_id TEXT NOT NULL DEFAULT '',
+  tvdb_id TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (move_id, read_id, history_key)
+);
+CREATE INDEX IF NOT EXISTS idx_managed_profile_plays_viewed ON managed_profile_plays(move_id, read_id, viewed_at);
+
+-- One move's import: the approved preview, answers and result. Progress is the ledger below.
+CREATE TABLE IF NOT EXISTS managed_profile_runs (
+  move_id TEXT PRIMARY KEY,
+  status TEXT NOT NULL,                       -- importing, imported, stopped, finished, cancelled
+  revision TEXT NOT NULL DEFAULT '',          -- the preview the administrator approved
+  answers_json TEXT NOT NULL DEFAULT '{}',
+  backup_name TEXT NOT NULL DEFAULT '',
+  error TEXT NOT NULL DEFAULT '',
+  started_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  finished_at INTEGER
+);
+
+-- At most one row: this user's syncing is paused for a move. Never in a backup.
+CREATE TABLE IF NOT EXISTS managed_profile_pause (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  move_id TEXT NOT NULL,
+  state TEXT NOT NULL,                        -- on, draining (waiting changes are sent before anything else)
+  started_at INTEGER NOT NULL
+);
+
+-- Connections made by a move. Scheduled repair sends them nothing watched before ended_at.
+CREATE TABLE IF NOT EXISTS managed_profile_connections (
+  connection_id TEXT PRIMARY KEY,
+  move_id TEXT NOT NULL,
+  started_at INTEGER NOT NULL,
+  ended_at INTEGER
+);
+
+-- The new Plex account's sign-in for a move, kept away from every sync until the move starts. Never in a backup.
+CREATE TABLE IF NOT EXISTS managed_profile_accounts (
+  move_id TEXT PRIMARY KEY,
+  status TEXT NOT NULL,                       -- waiting, signed_in, confirmed, connected
+  secret_json TEXT NOT NULL DEFAULT '',       -- encrypted sign-in code and tokens; emptied once connected
+  account_id TEXT NOT NULL DEFAULT '',
+  username TEXT NOT NULL DEFAULT '',
+  server_json TEXT NOT NULL DEFAULT '{}',     -- verified name and addresses of the one chosen server
+  libraries_json TEXT NOT NULL DEFAULT '{}',  -- the confirmed library choice
+  servers_json TEXT NOT NULL DEFAULT '[]',    -- other media servers ticked for the older plays
+  connection_id TEXT NOT NULL DEFAULT '',
+  expires_at INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL
+);
+
+-- What happened to each title a move sent, per connection. The state read back is how Plekt knows its own marks again.
+CREATE TABLE IF NOT EXISTS managed_profile_sends (
+  connection_id TEXT NOT NULL,
+  item_key TEXT NOT NULL,                     -- Plex rating key, or the other server's row ID
+  move_id TEXT NOT NULL,
+  title TEXT NOT NULL DEFAULT '',
+  mark_state TEXT NOT NULL DEFAULT '',        -- '' (no mark wanted), sending, sent, already, part_watched, not_available, not_chosen, changed, unwatched, failed, held
+  position_state TEXT NOT NULL DEFAULT '',    -- '' (none), sending, sent, kept_newer, watched, too_late, not_available, unconfirmed
+  position_ms INTEGER NOT NULL DEFAULT 0,
+  detail TEXT NOT NULL DEFAULT '',
+  view_count INTEGER,
+  view_offset INTEGER,
+  last_viewed_at INTEGER,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (connection_id, item_key)
+);
+CREATE INDEX IF NOT EXISTS idx_managed_profile_sends_move ON managed_profile_sends(move_id);
+
+-- Plays already dealt with, so a repeat or a continued run adds nothing twice. Kept after the held plays are pruned.
+CREATE TABLE IF NOT EXISTS managed_profile_imported (
+  server_id TEXT NOT NULL,
+  account_id INTEGER NOT NULL,
+  history_key TEXT NOT NULL,
+  outcome TEXT NOT NULL,                      -- added, existing, review
+  watch_record_id TEXT NOT NULL DEFAULT '',
+  imported_at INTEGER NOT NULL,
+  PRIMARY KEY (server_id, account_id, history_key)
+);
+CREATE INDEX IF NOT EXISTS idx_managed_profile_imported_record ON managed_profile_imported(watch_record_id);
+
 CREATE TABLE IF NOT EXISTS settings (
   id TEXT PRIMARY KEY,
   data TEXT,              -- JSON
@@ -1669,3 +1781,107 @@ END;
 CREATE TRIGGER IF NOT EXISTS trg_rewatch_targets_cache_delete AFTER DELETE ON rewatch_targets BEGIN
   UPDATE cache_versions SET version=version+1, updated_at=CAST(unixepoch('subsec')*1000 AS INTEGER) WHERE id IN ('history', 'up_next');
 END;
+
+-- Plekt Companion browser extension. Kept in step with server/src/utils/companion/schema.js.
+CREATE TABLE IF NOT EXISTS companion_state (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  history_id TEXT NOT NULL,
+  changed_at INTEGER NOT NULL,
+  last_upload_at INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS companion_tokens (
+  id TEXT PRIMARY KEY,
+  label TEXT NOT NULL,
+  prefix TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  client_version TEXT NOT NULL DEFAULT '',
+  client_browser TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  last_used_at INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS companion_first_syncs (
+  service TEXT NOT NULL,
+  profile_id TEXT NOT NULL,
+  profile_name TEXT NOT NULL DEFAULT '',
+  state TEXT NOT NULL CHECK (state IN ('importing', 'finished', 'skipped')),
+  import_id TEXT,
+  token_id TEXT NOT NULL,
+  cutoff_at INTEGER NOT NULL,
+  started_at INTEGER NOT NULL,
+  finished_at INTEGER,
+  updated_at INTEGER NOT NULL,
+  backup_name TEXT,
+  PRIMARY KEY (service, profile_id),
+  CHECK (state <> 'importing' OR import_id IS NOT NULL)
+);
+
+CREATE TABLE IF NOT EXISTS companion_observations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  service TEXT NOT NULL,
+  profile_id TEXT NOT NULL,
+  service_item_id TEXT NOT NULL,
+  watched_at INTEGER NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('movie', 'episode')),
+  content_type TEXT NOT NULL CHECK (content_type IN ('main', 'trailer', 'other', 'unknown')),
+  title TEXT NOT NULL,
+  episode_title TEXT NOT NULL DEFAULT '',
+  season INTEGER,
+  episode INTEGER,
+  year INTEGER,
+  progress REAL,
+  service_finished INTEGER NOT NULL DEFAULT 0 CHECK (service_finished IN (0, 1)),
+  time_zone TEXT,
+  sync_class TEXT NOT NULL CHECK (sync_class IN ('first_sync', 'normal')),
+  status TEXT NOT NULL CHECK (status IN ('received', 'matching', 'matched', 'needs_review', 'recorded', 'duplicate', 'below_threshold', 'ignored', 'dismissed', 'failed')),
+  reasons TEXT NOT NULL DEFAULT '[]',
+  revision INTEGER NOT NULL DEFAULT 1,
+  match_json TEXT,
+  suggestions_json TEXT,
+  match_attempts INTEGER NOT NULL DEFAULT 0,
+  retry_at INTEGER,
+  approved_at INTEGER,
+  approved_watched_at INTEGER,
+  received_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  session_ms INTEGER,
+  approved_reasons TEXT,
+  match_rules INTEGER NOT NULL DEFAULT 1,
+  UNIQUE (service, profile_id, service_item_id, watched_at)
+);
+CREATE INDEX IF NOT EXISTS idx_companion_observations_status ON companion_observations(status, updated_at);
+
+CREATE TABLE IF NOT EXISTS companion_watch_links (
+  watch_record_id TEXT PRIMARY KEY,
+  observation_id INTEGER NOT NULL REFERENCES companion_observations(id) ON DELETE CASCADE,
+  relation TEXT NOT NULL CHECK (relation IN ('recorded', 'duplicate')),
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_companion_watch_links_observation ON companion_watch_links(observation_id);
+
+CREATE TABLE IF NOT EXISTS companion_matches (
+  id TEXT PRIMARY KEY,
+  service TEXT NOT NULL,
+  service_item_id TEXT NOT NULL,
+  media_json TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  UNIQUE (service, service_item_id)
+);
+
+CREATE TABLE IF NOT EXISTS companion_deletions (
+  id TEXT PRIMARY KEY,
+  media_type TEXT NOT NULL CHECK (media_type IN ('movie', 'episode')),
+  media_key TEXT NOT NULL,
+  title TEXT NOT NULL DEFAULT '',
+  show_title TEXT NOT NULL DEFAULT '',
+  season INTEGER,
+  episode INTEGER,
+  imdb_id TEXT,
+  tmdb_id TEXT,
+  tvdb_id TEXT,
+  deleted_at INTEGER NOT NULL,
+  watched_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_companion_deletions_media ON companion_deletions(media_key);

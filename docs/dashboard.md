@@ -233,12 +233,14 @@ Building the projection is synchronous work on the shared event loop, so its cos
 whole-process cost: while it runs, nothing else is served and no timer fires. That includes
 the "background" rebuild, which is background only in the sense that the request does not
 wait for its result. Resolving a candidate's playstate therefore normalizes the `playstate`
-table once per projection into an alias index (`buildPlaystateIndex` in `upNextService.js`)
+table once per projection into an alias index (`canonicalStateIndexSteps` in `upNextService.js`)
 rather than re-deriving an identity for every row on every lookup. Keep it that way: the
 per-row form ran tens of thousands of times per build, which on a library of a few thousand
 rows blocked the process for around a minute per rebuild - long enough to stall every HTTP
 request and to expire the 60-second scheduler lease, so the symptom presented as the whole
-app freezing rather than as a slow rail.
+app freezing rather than as a slow rail. The table itself is read in short pages
+(`playstateSnapshot.js`), with rows changed meanwhile read again at the end, and the workers
+that resolve shows share one pause (`createLoopPause`) and resume in separate event loop turns.
 
 For the same reason the local-fallback pass reads the episode table once for the whole pass.
 `queryShowDetail` reads and dedupes every tracked episode row before narrowing to the show

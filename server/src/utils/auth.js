@@ -12,7 +12,6 @@ import {
   verifyPassword,
   verifyRootAdminPassword,
   verifyRootAdminUsername,
-  verifyUsername,
 } from "../appConfig.js";
 import { claimAccount } from "./onboardingStore.js";
 import { adminDb, writeAuditLog } from "../db.js";
@@ -480,11 +479,15 @@ export async function handleRevokeAllSessions(req, res) {
   if (req.method !== "POST") return sendJson(res, { error: "Method not allowed" }, 405);
   const principal = await requireAdmin(req, res);
   if (!principal) return;
-  if (principal.role === USER_ROLE) {
+  // A promoted administrator on their own data signs out only their own account, like any added user.
+  const ownPromotedAccount = isNonAdminTenantContext(DATA_DIR)
+    && normalizeUserName(getActiveUserName()) === normalizeUserName(principal.loginUsername)
+    && findUser(principal.loginUsername, DATA_DIR)?.role === ADMINISTRATOR_ROLE;
+  if (principal.role === USER_ROLE || ownPromotedAccount) {
     signOutUser({ dataDir: DATA_DIR, name: principal.loginUsername });
     writeAuditLog("sessions.revoked", { ip: req.ip || req.socket?.remoteAddress, detail: { username: principal.loginUsername } });
     await sleep(5);
-    setSessionCookie(res, principal.loginUsername, { role: USER_ROLE, activeUser: principal.loginUsername });
+    setSessionCookie(res, principal.loginUsername, { role: principal.role, activeUser: principal.loginUsername });
     return sendJson(res, { ok: true, message: "All other sessions have been revoked." });
   }
   if (isNonAdminTenantContext(DATA_DIR)) {

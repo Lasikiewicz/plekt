@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { makeTempDataDir } from "./helpers.js";
+import { makeTempDataDir, setTestEnv } from "./helpers.js";
 
 const dataDir = makeTempDataDir("plekt-plex-ownership-");
-process.env.PLEKT_CREDENTIAL_KEY = "33".repeat(32);
+setTestEnv({ PLEKT_CREDENTIAL_KEY: "33".repeat(32) });
 const { db } = await import("../server/src/db.js");
 const repo = await import("../server/src/utils/mediaConnectionRepo.js");
 const manager = await import("../server/src/utils/plexTokenManager.js");

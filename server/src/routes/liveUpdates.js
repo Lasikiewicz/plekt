@@ -1,4 +1,4 @@
-import { getDataVersion, getProgressVersion, getDiscoverVersion, getUpNextVersion, latestLiveChangeId, liveChangesSince } from "../db.js";
+import { db, getDataVersion, latestLiveChangeId, liveChangesSince } from "../db.js";
 import { requireAdmin, resolveAdminPrincipal } from "../utils/auth.js";
 import { methodNotAllowed } from "../utils/http.js";
 import {
@@ -13,16 +13,25 @@ import { trackerWriteAttentionItems } from "../utils/trackerWriteIntents.js";
 import { simklObservationAttentionItems } from "../utils/trackers/simklObservations.js";
 import { getBackgroundJobLogs, getLatestBackgroundJob } from "../utils/backgroundJobs.js";
 import { getActiveMediaForceSyncActivity, getMediaForceSyncActivity } from "../utils/mediaForceSyncActivity.js";
+import { getActiveDataDir } from "../utils/userContext.js";
 
 const POLL_MS = 250;
 const HEARTBEAT_MS = 15_000;
+const STATUS_REFRESH_MS = 1_000;
+const selectVersions = db.prepare(`SELECT
+  coalesce(max(CASE id WHEN 'history' THEN version END), 1) AS historyVersion,
+  coalesce(max(CASE id WHEN 'progress' THEN version END), 1) AS progressVersion,
+  coalesce(max(CASE id WHEN 'discover' THEN version END), 1) AS discoverVersion,
+  coalesce(max(CASE id WHEN 'up_next' THEN version END), 1) AS upNextVersion,
+  total_changes() AS localRevision, data_version AS remoteRevision
+  FROM cache_versions CROSS JOIN pragma_data_version`);
+const broadcasters = new Map();
 
 function writeEvent(res, payload) {
   res.write(`data: ${JSON.stringify(payload)}\n\n`);
 }
 
-function onboardingImportIsActive() {
-  const onboarding = getOnboardingState();
+function onboardingImportIsActive(onboarding) {
   const serverImports = Object.values(onboarding.backgroundImports?.servers || {});
   const imports = [...serverImports, ...Object.values(onboarding.backgroundImports?.trackers || {})];
   return imports.some((entry) => entry?.status === "importing" && entry?.enabled !== false);
@@ -97,8 +106,7 @@ function initialSyncOperationDetails(operation) {
 // The original progress counter tracks outbound dispatch bursts. Initial
 // library imports and the scheduled library scan can be doing real work while
 // that counter is empty, so the dashboard needs the broader operation state as
-// well. Keep this snapshot read-only and sourced from the same shared stores as
-// the existing SSE progress so split web/worker deployments agree.
+// well. Read the shared stores so split web/worker deployments agree.
 async function loadSyncStatus() {
   const [progress, runtime] = await Promise.all([
     loadBackgroundSyncProgress(),
@@ -109,10 +117,11 @@ async function loadSyncStatus() {
   const completed = Number(progress.completed) || 0;
   const dispatchActive = total > 0 && completed < total;
   const operation = syncOperationIsFresh(runtime) ? activeSyncOperation(runtime) : null;
-  const importing = onboardingImportIsActive();
+  const onboarding = getOnboardingState();
+  const importing = onboardingImportIsActive(onboarding);
   const startupScanActive = runtime.startupScanActive === true;
   const active = retryAll?.active || importing || startupScanActive || Boolean(operation) || dispatchActive;
-  const attention = syncAttentionState({ ...runtime, trackerWriteAttention: [...trackerWriteAttentionItems(), ...simklObservationAttentionItems()] }, getOnboardingState());
+  const attention = syncAttentionState({ ...runtime, trackerWriteAttention: [...trackerWriteAttentionItems(), ...simklObservationAttentionItems()] }, onboarding);
   const initialSync = initialSyncOperationDetails(operation);
   return {
     total: retryAll ? retryAll.total : total,
@@ -166,13 +175,18 @@ function readLiveChangesSince(cursor) {
   // signal for each media key; the item endpoint then reads the authoritative
   // current projection once.
   const latestByTarget = new Map();
+  // A row naming no item means a whole table was replaced (bulkHistoryWrite.js).
+  let everything = false;
   for (const row of rows) {
     const target = row.media_key
       ? `key:${row.media_key}`
       : row.record_id
         ? `record:${row.record_id}`
         : "";
-    if (!target) continue;
+    if (!target) {
+      everything = true;
+      continue;
+    }
     latestByTarget.set(target, {
       changeId: Number(row.id) || 0,
       sourceTable: row.source_table || "",
@@ -187,157 +201,147 @@ function readLiveChangesSince(cursor) {
       createdAt: Number(row.created_at) || 0,
     });
   }
-  return { changes: [...latestByTarget.values()], cursor: nextCursor };
+  return { changes: [...latestByTarget.values()], cursor: nextCursor, everything };
 }
 
-// Streams shared SQLite cache versions rather than relying on an in-process
-// event emitter. This keeps browser updates working when Plembfin's web and
-// scheduler roles run in separate processes.
-// What an open page needs to be told about. Broader than the derived-cache
-// generation on purpose: resume-position writes no longer invalidate any
-// history-derived cache, but a page showing a progress bar still has to see
-// them, so both generations are combined here.
-function clientFacingVersion() {
-  // A sum, not a dotted pair: the client parses this with Number(), where
-  // "5.10" and "5.1" collapse to the same value. Both generations only ever
-  // increase, so the sum advances on every bump of either.
-  return getDataVersion() + getProgressVersion();
+// A single SQLite poll per tenant keeps split web/worker deployments in sync.
+// Stream cursors and authentication still belong to individual connections.
+function startBroadcaster() {
+  const subscribers = new Set();
+  let pendingSnapshot;
+  let cachedStatus;
+  let timer;
+
+  async function readSnapshot() {
+    const { historyVersion, progressVersion, discoverVersion, upNextVersion, localRevision, remoteRevision } = selectVersions.get();
+    const now = Date.now();
+    // Active operations can also update file-backed activity lines between
+    // database writes. Idle streams need a periodic refresh for time-based expiry.
+    if (!cachedStatus || cachedStatus.status.active || cachedStatus.localRevision !== localRevision || cachedStatus.remoteRevision !== remoteRevision || now >= cachedStatus.refreshAt) {
+      const status = await loadSyncStatus();
+      const fields = syncEventFields(status);
+      cachedStatus = { status, fields, syncKey: JSON.stringify(fields), localRevision, remoteRevision, refreshAt: now + STATUS_REFRESH_MS };
+    }
+    const version = getDataVersion({ observedVersion: historyVersion }) + progressVersion;
+    return { version, discoverVersion, upNextVersion, ...cachedStatus };
+  }
+
+  function snapshot() {
+    pendingSnapshot ??= readSnapshot().finally(() => { pendingSnapshot = null; });
+    return pendingSnapshot;
+  }
+
+  async function poll() {
+    try {
+      const state = await snapshot();
+      const journalByCursor = new Map();
+      function changesSince(cursor) {
+        if (!journalByCursor.has(cursor)) journalByCursor.set(cursor, readLiveChangesSince(cursor));
+        return journalByCursor.get(cursor);
+      }
+      for (const publish of subscribers) {
+        try { publish(state, changesSince); } catch { /* a disconnected stream must not interrupt other tabs */ }
+      }
+    } catch { /* retry the shared read on the next tick */ }
+  }
+
+  return {
+    snapshot,
+    subscribe(publish) {
+      subscribers.add(publish);
+      if (!timer) {
+        timer = setInterval(() => { if (!pendingSnapshot) void poll(); }, POLL_MS);
+        timer.unref?.();
+      }
+    },
+    unsubscribe(publish) {
+      subscribers.delete(publish);
+      if (subscribers.size) return false;
+      clearInterval(timer);
+      timer = null;
+      return true;
+    },
+  };
 }
 
 export async function handleLiveUpdates(req, res) {
   if (req.method !== "GET") return methodNotAllowed(res);
   if (!(await requireAdmin(req, res))) return;
 
-  // Send a complete progress snapshot in `ready`, before the browser is
-  // allowed to react to a version change. This matters on reconnect: the tab
-  // still holds its previous sync-busy flag until this new stream corrects it.
-  let lastChangeId = latestLiveChangeId();
-  const initialSyncStatus = await loadSyncStatus();
-  const initialVersion = clientFacingVersion();
-  const initialDiscoverVersion = getDiscoverVersion();
-  const initialUpNextVersion = getUpNextVersion();
+  const tenant = getActiveDataDir();
+  if (!broadcasters.has(tenant)) broadcasters.set(tenant, startBroadcaster());
+  const broadcaster = broadcasters.get(tenant);
 
-  res.status(200).set({
-    "Content-Type": "text/event-stream; charset=utf-8",
-    "Cache-Control": "no-cache, no-transform",
-    Connection: "keep-alive",
-    "X-Accel-Buffering": "no",
-  });
-  res.flushHeaders?.();
+  function remove() {
+    if (broadcaster.unsubscribe(publish) && broadcasters.get(tenant) === broadcaster) broadcasters.delete(tenant);
+  }
+  function closeStream() {
+    remove();
+    if (!res.writableEnded && !res.destroyed) res.end();
+  }
 
-  let lastVersion = initialVersion;
-  let lastDiscoverVersion = initialDiscoverVersion;
-  let lastUpNextVersion = initialUpNextVersion;
-  let lastWriteAt = Date.now();
-  let lastSyncStatus = initialSyncStatus;
-  let pollInFlight = false;
-  writeEvent(res, {
-    type: "ready",
-    version: lastVersion,
-    discoverVersion: lastDiscoverVersion,
-    upNextVersion: lastUpNextVersion,
-    ...syncEventFields(initialSyncStatus),
-  });
+  // Keep a newly joining stream registered while it waits on a shared
+  // snapshot so the last existing tab cannot retire its broadcaster.
+  broadcaster.subscribe(publish);
+  req.once("close", remove);
+  res.once("close", remove);
+  let ready = false;
+  let lastState;
+  let lastChangeId;
+  let lastWriteAt;
 
-  // Single poll loop: checks both history version and sync-progress every
-  // POLL_MS in one pass. When a version bump is detected, the current
-  // sync-progress is piggy-backed onto the history-version event (as
-  // syncTotal/syncCompleted) so the client can update its sync-busy flag
-  // *before* deciding whether to queue a dashboard refresh — closing the
-  // race where a version bump fired a refresh before the sync-progress
-  // poll interval had a chance to catch up.
-  const closeStream = () => {
-    clearInterval(timer);
-    if (!res.writableEnded && !res.destroyed) {
-      try { res.end(); } catch { /* already closed */ }
+  function publish(state, changesSince) {
+    if (res.writableEnded || res.destroyed) return remove();
+    if (!ready) return;
+    if (!resolveAdminPrincipal(req)) return closeStream();
+    if (res.writableNeedDrain) return;
+
+    const { version, discoverVersion, upNextVersion, status, fields } = state;
+    const syncChanged = state.syncKey !== lastState.syncKey;
+    let payload;
+    if (version !== lastState.version) {
+      const liveChanges = changesSince(lastChangeId);
+      lastChangeId = liveChanges.cursor;
+      // The client uses the current sync-busy flag before refreshing history.
+      payload = { type: "history-version", version, discoverVersion, upNextVersion, changes: liveChanges.changes, everything: liveChanges.everything, ...fields };
+    } else if (discoverVersion !== lastState.discoverVersion) {
+      payload = { type: "discover-version", discoverVersion, ...fields };
+    } else if (upNextVersion !== lastState.upNextVersion) {
+      payload = { type: "up-next-version", upNextVersion, ...fields };
+    } else if (syncChanged) {
+      payload = { type: "sync-progress", total: status.total, completed: status.completed, active: status.active, label: status.label, ...fields };
     }
-  };
+    // Discover events do not carry the Up Next version. Leave it outstanding
+    // for the next poll when both change together without a history event.
+    lastState = payload?.type === "discover-version" ? { ...state, upNextVersion: lastState.upNextVersion } : state;
 
-  const timer = setInterval(() => {
-    if (res.writableEnded || res.destroyed || pollInFlight) return;
-    if (!resolveAdminPrincipal(req)) {
-      closeStream();
-      return;
+    if (payload) {
+      writeEvent(res, payload);
+      lastWriteAt = Date.now();
+    } else if (Date.now() - lastWriteAt >= HEARTBEAT_MS) {
+      res.write(": heartbeat\n\n");
+      lastWriteAt = Date.now();
     }
-    pollInFlight = true;
-    loadSyncStatus()
-      .then((syncStatus) => {
-        if (res.writableEnded || res.destroyed) return;
-        if (!resolveAdminPrincipal(req)) {
-          closeStream();
-          return;
-        }
+  }
 
-        // --- Sync progress ---
-        const syncProgressChanged =
-          syncStatus.total !== lastSyncStatus.total
-          || syncStatus.completed !== lastSyncStatus.completed
-          || syncStatus.active !== lastSyncStatus.active
-          || syncStatus.label !== lastSyncStatus.label
-          || syncStatus.currentItemLabel !== lastSyncStatus.currentItemLabel
-          || syncStatus.operationTitle !== lastSyncStatus.operationTitle
-          || syncStatus.operationDetail !== lastSyncStatus.operationDetail
-          || syncStatus.targetPath !== lastSyncStatus.targetPath
-          || syncStatus.targetLabel !== lastSyncStatus.targetLabel
-          || syncStatus.attentionCount !== lastSyncStatus.attentionCount
-          || syncStatus.attentionStatus !== lastSyncStatus.attentionStatus;
-        if (syncProgressChanged) lastSyncStatus = syncStatus;
-
-        // --- History version ---
-        const version = clientFacingVersion();
-        const discoverVersion = getDiscoverVersion();
-        const upNextVersion = getUpNextVersion();
-        const discoverVersionChanged = discoverVersion !== lastDiscoverVersion;
-        if (discoverVersionChanged) lastDiscoverVersion = discoverVersion;
-        if (version !== lastVersion) {
-          lastVersion = version;
-          lastUpNextVersion = upNextVersion;
-          lastWriteAt = Date.now();
-          const liveChanges = readLiveChangesSince(lastChangeId);
-          lastChangeId = Math.max(lastChangeId, liveChanges.cursor);
-          // Include current sync state so the client knows whether a background
-          // sync is active before it decides to act on the version change.
-          writeEvent(res, { type: "history-version", version, discoverVersion, upNextVersion, changes: liveChanges.changes, ...syncEventFields(syncStatus) });
-          return;
-        }
-
-        if (discoverVersionChanged) {
-          lastWriteAt = Date.now();
-          writeEvent(res, { type: "discover-version", discoverVersion, ...syncEventFields(syncStatus) });
-          return;
-        }
-
-        if (upNextVersion !== lastUpNextVersion) {
-          lastUpNextVersion = upNextVersion;
-          lastWriteAt = Date.now();
-          writeEvent(res, { type: "up-next-version", upNextVersion, ...syncEventFields(syncStatus) });
-          return;
-        }
-
-        // No version bump — emit a sync-progress-only update if progress changed.
-        if (syncProgressChanged) {
-          writeEvent(res, {
-            type: "sync-progress",
-            total: syncStatus.total,
-            completed: syncStatus.completed,
-            active: syncStatus.active,
-            label: syncStatus.label,
-            ...syncEventFields(syncStatus),
-          });
-          return;
-        }
-
-        if (Date.now() - lastWriteAt >= HEARTBEAT_MS) {
-          lastWriteAt = Date.now();
-          res.write(": heartbeat\n\n");
-        }
-      })
-      .catch(() => null)
-      .finally(() => { pollInFlight = false; });
-  }, POLL_MS);
-  timer.unref?.();
-
-  const close = () => clearInterval(timer);
-  req.once("close", close);
-  res.once("close", close);
+  try {
+    lastChangeId = latestLiveChangeId();
+    lastState = await broadcaster.snapshot();
+    if (res.writableEnded || res.destroyed) return remove();
+    if (!(await requireAdmin(req, res))) return remove();
+    res.status(200).set({
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+    });
+    res.flushHeaders?.();
+    const { version, discoverVersion, upNextVersion, fields } = lastState;
+    writeEvent(res, { type: "ready", version, discoverVersion, upNextVersion, ...fields });
+    lastWriteAt = Date.now();
+    ready = true;
+  } catch (error) {
+    remove();
+    throw error;
+  }
 }

@@ -950,6 +950,83 @@ html.light-mode .remote-restore-group {
   min-width: 0;
 }
 
+/* Move a managed profile (managed-move-view.js). */
+.managed-move-body > .message { margin: 0; }
+
+html.light-mode .settings-pane .managed-move-body > .message[data-tone="warning"] { color: #b45309 !important; }
+
+.managed-move-lead {
+  margin: 0;
+  color: var(--text);
+  font-size: 0.95rem;
+  font-weight: 600;
+  outline: none;
+}
+
+.managed-move-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-3);
+}
+
+.setup-row.managed-move-row { grid-template-columns: minmax(0, 1fr) auto; }
+
+.managed-move-row small {
+  color: var(--muted);
+  font-size: 0.78rem;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.managed-move-list,
+.managed-move-questions {
+  max-height: 24rem;
+  overflow-y: auto;
+}
+
+.managed-move-questions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.managed-move-questions .setup-summary { flex: none; }
+
+.managed-move-ticks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+
+.settings-pane .managed-move-body .checkbox-label input[type="checkbox"] {
+  flex: none;
+  width: 46px;
+  min-width: 46px;
+}
+
+.settings-pane .managed-move-body .user-options-footer.managed-move-answers { justify-content: flex-start; }
+
+/* As in Full Sync: the one next step carries the accent. */
+.settings-pane .managed-move-body .button-primary:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent), transparent 35%) !important;
+  color: var(--soft) !important;
+}
+
+.settings-pane .managed-move-body .button-primary:not(:disabled):hover,
+.settings-pane .managed-move-body .button-ghost.is-chosen {
+  border-color: var(--accent) !important;
+  color: var(--accent) !important;
+}
+
+@media (max-width: 760px) {
+  .setup-row.managed-move-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+
+  .managed-move-row small { text-align: left; }
+}
+
 .setup-group {
   display: flex;
   flex-direction: column;

@@ -510,11 +510,6 @@ export async function loadConnectionLibraries(targetKey, { force = false } = {})
   }
 }
 
-export async function loadProviderLibraries(provider, options = {}) {
-  if (!PROVIDERS.includes(provider)) return;
-  return loadConnectionLibraries(provider, options);
-}
-
 async function saveTargetLibraries(targetKey) {
   const key = String(targetKey || "").trim();
   if (!key || busyTargets.has(key)) return;

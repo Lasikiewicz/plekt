@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -22,6 +22,31 @@ function run(command, args, options = {}) {
   const result = spawnSync(command, args, { cwd: root, stdio: "inherit", ...options });
   if (result.error) throw result.error;
   if (result.status !== 0) process.exit(result.status || 1);
+}
+
+async function checkSyntax(files) {
+  let nextFile = 0;
+  let failure;
+  async function worker() {
+    while (!failure && nextFile < files.length) {
+      const file = files[nextFile++];
+      const result = await new Promise((resolve) => {
+        const child = spawn(process.execPath, ["--check", file], { cwd: root, stdio: "inherit" });
+        child.once("error", (error) => resolve({ error }));
+        child.once("close", (status, signal) => resolve({ status, signal }));
+      });
+      if (result.status !== 0) failure ??= { file, ...result };
+    }
+  }
+
+  // Leave room for other work on developer machines and shared CI runners.
+  const workers = Math.min(4, os.availableParallelism(), files.length);
+  await Promise.all(Array.from({ length: workers }, worker));
+  if (failure) {
+    const detail = failure.error?.message || failure.signal;
+    console.error(`Syntax check failed for ${failure.file}${detail ? ` (${detail})` : ""}.`);
+    process.exit(failure.status || 1);
+  }
 }
 
 const REGEX_PREV_KEYWORDS = new Set([
@@ -291,7 +316,9 @@ export function hasRequiredAuthGuard(strippedBody) {
   return (
     /\bawait\s+requireAdmin\s*\(/.test(strippedBody) ||
     /\bawait\s+requireInstallAdmin\s*\(/.test(strippedBody) ||
-    /\bverifyWebhookToken\s*\(/.test(strippedBody)
+    /\bverifyWebhookToken\s*\(/.test(strippedBody) ||
+    // Throws for a missing, unknown or revoked Companion token (routes/companion.js).
+    /\brequireCompanionToken\s*\(/.test(strippedBody)
   );
 }
 
@@ -438,7 +465,7 @@ function checkRoutedHandlersAuthenticate() {
     if (offenders.length) {
       console.error("Routed handlers without an auth guard found:");
       for (const offender of offenders) console.error(`  ${offender}`);
-      console.error("Add await requireAdmin(), await requireInstallAdmin(), verifyWebhookToken(), or document the handler in the public whitelist.");
+      console.error("Add await requireAdmin(), await requireInstallAdmin(), verifyWebhookToken(), requireCompanionToken(), or document the handler in the public whitelist.");
     }
     if (directOffenders.length) {
       console.error("Direct Express routes in server/server.js outside the explicit whitelist:");
@@ -448,17 +475,40 @@ function checkRoutedHandlersAuthenticate() {
   }
 }
 
-function main() {
-  for (const file of sourceRoots.flatMap(javascriptFiles)) {
-    run(process.execPath, ["--check", file]);
-  }
+function measureBuild() {
+  const started = performance.now();
+  const stages = [];
+  // The synchronous gates can exit immediately. Report even when a gate stops the build.
+  process.once("exit", (code) => {
+    const finished = performance.now();
+    const lines = stages.map(({ name, at }, index) => {
+      const end = stages[index + 1]?.at ?? finished;
+      const failed = code !== 0 && index === stages.length - 1 ? " (failed)" : "";
+      return `  ${name}: ${((end - at) / 1000).toFixed(2)}s${failed}`;
+    });
+    const status = code === 0 ? "passed" : `failed, exit ${code}`;
+    const total = ((finished - started) / 1000).toFixed(2);
+    fs.writeSync(process.stdout.fd, `\nBuild timings (${status})\n${lines.join("\n")}\n  Total: ${total}s\n`);
+  });
+  return (name) => stages.push({ name, at: performance.now() });
+}
 
+async function main() {
+  const begin = measureBuild();
+  begin("JavaScript syntax");
+  await checkSyntax(sourceRoots.flatMap(javascriptFiles));
+
+  begin("Documentation");
   run(process.execPath, ["scripts/docs-check.js"]);
+  begin("Asset versions");
   run(process.execPath, ["scripts/asset-versions.js"]);
+  begin("Compatibility names");
   run(process.execPath, ["scripts/rebrand-name-check.js"]);
 
+  begin("Tests");
   run(process.execPath, ["scripts/run-tests.js"]);
 
+  begin("JSON and server guards");
   for (const file of ["package.json", "package-lock.json", "changelog.json"]) {
     JSON.parse(fs.readFileSync(path.join(root, file), "utf8"));
   }
@@ -482,6 +532,7 @@ function main() {
     }
   }
 
+  begin("Server startup");
   const temporaryData = fs.mkdtempSync(path.join(os.tmpdir(), "plembfin-build-check-"));
   try {
     run(process.execPath, ["server/server.js"], {
@@ -500,5 +551,8 @@ function main() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  main();
+  main().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
 }

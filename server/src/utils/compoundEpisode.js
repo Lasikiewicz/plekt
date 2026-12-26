@@ -1,4 +1,5 @@
 import { db, parseJson } from "../db.js";
+import { runInSlices, runToEnd } from "./eventLoop.js";
 import { trackerProviderForSource } from "./trackers/registry.js";
 
 // TV databases do not agree on how to number a two-part episode. One source
@@ -298,9 +299,20 @@ function descriptorScore(descriptor, detail) {
 
 // Build a map from metadata that explicitly says "part 1", "part 2", or
 // "parts one and two", or from season metadata matching (1) and (2) with the same name.
-export function buildCompoundEpisodeIndex(rows = [], { seasonEpisodesResolver = null } = {}) {
+export function buildCompoundEpisodeIndex(rows = [], options = {}) {
+  return runToEnd(compoundEpisodeIndexSteps(rows, options));
+}
+
+// The same index for a whole library, with the event loop free between slices.
+export function buildCompoundEpisodeIndexInSlices(rows = [], options = {}) {
+  return runInSlices(compoundEpisodeIndexSteps(rows, options));
+}
+
+function* compoundEpisodeIndexSteps(rows, { seasonEpisodesResolver = null } = {}) {
+  let steps = 0;
   const groups = new Map();
   for (const row of Array.isArray(rows) ? rows : []) {
+    if (++steps % 256 === 0) yield;
     if (String(row?.media_type || row?.mediaType || row?.type || "").toLowerCase() !== "episode") continue;
     const detail = rowDetails(row);
     if (!detail) continue;
@@ -311,6 +323,7 @@ export function buildCompoundEpisodeIndex(rows = [], { seasonEpisodesResolver = 
 
   const coordinateMap = new Map();
   for (const details of groups.values()) {
+    if (++steps % 256 === 0) yield;
     const descriptor = descriptorForGroup(details);
     if (!descriptor) continue;
     for (const detail of details) {
@@ -349,6 +362,7 @@ export function buildCompoundEpisodeIndex(rows = [], { seasonEpisodesResolver = 
   // from season metadata (tvdb_season_cache / tmdb_season_cache or seasonEpisodesResolver).
   const inspectedSeasons = new Set();
   for (const row of Array.isArray(rows) ? rows : []) {
+    if (++steps % 256 === 0) yield;
     if (String(row?.media_type || row?.mediaType || row?.type || "").toLowerCase() !== "episode") continue;
     const showKey = canonicalText(showTitleFrom(row));
     const coords = coordinatesFrom(row);

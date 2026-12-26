@@ -32,7 +32,6 @@ import { adjustPreviewFingerprint, assertWizardLease, getCurrentPreview, getWiza
 // their identify API (one agreeing candidate only). Nothing is written at plan time: the recheck reads the item and
 // Plekt's copy again, apply writes, and the readback compares the item's IDs with the approved IDs.
 
-export const PUSH_UNRESOLVED_REASONS = Object.freeze(["missing_item", "ambiguous_identity", "provider_limitation"]);
 export const PLEX_DATE_NOTE = "Plex cannot set a play date; the server recorded the time of the push.";
 // Shown on the preview, before anything is written.
 export const PUSH_IDS_KIND = "push_ids";

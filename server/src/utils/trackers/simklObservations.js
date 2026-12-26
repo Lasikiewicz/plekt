@@ -131,6 +131,10 @@ export function completeSimklObservation(connection, id) {
     .run(Date.now(), id, connection.id, connection.remoteUserId).changes === 1;
 }
 
+const selectObservationAttention = db.prepare(`SELECT o.* FROM tracker_observations o JOIN tracker_connections c ON c.provider=o.provider
+    AND c.id=o.connection_id AND c.remote_user_id=o.account_id WHERE o.provider='simkl' AND o.status='review'
+    AND o.attention_required=1 ORDER BY o.created_at`);
+
 export function simklObservationAttentionItems() {
   const reasons = {
     rating_watch_ambiguity: "A rating may have created this watch.",
@@ -140,9 +144,7 @@ export function simklObservationAttentionItems() {
     identity_mapping_required: "This item needs a verified media match.",
     unknown_watch_date: "Simkl did not provide a known watch date.",
   };
-  return db.prepare(`SELECT o.* FROM tracker_observations o JOIN tracker_connections c ON c.provider=o.provider
-    AND c.id=o.connection_id AND c.remote_user_id=o.account_id WHERE o.provider='simkl' AND o.status='review'
-    AND o.attention_required=1 ORDER BY o.created_at`).all().map((row) => {
+  return selectObservationAttention.all().map((row) => {
     const item = JSON.parse(row.observation_json);
     return { id: `simkl-observation-${row.id}`, kind: "tracker_observation_review", provider: "simkl", severity: "warning",
       title: `Simkl: ${item.media?.title || "Media observation"}`, source: "tracker_observation", status: "review",

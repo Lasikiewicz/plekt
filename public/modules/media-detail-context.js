@@ -242,24 +242,6 @@ function infoRecordPayload(record = {}) {
   };
 }
 
-function renderInfoRecordSummary(record, context) {
-  const telemetry = record.sync_dispatch_telemetry || record.syncDispatchTelemetry || "";
-  const hasRecord = hasWatchRecordData(record);
-  const status = hasRecord && telemetry ? syncStatus(record) : { label: "Not recorded" };
-  return `
-    <div class="media-info-history-record">
-      <div class="media-info-record-main">
-        <strong class="media-info-record-title">${escapeHtml(infoRecordTitle(record, context))}</strong>
-        <span class="media-info-record-meta">${escapeHtml(infoDate(record.watched_at))} · ${escapeHtml(infoValue(platformName(record.source), "Source unknown"))}</span>
-      </div>
-      <div class="media-info-record-state">
-        <span>${escapeHtml(hasRecord ? historyAction(record) : "Not recorded")}</span>
-        <span>${escapeHtml(status.label)}</span>
-      </div>
-    </div>
-  `;
-}
-
 function renderInfoWatchRecord(record, context, index) {
   const telemetry = record.sync_dispatch_telemetry || record.syncDispatchTelemetry || "";
   const provenance = provenanceForEntry(record);
@@ -512,82 +494,6 @@ function auditEventFieldEntries(event = {}) {
     ["Media key", event.mediaKey],
     ["Audit row created at", auditEventDate(event.createdAt)],
   ];
-}
-
-function renderLegacyInfoAuditTimeline(events = [], coverage = {}) {
-  const sourceValues = [...new Set(events.map((event) => platformName(event.source)).filter((value) => value && value !== "Unknown"))];
-  const targetValues = [...new Set(events.map((event) => platformName(event.target)).filter((value) => value && value !== "Unknown"))];
-  const deviceValues = [...new Set(events.map((event) => event.device).filter(Boolean))];
-  const userValues = [...new Set(events.map((event) => event.user).filter(Boolean))];
-  const sessionValues = [...new Set(events.map((event) => event.sessionId).filter(Boolean))];
-  const contextEntries = [
-    ["Recorded source", sourceValues.length ? sourceValues : "Not recorded"],
-    ["Push destinations", targetValues.length ? targetValues : "Not recorded"],
-    ["Playback device", deviceValues.length ? deviceValues : "Not recorded by source"],
-    ["Source user", userValues.length ? userValues : "Not recorded"],
-    ["Sessions", sessionValues.length || coverage.eventCount ? (sessionValues.length || "Not recorded") : "Not recorded"],
-  ];
-  const sortedEvents = [...events].sort((a, b) => Number(a.timestamp || 0) - Number(b.timestamp || 0) || Number(a.id || 0) - Number(b.id || 0));
-
-  return `
-    <section class="media-info-timeline-block">
-      <div class="media-info-subhead media-info-timeline-head">
-        <div>
-          <h3>Timeline</h3>
-        </div>
-        <b>${events.length} event${events.length === 1 ? "" : "s"}</b>
-      </div>
-      <div class="media-info-fields media-info-timeline-context">
-        ${contextEntries.map(([label, value]) => infoField(label, value)).join("")}
-      </div>
-      ${sortedEvents.length ? `
-        <ol class="media-info-timeline" aria-label="Media history timeline">
-          ${sortedEvents.map((event, index) => {
-            const targetItemIds = [event.itemId, ...(Array.isArray(event.payload?.itemIds) ? event.payload.itemIds : [])].filter(Boolean);
-            const metadata = [
-              event.source ? `From ${platformName(event.source)}` : "",
-              event.target ? `Target ${platformName(event.target)}` : "",
-              event.status ? `Status ${event.status}` : "",
-              event.device ? `Device ${event.device}` : "",
-              event.user ? `User ${event.user}` : "",
-              targetItemIds.length ? `Item${targetItemIds.length === 1 ? "" : "s"} ${targetItemIds.join(", ")}` : "",
-              event.sessionId ? `Session ${event.sessionId}` : "",
-              event.sourceTimestamp ? `Source time ${infoDate(event.sourceTimestamp)}` : "",
-              event.payload?.httpStatus ? `HTTP ${event.payload.httpStatus}` : "",
-            ].filter(Boolean);
-            const payloadText = auditEventPayloadText(event);
-            return `
-              <li class="media-info-timeline-event media-info-timeline-event--${escapeAttribute(String(event.status || "recorded").toLowerCase().replace(/[^a-z0-9_-]/g, "-"))}">
-                <span class="media-info-timeline-marker" aria-hidden="true">${index + 1}</span>
-                <div class="media-info-timeline-event-body">
-                  <div class="media-info-timeline-event-head">
-                    <div>
-                      <strong>${escapeHtml(auditEventLabel(event))}</strong>
-                      <span>${escapeHtml(auditEventTime(event))}</span>
-                    </div>
-                    ${event.phase || event.sourceEvent ? `<span class="media-info-timeline-kind">${escapeHtml([event.phase, event.sourceEvent].filter(Boolean).join(" · "))}</span>` : ""}
-                  </div>
-                  ${event.details ? `<p>${escapeHtml(event.details)}</p>` : ""}
-                  ${metadata.length ? `<div class="media-info-timeline-meta">${metadata.map((value) => `<span>${escapeHtml(value)}</span>`).join("")}</div>` : ""}
-                  ${payloadText !== "No additional payload was stored." ? `
-                    <details class="media-info-telemetry media-info-timeline-payload">
-                      <summary>Recorded event payload</summary>
-                      <pre>${escapeHtml(payloadText)}</pre>
-                    </details>
-                  ` : ""}
-                </div>
-              </li>
-            `;
-          }).join("")}
-        </ol>
-      ` : `
-        <div class="media-info-audit-empty">
-          <strong>No durable timeline events are recorded yet.</strong>
-          <span>New playback, history writes, and outbound syncs will appear here.</span>
-        </div>
-      `}
-    </section>
-  `;
 }
 
 function renderInfoAuditTimeline(events = [], coverage = {}) {

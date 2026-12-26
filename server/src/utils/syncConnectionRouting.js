@@ -1,5 +1,6 @@
 // Per-connection sync target routing, scope-key builders, and result summarization.
 // Keeps multi-server connection routing and key scoping out of syncOrchestrator.js.
+import { isOlderCompanionSource } from "./companion/sources.js";
 import { canReceiveState, canSendState } from "./syncRoles.js";
 import { MEDIA_PROVIDERS, listEffectiveServerConnections, providerSupportsWatchedSync } from "./connectionConfig.js";
 import { getProviderLibrarySelection } from "./librarySelection.js";
@@ -311,6 +312,7 @@ export function targetsForMedia(media = {}, config = {}, stateType = "watched") 
 
 export function canSourceSendState(config = {}, media = {}, stateType = "watched") {
   const source = cleanText(media?.source).toLowerCase();
+  if (isOlderCompanionSource(source)) return false;
   const sourceConnId = cleanText(
     media?.sourceConnectionId
       || media?.source_connection_id

@@ -13,6 +13,7 @@
 // crash before them leaves a pending row the dispatch sweep recovers.
 import crypto from "node:crypto";
 import { db } from "../db.js";
+import { COMPANION_SOURCE } from "./companion/sources.js";
 import { isAuthoritativeRestoreActive, loadMediaConfig } from "./configStore.js";
 import { createLoopStore } from "./loopStore.js";
 import {
@@ -30,7 +31,7 @@ import { syncMediaPlaystate } from "./syncOrchestrator.js";
 import { trackerProviderForSource } from "./trackers/registry.js";
 import { watchImportMode } from "./tuning.js";
 
-const COMPLETION_SOURCES = new Set(["plex", "emby", "jellyfin", "silo"]);
+const COMPLETION_SOURCES = new Set(["plex", "emby", "jellyfin", "silo", COMPANION_SOURCE]);
 const text = (value) => String(value ?? "").trim();
 const timeMs = (value) => {
   const parsed = typeof value === "number" ? value : Date.parse(text(value));

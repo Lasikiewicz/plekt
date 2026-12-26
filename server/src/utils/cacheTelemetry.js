@@ -113,7 +113,3 @@ export function resetCacheRebuildTelemetry() {
   recent.length = 0;
   startedAt = Date.now();
 }
-
-export function cacheRebuildDebugEnabled() {
-  return DEBUG_CACHE_REBUILDS;
-}

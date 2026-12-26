@@ -4,13 +4,11 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
 import { db } from "../db.js";
-import { MEDIA_DIR } from "../paths.js";
+import { MEDIA_DIR, DATA_DIR } from "../paths.js";
 import { fetchWithTimeout, normalizeHttpUrl } from "./outbound.js";
-import { listNonAdminUsers, multiUserEnabled } from "./tenancy.js";
+import { listNonAdminUsers, multiUserEnabled, tenantDataDir } from "./tenancy.js";
 import { getTenantDatabaseForUser } from "./tenantDatabase.js";
 import { runWithUserContext, usesSharedArtworkNaming } from "./userContext.js";
-import { tenantDataDir } from "./tenancy.js";
-import { DATA_DIR } from "../paths.js";
 
 const FAILED_RETRY_MS = 24 * 60 * 60 * 1000;
 const MISSING_RETRY_MS = 7 * 24 * 60 * 60 * 1000;

@@ -41,6 +41,8 @@ import {
   manualWatchReviewMedia,
   setManualWatchReviewStatus,
 } from "../utils/manualWatchReview.js";
+import { approveManagedImportReview } from "../utils/managedProfileReview.js";
+import { MANAGED_IMPORT_SOURCE } from "../utils/managedProfilePause.js";
 import { setupImportIsPlektOnly } from "../utils/initialSyncStore.js";
 import { recordWatchAuditEvent } from "../utils/watchAudit.js";
 import { resolveEpisodeSeriesItemId, withSeriesIdentity } from "../utils/seriesIdentity.js";
@@ -188,19 +190,6 @@ function reviewTelemetry(summary = {}, media = {}, mode = "now") {
       sourceEvent: provenance.event || "",
       targets: Array.isArray(summary.targetStates) ? summary.targetStates : [],
     },
-  };
-}
-
-function reviewMediaSummary(media = {}) {
-  return {
-    mediaKey: mediaKeyFor(media),
-    mediaType: media.type || media.media_type || "unknown",
-    title: media.title || "Unknown media",
-    showTitle: media.showTitle || media.show_title,
-    source: media.source || "unknown",
-    ids: media.ids || {},
-    season: media.season,
-    episode: media.episode,
   };
 }
 
@@ -359,8 +348,8 @@ async function dismissReview(review) {
   }
 
   // Before Continue in setup a dismissal only leaves the title out of Plekt. It never clears the server's watched mark.
-  if (setupImportIsPlektOnly()) {
-    const updated = setManualWatchReviewStatus(review.id, "dismissed", LEFT_OUT_IN_SETUP);
+  if (setupImportIsPlektOnly() || review.source === MANAGED_IMPORT_SOURCE) {
+    const updated = setManualWatchReviewStatus(review.id, "dismissed", review.source === MANAGED_IMPORT_SOURCE ? "Left out of Plekt" : LEFT_OUT_IN_SETUP);
     return { id: review.id, status: "dismissed", syncStatus: "settled", targetStates: [], review: updated };
   }
 
@@ -585,6 +574,7 @@ async function propagateApprovedReview(media, config, watchRecordId, review, mod
 async function approveReview(review, requestedMode = "", requestedWatchedAt = "", { deferSync = false } = {}) {
   // Wizard reviews import by verified IDs and coordinates only, never the title-tolerant path below.
   if (isWizardReview(review)) return approveWizardReview(review);
+  if (review.source === MANAGED_IMPORT_SOURCE) return approveManagedImportReview(review, requestedMode, requestedWatchedAt); // stays in Plekt only
   if (isRewatchReview(review)) return approveRewatchReview(review, requestedMode, requestedWatchedAt); // revalidated, Show rewatch Step 3
   if (isAuthoritativeRestoreActive()) {
     throw Object.assign(new Error("An authoritative watch-history restore is active; manual watch-state changes are paused until it completes."), { status: 409 });

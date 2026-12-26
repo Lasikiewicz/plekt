@@ -179,7 +179,7 @@ test("a user restores their own remote backup without touching the admin's data"
     fs.rmSync(realPath);
     const pulled = await pullRemoteBackupToLocal(destinationId, real.name);
     assert.ok(fs.existsSync(path.join(dataDir, "users", "alice", "backups", "watch-history", pulled.name)));
-    restoreWatchHistoryBackup(pulled.name, { mode: "replace", dryRun: false });
+    await restoreWatchHistoryBackup(pulled.name, { mode: "replace", dryRun: false });
     // Alice's own 20260101 file was pruned; the admin's file of that name is not hers.
     await assert.rejects(() => pullRemoteBackupToLocal(destinationId, "plekt-watch-history-20260101T000000Z.json.gz"), /not found/);
   });

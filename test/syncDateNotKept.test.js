@@ -1,11 +1,11 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { makeTempDataDir } from './helpers.js';
+import { makeTempDataDir, setTestEnv } from './helpers.js';
 import './domStubs.js';
 
 makeTempDataDir('plekt-date-not-kept-');
-process.env.PLEKT_DISABLE_METADATA_PREFETCH = '1';
+setTestEnv({ PLEKT_DISABLE_METADATA_PREFETCH: '1' });
 const { db } = await import('../server/src/db.js');
 const { insertWatchRecord, mediaToWatchRecord, upsertPlaystateForMedia } = await import('../server/src/utils/dataRepo.js');
 const { defaultProviderOps } = await import('../server/src/utils/syncWizardProviderOps.js');
@@ -18,6 +18,11 @@ const AT = '2021-05-17T20:30:00.000Z';
 let refuseDates = false;
 let played = false;
 const requests = [];
+test.beforeEach(() => {
+  refuseDates = false;
+  played = false;
+  requests.length = 0;
+});
 const server = http.createServer((req, res) => {
   const dated = /[?&]dateplayed=/i.test(req.url);
   if (req.method === 'POST' && /\/PlayedItems\//.test(req.url)) {

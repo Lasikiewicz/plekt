@@ -2,6 +2,7 @@ import { markPlexPlayed, markPlexUnplayed, setPlexProgress } from "./plexClient.
 import { markEmbyPlayed, markEmbyUnplayed, setEmbyProgress } from "./embyClient.js";
 import { markJellyfinPlayed, markJellyfinUnplayed, setJellyfinProgress } from "./jellyfinClient.js";
 import { markSiloPlayed, markSiloUnplayed, setSiloProgress } from "./siloWriteback.js";
+import { COMPANION_SOURCE } from "./companion/sources.js";
 import { watchedPlayedSyncEnabled } from "./syncFlags.js";
 import { minResumePositionMs, watchedThresholdPercent } from "./tuning.js";
 import { dispatchTrackerWatchState, primeTrackerWatchStateIntents } from "./trackerDispatcher.js";
@@ -35,7 +36,11 @@ import { brandEnv } from "./brandEnv.js";
 import { resolveOrderWatch } from "./episodeOrderWatch.js";
 import { isTrackerProvider, trackerProviderForSource } from "./trackers/registry.js";
 import { providerItemScopeKey } from "./providerItemIds.js";
+import { isVerboseLogging } from "./logVerbose.js";
 import { partitionRewatchWatchedTargets, rewatchWatchedPushBlock } from "./rewatchShield.js";
+import { isManagedMovePaused, managedMoveConnectionIds, pausedError } from "./managedProfilePause.js";
+import { managedMoveRestoreLimits } from "./managedProfileUnwatch.js";
+import { waitForStoppedTargets, waitingSummary } from "./managedProfileWaiting.js";
 import { LEFT_OUT_APPROVED_KEY, LEFT_OUT_TITLE_DETAIL, clearLeftOutTitle, leftOutTitleReason, partitionLeftOutTargets } from "./leftOutTitles.js";
 import {
   allSyncDestinationsDisabled,
@@ -932,6 +937,7 @@ async function includeTrackerDispatch(summary, media, state, lane = "sync", isCa
     const requested = new Set(media.syncTargets.map((target) => String(target).trim().toLowerCase()).filter(Boolean));
     if (![...requested].some(isTrackerProvider)) return summary;
   }
+  if (isManagedMovePaused()) return waitForStoppedTargets(summary, media, { includeTrackers: true });
   if (shouldSuppressPlexNotificationEpisodeUnwatch(summary, media, state)) {
     const detail = "Episode unwatch withheld from Trakt because no matching Emby or Jellyfin item was found";
     return {
@@ -963,7 +969,7 @@ async function includeTrackerDispatch(summary, media, state, lane = "sync", isCa
     policySkipped.length ? `${formatTargetList(policySkipped)} skipped by the historical sync policy` : "",
   ].filter(Boolean).join("; ");
   const onlyPending = !cancelled && !failures.length && !skipped.length && !successes.length && pending.length > 0;
-  return {
+  return waitForStoppedTargets({
     ...summary,
     targetStates,
     status: cancelled ? "cancelled" : failures.length ? (successes.length ? "partial" : "error") : skipped.length ? (successes.length ? "partial" : "skipped") : onlyPending ? "pending" : "success",
@@ -972,7 +978,7 @@ async function includeTrackerDispatch(summary, media, state, lane = "sync", isCa
       : cancelled ? `Synced to ${formatTargetList(successes)}; Trakt dispatch cancelled`
         : skipped.length ? `Synced to ${formatTargetList(successes)}; ${skipNotes}`
           : onlyPending ? `Queued for ${formatTargetList(pending)}` : `Successfully synced to ${formatTargetList(successes)}`,
-  };
+  }, media);
 }
 
 export async function syncMediaPlaystate(media, config, kv, {
@@ -996,7 +1002,7 @@ export async function syncMediaPlaystate(media, config, kv, {
     return { skipped: true, status: "skipped", details: "Invalid normalized media payload", results: [] };
   }
 
-  if (!trackerProviderForSource(media.source) && !["manual", "force_sync", "restore", "restore_replay", "trakt", "trakt_import", "tautulli_import", "netflix_import", "trakt_current"].includes(String(media.source || "").toLowerCase()) && !canSourceSendState(config, media, "watched")) {
+  if (!trackerProviderForSource(media.source) && !["manual", "force_sync", "restore", "restore_replay", "trakt", "trakt_import", "tautulli_import", "netflix_import", "managed_profile_import", "trakt_current", COMPANION_SOURCE].includes(String(media.source || "").toLowerCase()) && !canSourceSendState(config, media, "watched")) {
     return { skipped: true, status: "skipped", details: "Source is not allowed to send watched state", targetStates: [], results: [] };
   }
 
@@ -1016,7 +1022,9 @@ export async function syncMediaPlaystate(media, config, kv, {
   for (const target of rewatchPartition.allowed) {
     // An older watch found by scheduled sync, and a server left out of the first sync (recentWatchImport.js).
     if (media.leftOutConnectionIds?.includes(target.connectionId || `legacy:${target.provider}`)) {
-      policyStates.push({ ...target, decision: TARGET_DECISIONS.SKIPPED_BY_POLICY, detail: "Left out of the first sync, so older watches are not sent to it. Use Sync tools to fill them in." });
+      policyStates.push({ ...target, decision: TARGET_DECISIONS.SKIPPED_BY_POLICY, detail: managedMoveConnectionIds().includes(target.connectionId)
+        ? "Watched before this person's Plex move ended, so it is not sent by itself. Use Sync tools to fill it in."
+        : "Left out of the first sync, so older watches are not sent to it. Use Sync tools to fill them in." });
       continue;
     }
     const leftOutTitle = leftOutTitleReason(media, target);
@@ -1034,7 +1042,8 @@ export async function syncMediaPlaystate(media, config, kv, {
     if (policy.decision === TARGET_DECISIONS.SEND) targets.push(target);
     else policyStates.push({ ...target, decision: policy.decision, detail: policy.detail });
   }
-  if (checkAndClaimLoop(media, media.source, targets, kv)) {
+  const paused = isManagedMovePaused();
+  if (checkAndClaimLoop(media, media.source, paused ? [] : targets, kv)) {
     console.log("Sync playstate skipped: echo loop detected", { source: media.source, title: media.title });
     const sourceConnId = inboundTargetConnectionId(media, media.source);
     return {
@@ -1051,6 +1060,7 @@ export async function syncMediaPlaystate(media, config, kv, {
       results: [],
     };
   }
+  if (paused) return waitingSummary(media, targets, policyStates, { includeTrackers });
   // Deliberately still keyed on every destination being disabled, not on the
   // target list being empty: a policy skip that removed the last media-server
   // target must fall through to the tracker dispatch below. Turning historical
@@ -1086,6 +1096,7 @@ export async function syncMediaPlaystate(media, config, kv, {
         // Prime the echo ledger inside the same target lease and immediately
         // before its write. Plex can emit the played notification while the
         // request is still in flight.
+        if (isManagedMovePaused()) throw pausedError();
         await recordOutboundPlayedMarks(media, [target], kv);
         if (restoreBlocksSync(media) || await leaseShouldDefer()) {
           return { status: "deferred", deferred: true, detail: "A newer unwatched state took precedence" };
@@ -1103,9 +1114,9 @@ export async function syncMediaPlaystate(media, config, kv, {
     });
 
     const results = await Promise.allSettled(jobs);
-    let summary = summarizePlaystateResults(targets, results, policyStates);
+    let summary = waitForStoppedTargets(summarizePlaystateResults(targets, results, policyStates), media);
 
-    console.log("Sync playstate dispatch completed", {
+    if (isVerboseLogging()) console.log("Sync playstate dispatch completed", {
       source: media.source,
       title: media.title,
       status: summary.status,
@@ -1138,7 +1149,11 @@ export async function syncCanonicalPlaystate(media, config, kv, state = "watched
   trackDispatch = true,
   includeTrackers = true,
   catalogCache = null,
+  automatic = false, // Plekt noticed the difference itself; nobody asked for this send
 } = {}) {
+  const leftOut = automatic && !["unwatched", "unplayed"].includes(String(state).toLowerCase()) ? managedMoveRestoreLimits(media) : [];
+  if (!leftOut) return { skipped: true, status: "skipped", details: "Watched only as a moved Plex managed user, so it is not sent by itself", targetStates: [], results: [] };
+  if (leftOut.length) media = { ...media, leftOutConnectionIds: leftOut };
   const canonicalMedia = {
     ...media,
     source: "manual",
@@ -1218,7 +1233,8 @@ export async function syncMediaUnplayedPlaystate(media, config, kv, {
   media = await resolveOrderWatch(compoundEpisodeMediaForDispatch(providerItemsForMedia(media)), config, {stateType:"unwatched"});
   if (await shouldDefer?.()) return deferredDispatchSummary("A newer watched state took precedence before unplayed dispatch");
   const { allowed: targets, skipped: policyStates } = partitionLeftOutTargets(media, targetsForMedia(media, config, "unwatched"));
-  if (checkAndClaimLoop(media, media.source, targets, kv, "unplayed_loop")) {
+  const paused = isManagedMovePaused();
+  if (checkAndClaimLoop(media, media.source, paused ? [] : targets, kv, "unplayed_loop")) {
     const sourceConnId = inboundTargetConnectionId(media, media.source);
     return {
       skipped: true,
@@ -1234,6 +1250,7 @@ export async function syncMediaUnplayedPlaystate(media, config, kv, {
       results: [],
     };
   }
+  if (paused) return waitingSummary(media, targets, policyStates, { includeTrackers });
   if (!targets.length && allSyncDestinationsDisabled(config)) {
     const summary = summarizeResults(targets, [], policyStates);
     return { ...summary, skipped: summary.status === "skipped", results: [] };
@@ -1259,6 +1276,7 @@ export async function syncMediaUnplayedPlaystate(media, config, kv, {
         if (leftOutTitle) return { status: "skipped_by_policy", detail: leftOutTitle };
         // Prime before the DELETE/unscrobble request because some servers emit
         // their callback before the outbound request resolves.
+        if (isManagedMovePaused()) throw pausedError();
         await recordOutboundUnplayedMarks(media, [target], kv);
 
         // Progress clear and mark-unplayed are one indivisible remote state
@@ -1292,7 +1310,7 @@ export async function syncMediaUnplayedPlaystate(media, config, kv, {
     });
 
     const results = await Promise.allSettled(jobs);
-    let summary = summarizePlaystateResults(targets, results, policyStates);
+    let summary = waitForStoppedTargets(summarizePlaystateResults(targets, results, policyStates), media);
     if (await shouldDefer?.()) summary = { ...summary, ...deferredDispatchSummary("A newer watched state took precedence during unplayed dispatch"), targetStates: summary.targetStates || [], results };
     console.log("Sync unplayed dispatch completed", {
       source: media.source,
@@ -1329,7 +1347,8 @@ export async function syncMediaProgress(media, config, kv, { lane = "sync", cata
   }
   media = providerItemsForMedia(media);
   const { allowed: targets, skipped: leftOut } = partitionLeftOutTargets(media, rewatchResumeTargets(media, targetsForMedia(media, config, "progress")));
-  if (checkAndClaimLoop(media, media.source, targets, kv, "progress_loop")) {
+  const paused = isManagedMovePaused();
+  if (checkAndClaimLoop(media, media.source, paused ? [] : targets, kv, "progress_loop")) {
     console.log("Sync progress skipped: echo loop detected", { source: media.source, title: media.title });
     const sourceConnId = inboundTargetConnectionId(media, media.source);
     return {
@@ -1346,6 +1365,7 @@ export async function syncMediaProgress(media, config, kv, { lane = "sync", cata
       results: [],
     };
   }
+  if (paused) return waitingSummary(media, targets, leftOut, { includeTrackers: false });
   if (!targets.length && (leftOut.length || allSyncDestinationsDisabled(config))) {
     const summary = summarizeProgressResults(targets, [], leftOut);
     return { ...summary, skipped: summary.status === "skipped", results: [] };
@@ -1380,6 +1400,7 @@ export async function syncMediaProgress(media, config, kv, { lane = "sync", cata
       // Emby/Jellyfin progress acknowledgements are parsed as unplayed events, so
       // the webhook handler needs to recognize the write before it clears local
       // playback_progress. Priming happens inside the lease, right before the write.
+      if (isManagedMovePaused()) throw pausedError();
       await recordOutboundProgressMarks(media, [target], kv);
       if (restoreBlocksSync(media) || await leaseShouldDefer()) return { status: "skipped", detail: "A newer played-state write took precedence" };
 
@@ -1390,7 +1411,7 @@ export async function syncMediaProgress(media, config, kv, { lane = "sync", cata
   });
 
   const results = await Promise.allSettled(jobs);
-  const summary = summarizeProgressResults(targets, results, leftOut);
+  const summary = waitForStoppedTargets(summarizeProgressResults(targets, results, leftOut), media);
   console.log("Sync progress dispatch completed", {
     source: media.source,
     title: media.title,

@@ -4,6 +4,7 @@ import { deleteProgressByKey } from "./playbackProgressRepository.js";
 import { db, parseJson, toJson, transaction } from "../db.js";
 import { normalizeProviderOverrides, normalizeWatchProvenance } from "./watchProvenance.js";
 import { recordWatchAuditEvent } from "./watchAudit.js";
+import { recordDeletedWatches } from "./companion/deletions.js";
 import { queueShowProgressUpdate } from "./showProgressCache.js";
 import { persistedWatchDerivedFields } from "./watchDerivedFields.js";
 
@@ -281,7 +282,8 @@ export function createHistoryMutations({
     return { ok: true, updated_ids: resolved.map(({ existing }) => existing.id) };
   }
 
-  function deleteWatchRecordByIdSync(id, { allowDuringRestore = false } = {}) {
+  // `byUser` is a deletion the user asked for, not a row Plekt replaces or tidies away.
+  function deleteWatchRecordByIdSync(id, { allowDuringRestore = false, byUser = false } = {}) {
     assertRestoreWriteAllowed("manual", { allowDuringRestore });
     if (!id) return false;
     const row = selectByIdStmt.get(String(id));
@@ -315,6 +317,7 @@ export function createHistoryMutations({
     // and the Movies/TV Shows/History pages disagree with each other.
     if (row?.media_key) {
       const remaining = selectByMediaKeyStmt.all(row.media_key).filter(isPlektTrackedWatchRow);
+      if (byUser) recordDeletedWatches([row], { othersKept: remaining.length > 0 });
       if (remaining.length) {
         const remainingRow = remaining.reduce((best, r) => (String(r.watched_at || "") > String(best.watched_at || "") ? r : best));
         updatePlaystateWatchedAtStmt.run(remainingRow.watched_at, Date.now(), row.media_key);
@@ -326,8 +329,8 @@ export function createHistoryMutations({
     return true;
   }
 
-  async function deleteWatchRecordById(id, { skipInvalidate = false, allowDuringRestore = false } = {}) {
-    const deleted = deleteWatchRecordByIdSync(id, { allowDuringRestore });
+  async function deleteWatchRecordById(id, { skipInvalidate = false, allowDuringRestore = false, byUser = false } = {}) {
+    const deleted = deleteWatchRecordByIdSync(id, { allowDuringRestore, byUser });
     if (deleted && !skipInvalidate) await invalidateHistoryDerivedCaches("deleteWatchRecordById");
     return deleted;
   }
@@ -406,6 +409,7 @@ export function createHistoryMutations({
 
     const mediaKeys = new Set();
     transaction(() => {
+      recordDeletedWatches(matches);
       for (const row of matches) {
         deleteByIdStmt.run(row.id);
         if (row.media_key) mediaKeys.add(row.media_key);
@@ -449,6 +453,7 @@ export function createHistoryMutations({
 
     const mediaKeys = new Set();
     transaction(() => {
+      recordDeletedWatches(matches, { wholeShow: !isUnmatched });
       for (const row of matches) {
         deleteByIdStmt.run(row.id);
         if (row.media_key) mediaKeys.add(row.media_key);

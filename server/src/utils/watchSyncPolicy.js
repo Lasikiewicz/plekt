@@ -71,6 +71,10 @@ const INTENT_BY_SOURCE = Object.freeze({
   tautulli_import: "import",
   netflix_import: "import",
   silo_import: "import",
+  // Plekt Companion: a watch from the last days, and an older one that is never sent by itself.
+  companion: "live",
+  companion_history: "import",
+  managed_profile_import: "import",
 });
 
 export function normalizeWatchSyncIntent(value) {
@@ -226,7 +230,9 @@ export function summarizeProviderOutcomes(targetStates = []) {
       byTarget.set(target, Object.fromEntries([["target", target], ...DECISION_ORDER.map((decision) => [decision, 0])]));
     }
     const bucket = byTarget.get(target);
-    bucket[targetStateDecision(entry)] += 1;
+    // Held back while a Plex user is moved: it is sent afterwards, so it is not "unsupported".
+    if (!entry.decision && entry.status === "pending") bucket.waiting = (bucket.waiting || 0) + 1;
+    else bucket[targetStateDecision(entry)] += 1;
   }
   return [...byTarget.values()];
 }
@@ -243,6 +249,7 @@ export function formatProviderOutcomeSummary(targetStates = []) {
     const parts = DECISION_ORDER
       .filter((decision) => bucket[decision] > 0)
       .map((decision) => `${bucket[decision]} ${DECISION_LABELS[decision]}`);
+    if (bucket.waiting) parts.push(`${bucket.waiting} waiting`);
     return `${providerLabel(bucket.target)}: ${parts.length ? parts.join(", ") : "no work"}`;
   });
 }

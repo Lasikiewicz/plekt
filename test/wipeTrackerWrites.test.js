@@ -10,7 +10,8 @@ const { saveTrackerConnection } = await import("../server/src/utils/trackerConne
 const writes = await import("../server/src/utils/trackerWriteIntents.js");
 const { trackerIntentRequest } = await import("../server/src/utils/trackerIntentRequest.js");
 const { syncPendingTrackerWriteIntents } = await import("../server/src/utils/trackerIntentWorker.js");
-const { closeTrackerWritesForRestore, earlierRestoreSends } = await import("../server/src/utils/trackers/traktRestorePlan.js");
+const { closeTrackerWritesForRestore } = await import("../server/src/utils/trackerWriteDiscard.js");
+const { earlierRestoreSends } = await import("../server/src/utils/trackers/traktRestorePlan.js");
 
 const realFetch = globalThis.fetch;
 let requests = [];
@@ -125,7 +126,7 @@ test("a restore closes writes for replaced rows and keeps those for restored row
   addRow("kept");
   const kept = [queue("trakt", { row: "kept" }), queue("simkl", { row: "kept" }), queue("simkl", { logicalKey: "simkl-full-sync:run:1" })];
   const closed = [queue("trakt", { row: "replaced" }), queue("simkl", { row: "replaced" }), queue("trakt", { status: "retry" }), queue("trakt", { row: "kept", action: "unwatched", logicalKey: "gone" })];
-  closeTrackerWritesForRestore();
+  closeTrackerWritesForRestore(db);
   for (const intent of kept) assert.equal(read(intent.id).status, "pending");
   for (const intent of closed) assert.equal(read(intent.id).status, "cancelled");
 });
@@ -133,7 +134,7 @@ test("a restore closes writes for replaced rows and keeps those for restored row
 test("a restore stopped by a lost response is still recognised after its writes are closed", async () => {
   const media = { type: "movie", title: "Movie", source: "restore_replay", ids: { imdb: "tt1" }, watched_at: "2024-01-05T20:00:00.000Z" };
   await assert.rejects(trackerIntentRequest(connections.trakt, [media], "watched", async () => { throw new Error("timed out"); }, async () => []));
-  closeTrackerWritesForRestore();
+  closeTrackerWritesForRestore(db);
   assert.deepEqual(due(), []);
   assert.deepEqual(earlierRestoreSends(connections.trakt).map((send) => send.accepted), [false]);
 });

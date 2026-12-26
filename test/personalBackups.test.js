@@ -96,9 +96,9 @@ test("a backup holds the chosen sections, never credentials or provider links, a
     db.prepare("INSERT INTO personal_lists (id, name, created_at, updated_at) VALUES ('list-2', 'Newer', ?, ?)").run(now, now);
     db.prepare("DELETE FROM recommendation_exclusions").run();
 
-    const dry = restoreWatchHistoryBackup(backup.name, { mode: "replace", dryRun: true });
+    const dry = await restoreWatchHistoryBackup(backup.name, { mode: "replace", dryRun: true });
     assert.equal(dry.personal.watchlist, 1, "a dry run reports the personal sections");
-    restoreWatchHistoryBackup(backup.name, { mode: "replace", dryRun: false });
+    await restoreWatchHistoryBackup(backup.name, { mode: "replace", dryRun: false });
 
     assert.deepEqual(db.prepare("SELECT media_key, rating FROM personal_ratings").all(), [{ media_key: "tmdb:movie:1", rating: 8 }]);
     assert.equal(count("personal_watchlist"), 1);
@@ -126,10 +126,10 @@ test("unticked sections are left out and left alone on restore; watch-history-on
     assert.equal(plainDocument.data.personal, undefined);
 
     db.prepare("DELETE FROM personal_ratings").run();
-    restoreWatchHistoryBackup(plain.name, { mode: "replace", dryRun: false });
+    await restoreWatchHistoryBackup(plain.name, { mode: "replace", dryRun: false });
     assert.equal(count("personal_ratings"), 0, "a file without ratings leaves them as they are");
     assert.equal(count("personal_list_targets"), 1, "a file without playlists keeps their links");
-    restoreWatchHistoryBackup(ratingsOnly.name, { mode: "replace", dryRun: false });
+    await restoreWatchHistoryBackup(ratingsOnly.name, { mode: "replace", dryRun: false });
     assert.equal(count("personal_ratings"), 1);
     assert.equal(count("personal_list_targets"), 1);
   });

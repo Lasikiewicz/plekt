@@ -1,13 +1,16 @@
 import crypto from "node:crypto";
 import { bumpDataVersion, bumpUpNextVersion, db, parseJson, toCompressedJson, toJson } from "../db.js";
-import { extractTmdbExternalTvdbId, extractTmdbSeasonPosters } from "./sharedMetadataStore.js";
+import { extractTmdbExternalTvdbId, extractTmdbRuntimeMinutes, extractTmdbSeasonPosters } from "./sharedMetadataStore.js";
 import { clearWatchlistRemoteProjection, getWatchlistRestoreState, listLatestWatchlistMutations, markWatchlistRestorePending } from "./personalWatchlistRepository.js";
 import { activityGroupKeyFor, activityItemKeyFor } from "./syncActivityIdentity.js";
 import { BACKUP_FORMAT, LEGACY_REDACTED_SECRETS_FIELD, REDACTED_SECRETS_FIELD, TYPE_FIELD, backupValueType } from "./backupNames.js";
 import { scheduleShowProgressRebuild } from "./showProgressCache.js";
 import { anidbBackupCollections } from "./anidbBackup.js";
 import { rewatchBackupCollections } from "./rewatchBackup.js";
+import { companionBackupCollections } from "./companion/backup.js";
+import { replaceCompanionHistory } from "./companion/history.js";
 import { initialSyncBackupCollection, quarantineInitialSyncSetting } from './initialSyncBackup.js';
+import { managedProfileBackupCollections } from "./managedProfileHolding.js";
 import { invalidateLibraryMembershipCache } from "./librarySelection.js";
 
 export { BACKUP_FORMAT };
@@ -49,8 +52,10 @@ export const BACKUP_COLLECTIONS = [
   "userServerLinks",
   // Order matters: episodes and targets reference runs.
   "rewatchRuns", "rewatchEpisodes", "rewatchTargets",
+  "companionMatches", "companionDeletions",
+  "managedProfileMoves", "managedProfilePlays", "managedProfileImported", "managedProfileConnections",
 ];
-const BROWSER_EXCLUDED_COLLECTIONS = new Set(["mediaAuthDevices", "mediaConnections", "trackerConnections", "trackerObservationCursors", "trackerObservations", "trackerWriteIntents", "droppedTitleTrackerState", "droppedTitleTrackerCursors", "rewatchRuns", "rewatchEpisodes", "rewatchTargets"]);
+const BROWSER_EXCLUDED_COLLECTIONS = new Set(["mediaAuthDevices", "mediaConnections", "trackerConnections", "trackerObservationCursors", "trackerObservations", "trackerWriteIntents", "droppedTitleTrackerState", "droppedTitleTrackerCursors", "rewatchRuns", "rewatchEpisodes", "rewatchTargets", "managedProfileMoves", "managedProfileImported", "managedProfileConnections", "managedProfilePlays"]);
 export const BROWSER_BACKUP_COLLECTIONS = BACKUP_COLLECTIONS.filter((name) => !BROWSER_EXCLUDED_COLLECTIONS.has(name));
 const WATCHLIST_BACKUP_COLLECTIONS = new Set(BACKUP_COLLECTIONS.filter((name) => name.startsWith("personalWatchlist")));
 const BROWSER_REDACTED_SECRETS_FIELD = REDACTED_SECRETS_FIELD;
@@ -332,6 +337,8 @@ const collections = {
     },
   },
   ...rewatchBackupCollections(rawCollection),
+  ...companionBackupCollections(rawCollection),
+  ...managedProfileBackupCollections(rawCollection),
   userServerLinks: rawCollection("user_server_links", "id", ["plekt_user","provider","server_id","remote_user_id","remote_username","remote_account_id","created_key_id","created_key_label","created_at"]),
   loopKeys: simpleCollection("loop_keys", "id", (r) => ({ key: r.key || "", value: r.value || "", createdAt: r.created_at, expireAt: r.expire_at }), "INSERT OR REPLACE INTO loop_keys (id,key,value,created_at,expire_at) VALUES (@id,@key,@value,@created_at,@expire_at)", (id, d) => ({ id, key: d.key || "", value: d.value || "", created_at: toMs(d.createdAt), expire_at: toMs(d.expireAt) })),
   mediaArtwork: simpleCollection("media_artwork", "identity_key", (r) => ({ mediaType: r.media_type, title: r.title, tmdbId: r.tmdb_id, tvdbId: r.tvdb_id, imdbId: r.imdb_id, posterUrl: r.poster_url, posterSource: r.poster_source, updatedAt: r.updated_at }), "INSERT OR REPLACE INTO media_artwork (identity_key,media_type,title,tmdb_id,tvdb_id,imdb_id,poster_url,poster_source,updated_at) VALUES (@identity_key,@media_type,@title,@tmdb_id,@tvdb_id,@imdb_id,@poster_url,@poster_source,@updated_at)", (id, d) => ({ identity_key: id, media_type: d.mediaType || "tv", title: d.title || null, tmdb_id: d.tmdbId || null, tvdb_id: d.tvdbId || null, imdb_id: d.imdbId || null, poster_url: d.posterUrl || null, poster_source: d.posterSource || "manual", updated_at: toMs(d.updatedAt) ?? Date.now() })),
@@ -341,7 +348,7 @@ const collections = {
     return { show_key: id, season_source: d.seasonSource, recorded_at: toMs(d.recordedAt), row_numbering: d.rowNumbering ?? null, overridden_at: toMs(d.overriddenAt) };
   }),
   posterCache: simpleCollection("poster_cache", "id", (r) => ({ mediaKey: r.media_key, variant: r.variant, status: r.status, source: r.source, detail: r.detail, originalUrl: r.original_url, storagePath: r.storage_path, contentType: r.content_type, sizeBytes: r.size_bytes, url: r.url, updatedAtMs: r.updated_at_ms }), "INSERT OR REPLACE INTO poster_cache (id,media_key,variant,status,source,detail,original_url,storage_path,content_type,size_bytes,url,updated_at_ms) VALUES (@id,@media_key,@variant,@status,@source,@detail,@original_url,@storage_path,@content_type,@size_bytes,@url,@updated_at_ms)", (id, d) => ({ id, media_key: d.mediaKey || null, variant: d.variant || "poster", status: d.status || "missing", source: d.source || "unknown", detail: d.detail || null, original_url: d.originalUrl || null, storage_path: d.storagePath || null, content_type: d.contentType || null, size_bytes: d.sizeBytes ?? null, url: d.url || null, updated_at_ms: d.updatedAtMs ?? toMs(d.updatedAt) })),
-  tmdbMetadataCache: simpleCollection("tmdb_metadata_cache", "id", (r) => ({ tmdbId: r.tmdb_id, mediaType: r.media_type, title: r.title, details: parseJson(r.details), schemaVersion: r.schema_version, updatedAtMs: r.updated_at_ms }), "INSERT OR REPLACE INTO tmdb_metadata_cache (id,tmdb_id,tvdb_id,media_type,title,details,season_posters,original_language,status,poster_path,cached_poster_url,backdrop_path,cached_backdrop_url,tvdb_poster_url,schema_version,updated_at_ms) VALUES (@id,@tmdb_id,@tvdb_id,@media_type,@title,@details,@season_posters,@original_language,@status,@poster_path,@cached_poster_url,@backdrop_path,@cached_backdrop_url,@tvdb_poster_url,@schema_version,@updated_at_ms)", (id, d) => {
+  tmdbMetadataCache: simpleCollection("tmdb_metadata_cache", "id", (r) => ({ tmdbId: r.tmdb_id, mediaType: r.media_type, title: r.title, details: parseJson(r.details), schemaVersion: r.schema_version, updatedAtMs: r.updated_at_ms }), "INSERT OR REPLACE INTO tmdb_metadata_cache (id,tmdb_id,tvdb_id,media_type,title,details,runtime_minutes,season_posters,original_language,status,poster_path,cached_poster_url,backdrop_path,cached_backdrop_url,tvdb_poster_url,schema_version,updated_at_ms) VALUES (@id,@tmdb_id,@tvdb_id,@media_type,@title,@details,@runtime_minutes,@season_posters,@original_language,@status,@poster_path,@cached_poster_url,@backdrop_path,@cached_backdrop_url,@tvdb_poster_url,@schema_version,@updated_at_ms)", (id, d) => {
     const details = d.details && typeof d.details === "object" && !Array.isArray(d.details) ? d.details : {};
     return {
       id,
@@ -350,6 +357,7 @@ const collections = {
       media_type: d.mediaType || null,
       title: d.title || null,
       details: d.details == null ? null : toCompressedJson(d.details),
+      runtime_minutes: extractTmdbRuntimeMinutes(details),
       season_posters: extractTmdbSeasonPosters(details),
       original_language: typeof details.original_language === "string" && details.original_language ? details.original_language.toLowerCase() : null,
       status: details.status || null,
@@ -687,6 +695,8 @@ export function importCollectionBatch(name, documents, { reset = false, portable
 
   const run = db.transaction(() => {
     if (reset && !config.preserveOnRestore && !(portable && name === "settings")) db.prepare(`DELETE FROM ${config.table}`).run();
+    // The first batch that replaces watch history also ends the old Companion history id, in the same commit.
+    if (reset && name === "watchHistory") replaceCompanionHistory();
     for (const document of documents) {
       const id = String(document?.id || "").trim();
       // Older versions exported a keyless tracker cache row; drop it, as the

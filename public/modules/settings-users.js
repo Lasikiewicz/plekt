@@ -8,6 +8,7 @@ import { updateAdminCredentials } from "./auth.js?v=2.7.1.2.0";
 import { prepareHelpReadMore } from "./settings-shell.js?v=2.7.1.2.0";
 import { bindUserBackupsPanel, renderUserBackupsSection } from "./user-backups-panel.js?v=2.7.1.2.0";
 import { initUserSetupPanel, renderUserSetupPanel } from "./user-setup-panel.js?v=2.7.1.2.0";
+import { initManagedMovePanel, renderManagedMovePanel } from "./managed-move-panel.js?v=2.7.1.2.0";
 import { bindSendHistory, renderSendHistoryOption } from "./user-send-history.js?v=2.7.1.2.0";
 import { bindUserSetupCards, refreshUserSetupCards, renderUserSetupSlot } from "./user-setup-cards.js?v=2.7.1.2.0";
 
@@ -195,7 +196,7 @@ function renderUserRow(user, supervised) {
                   <div class="user-option user-option-card">
                     <div class="user-option-copy">
                       <b>Access</b>
-                      <span>${user.disabled ? "Sign-in is disabled for this user." : "Sign out their browser sessions or disable their sign-in."}</span>
+                      <span>${user.disabled ? "Sign-in is disabled for this user." : "Sign out their browser sessions or disable their sign-in. Signing out leaves their Plekt Companion browsers connected."}</span>
                     </div>
                     <div class="user-option-actions">
                       <button class="button-ghost sync-action-btn sync-tool-button" type="button" data-user-action="sign-out" data-user="${attr}">Sign out sessions</button>
@@ -276,6 +277,7 @@ function renderUsersList(users = [], supervised = false, processInfo = {}) {
     .map((user) => (user.isInstallAdmin ? renderAdminRow(user, _supervised) : renderUserRow(user, _supervised)))
     .join("");
   prepareHelpReadMore();
+  renderManagedMovePanel();
   renderUserSetupPanel();
   refreshUserSetupCards();
 }
@@ -465,6 +467,8 @@ export function initSettingsUsers({ authHeaders } = {}) {
   if (list) bindSendHistory(list, { authHeaders: () => _authHeaders() });
   if (list) bindUserSetupCards(list, { authHeaders: () => _authHeaders() });
   initUserSetupPanel({ authHeaders: () => _authHeaders(), onUsersAdded: async () => { await loadSettingsUsers(); refreshSwitchUsers(); } });
+
+  initManagedMovePanel({ authHeaders: () => _authHeaders(), onMoved: loadSettingsUsers });
 
   const selfServiceForm = document.querySelector("#userPasswordForm");
   selfServiceForm?.addEventListener("submit", async (event) => {

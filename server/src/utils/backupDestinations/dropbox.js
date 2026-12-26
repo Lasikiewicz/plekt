@@ -18,8 +18,6 @@ const MAX_LIST_PAGES = 10;
 // access_token cache keyed by destination id (refresh tokens live in the DB).
 const tokenCache = new Map();
 
-export const DEFAULT_DROPBOX_FOLDER = "/Plekt Backups";
-
 export function folderPath(destination) {
   let folder = String(destination.settings?.folder || "/Plekt Backups").trim();
   if (!folder) folder = "/Plekt Backups";

@@ -101,6 +101,7 @@ html:root .media-app-link--silo {
 }
 
 html:root .source-plembfin,
+html:root .source-companion,
 html:root .media-app-link--plembfin {
   --modern-provider: #38bdf8;
 }

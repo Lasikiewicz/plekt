@@ -697,18 +697,6 @@ export async function mintSiloWsTicket({
   };
 }
 
-export async function fetchSiloEventsCapabilities({
-  baseUrl, apiKey, profileId = "", includeProfileHeader = false,
-  fetchImpl = fetchWithTimeout, timeoutMs = DEFAULT_TIMEOUT_MS,
-} = {}) {
-  const effectiveProfile = includeProfileHeader && cleanString(profileId) ? cleanString(profileId) : "";
-  const { data, serverDateMs } = await siloSyncRequest({
-    baseUrl, path: "/api/v2/events/capabilities", apiKey: requireKey(apiKey),
-    profileId: effectiveProfile, fetchImpl, timeoutMs,
-  });
-  return { ...data, serverDateMs };
-}
-
 export async function fetchSiloWebhookSyncCapabilities({
   baseUrl, apiKey = "", fetchImpl = fetchWithTimeout, timeoutMs = DEFAULT_TIMEOUT_MS,
 } = {}) {

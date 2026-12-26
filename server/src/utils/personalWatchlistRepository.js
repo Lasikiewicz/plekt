@@ -14,7 +14,6 @@ export const WATCHLIST_PROVIDERS = ["plex"];
 // Jellyfin projections. They stay in the accepted set because stored rows and
 // restored backups from before this change still carry them, and normalizing
 // such a row must not throw while it is being cleaned up.
-export const WATCHLIST_REPRESENTATIONS = ["native", "playlist", "favorites", "rss"];
 export const WATCHLIST_DESIRED_STATES = ["present", "absent"];
 
 function clean(value, max = 500) { return String(value ?? "").trim().slice(0, max); }
@@ -436,9 +435,6 @@ export function applyWatchlistMutation(media, desiredState, options = {}) {
   if (result && !result.duplicate && !result.stale) bumpDataVersion();
   return result;
 }
-export function enqueueWatchlistMutation(options = {}) { return applyWatchlistMutation(options.media, options.desiredState, options); }
-export function upsertCanonicalWatchlist(media, options = {}) { return applyWatchlistMutation(media, "present", { ...options, origin: options.origin || "local", reason: options.reason || "manual" }); }
-export function removeCanonicalWatchlist(media, options = {}) { return applyWatchlistMutation(media, "absent", { ...options, origin: options.origin || "local", reason: options.reason || "manual" }); }
 export function getWatchlistRevision() { return Number(selectMetaStmt.get()?.revision || 0); }
 export function listCanonicalWatchlist() { return selectCanonicalRowsStmt.all().map(mediaFromRow); }
 export function getCanonicalWatchlist(media) { return mediaFromRow(canonicalRowForMedia(media)); }
@@ -464,7 +460,6 @@ export function listWatchlistProviderItems({ provider = "", connectionId = "", r
   if (!normalizedProvider) return [];
   return selectProviderItemsStmt.all({ provider: normalizedProvider, connection_id: clean(connectionId, 200), remote_scope_key: clean(remoteScopeKey, 500), representation: clean(representation, 30), media_key: clean(mediaKey, 400) }).map(providerItemFromRow);
 }
-export function getWatchlistProviderItemsForMedia(options = {}) { return listWatchlistProviderItems(options); }
 export function markWatchlistProviderOutbound({ provider, connectionId, remoteScopeKey, representation, mediaKey, desiredState, intentId, status = "synced", timestamp = Date.now() }) {
   const normalizedProvider = normalizeProvider(provider);
   if (!normalizedProvider || !WATCHLIST_DESIRED_STATES.includes(desiredState)) return false;
@@ -592,7 +587,6 @@ function completedWatchlistMedia(media = {}) {
 export function removeWatchlistAfterCompletedWatch(media, { config = null, origin = "watched", reason = "watched_completion", eventId = "", eventFingerprint = "", eventAt = null, timestamp = Date.now() } = {}) {
   const target = completedWatchlistMedia(media); if (!target) return { removed: false, reason: "not_a_completed_watchlist_media" }; if (!canonicalRowForMedia(target)) return { removed: false, reason: "not_in_watchlist" }; const result = applyWatchlistMutation(target, "absent", { config, origin, reason, eventId, eventFingerprint, eventAt, timestamp, guardStale: true }); return { removed: Boolean(result && !result.duplicate && !result.stale), stale: Boolean(result?.stale), duplicate: Boolean(result?.duplicate), mutation: result?.mutation || null, queued: result?.queued || [] };
 }
-export const removeWatchlistForCompletedWatch = removeWatchlistAfterCompletedWatch;
 export function recordProviderWatchlistRemoval(media, { provider, config = null, connectionId = "", remoteScopeKey = "", representation, eventId = "", eventFingerprint = "", reason = "provider_removed", eventAt = null, timestamp = Date.now() } = {}) {
   const p = normalizeProvider(provider); const target = normalizePersonalWatchlistMedia(media); const canonical = canonicalRowForMedia(target); if (!p || !canonical) return { removed: false, reason: "not_in_watchlist" }; const result = applyWatchlistMutation(target, "absent", { config, origin: p, reason, eventId, eventFingerprint, eventAt, timestamp, guardStale: true }); if (result?.mutation) recordWatchlistActivity({ provider: p, connectionId, remoteScopeKey, representation, media: target, mediaKey: canonical.media_key, action: "provider_removed_canonical", origin: p, reason, status: result.stale ? "stale" : "queued", details: result.stale ? "Ignored an older provider removal after a newer local watchlist revision." : "Provider removal updated the local canonical watchlist and fanout queue.", timestamp }); return { removed: Boolean(result && !result.duplicate && !result.stale), stale: Boolean(result?.stale), duplicate: Boolean(result?.duplicate), mutation: result?.mutation || null, queued: result?.queued || [] };
 }

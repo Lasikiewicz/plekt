@@ -1,15 +1,14 @@
 import { db } from "../../db.js";
-import { isAuthoritativeRestoreActive } from "../configStore.js";
+import { isAuthoritativeRestoreActive, loadMediaConfig } from "../configStore.js";
 import { getTrackerConnection, listTrackerItemStates, updateTrackerConnectionStatus } from "../trackerConnectionRepo.js";
 import { dispatchTraktWatchStateBatch } from "../trackerDispatcher.js";
 import { trackerMediaIdentityKeys, trackerMediaKey } from "./traktClient.js";
 import { assertTrackerEnabled } from "./registry.js";
-import { runInTrackerGeneration } from "./generation.js";
+import { runInTrackerGeneration, assertTrackerGeneration } from "./generation.js";
 import { buildTraktInboundTranslator } from "../traktInboundNumbering.js";
 import { settledSimklWatchedObservations } from "./simklObservations.js";
 import { readTrackerSnapshot } from './connections.js';
 import { collectServerWatchedItems } from '../forceSyncPlanner.js';
-import { loadMediaConfig } from '../configStore.js';
 import { canReceiveState } from '../syncRoles.js';
 import { storeTrackerFullSyncPlan, readTrackerFullSyncPlan, claimTrackerFullSyncPlan, trackerFullSyncFingerprint } from './fullSyncPlans.js';
 import { createWatchHistoryBackup, verifyWatchBackup } from '../watchHistoryBackups.js';
@@ -17,7 +16,6 @@ import { applyWatchedTransition } from '../watchStateTransitions.js';
 import { createLoopStore } from '../loopStore.js';
 import { dispatchTrackerWatchBatch } from '../trackerBulkDispatch.js';
 import { invalidateHistoryDerivedCaches } from '../dataRepo.js';
-import { assertTrackerGeneration } from './generation.js';
 import crypto from 'node:crypto';
 import { simklTransport } from './simklTransport.js';
 import { watchTargetPolicy, TARGET_DECISIONS } from '../watchSyncPolicy.js';
@@ -355,10 +353,3 @@ export async function startTrackerFullSync(provider, direction, {planId,selected
 // plan as Settings, but select only missing outbound additions, never date changes
 // or inbound propagation. The normal backup, fresh recheck, holds and quota reserve
 // remain mandatory when this plan is executed.
-export async function prepareInitialTrackerPush(provider) {
-  const {connection}=readyConnection(provider);
-  const read=()=>runInTrackerGeneration(provider,connection.id,()=>collectPreviewState(provider,{fresh:true,includeLan:false}));
-  const snapshot=await(provider==='simkl'
-    ?simklTransport.withBudget({maxRequests:18,minimumRemaining:56,allowUnknownFirst:true},read):read());
-  return storeTrackerFullSyncPlan(provider,snapshot,{pushSupported:pushers.has(provider),outboundOnly:true});
-}

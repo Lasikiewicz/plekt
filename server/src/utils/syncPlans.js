@@ -78,10 +78,6 @@ export function getSyncPlanSummary(id) {
   return shapeSummaryRow(selectPlan.get(String(id || "")));
 }
 
-export function getLatestSyncPlan() {
-  return shapeSummaryRow(selectLatest.get());
-}
-
 // Full plan including actions - used by the executor, never by list views.
 export function getSyncPlanFull(id) {
   const row = selectPlan.get(String(id || ""));
@@ -145,10 +141,6 @@ export function setSyncPlanSnapshot(id, snapshotFile) {
 export function finishSyncPlan(id, status, result) {
   updateResultStmt.run(String(status), toJson(result || null), Date.now(), String(id || ""));
   return getSyncPlanSummary(id);
-}
-
-export function supersedeOpenSyncPlans() {
-  supersedeDraftsStmt.run(Date.now());
 }
 
 export function pruneSyncPlans(now = Date.now()) {

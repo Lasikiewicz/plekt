@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { makeTempDataDir } from "./helpers.js";
+import { makeTempDataDir, setTestEnv } from "./helpers.js";
 makeTempDataDir("plekt-restore-conflict-");
-process.env.API_KEY = "restore-conflict-test-key-1234567890";
+setTestEnv({ API_KEY: "restore-conflict-test-key-1234567890" });
 const { db } = await import("../server/src/db.js");
 const runtime = await import("../server/src/utils/configStore.js");
 const { insertWatchRecord } = await import("../server/src/utils/dataRepo.js");

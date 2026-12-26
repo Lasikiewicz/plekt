@@ -385,7 +385,3 @@ export function consumeAuthFlow(id, adminSessionFingerprint, { vaultOptions = {}
   }).immediate();
   return result;
 }
-
-export function deleteExpiredAuthFlows(now = Date.now()) {
-  return db.prepare("DELETE FROM media_auth_flows WHERE expires_at<=? OR status IN ('completed','expired','rejected')").run(now).changes;
-}

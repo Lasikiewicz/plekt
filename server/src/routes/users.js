@@ -1,9 +1,11 @@
+import fs from "node:fs";
 import path from "node:path";
 import { DATA_DIR } from "../paths.js";
 import { writeAuditLog } from "../db.js";
 import { isSameOrigin, requireAdmin, requireInstallAdmin, setSessionCookie } from "../utils/auth.js";
 import { clearTenantAuthConfigCache, getRootAdminUsername, updateRootAdminCredentials, verifyRootAdminPassword } from "../appConfig.js";
 import { getOnboardingState } from "../utils/onboardingStore.js";
+import { clearHeldMoves } from "../utils/managedProfileHolding.js";
 import { readJson } from "../utils/requestBody.js";
 import { sendJson } from "../utils/http.js";
 import { closeTenantDatabase } from "../utils/tenantDatabase.js";
@@ -29,6 +31,7 @@ import {
   validateNewPassword,
 } from "../utils/tenancy.js";
 import { runAsAdmin, runWithUserContext } from "../utils/userContext.js";
+import { deleteCompanionTokensInFolder } from "../utils/companion/tokens.js";
 import { listCreatedSiloKeys, removeLinksForUser, renameLinkedUser } from "../utils/userLinks.js";
 import { deleteCreatedSiloKeys } from "./userSetupSilo.js";
 
@@ -236,11 +239,24 @@ export async function handleUserManage(req, res) {
     });
     if (result.status === 200) renameLinkedUser(name, result.body.user.name);
   } else if (action === "remove") {
+    let tokenWarning = "";
     result = removeUserAccount({
       dataDir: DATA_DIR,
       name,
       deleteData: body.deleteData === true,
       beforeFolderRemove: (folder) => {
+        // The folder may be kept, and a new user of the same name gets it back.
+        try { deleteCompanionTokensInFolder(name, folder); }
+        catch (error) {
+          console.error("Could not delete a removed user's Companion tokens", error.message);
+          tokenWarning = "Their Companion browsers could not be disconnected. Delete their data before adding a user with the same name.";
+        }
+        // A kept folder can be reused by a new user of the same name, so held plays go with the person.
+        try {
+          if (fs.existsSync(folder)) runWithUserContext({ name, dataDir: folder }, () => clearHeldMoves());
+        } catch (error) {
+          console.error("Could not clear the removed user's held Plex plays:", error?.message || error);
+        }
         closeTenantDatabase(folder);
         clearTenantAuthConfigCache(folder);
       },
@@ -249,7 +265,7 @@ export async function handleUserManage(req, res) {
       const createdKeys = listCreatedSiloKeys(name);
       removeLinksForUser(name);
       const keyWarning = await deleteCreatedSiloKeys(createdKeys);
-      if (keyWarning) result.body.warning = [result.body.warning, keyWarning].filter(Boolean).join(" ");
+      if (keyWarning || tokenWarning) result.body.warning = [result.body.warning, tokenWarning, keyWarning].filter(Boolean).join(" ");
     }
   }
 

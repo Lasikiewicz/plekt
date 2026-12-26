@@ -202,6 +202,9 @@ test("expired Simkl send leases become visible review without retry activation o
   db.prepare("UPDATE tracker_write_intents SET status='sending',due_at=? WHERE id=?").run(Date.now() + 60_000, intent.id);
   assert.equal(intents.trackerWriteAttentionItems().filter((item) => item.intentId === intent.id).length, 0);
   db.prepare("UPDATE tracker_write_intents SET due_at=0 WHERE id=?").run(intent.id);
+  assert.equal(intents.trackerWriteAttentionItems().filter((item) => item.intentId === intent.id).length, 0);
+  assert.equal(db.prepare("SELECT status FROM tracker_write_intents WHERE id=?").get(intent.id).status, "sending");
+  intents.maintainTrackerWriteIntents();
   assert.equal(intents.trackerWriteAttentionItems().filter((item) => item.intentId === intent.id).length, 1);
   assert.equal(db.prepare("SELECT status FROM tracker_write_intents WHERE id=?").get(intent.id).status, "review");
   assert.deepEqual(intents.listDueTrackerWriteIntents(), []);

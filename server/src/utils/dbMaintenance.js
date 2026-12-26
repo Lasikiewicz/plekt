@@ -5,6 +5,7 @@ import { ownsArtworkFiles } from "./userContext.js";
 import { pruneLogArchive } from "./diagnosticLogger.js";
 import { sweepOrphanArtwork } from "./diskMaintenance.js";
 import { compactSharedMetadataStore, compactUserDatabase, vacuumIfReclaimable } from "./storageCompaction.js";
+import { pruneHeldMoves } from "./managedProfileHolding.js";
 import { pruneExpiredWatchAuditEvents } from "./watchAudit.js";
 
 // SQLite's own planner statistics refresh. Cheap when there is little to do,
@@ -24,6 +25,7 @@ export function runDatabaseMaintenance() {
     sharedCompaction = compactSharedMetadataStore(shared, { vacuum: false });
   }
   const userCompaction = compactUserDatabase(activeDb, { vacuum: false });
+  pruneHeldMoves();
   const auditRowsPruned = pruneExpiredWatchAuditEvents();
 
   const checkpoints = [];

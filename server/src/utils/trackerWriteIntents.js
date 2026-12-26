@@ -1,11 +1,13 @@
 import crypto from "node:crypto";
 import { db } from "../db.js";
+import { isOlderCompanionSource } from "./companion/sources.js";
 import { getTrackerProtocolAdapter as getTrackerAdapter, trackerProviderIds } from "./trackers/registry.js";
 import { unknownTrackerProviderData } from "./trackerConnectionRepo.js";
 import { watchedPlayedSyncEnabled } from "./syncFlags.js";
 import { createPerUserState } from "./perUserState.js";
 import { updateSyncHistoryTargetOutcome } from "./syncHistoryTargetUpdate.js";
 import { TARGET_DECISIONS } from "./watchSyncPolicy.js";
+import { isDiscardedWrite } from "./trackerWriteDiscard.js";
 import {
   SIMKL_LEGACY_ABSENT_REASON_PREFIX,
   SIMKL_LEGACY_RECEIPT_REASON,
@@ -26,29 +28,6 @@ const known = () => JSON.stringify(trackerProviderIds());
 const read = (id) => db.prepare("SELECT * FROM tracker_write_intents WHERE id=?").get(id) || null;
 const intentMaintenanceState = createPerUserState(() => ({ lastPruneAt: null }));
 const INTENT_PRUNE_INTERVAL_MS = 5 * 60_000;
-
-// A data wipe or a watch-history restore closes unsent writes for the history it discards. Every row in this table is a
-// watched or unwatched write; watchlist, rating and dropped-title sends have their own queues. A write already being sent
-// is closed too: its late result must not reopen it (isDiscardedWrite). Unlinking the closed row and freeing its key lets
-// a restored row with the same id be sent again.
-export const WIPED_WRITE_REASON = "Cancelled by a data wipe";
-export const RESTORED_WRITE_REASON = "Cancelled by a watch-history restore";
-const isDiscardedWrite = (intent) => intent?.status === "cancelled"
-  && [WIPED_WRITE_REASON, RESTORED_WRITE_REASON].some((reason) => String(intent.last_error || "").startsWith(reason));
-const discardWrites = (where) => `UPDATE tracker_write_intents SET status='cancelled',last_error=?,settled_at=?,updated_at=?,
-    watch_record_id=NULL,logical_key='discarded:'||id WHERE status NOT IN ('settled','cancelled','rejected') AND (${where})`;
-
-export function discardAllTrackerWrites(now = Date.now()) {
-  return db.prepare(discardWrites("1")).run(WIPED_WRITE_REASON, now, now).changes;
-}
-
-// Keeps writes for rows the backup restored, and approved Full Sync runs, which only add. Trakt removals always close,
-// because a restore never removes anything from Trakt (decision 84).
-export function discardTrackerWritesReplacedByRestore(now = Date.now()) {
-  return db.prepare(discardWrites(`(provider='trakt' AND action='unwatched') OR (logical_key NOT LIKE 'simkl-full-sync:%' AND logical_key NOT LIKE 'wizard:%'
-    AND (watch_record_id IS NULL OR NOT EXISTS (SELECT 1 FROM watch_history w WHERE w.id=watch_record_id)))`))
-    .run(RESTORED_WRITE_REASON, now, now).changes;
-}
 
 export function trackerIntentConnectionCurrent(intent) {
   return Boolean(db.prepare("SELECT 1 FROM tracker_connections WHERE provider=? AND id=? AND remote_user_id=? AND status='connected'")
@@ -128,7 +107,7 @@ const closeUnsupportedSeasonZeroSimklIntents = db.prepare(`UPDATE tracker_write_
       AND (json_extract(media_json, '$.season') = 0 OR json_extract(media_json, '$.season') = '0')`);
 const reviewExpiredIntents = db.prepare(`UPDATE tracker_write_intents SET status='review',last_error='Unresolved tracker write is older than 30 days',updated_at=? WHERE ${KNOWN} AND settled_at IS NULL AND created_at<? AND status NOT IN ('review','sending')`);
 
-export function maintainTrackerWriteIntents(now = Date.now(), { prune = true } = {}) {
+const maintainIntentsTx = db.transaction((now, shouldPrune) => {
   const providers = known();
   const cutoff = now - TRACKER_INTENT_RETENTION_MS;
   recoverAuditRejections.run(now);
@@ -137,13 +116,16 @@ export function maintainTrackerWriteIntents(now = Date.now(), { prune = true } =
   closeCompletedUnsentTraktUnwatches.run(now, now, cutoff);
   closeCompletedDuplicateSimklIntents.run(now, now);
   closeUnsupportedSeasonZeroSimklIntents.run(now, now);
-  const maintenance = intentMaintenanceState();
-  if (prune || maintenance.lastPruneAt === null || now < maintenance.lastPruneAt || now - maintenance.lastPruneAt >= INTENT_PRUNE_INTERVAL_MS) {
-    pruneSettledIntents.run(providers, cutoff);
-    maintenance.lastPruneAt = now;
-  }
+  if (shouldPrune) pruneSettledIntents.run(providers, cutoff);
   recoverExpiredSends.run(now, providers, now);
   reviewExpiredIntents.run(now, providers, cutoff);
+});
+
+export function maintainTrackerWriteIntents(now = Date.now(), { prune = false } = {}) {
+  const maintenance = intentMaintenanceState();
+  const shouldPrune = prune || maintenance.lastPruneAt === null || now < maintenance.lastPruneAt || now - maintenance.lastPruneAt >= INTENT_PRUNE_INTERVAL_MS;
+  maintainIntentsTx.immediate(now, shouldPrune);
+  if (shouldPrune) maintenance.lastPruneAt = now;
 }
 
 function simklWatchedDueAt(connectionId, now) {
@@ -185,7 +167,7 @@ export function captureTrackerDestinations(record, id) {
   const telemetry = String(record.sync_dispatch_telemetry || "");
   if (telemetry && !/Dispatch status: pending/i.test(telemetry)) return [];
   const source = String(record.source || "");
-  if (/import|restore/i.test(source)) return [];
+  if (/import|restore/i.test(source) || isOlderCompanionSource(source)) return [];
   const media = { ...record, type: record.media_type || record.type, ids: record.ids || { imdb: record.imdb_id, tmdb: record.tmdb_id, tvdb: record.tvdb_id } };
   const action = /unwatch|unplayed/.test(record.sync_action || "") ? "unwatched" : "watched";
   return db.prepare(`SELECT id,provider,remote_user_id FROM tracker_connections WHERE status='connected' AND ${KNOWN}`).all(known()).flatMap((connection) => {
@@ -414,21 +396,23 @@ const hasSettledSamePlay = db.prepare(`SELECT 1 FROM tracker_write_intents
   WHERE id<>? AND provider=? AND connection_id=? AND account_id=? AND media_key=? AND action=?
     AND unixepoch(watched_at)=unixepoch(?) AND status='settled' LIMIT 1`);
 
+const selectReviewPeers = db.prepare(`SELECT id, connection_id, account_id, fingerprint, media_key, watched_at, action, status
+      FROM tracker_write_intents WHERE provider='simkl' AND status NOT IN ('cancelled','rejected')
+      AND fingerprint IN (SELECT fingerprint FROM tracker_write_intents WHERE provider='simkl' AND status='review')`);
+const selectReviewIntents = db.prepare(`SELECT * FROM tracker_write_intents WHERE status='review' AND (${KNOWN} OR (provider='simkl' AND EXISTS
+    (SELECT 1 FROM tracker_connections c WHERE c.provider='simkl' AND c.id=connection_id AND c.remote_user_id=account_id))) ORDER BY created_at`);
+
 export function trackerWriteAttentionItems() {
-  maintainTrackerWriteIntents();
-  // Mirror the worker's fingerprint exclusion. Restrict duplicate cleanup to
-  // unsent watches with an exact, completed counterpart in the same account.
+  // Mirror the worker's fingerprint exclusion. Restrict duplicates to unsent
+  // watches with an exact, completed counterpart in the same account.
   const peers = new Map();
   const matchKey = row => JSON.stringify([row.connection_id, row.account_id, row.fingerprint]);
-  for (const row of db.prepare(`SELECT id, connection_id, account_id, fingerprint, media_key, watched_at, action, status
-      FROM tracker_write_intents WHERE provider='simkl' AND status NOT IN ('cancelled','rejected')
-      AND fingerprint IN (SELECT fingerprint FROM tracker_write_intents WHERE provider='simkl' AND status='review')`).all()) {
+  for (const row of selectReviewPeers.all()) {
     const key = matchKey(row);
     if (!peers.has(key)) peers.set(key, []);
     peers.get(key).push(row);
   }
-  return db.prepare(`SELECT * FROM tracker_write_intents WHERE status='review' AND (${KNOWN} OR (provider='simkl' AND EXISTS
-    (SELECT 1 FROM tracker_connections c WHERE c.provider='simkl' AND c.id=connection_id AND c.remote_user_id=account_id))) ORDER BY created_at`).all(known()).map((intent) => {
+  return selectReviewIntents.all(known()).map((intent) => {
     const reason = String(intent.last_error || "");
     const knownUnsent = reason.startsWith("Not sent:")
       || (intent.attempts === 0 && !reason.startsWith("Not watched on Simkl current progress after")

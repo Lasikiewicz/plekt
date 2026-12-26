@@ -15,7 +15,6 @@ export { plektFirstWatchedAt } from "./plektWatchDates.js";
 // movie and a show that share a TMDB number never meet. A candidate whose ids contradict the item's is
 // "uncertain", and uncertain or id-less items are reported unresolved, never sent.
 
-export const TRACKER_UNRESOLVED_REASONS = Object.freeze(["no_verified_id", "no_watched_date", "implausible_watch_date", "ambiguous_identity", "tracker_ambiguous", "pending_write"]);
 const ID_NAMESPACES = ["imdb", "tmdb", "tvdb"];
 const TOKEN_NAMESPACES = ["imdb", "tmdb", "tvdb", "trakt", "simkl"];
 const pad = (value) => String(value).padStart(2, "0");

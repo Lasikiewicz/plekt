@@ -4,6 +4,8 @@ function seasonNumberOf(season = {}) {
   return Number(season.season ?? season.season_number);
 }
 
+const isPlaceholderName = (name) => /^(?:episode|chapter|part)\s+#?\d+$/i.test(String(name || "").trim());
+
 function shapeEpisode(season, episode) {
   return {
     ...episode,
@@ -59,7 +61,10 @@ export async function resolveShowEvidence(parts, candidates, seasons) {
     for (const part of distinct) {
       const indexed = preferSeason(index.get(episodeTitleKey(part.episodeTitle)) || [], part.seasonHint);
       const episodes = indexed.length ? (indexed.length === 1 ? indexed : []) : rowEpisodes(lists, part).episodes || [];
-      for (const episode of episodes) matchedEpisodes.add(`${episode.season_number}:${episode.episode_number}`);
+      // A listing that only says "Episode 4" fits any title with that number, so it is no evidence for this show
+      // unless the service calls it exactly that ("Chapter 4" of House of Cards).
+      const proves = (episode) => !isPlaceholderName(episode.name) || episodeTitleKey(episode.name) === episodeTitleKey(part.episodeTitle);
+      for (const episode of episodes.filter(proves)) matchedEpisodes.add(`${episode.season_number}:${episode.episode_number}`);
     }
     const hits = matchedEpisodes.size;
     scored.push({ candidate, hits });
@@ -85,11 +90,10 @@ function episodeCandidates(lists = [], title, { seasonHint = null, episodeHint =
 function titleEpisodeCandidates(lists = [], title, { seasonHint = null, episodeHint = null } = {}) {
   const all = preferSeason(episodesInLists(lists), seasonHint);
   if (episodeHint != null) {
-    const byNumber = preferSeason(
-      all.filter((episode) => Number(episode.episode_number) === Number(episodeHint)),
-      seasonHint,
-    );
-    return byNumber;
+    const byNumber = all.filter((episode) => Number(episode.episode_number) === Number(episodeHint));
+    // A bare "Episode 8" is an ordinary episode. A special with that number only counts when nothing else has it.
+    const ordinary = byNumber.filter((episode) => Number(episode.season_number) !== 0);
+    return ordinary.length ? ordinary : byNumber;
   }
   const key = episodeTitleKey(title);
   const queryPart = partNumber(similarityTokens(title));
@@ -248,7 +252,7 @@ function numberedEpisodeMatch(lists, { episodeTitle, seasonHint = null, numberHi
   const episode = season.find((entry) => Number(entry.episode_number) === Number(numberHint));
   if (!episode) return null;
   const names = [episode.name, ...(episode.alternateTitles || [])].filter(Boolean);
-  const unnamed = !names.length || names.every((name) => /^(?:episode|chapter)\s+\d+$/i.test(String(name).trim()));
+  const unnamed = !names.length || names.every((name) => isPlaceholderName(name) && !/^part/i.test(name.trim()));
   if (unnamed) return episode;
   const frequency = new Map();
   for (const entry of season) for (const word of new Set(similarityTokens(entry.name))) frequency.set(word, (frequency.get(word) || 0) + 1);
@@ -268,13 +272,19 @@ function exactEpisodeHits(episodes, title) {
 // titles names an episode in the labelled season.
 export function learnedNetflixSeason(rows, showTitle, seasonHint, lists) {
   if (seasonHint == null) return null;
-  const all = episodesInLists(lists);
-  const titles = new Map();
+  const titles = [];
   for (const row of rows) {
     if (!String(row.title || "").startsWith(`${showTitle}:`)) continue;
     const part = parseNetflixEpisodePart(row.title.slice(showTitle.length + 1), { showTitle });
-    if (part.seasonHint === seasonHint && part.episodeHint == null) titles.set(episodeTitleKey(part.episodeTitle), part.episodeTitle);
+    if (part.seasonHint === seasonHint && part.episodeHint == null) titles.push(part.episodeTitle);
   }
+  return learnedSeason(titles, seasonHint, lists);
+}
+
+// The same rule for episode titles that are already known to sit in one service season.
+export function learnedSeason(episodeTitles, seasonHint, lists) {
+  const all = episodesInLists(lists);
+  const titles = new Map(episodeTitles.map((title) => [episodeTitleKey(title), title]));
   const seasons = new Set();
   let agreeing = 0;
   for (const title of titles.values()) {

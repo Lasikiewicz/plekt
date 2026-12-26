@@ -12,8 +12,9 @@ import { ENCRYPTED_BACKUP_FORMAT_FIELD_PATTERN, isBackupFormat, isEncryptedBacku
 import { BackupStreamScanner } from "./backupStreamScanner.js";
 import { isAuthoritativeRestoreActive } from "./configStore.js";
 import { pauseCronSync, resumeCronSync } from "./watchHistoryBackups.js";
+import { interruptHeldMovesAfterRestore } from "./managedProfileHolding.js";
 import { quarantineRewatchAfterRestore } from "./rewatchState.js";
-import { closeTrackerWritesForRestore } from "./trackers/traktRestorePlan.js";
+import { closeTrackerWritesForRestore } from "./trackerWriteDiscard.js";
 
 // Server-side restore of a full Plembfin backup file of any size. The file is
 // read from disk in pieces: the base64 payload is decoded and decrypted as a
@@ -36,7 +37,7 @@ const UPLOAD_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 const STALE_UPLOAD_MS = 24 * 60 * 60 * 1000;
 // Browser exports leave out the rewatch collections, but a full backup carries
 // them and a full restore must bring them back (targets come back quarantined).
-const RESTORED_COLLECTIONS = new Set([...BROWSER_BACKUP_COLLECTIONS, "rewatchRuns", "rewatchEpisodes", "rewatchTargets"]);
+const RESTORED_COLLECTIONS = new Set([...BROWSER_BACKUP_COLLECTIONS, "rewatchRuns", "rewatchEpisodes", "rewatchTargets", "managedProfileMoves", "managedProfilePlays", "managedProfileImported", "managedProfileConnections"]);
 const DECRYPT_ERROR = "Could not decrypt this Plekt backup. Check the passphrase and file.";
 const DECOMPRESS_ERROR = "This Plekt backup decrypted but could not be decompressed. The file is damaged.";
 const DATABASE_RECOVERY_OPTIONS = Object.freeze([
@@ -453,7 +454,8 @@ export async function runPlektRestore({ filePath, passphrase = "", label = "", r
       // Rewatch rows kept from before the restore (an older backup has none) are
       // quarantined too: the servers did not roll back with the database.
       quarantineRewatchAfterRestore();
-      closeTrackerWritesForRestore({ queued: false });
+      interruptHeldMovesAfterRestore();
+      closeTrackerWritesForRestore(db, { queued: false });
     } catch (error) {
       throw new Error(`The restore stopped part way through and your data is incomplete: ${error.message}. The database before this restore is preserved at ${job.safetySnapshotPath}`);
     }

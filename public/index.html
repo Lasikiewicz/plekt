@@ -203,6 +203,11 @@
               <span class="manual-watch-review-nav-label">Manual Watch review</span>
               <span id="manualWatchReviewCount" class="manual-watch-review-nav-count" aria-label="0 items waiting">0</span>
             </button>
+            <button id="companionReviewButton" class="sync-progress-indicator manual-watch-review-nav hidden" type="button" data-view="companionReview" data-sync-state="attention" title="Netflix and Prime Video watches waiting for you">
+              <span class="sync-progress-dot" aria-hidden="true"></span>
+              <span class="manual-watch-review-nav-label">Companion review</span>
+              <span id="companionReviewCount" class="manual-watch-review-nav-count" aria-hidden="true">0</span>
+            </button>
             <div id="demoModeBanner" class="demo-mode-banner hidden" role="status">
               Public demo: actions are simulated in this browser only. Nothing is saved and no media or metadata services are connected.
             </div>
@@ -874,6 +879,43 @@
           </section>
         </section>
 
+        <!-- Items from the Plekt Companion extension that need a decision: companion-review.js -->
+        <section id="companion-review-view" class="view-panel hidden" data-view-panel="companionReview">
+          <section class="glass-panel p-section manual-watch-review-page companion-review-page">
+            <p id="companionReviewMessage" class="message" role="status" aria-live="polite"></p>
+            <div id="companionReviewToolbar" class="companion-review-toolbar" hidden>
+              <label id="companionReviewServiceField" class="companion-review-service-field" hidden>
+                Streaming service
+                <select id="companionReviewServices" class="field"></select>
+              </label>
+              <div id="companionReviewFilters" class="manual-watch-review-date-options companion-review-filters" role="group" aria-label="Show items by reason"></div>
+            </div>
+            <p id="companionReviewMatching" class="message muted" role="status" aria-live="polite"></p>
+            <div id="companionReviewProgress" class="companion-review-progress" role="group" aria-label="Imports" hidden></div>
+            <div id="companionReviewTools" class="companion-review-tools" hidden>
+              <p id="companionReviewUnknown" class="manual-watch-review-copy"></p>
+              <div id="companionReviewBulkBar" class="manual-watch-review-bulk-bar" role="region" aria-label="Bulk review actions">
+                <div class="manual-watch-review-bulk-left">
+                  <label class="manual-watch-review-select-all">
+                    <input id="companionReviewAll" type="checkbox" class="manual-watch-review-select-input" />
+                    <span id="companionReviewAllLabel">Select all</span>
+                  </label>
+                  <span id="companionReviewSelected" class="manual-watch-review-bulk-count" role="status" aria-live="polite"></span>
+                </div>
+                <div class="manual-watch-review-bulk-controls" hidden>
+                  <button id="companionReviewApprove" class="button-primary" type="button" aria-describedby="companionReviewBulkNote">Add as watched</button>
+                  <button id="companionReviewDismiss" class="button-ghost" type="button" aria-describedby="companionReviewBulkNote">Leave out</button>
+                </div>
+                <p id="companionReviewBulkNote" class="manual-watch-review-bulk-note" aria-live="polite"></p>
+              </div>
+            </div>
+            <div id="companionReviewEmpty" class="idle-state" hidden><b id="companionReviewEmptyTitle">Nothing is waiting for you.</b></div>
+            <ul id="companionReviewList" class="companion-review-list manual-watch-review-rows" aria-label="Items waiting for review"></ul>
+            <button id="companionReviewMore" class="button-ghost" type="button" hidden>Show more</button>
+            <div id="companionReviewUnidentified" class="manual-watch-review-intro companion-review-unknown" role="group" aria-label="Could not be identified" hidden></div>
+          </section>
+        </section>
+
         <section class="view-panel hidden" data-view-panel="explorer">
           <section class="glass-panel p-section">
             <div class="view-control-source">
@@ -1045,6 +1087,17 @@
                             <button id="saveUserPasswordButton" class="button-primary sync-action-btn sync-tool-button" type="submit">Save Password</button>
                           </div>
                         </form>
+                        <div id="accountSessions" class="account-sessions">
+                          <div class="account-sessions-row">
+                            <div class="account-sessions-copy">
+                              <b>Sessions</b>
+                              <span id="accountSessionsScope">Signs out your account everywhere else. This browser stays signed in.</span>
+                              <span>Browsers connected with Plekt Companion stay connected. <a class="settings-help-link" href="/settings/connections#companion">Manage them in Connections</a>.</span>
+                            </div>
+                            <button id="accountSessionsButton" class="button-ghost sync-action-btn sync-tool-button" type="button">Sign out all sessions</button>
+                          </div>
+                          <p id="accountSessionsStatus" class="message" role="status" aria-live="polite"></p>
+                        </div>
                       </div>
                     </article>
                   </div>
@@ -1685,6 +1738,116 @@
                             <li>
                               <b>Trakt History Importer</b>
                               <span>Imports watch history from Trakt.tv CSV or JSON exports into the local Plekt database without making outbound Trakt API calls.</span>
+                            </li>
+                          </ul>
+                        </div>
+                      </div>
+                    </article>
+                  </div>
+                </div>
+
+                <!-- Plekt Companion browser extension: companion-settings.js -->
+                <div class="settings-row hidden" id="companion" data-sub-panel="companion">
+                  <div class="settings-row-main">
+                    <article class="glass-panel p-section settings-card tool-section-card">
+                      <div class="section-heading sync-heading sync-static-heading">
+                        <div class="sync-heading-title">
+                          <p style="margin: 0;">Plekt Companion</p>
+                        </div>
+                        <span>Connect the browser extension that sends your Netflix and Prime Video watches</span>
+                      </div>
+                      <div id="companionContent">
+                        <ul id="companionServices" class="companion-services" aria-label="Services"></ul>
+                        <details id="companionBrowsersPanel" class="sync-tool-details" hidden>
+                          <summary class="accordion-header">
+                            <div class="sync-tool-summary-title">
+                              <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
+                              <b>Connected browsers</b>
+                            </div>
+                            <span id="companionStatus" class="status-pill status-muted" role="status">Checking</span>
+                            <span>The browsers that may send watches to this Plekt</span>
+                          </summary>
+                          <div class="tool-item-row companion-panel">
+                            <ul id="companionBrowsers" class="companion-browsers" aria-label="Connected browsers"></ul>
+                          </div>
+                        </details>
+                        <details id="companionConnectPanel" class="sync-tool-details">
+                          <summary class="accordion-header">
+                            <div class="sync-tool-summary-title">
+                              <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
+                              <b id="companionConnectTitle">Connect a browser</b>
+                            </div>
+                            <span>Install the extension, then give it an address and a token from here</span>
+                          </summary>
+                          <div class="tool-item-row companion-panel">
+                            <ol class="companion-steps">
+                              <li>
+                                <b>Install the extension</b>
+                                <span class="companion-note">Do this in the browser where you are signed in to Netflix or Prime Video.</span>
+                                <div class="companion-get">
+                                  <a class="button-ghost sync-action-btn sync-tool-button" href="https://github.com/Lasikiewicz/plekt-companion/blob/main/docs/setup.md#chrome-edge-or-brave" target="_blank" rel="noopener noreferrer">Chrome, Edge or Brave</a>
+                                  <a class="button-ghost sync-action-btn sync-tool-button" href="https://github.com/Lasikiewicz/plekt-companion/blob/main/docs/setup.md#firefox" target="_blank" rel="noopener noreferrer">Firefox</a>
+                                </div>
+                              </li>
+                              <li>
+                                <b>Create its token</b>
+                                <form id="companionForm" class="companion-form" autocomplete="off">
+                                  <div class="companion-form-row">
+                                    <label for="companionLabel">Name this browser
+                                      <input id="companionLabel" class="field" type="text" maxlength="60" placeholder="Chrome on laptop" autocomplete="off" required />
+                                    </label>
+                                    <button id="companionCreate" class="button-primary sync-action-btn sync-tool-button" type="submit">Create token</button>
+                                  </div>
+                                </form>
+                                <div id="companionNewToken" class="companion-new-token" role="group" aria-label="New token" hidden>
+                                                                        <p class="companion-note">The token for <b id="companionNewLabel"></b> is shown only once. Anyone who has it can send watches to your Plekt.</p>
+                                    <label for="companionAddressValue">Plekt address</label>
+                                    <div class="companion-copy-row">
+                                      <input id="companionAddressValue" class="field" type="text" readonly />
+                                      <button class="button-ghost sync-action-btn sync-tool-button" type="button" data-companion-copy="companionAddressValue" aria-label="Copy the Plekt address">Copy</button>
+                                    </div>
+                                    <label for="companionTokenValue">Token</label>
+                                    <div class="companion-copy-row">
+                                      <input id="companionTokenValue" class="field" type="text" readonly spellcheck="false" autocomplete="off" />
+                                      <button class="button-ghost sync-action-btn sync-tool-button" type="button" data-companion-copy="companionTokenValue" aria-label="Copy the token">Copy</button>
+                                    </div>
+                                    <div class="settings-actions">
+                                      <button id="companionTokenDone" class="button-ghost sync-action-btn sync-tool-button" type="button">Done</button>
+                                    </div>
+                                  </div>
+                              </li>
+                              <li>
+                                <b>Paste both into the extension</b>
+                                <span class="companion-note">Click the Companion icon, open <b>Settings</b>, paste the address and the token, and choose <b>Connect</b>. Then turn on Netflix or Prime Video there.</span>
+                              </li>
+                            </ol>
+                          </div>
+                        </details>
+                        <p id="companionMessage" class="message" role="status" aria-live="polite" hidden></p>
+                      </div>
+                    </article>
+                  </div>
+                  <div class="settings-row-help">
+                    <article class="glass-panel p-section settings-card">
+                      <div class="section-heading">
+                        <p>Plekt Companion - Help</p>
+                        <a class="settings-help-link" href="https://github.com/Lasikiewicz/plekt-companion/blob/main/docs/setup.md" target="_blank" rel="noopener noreferrer">Setup guide</a>
+                      </div>
+                      <div class="settings-help-content">
+                        <div>
+                          <ul>
+                            <li>
+                              <b>What it does</b>
+                              <span>Reads your Netflix and Prime Video history in a browser where you are signed in, including what you watched on a TV or phone, and sends it to this Plekt.</span>
+                            </li>
+                            <li>
+                              <b>To check</b>
+                              <span>When Plekt is not sure of a title, a date, or whether you finished, it asks you on the Companion review page. Nothing is added until you answer.</span>
+                            </li>
+                            <li>
+                              <b>Tokens</b>
+                              <span>A token only lets the extension send watches and read its own status. It cannot open Plekt or change anything else.</span>
+                              <span>Signing out your sessions or changing your password does not disconnect these browsers. Revoke them here.</span>
                             </li>
                           </ul>
                         </div>
@@ -2843,7 +3006,7 @@
                       <div class="settings-help-content">
                         <div>
                           <ul>
-                            <li><b>Send watched to servers</b><span>Checks every connected server at once and shows how many watched titles each one is missing. Send them to one server or to all. It never marks anything unwatched, and it leaves out resume positions and uncertain matches.</span></li>
+                            <li><b>Send watched to servers</b><span>Checks every connected server at once and shows how many watched titles each one is missing. Send them to one server or to all. It never marks anything unwatched, and it leaves out resume positions and uncertain matches. A title you are part way through on a server is not marked there, so you keep your place.</span></li>
                             <li><b>Get watched from servers</b><span>Checks recent activity on the servers you leave switched on and records anything Plekt missed. A server switched off is not read, but still receives plays found on the others.</span></li>
                             <li><b>Full Sync</b><span>Resumable wizard across six steps: <b>Scope</b> (choose servers, libraries, and an optional Plekt backup), <b>Scan</b> (full parallel scan per selected server, one library at a time per server), <b>Pull in</b> (import watched items Plekt lacks and lock in match fixes), <b>Review</b> (decide Manual Watch review items and approve, hold, or reject planned Server writes), <b>Push out</b> (applies only approved server writes), and <b>Summary</b> (outcomes and plain-English next steps; app-side fixes are done in that app and never retried). <b>Not on server</b> only counts titles absent from a server; <b>Couldn't match</b> lists titles that need an ID or repair. Active runs survive restarts and can be resumed from the left menu.</span></li>
                             <li data-advanced-help="advancedHistoryTransfer"><b>Advanced merge or overwrite</b><span>Combines histories, or replaces watched states in Plekt or on one server. Setting Plekt as the source also sends its resume positions to that server. Replacing can mark existing watches as unwatched.</span></li>
@@ -3135,6 +3298,7 @@
                   </div>
                 </div>
                 <div id="userSetupPanel" class="settings-row users-add-from-server-row hidden"></div>
+                <div id="managedMovePanel" class="settings-row users-add-from-server-row hidden"></div>
                 <div class="settings-row users-add-user-row">
                   <div class="settings-row-main">
                     <article class="glass-panel p-section settings-card tool-section-card">

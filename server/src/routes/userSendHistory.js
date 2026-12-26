@@ -81,7 +81,7 @@ async function sendToServers(operationId, servers, { allowLinked }) {
           onProgress: ({ done, total, confirmed }) => Object.assign(server, { done, total, confirmed }),
         },
       );
-      Object.assign(server, { status: "completed", confirmed: result.confirmed, already: result.already, held: result.held });
+      Object.assign(server, { status: "completed", confirmed: result.confirmed, already: result.already, held: result.held, keptPositions: result.keptPositions || 0 });
     } catch (error) {
       const cancelled = isCancelled();
       Object.assign(server, { status: cancelled ? "cancelled" : "error", error: cancelled ? "" : clean(error?.message) || "The transfer failed." });

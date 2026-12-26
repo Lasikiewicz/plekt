@@ -109,6 +109,7 @@ export function missingWatchesMarkup(view) {
       extra: server.off || !["ready", "completed"].includes(server.status) ? "" : [
         server.held ? `<small>${plural(server.held, "title")} left out because the match or watch date is uncertain. ${REVIEW_LINK}</small>` : "",
         server.leftOut ? `<small>${plural(server.leftOut, "title")} not sent because you left ${server.leftOut === 1 ? "it" : "them"} out on the <a href="/initial-sync">Initial sync</a> page.</small>` : "",
+        server.keptPositions ? `<small>${plural(server.keptPositions, "title")} not marked watched because ${server.keptPositions === 1 ? "it is" : "they are"} part watched there, so the position was kept.</small>` : "",
       ].join(""),
       action: canAdd(server)
         ? `<button type="button" class="button-primary sync-action-btn sync-tool-button" data-add-missing="${escapeAttribute(server.connectionId)}" aria-label="Send ${server.missing} to ${escapeAttribute(name)}" ${view.running ? "disabled" : ""}>Send ${server.missing}</button>`
@@ -224,7 +225,7 @@ export function createAddMissingPanel(host, { only = null, notice = "", onClose 
         view.servers = view.servers.map((server) => (server.connectionId === connectionId ? { ...server, ...values } : server));
         render();
       };
-      update({ status: "checking", missing: 0, held: 0, leftOut: 0, confirmed: 0, done: 0, total: 0, error: "" });
+      update({ status: "checking", missing: 0, held: 0, leftOut: 0, keptPositions: 0, confirmed: 0, done: 0, total: 0, error: "" });
       try {
         const { revision, missing, held, leftOut = 0 } = await request({ body: { action: "preview", connectionId } });
         update({ status: "ready", revision, missing, held, leftOut });

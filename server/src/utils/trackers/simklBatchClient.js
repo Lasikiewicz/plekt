@@ -368,10 +368,6 @@ function historyObservations(data, type, { allowOmitted = false } = {}) {
   }
 }
 
-export async function recheckSimklWatchedDates(connection, media, options = {}) {
-  return (await verifySimklWatchedDates(connection, media, { ...options, fullHistory: false })).confirmed;
-}
-
 // Same read as recheckSimklWatchedDates, plus `absent`: checkable plays Simkl does not show.
 // `absent` is only reported when the full read succeeded (the /sync/watched lookup plus the
 // unfiltered history fallback). If the fallback is missing or failed, a play could sit under a second

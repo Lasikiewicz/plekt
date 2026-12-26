@@ -5,6 +5,17 @@ import "./domStubs.js";
 const { state, elements } = await import("../public/modules/state.js");
 const { loadPartWatched, renderPartWatched, resetPartWatchedView } = await import("../public/modules/dashboard.js");
 
+const originalFetch = globalThis.fetch;
+const originalDocumentElement = document.documentElement;
+const originalPanel = elements.partWatchedPanel;
+const originalSection = elements.partWatchedSection;
+test.after(() => {
+  globalThis.fetch = originalFetch;
+  document.documentElement = originalDocumentElement;
+  elements.partWatchedPanel = originalPanel;
+  elements.partWatchedSection = originalSection;
+});
+
 function response(body, ok = true, status = 200) {
   return { ok, status, async json() { return body; } };
 }
