@@ -1,6 +1,6 @@
-import { buildAuthHeaders } from "./auth.js?v=2.7.1.2.6";
-import { state, elements } from "./state.js?v=2.7.1.2.6";
-import { escapeAttribute } from "./utils.js?v=2.7.1.2.6";
+import { buildAuthHeaders } from "./auth.js?v=2.7.1.2.7";
+import { state, elements } from "./state.js?v=2.7.1.2.7";
+import { escapeAttribute } from "./utils.js?v=2.7.1.2.7";
 
 const API = "/api/dropped-titles";
 let unDropInProgress = false;

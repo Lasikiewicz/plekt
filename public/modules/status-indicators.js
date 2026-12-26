@@ -1,17 +1,17 @@
-import { buildAuthHeaders } from "./auth.js?v=2.7.1.2.6";
-import { state, elements } from "./state.js?v=2.7.1.2.6";
+import { buildAuthHeaders } from "./auth.js?v=2.7.1.2.7";
+import { state, elements } from "./state.js?v=2.7.1.2.7";
 import {
   startInitialSyncUi,
   stopInitialSyncUi,
   loadInitialSyncSummary,
   INITIAL_SYNC_RESULTS_PATH,
-} from "./initial-sync.js?v=2.7.1.2.6";
-import { renderLibrarySelectionBanner, resetLibraryMonitoringCache } from "./library-monitoring.js?v=2.7.1.2.6";
-import { loadCompanionReviewSummary, setCompanionReviewCount } from "./companion-review-nav.js?v=2.7.1.2.6";
-import { startPluginUpdateNotice, stopPluginUpdateNotice } from "./plugin-update-notice.js?v=2.7.1.2.6";
-import { startImportCard, stopImportCard } from "./dashboard-import-card.js?v=2.7.1.2.6";
-import { startDateBurstCard, stopDateBurstCard } from "./dashboard-date-burst-card.js?v=2.7.1.2.6";
-import { loadFullSyncRuns, resetFullSyncIndicator } from "./full-sync-indicator.js?v=2.7.1.2.6";
+} from "./initial-sync.js?v=2.7.1.2.7";
+import { renderLibrarySelectionBanner, resetLibraryMonitoringCache } from "./library-monitoring.js?v=2.7.1.2.7";
+import { loadCompanionReviewSummary, setCompanionReviewCount } from "./companion-review-nav.js?v=2.7.1.2.7";
+import { startPluginUpdateNotice, stopPluginUpdateNotice } from "./plugin-update-notice.js?v=2.7.1.2.7";
+import { startImportCard, stopImportCard } from "./dashboard-import-card.js?v=2.7.1.2.7";
+import { startDateBurstCard, stopDateBurstCard } from "./dashboard-date-burst-card.js?v=2.7.1.2.7";
+import { loadFullSyncRuns, resetFullSyncIndicator } from "./full-sync-indicator.js?v=2.7.1.2.7";
 
 const REVIEW_POLL_MS = 30000;
 

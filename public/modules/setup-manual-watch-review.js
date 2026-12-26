@@ -1,8 +1,8 @@
 // Setup Import & sync Manual Watch review modal.
 // Stays on /setup (unlike navigating to the full Manual Watch review page).
-import { state } from "./state.js?v=2.7.1.2.6";
-import { buildAuthHeaders } from "./auth.js?v=2.7.1.2.6";
-import { escapeAttribute, escapeHtml, formatDate, trapDialogKey } from "./utils.js?v=2.7.1.2.6";
+import { state } from "./state.js?v=2.7.1.2.7";
+import { buildAuthHeaders } from "./auth.js?v=2.7.1.2.7";
+import { escapeAttribute, escapeHtml, formatDate, trapDialogKey } from "./utils.js?v=2.7.1.2.7";
 
 const CONFIRM_MODES = Object.freeze([
   { value: "detected", label: "When detected" },
