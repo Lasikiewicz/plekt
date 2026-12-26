@@ -1,35 +1,19 @@
 // What the Companion review page shows, built from GET /api/companion-review.
 // Pure: no requests and no page state. `view` holds what is ticked and open, and `image(path, size)`, the poster address.
-import { cardIssues, code, filterOf, FILTERS, hasUsableReportedDate, issueAnswers, missing, plural, sentFacts, serviceName } from "./companion-review-issues.js?v=2.7.1.2.4";
-import { dayText, showEpisodesHtml, watchedOn } from "./companion-review-episodes.js?v=2.7.1.2.4";
-import { escapeAttribute, escapeHtml, movieTmdbHref, tvShowTmdbHref } from "./utils.js?v=2.7.1.2.4";
+import { cardIssues, code, filterOf, FILTERS, hasUsableReportedDate, issueAnswers, maybeUnfinished, missing, plural, sentFacts, serviceName } from "./companion-review-issues.js?v=2.7.1.2.6";
+import { dayText, showEpisodesHtml, watchedOn } from "./companion-review-episodes.js?v=2.7.1.2.6";
+import { escapeAttribute, escapeHtml, movieTmdbHref, tvShowTmdbHref } from "./utils.js?v=2.7.1.2.6";
 
 export { serviceName };
 
-/** The services with something to show, each with its rows counted as the sidebar counts them. */
+/** The services with something to show. What may not have been finished is not counted, only noted, because it may not have been watched at all. */
 export function serviceTabs(items, progress) {
   const imports = progress?.imports || [];
   return ["netflix", "primevideo"].filter((service) => [...items, ...imports].some((entry) => entry.service === service)).map((service) => {
     const own = items.filter((item) => item.service === service);
-    const unknown = new Set(unknownProgress(own));
-    return { service, label: serviceName(service), count: groupReviewItems(own.filter((item) => !unknown.has(item))).length + (unknown.size ? 1 : 0) };
+    return { service, label: serviceName(service), count: groupReviewItems(own.filter((item) => !maybeUnfinished(item))).length, unfinished: own.some(maybeUnfinished) };
   });
 }
-
-/** Nothing under this name was found, so there is no show or film to suggest. */
-export const isUnidentified = (item) => !item.match && !item.suggestions?.show && !item.suggestions?.options?.length;
-
-export function unidentifiedHtml(items, view, { open = false, wait = "", busy = false } = {}) {
-  if (!items.length) return "";
-  const groups = groupReviewItems(items);
-  return `<p class="manual-watch-review-intro-lead">Could not be identified (${groups.length})</p>
-    <p class="manual-watch-review-copy">Plekt found no film or show under these names. They may be clips, or titles the service no longer names. You can still choose a match for each.${wait ? ` ${escapeHtml(wait)}` : ""}</p>
-    <div class="manual-watch-review-actions"><button class="button-ghost" type="button" data-review-action="unidentified-toggle" aria-expanded="${open}">${open ? "Hide them" : "Show them"}</button><button class="button-ghost" type="button" data-review-action="unidentified-dismiss"${busy || wait ? " disabled" : ""}>Leave all out</button></div>
-    ${open ? `<ul class="companion-review-list manual-watch-review-rows" aria-label="Items that could not be identified">${groups.map((group) => groupHtml(group, { ...view, ticks: false })).join("")}</ul>` : ""}`;
-}
-
-/** What the service did not say the progress of. It is set aside, and none of it counts as watched until the user says so. */
-export const unknownProgress = (items) => items.filter((item) => item.reasons.includes("progress") && !isUnidentified(item));
 
 /** "293 films and episodes of 96 shows": what a large group holds, in titles. */
 export function titlesText(items) {
@@ -39,14 +23,16 @@ export function titlesText(items) {
   return [films ? plural(films, "film") : "", shows ? `episodes of ${plural(shows, "show")}` : ""].filter(Boolean).join(" and ");
 }
 
-/** What stands above the list while that group is open. `wait` is why it cannot be answered yet. */
-export const unknownProgressText = (items, wait = "") => `${serviceName(items[0].service)} did not say how far you got with ${titlesText(items)}. None of it counts as watched. ${wait || "Tick what you did finish and add it, then leave out the rest."}`;
-
-/** The filter buttons. Each counts the rows it shows, so a show is one however many episodes wait. The group comes last. */
-export function reviewFilters(items, unknown = []) {
-  return [["all", "To check", groupReviewItems(items).length], ...FILTERS.map(([key, label]) => [key, label, groupReviewItems(items, key).length]),
-    ["unknown", "Maybe not finished", groupReviewItems(unknown).length]].filter(([, , count]) => count);
+/** What stands above the list of a tab. `wait` is why it cannot be answered in full yet. */
+export function tabIntro(filter, service, wait = "") {
+  const name = serviceName(service);
+  if (filter === "films" || filter === "tv") return `You started these on ${name}, but may not have finished them. ${name} did not say how far you got, so Plekt has not marked them as watched. ${wait || "Add the ones you finished and leave out the rest."}`;
+  if (filter === "none") return `Plekt found no film or show under these names. They may be clips, or titles ${name} no longer names. You can still choose a match for each.${wait ? ` ${wait}` : ""}`;
+  return "";
 }
+
+/** The tabs with something in them. Each counts the rows it shows, so a show is one however many episodes wait. */
+export const reviewFilters = (items) => FILTERS.map(([key, label]) => [key, label, groupReviewItems(items, key).length]).filter(([, , count]) => count);
 
 /** Films one by one, and a show's episodes together. `issue` is a filter key. */
 export function groupReviewItems(items, issue = "all") {
@@ -150,7 +136,7 @@ function rowMetaParts(item, empty) {
 function reviewRowHtml(item, view, { kind }, { empty, single, singleIssue }) {
   const label = itemLabel(item);
   const title = rowTitle(item, label);
-  const tick = view.ticks === false || single ? "" : checkbox(`data-review-select="${item.id}"`, view.selected.has(item.id), `Select ${label}`);
+  const tick = single ? "" : checkbox(`data-review-select="${item.id}"`, view.selected.has(item.id), `Select ${label}`);
   const own = item.match
     ? button("match", item.id, "Change match", label)
     : kind === "episode" && !singleIssue
@@ -206,7 +192,7 @@ export function groupHtml(group, view) {
   const href = known && !several ? (group.show ? tvShowTmdbHref : movieTmdbHref)(known.tmdbId, known.title) : "";
   const listed = title.toLowerCase() === group.title.toLowerCase() ? "" : `${serviceName(group.service)} calls it ${group.title}`;
   const notes = [group.show ? "TV show" : "Film", known?.year, group.show ? `${plural(group.items.length, "episode")} waiting` : "", listed].filter(Boolean);
-  const tick = view.ticks === false ? "" : checkbox(`data-review-group="${escapeAttribute(group.key)}" data-review-partial="${chosen > 0 && chosen < group.items.length}"`, chosen === group.items.length, `Select ${group.title}`);
+  const tick = checkbox(`data-review-group="${escapeAttribute(group.key)}" data-review-partial="${chosen > 0 && chosen < group.items.length}"`, chosen === group.items.length, `Select ${group.title}`);
   const posterMedia = poster
     ? `<img class="manual-watch-review-poster" src="${escapeAttribute(poster)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />`
     : `<span class="manual-watch-review-poster manual-watch-review-poster--empty" aria-hidden="true">?</span>`;

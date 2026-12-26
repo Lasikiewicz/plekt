@@ -2,15 +2,15 @@
 // settings backed by /api/config. Multi-server cards, the add-server picker,
 // multi-select Plex OAuth picker, and per-server editor live in
 // settings-servers.js.
-import { state } from "./state.js?v=2.7.1.2.4";
-import { buildAuthHeaders } from "./auth.js?v=2.7.1.2.4";
-import { notWorking, saveCheckedConfig, testConnectionById } from "./connection-check.js?v=2.7.1.2.4";
-import { openSettingsEditModal, renderFieldRow, collectFieldValues, renderInlineServicePanel } from "./settings-ui.js?v=2.7.1.2.4";
-import { prepareHelpReadMore } from "./settings-shell.js?v=2.7.1.2.4";
-import { applyAdvancedVisibility } from "./settings-advanced.js?v=2.7.1.2.4";
-import { escapeAttribute, escapeHtml, serviceIconMarkup } from "./utils.js?v=2.7.1.2.4";
-import { renderAnidbSettings } from "./anidb-settings.js?v=2.7.1.2.4";
-import { renderLibrarySelectionBanner } from "./library-monitoring.js?v=2.7.1.2.4";
+import { state } from "./state.js?v=2.7.1.2.6";
+import { buildAuthHeaders } from "./auth.js?v=2.7.1.2.6";
+import { notWorking, saveCheckedConfig, testConnectionById } from "./connection-check.js?v=2.7.1.2.6";
+import { openSettingsEditModal, renderFieldRow, collectFieldValues, renderInlineServicePanel } from "./settings-ui.js?v=2.7.1.2.6";
+import { prepareHelpReadMore } from "./settings-shell.js?v=2.7.1.2.6";
+import { applyAdvancedVisibility } from "./settings-advanced.js?v=2.7.1.2.6";
+import { escapeAttribute, escapeHtml, serviceIconMarkup } from "./utils.js?v=2.7.1.2.6";
+import { renderAnidbSettings } from "./anidb-settings.js?v=2.7.1.2.6";
+import { renderLibrarySelectionBanner } from "./library-monitoring.js?v=2.7.1.2.6";
 import {
   initSettingsServers,
   openAddServerModal,
@@ -18,13 +18,13 @@ import {
   openServerEditor,
   renderPlexServerPicker,
   renderUnifiedMediaServers,
-} from "./settings-servers.js?v=2.7.1.2.4";
+} from "./settings-servers.js?v=2.7.1.2.6";
 import {
   plexCredentialGuide,
   embyCredentialGuide,
   jellyfinCredentialGuide,
   savedCredentialNote,
-} from "./help-content.js?v=2.7.1.2.4";
+} from "./help-content.js?v=2.7.1.2.6";
 
 export { openAddServerPicker, openServerEditor, renderPlexServerPicker };
 

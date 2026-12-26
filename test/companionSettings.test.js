@@ -27,6 +27,9 @@ test("each service says what it brought and what is left to check", () => {
   assert.match(prime, /Nothing received/);
   assert.doesNotMatch(prime, /companion-review/);
   assert.match(companionServicesHtml([{ service: "primevideo", added: 1, already: 0, checking: 0, waiting: 0, lastReceivedAt: 1 }]), /Up to date/);
+  const unfinished = companionServicesHtml([{ service: "netflix", added: 1, already: 0, checking: 0, waiting: 0, unfinished: true, lastReceivedAt: 1 }]);
+  assert.match(unfinished, /Maybe not finished/);
+  assert.match(unfinished, /href="\/companion-review\?service=netflix"/, "still reachable without a number");
 });
 
 test("the sign-out box says Companion browsers stay connected and links to them", () => {

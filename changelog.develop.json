@@ -1,14 +1,14 @@
 {
-  "version": "2.7.1.2.4",
-  "build": 4,
+  "version": "2.7.1.2.6",
+  "build": 6,
   "resetCommit": "b6968019eaf646dc8acc564bb4411f5a44a472b8",
-  "updatedAt": "2026-12-26T21:33:28.264Z",
+  "updatedAt": "2026-12-26T22:08:27.703Z",
   "entries": [
     {
-      "build": 4,
-      "date": "2026-12-26T21:33:28.264Z",
-      "commit": "4899a7729b7ec3bcb32870b9a7650f4b3141b1ff",
-      "message": "This update includes add Companion imports and Plex profile moves, show Netflix and Prime Video logos for imported watches, clarify Companion review and improve Up Next episode selection, and link Companion downloads and installation guide.",
+      "build": 6,
+      "date": "2026-12-26T22:08:27.703Z",
+      "commit": "c95bfc77e48dd69f2fabb32dd3e99b08beeb3756",
+      "message": "This update includes add Companion imports and Plex profile moves, show Netflix and Prime Video logos for imported watches, clarify Companion review and improve Up Next episode selection, link Companion downloads and installation guide, let Companion Review leave entries out during checks, and give each type of Companion Review question its own tab.",
       "author": "Lasikiewicz",
       "details": [
         "Connect and revoke Companion browsers for each Plekt user, and import Netflix and Prime Video watches with their original dates. Signing out all Plekt sessions keeps Companion browsers connected.",
@@ -36,13 +36,21 @@
         "Drop stale Up Next suggestions when the connected libraries confirm the episode is missing.",
         "Explain when earlier unwatched episodes prevent a media app from showing an episode in its Up Next rail.",
         "Open the latest GitHub release from the Companion download buttons.",
-        "Link to the browser installation guide from the Companion settings card."
+        "Link to the browser installation guide from the Companion settings card.",
+        "Leave out works on Companion Review while Plekt is still checking entries with unknown progress.",
+        "Buttons that are off are dimmed with the reason beside them, and a running answer shows its progress.",
+        "Companion installation links open the setup guide on GitHub.",
+        "Companion Review has a tab for each type of question, with separate Finished? tabs for films and TV and a tab for titles Plekt could not identify.",
+        "Titles you started but may not have finished say so, and no longer add to the number waiting on the service buttons, in the sidebar, in Settings or in the extension.",
+        "Companion Review tabs wrap on phones and stay within the screen."
       ],
       "messageFragments": [
         "Feature - Add Companion imports and Plex profile moves",
         "Feature - Show Netflix and Prime Video logos for imported watches",
         "Fix - Clarify Companion review and improve Up Next episode selection",
-        "Fix - Link Companion downloads and installation guide"
+        "Fix - Link Companion downloads and installation guide",
+        "Fix - Let Companion Review leave entries out during checks",
+        "Fix - Give each type of Companion Review question its own tab"
       ]
     }
   ]

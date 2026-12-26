@@ -250,6 +250,7 @@
    brand surfaces by depth. */
 .companion-review-page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
 }
 
@@ -257,7 +258,7 @@
   background: var(--brand-main);
 }
 
-#companion-review-view :is(.companion-review-toolbar, .manual-watch-review-bulk-bar, .companion-review-unknown, .companion-review-import:not([data-stage="finished"])) {
+#companion-review-view :is(.companion-review-toolbar, .manual-watch-review-bulk-bar, .companion-review-import:not([data-stage="finished"])) {
   background: var(--brand-menu);
 }
 
@@ -267,21 +268,12 @@
   background: var(--companion-card-surface);
 }
 
-#companion-review-view .companion-review-unknown .companion-card {
-  --companion-card-surface: var(--brand-main);
-  --companion-section-surface: var(--brand-menu);
-}
-
 #companion-review-view .companion-card :is(.companion-card-watched, .companion-card-issue) {
   background: var(--companion-section-surface);
 }
 
 #companion-review-view .companion-card :is(.companion-card-episodes .manual-watch-review-season-details, .companion-card-options .companion-match-option) {
   background: var(--companion-card-surface);
-}
-
-.companion-review-page > .companion-review-unknown {
-  margin-bottom: 0;
 }
 
 .companion-review-page :is([hidden], p:empty),
@@ -580,13 +572,9 @@
   transform: rotate(180deg);
 }
 
-.companion-review-unknown {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.companion-review-unknown button:disabled {
-  opacity: 0.5;
+#companion-review-view .button-ghost:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
 }
 
 /* The confirm window. Its frame and date choices are the Mark watched ones (070). */
@@ -857,16 +845,6 @@
   .companion-episode-season {
     flex-direction: row;
     align-items: center;
-  }
-
-  .companion-review-filters {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .companion-review-filters .manual-watch-review-date-pill {
-    flex: 0 0 auto;
   }
 
   .companion-card-options {

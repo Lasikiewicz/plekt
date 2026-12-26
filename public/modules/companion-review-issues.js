@@ -1,5 +1,5 @@
 // What the Companion review page asks about each item, in words and buttons. Pure.
-import { escapeHtml } from "./utils.js?v=2.7.1.2.4";
+import { escapeHtml } from "./utils.js?v=2.7.1.2.6";
 
 const SERVICES = { netflix: "Netflix", primevideo: "Prime Video" };
 export const serviceName = (service) => SERVICES[service] || service;
@@ -8,10 +8,12 @@ export const code = (season, episode) => `S${String(season).padStart(2, "0")}E${
 /** Each question, in the order one item's questions are asked. */
 const ISSUES = [["show", "Which show"], ["film", "Which film"], ["season", "Which season"], ["episode", "Which episode"], ["none", "Not found"],
   ["type", "Trailer or not"], ["date", "Date"], ["duplicate", "Possible duplicate"], ["repeat", "Possible rewatch"], ["save", "Not saved"], ["progress", "Finished or not"]];
-/** The page's filters: [key, label, its questions]. */
-export const FILTERS = [["title", "Which title", ["show", "film", "none"]], ["episode", "Which episode", ["season", "episode"]],
-  ["other", "Other questions", ["type", "date", "duplicate", "repeat", "save", "progress"]]];
-export const filterOf = (item) => FILTERS.find(([, , issues]) => issues.includes(issueOf(item)))[0];
+/** The page's tabs: [key, label, its questions]. The first two hold what may not have been finished, whatever else is asked. */
+export const FILTERS = [["films", "Finished? Films", []], ["tv", "Finished? TV", []], ["title", "Which title", ["show", "film"]], ["episode", "Which episode", ["season", "episode"]],
+  ["date", "Check date", ["date"]], ["again", "Duplicate or rewatch", ["duplicate", "repeat"]], ["none", "Not identified", ["none"]], ["other", "Other", ["type", "save", "progress"]]];
+/** Started, and the service did not say how far it got. Without a match, the match is asked for first. The server leaves the same items out of its counts. */
+export const maybeUnfinished = (item) => Boolean(item.match) && item.reasons.includes("progress");
+export const filterOf = (item) => maybeUnfinished(item) ? (item.kind === "episode" ? "tv" : "films") : FILTERS.find(([, , issues]) => issues.includes(issueOf(item)))[0];
 const DATE_TEXT = {
   earlier_than_release: "The watch date is earlier than the release date listed in TMDB.",
   release_day: "The date is exactly the release, which is often a placeholder.",

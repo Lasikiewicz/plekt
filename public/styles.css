@@ -7,7 +7,7 @@
   font-style: normal;
   font-display: swap;
   font-weight: 100 900;
-  src: url("/fonts/outfit-latin-ext-wght-normal.woff2?v=2.7.1.2.4") format("woff2");
+  src: url("/fonts/outfit-latin-ext-wght-normal.woff2?v=2.7.1.2.6") format("woff2");
   unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
 }
 
@@ -16,7 +16,7 @@
   font-style: normal;
   font-display: swap;
   font-weight: 100 900;
-  src: url("/fonts/outfit-latin-wght-normal.woff2?v=2.7.1.2.4") format("woff2");
+  src: url("/fonts/outfit-latin-wght-normal.woff2?v=2.7.1.2.6") format("woff2");
   unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
 }
 
@@ -25,7 +25,7 @@
   font-style: normal;
   font-display: swap;
   font-weight: 100 800;
-  src: url("/fonts/jetbrains-mono-latin-ext-wght-normal.woff2?v=2.7.1.2.4") format("woff2");
+  src: url("/fonts/jetbrains-mono-latin-ext-wght-normal.woff2?v=2.7.1.2.6") format("woff2");
   unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
 }
 
@@ -34,7 +34,7 @@
   font-style: normal;
   font-display: swap;
   font-weight: 100 800;
-  src: url("/fonts/jetbrains-mono-latin-wght-normal.woff2?v=2.7.1.2.4") format("woff2");
+  src: url("/fonts/jetbrains-mono-latin-wght-normal.woff2?v=2.7.1.2.6") format("woff2");
   unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
 }
 
@@ -46212,6 +46212,7 @@ body:has(#sync-activity-view:not(.hidden)) .confirm-dialog .tracker-preview-item
    brand surfaces by depth. */
 .companion-review-page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
 }
 
@@ -46219,7 +46220,7 @@ body:has(#sync-activity-view:not(.hidden)) .confirm-dialog .tracker-preview-item
   background: var(--brand-main);
 }
 
-#companion-review-view :is(.companion-review-toolbar, .manual-watch-review-bulk-bar, .companion-review-unknown, .companion-review-import:not([data-stage="finished"])) {
+#companion-review-view :is(.companion-review-toolbar, .manual-watch-review-bulk-bar, .companion-review-import:not([data-stage="finished"])) {
   background: var(--brand-menu);
 }
 
@@ -46229,21 +46230,12 @@ body:has(#sync-activity-view:not(.hidden)) .confirm-dialog .tracker-preview-item
   background: var(--companion-card-surface);
 }
 
-#companion-review-view .companion-review-unknown .companion-card {
-  --companion-card-surface: var(--brand-main);
-  --companion-section-surface: var(--brand-menu);
-}
-
 #companion-review-view .companion-card :is(.companion-card-watched, .companion-card-issue) {
   background: var(--companion-section-surface);
 }
 
 #companion-review-view .companion-card :is(.companion-card-episodes .manual-watch-review-season-details, .companion-card-options .companion-match-option) {
   background: var(--companion-card-surface);
-}
-
-.companion-review-page > .companion-review-unknown {
-  margin-bottom: 0;
 }
 
 .companion-review-page :is([hidden], p:empty),
@@ -46542,13 +46534,9 @@ body:has(#sync-activity-view:not(.hidden)) .confirm-dialog .tracker-preview-item
   transform: rotate(180deg);
 }
 
-.companion-review-unknown {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.companion-review-unknown button:disabled {
-  opacity: 0.5;
+#companion-review-view .button-ghost:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
 }
 
 /* The confirm window. Its frame and date choices are the Mark watched ones (070). */
@@ -46819,16 +46807,6 @@ body:has(#sync-activity-view:not(.hidden)) .confirm-dialog .tracker-preview-item
   .companion-episode-season {
     flex-direction: row;
     align-items: center;
-  }
-
-  .companion-review-filters {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .companion-review-filters .manual-watch-review-date-pill {
-    flex: 0 0 auto;
   }
 
   .companion-card-options {

@@ -37,8 +37,8 @@ const waiting = (id) => {
 };
 
 export function reviewSummary() {
-  const { waitingForReview, reviewReasons } = companionCounts();
-  return { total: waitingForReview, reasons: reviewReasons };
+  const { waitingForReview, reviewReasons, unfinishedServices } = companionCounts();
+  return { total: waitingForReview, unfinished: unfinishedServices.length > 0, reasons: reviewReasons };
 }
 
 // The job may still settle items by itself (unknownProgress.js).

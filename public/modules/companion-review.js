@@ -1,16 +1,16 @@
 // The Companion review page: what the browser extension sent and Plekt could not
 // settle by itself. Each card asks its questions (companion-review-issues.js); this file does what the answers say.
-import { setCompanionReviewCount } from "./companion-review-nav.js?v=2.7.1.2.4";
-import { companionRequest, openCompanionMatchDialog, openCompanionSeasonDialog } from "./companion-review-match.js?v=2.7.1.2.4";
-import { openCompanionConfirmDialog } from "./companion-review-confirm.js?v=2.7.1.2.4";
-import { seasonsToOpen, watchedOn } from "./companion-review-episodes.js?v=2.7.1.2.4";
-import { cardIssues, filterOf } from "./companion-review-issues.js?v=2.7.1.2.4";
-import { importActive, importProgressHtml, serviceActivity } from "./companion-review-progress.js?v=2.7.1.2.4";
-import { entryCount, groupHtml, groupReviewItems, isUnidentified, outcomeText, reviewFilters, selectionSummary, serviceName, serviceTabs, titlesText, unidentifiedHtml, unknownProgress, unknownProgressText } from "./companion-review-view.js?v=2.7.1.2.4";
-import { tmdbImage } from "./images.js?v=2.7.1.2.4";
-import { currentTenantCacheKey, state } from "./state.js?v=2.7.1.2.4";
-import { episodeCode, escapeHtml, openConfirmDialog } from "./utils.js?v=2.7.1.2.4";
-import { openWatchDatePrompt, watchedReferenceFor } from "./watch-action.js?v=2.7.1.2.4";
+import { setCompanionReviewCount } from "./companion-review-nav.js?v=2.7.1.2.6";
+import { companionRequest, openCompanionMatchDialog, openCompanionSeasonDialog } from "./companion-review-match.js?v=2.7.1.2.6";
+import { openCompanionConfirmDialog } from "./companion-review-confirm.js?v=2.7.1.2.6";
+import { seasonsToOpen, watchedOn } from "./companion-review-episodes.js?v=2.7.1.2.6";
+import { cardIssues, filterOf, issueOf } from "./companion-review-issues.js?v=2.7.1.2.6";
+import { importActive, importProgressHtml, serviceActivity } from "./companion-review-progress.js?v=2.7.1.2.6";
+import { entryCount, groupHtml, groupReviewItems, outcomeText, reviewFilters, selectionSummary, serviceName, serviceTabs, tabIntro, titlesText } from "./companion-review-view.js?v=2.7.1.2.6";
+import { tmdbImage } from "./images.js?v=2.7.1.2.6";
+import { currentTenantCacheKey, state } from "./state.js?v=2.7.1.2.6";
+import { episodeCode, escapeHtml, openConfirmDialog } from "./utils.js?v=2.7.1.2.6";
+import { openWatchDatePrompt, watchedReferenceFor } from "./watch-action.js?v=2.7.1.2.6";
 
 const PAGE_SIZE = 100;
 const PROGRESS_MS = 5_000;
@@ -22,9 +22,8 @@ let checking = false;
 let progress = null;
 let turns = 0;
 let loaded = false;
-let filter = "all";
+let filter = "";
 let service = "";
-let unidentifiedOpen = false;
 let shown = PAGE_SIZE;
 let busy = false;
 let latestLoad = 0;
@@ -36,17 +35,18 @@ const view = { selected: new Set(), open: new Set(), watched: {}, shows: new Map
 const byId = (id) => document.getElementById(id);
 /** The items of the open tab. Netflix and Prime Video are never mixed, in a list or in an answer. */
 const mine = () => items.filter((item) => item.service === service);
-const unidentified = () => mine().filter(isUnidentified);
-/** What needs a look one by one. What the service did not say the progress of has a filter of its own, and the unidentified a box. */
+/** A running import may still settle what has no progress, so that stays out until it is finished. */
 function listed() {
-  const group = new Set(unknownProgress(mine()));
-  return mine().filter((item) => !group.has(item) && !isUnidentified(item));
+  const importing = Boolean(serviceActivity(progress, service).label);
+  return mine().filter((item) => !importing || !item.reasons.includes("progress") || issueOf(item) === "none");
 }
-const serviceImporting = (id = service) => Boolean(serviceActivity(progress, id).label);
-const unknownForReview = () => serviceImporting() ? [] : unknownProgress(mine());
-const groupOpen = () => filter === "unknown";
-const visible = () => (groupOpen() ? unknownForReview() : filter === "all" ? listed() : listed().filter((item) => filterOf(item) === filter));
-const waitReason = () => (serviceImporting() ? "You can answer when the import is finished." : matching || checking ? "Plekt is still checking them. You can answer when it is finished." : "");
+const visible = () => listed().filter((item) => filterOf(item) === filter);
+const finishedTab = () => filter === "films" || filter === "tv";
+/** Why the open tab cannot be answered in full yet. */
+function waitReason() {
+  if (finishedTab() && (matching || checking)) return "Plekt is still checking them. You can leave out the ones you did not finish now, and add the rest when it is done.";
+  return filter === "none" && matching ? "Plekt is still looking up titles, so you can leave these out when it is done." : "";
+}
 
 function message(text, tone = "muted") {
   byId("companionReviewMessage").textContent = text;
@@ -57,16 +57,16 @@ function renderBar() {
   const entries = visible();
   const { chosen, approvable, text, note } = selectionSummary(entries, view.selected);
   byId("companionReviewSelected").textContent = text;
-  byId("companionReviewBulkNote").textContent = note;
   byId("companionReviewAllLabel").textContent = `Select all ${entryCount(entries.length)}`;
   byId("companionReviewBulkBar")?.classList.toggle("has-selection", chosen.length > 0);
-  const wait = Boolean(groupOpen() && waitReason());
+  const wait = waitReason();
+  byId("companionReviewBulkNote").textContent = wait && chosen.length ? `${finishedTab() ? "Add as watched" : "Leave out"} is off for now. ${wait}` : note;
   const approveButton = byId("companionReviewApprove");
   const dismissButton = byId("companionReviewDismiss");
   approveButton.textContent = approvable.length ? `Add ${approvable.length} as watched` : "Add as watched";
   dismissButton.textContent = `Leave out ${chosen.length}`;
-  approveButton.disabled = busy || wait || !approvable.length;
-  dismissButton.disabled = busy || wait || !chosen.length;
+  approveButton.disabled = busy || Boolean(wait) || !approvable.length;
+  dismissButton.disabled = busy || !chosen.length || (Boolean(wait) && !finishedTab());
   approveButton.parentElement.hidden = !chosen.length;
   const all = byId("companionReviewAll");
   all.checked = chosen.length > 0 && chosen.length === entries.length;
@@ -75,7 +75,7 @@ function renderBar() {
 
 function renderServices() {
   const tabs = serviceTabs(items, progress);
-  if (!tabs.some((tab) => tab.service === service)) service = (tabs.find((tab) => tab.count) || tabs[0])?.service || "";
+  if (!tabs.some((tab) => tab.service === service)) service = (tabs.find((tab) => tab.count) || tabs.find((tab) => tab.unfinished) || tabs[0])?.service || "";
   const box = byId("companionReviewServices");
   const services = tabs.map((tab) => tab.service).join(",");
   if (box.dataset.services !== services) {
@@ -90,7 +90,7 @@ function renderServices() {
     button.setAttribute("aria-pressed", String(tab.service === service));
     button.dataset.moving = String(moving);
     const status = button.querySelector(".companion-review-service-state");
-    const statusText = label || (tab.count ? `${tab.count} to review` : "Up to date");
+    const statusText = label || (tab.count ? `${tab.count} to review` : tab.unfinished ? "Maybe not finished" : "Up to date");
     if (status.textContent !== statusText) status.textContent = statusText;
   }
   byId("companionReviewToolbar").hidden = !tabs.length;
@@ -114,17 +114,12 @@ export function renderCompanionReviewPage() {
   if (!list) return;
   const focused = document.activeElement?.closest?.(["action", "select", "group", "filter"].map((key) => `#companion-review-view [data-review-${key}]`).join(", "));
   renderServices();
-  if (!visible().length) filter = "all";
-  const filters = reviewFilters(listed(), unknownForReview());
-  if (!visible().length && filters.length) [[filter]] = filters;
+  const filters = reviewFilters(listed());
+  if (!filters.some(([key]) => key === filter)) filter = filters[0]?.[0] || "";
   const focusKey = focused && Object.entries(focused.dataset).filter(([key]) => key !== "reviewPartial").map(([key, value]) => `[data-${key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}="${CSS.escape(value)}"]`).join("");
   byId("companionReviewFilters").innerHTML = filters.map(([key, label, count]) =>
     `<button class="manual-watch-review-date-pill${key === filter ? " is-selected" : ""}" type="button" data-review-filter="${key}" aria-pressed="${key === filter}">${escapeHtml(label)} <span>${count}</span></button>`).join("");
-  const unknown = byId("companionReviewUnknown");
-  unknown.textContent = groupOpen() && visible().length ? unknownProgressText(visible(), waitReason()) : "";
-  const lost = byId("companionReviewUnidentified");
-  lost.innerHTML = unidentifiedHtml(unidentified(), view, { open: unidentifiedOpen, wait: matching ? "Plekt is still looking up titles." : "", busy });
-  lost.hidden = !lost.innerHTML;
+  byId("companionReviewIntro").textContent = tabIntro(filter, service, waitReason());
   const groups = groupReviewItems(visible());
   list.innerHTML = groups.slice(0, shown).map((group) => groupHtml(group, view)).join("");
   for (const box of list.querySelectorAll('[data-review-partial="true"]')) box.indeterminate = true;
@@ -150,8 +145,7 @@ function reset() {
 
 /** A tab opens at its start, with nothing ticked. */
 function openService() {
-  unidentifiedOpen = false;
-  filter = "all";
+  filter = "";
   shown = PAGE_SIZE;
   view.selected.clear();
   view.open.clear();
@@ -179,7 +173,7 @@ export async function loadCompanionReview() {
   loaded = true;
   const ids = new Set(items.map((item) => item.id));
   for (const id of view.selected) if (!ids.has(id)) view.selected.delete(id);
-  setCompanionReviewCount(data.total);
+  setCompanionReviewCount(data.total, data.unfinished);
   if (state.activeView === "companionReview") renderCompanionReviewPage();
 }
 
@@ -208,9 +202,11 @@ function refresh() {
   else loadProgress();
 }
 
-async function act(work) {
+/** `doing` is shown until the answer is in, so a long list does not look like a dead button. */
+async function act(work, doing = "") {
   if (busy) return;
   busy = true;
+  if (doing) message(doing);
   renderBar();
   try {
     const result = await work();
@@ -227,7 +223,7 @@ async function act(work) {
 const ASK_FROM = 10;
 async function approveSelected() {
   const chosen = selectionSummary(visible(), view.selected).approvable;
-  if (!chosen.length || busy || (groupOpen() && waitReason())) return;
+  if (!chosen.length || busy || waitReason()) return;
   const confirmed = chosen.length < ASK_FROM || await openConfirmDialog({
     title: `Add ${entryCount(chosen.length)} as watched?`,
     body: `Plekt will use the watch dates reported by ${serviceName(chosen[0].service)}.`,
@@ -244,7 +240,7 @@ async function dismiss(ids) {
     confirmLabel: "Leave out",
     danger: true,
   });
-  if (confirmed) await act(() => companionRequest("/api/companion-review/dismiss", { ids }));
+  if (confirmed) await act(() => companionRequest("/api/companion-review/dismiss", { ids }), `Leaving out ${entryCount(ids.length)}...`);
 }
 
 async function chooseMatch(chosen, { open = openCompanionMatchDialog, ...options } = {}) {
@@ -254,7 +250,7 @@ async function chooseMatch(chosen, { open = openCompanionMatchDialog, ...options
 }
 
 /** Adds matched items to the history at the dates the service gave. */
-const approve = (chosen) => act(() => companionRequest("/api/companion-review/approve", { items: chosen.map(({ id }) => ({ id })) }));
+const approve = (chosen) => act(() => companionRequest("/api/companion-review/approve", { items: chosen.map(({ id }) => ({ id })) }), `Adding ${entryCount(chosen.length)} as watched...`);
 
 async function chooseDate(chosen) {
   const [{ match }] = chosen;
@@ -333,7 +329,7 @@ function answerIssue(action, id, optionIndex) {
   else if (action === "match") chooseMatch(issue.items);
 }
 
-const groupFor = (key) => [...groupReviewItems(visible()), ...groupReviewItems(unidentified())].find((group) => group.key === key);
+const groupFor = (key) => groupReviewItems(visible()).find((group) => group.key === key);
 
 function onClick(event) {
   const serviceButton = event.target.closest("[data-review-service]");
@@ -361,10 +357,6 @@ function onClick(event) {
     renderCompanionReviewPage();
   } else if (action === "show-episodes") toggleEpisodes(id);
   else if (action === "mark-episode") markEpisode(id);
-  else if (action === "unidentified-toggle") {
-    unidentifiedOpen = !unidentifiedOpen;
-    renderCompanionReviewPage();
-  } else if (action === "unidentified-dismiss") dismiss(unidentified().map((item) => item.id));
   else if (action === "match") chooseMatch(items.filter((item) => item.id === Number(id)));
 }
 

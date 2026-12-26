@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-const { groupHtml, groupReviewItems, itemLabel, outcomeText, reviewFilters, selectionSummary, serviceTabs, isUnidentified, unidentifiedHtml, unknownProgress, unknownProgressText } = await import("../public/modules/companion-review-view.js");
-const { cardIssues, issueAnswers, issueOf } = await import("../public/modules/companion-review-issues.js");
+const { groupHtml, groupReviewItems, itemLabel, outcomeText, reviewFilters, selectionSummary, serviceTabs, tabIntro } = await import("../public/modules/companion-review-view.js");
+const { cardIssues, filterOf, issueAnswers, issueOf } = await import("../public/modules/companion-review-issues.js");
 const { numberRuns } = await import("../public/modules/companion-review-episodes.js");
 const { filterEpisodes, scoreSegmentMatch, splitEpisodeSegments, suggestEpisodesForItem } = await import("../public/modules/companion-review-suggestions.js");
 
@@ -13,12 +13,12 @@ const items = [episode(1), episode(2, { reasons: ["match", "progress"], match: n
 const view = (selected = [], open = []) => ({ selected: new Set(selected), open: new Set(open), watched: {}, image: (path, size) => (path ? `https://img/${size}${path}` : "") });
 
 test("filters count the rows they show and hide empty ones, so a show is one", () => {
-  assert.deepEqual(reviewFilters(items).map(([key, , count]) => [key, count]), [["all", 3], ["title", 2], ["other", 2]]);
+  assert.deepEqual(reviewFilters(items).map(([key, , count]) => [key, count]), [["tv", 1], ["date", 1], ["none", 2]]);
 });
 
 test("episodes sit under their show and a filter keeps only its own items", () => {
   assert.deepEqual(groupReviewItems(items).map((group) => group.items.map((item) => item.id)), [[3], [4], [1, 2]], "sorted by title");
-  assert.deepEqual(groupReviewItems(items, "title").map((group) => group.items.map((item) => item.id)), [[3], [2]]);
+  assert.deepEqual(groupReviewItems(items, "none").map((group) => group.items.map((item) => item.id)), [[3], [2]]);
 });
 
 test("a row names what the item was matched to, with every episode it covers", () => {
@@ -70,7 +70,7 @@ test("the bulk bar counts selected entries and explains what each action does", 
 test("a possible duplicate, a possible rewatch and an unsaved watch each say what they are", () => {
   const match = { mediaType: "movie", title: "Reacher", year: "2012" };
   const waiting = [film(6, { reasons: ["duplicate"], match }), film(7, { reasons: ["repeat"], match }), film(8, { reasons: ["save"], match })];
-  assert.deepEqual(reviewFilters(waiting).map(([, label]) => label), ["To check", "Other questions"]);
+  assert.deepEqual(reviewFilters(waiting).map(([, label]) => label), ["Duplicate or rewatch", "Other"]);
   const html = groupReviewItems(waiting).map((group) => groupHtml(group, view())).join("");
   for (const text of [/Is this a watch you already have\?/, /may only be Netflix being opened/, /Plekt could not add it to your history/]) assert.match(html, text);
   assert.equal(selectionSummary(waiting, new Set([6, 7, 8])).approvable.length, 3);
@@ -90,35 +90,36 @@ test("a Companion watch shows its streaming service icon when known, and falls b
   assert.match(platformIconUrl(primeSource), /primevideo\.svg/);
 });
 
-test("whatever the service did not say the progress of is one group, except what nothing was found for", () => {
+test("films and shows that may not have been finished have a tab each, and one without a match is asked for that first", () => {
   const options = [{ mediaType: "movie", tmdbId: "7", title: "Reacher" }];
-  const inGroup = [episode(1), film(2, { reasons: ["progress"], match: { mediaType: "movie", title: "Reacher" } }), film(3, { reasons: ["match", "progress"], suggestions: { options } }), episode(4, { reasons: ["date", "progress"] })];
-  const others = [film(5, { suggestions: { options } }), film(6, { reasons: ["match", "progress"] })];
-  assert.deepEqual(unknownProgress([...others, ...inGroup]).map((item) => item.id), [1, 2, 3, 4]);
-  assert.match(unknownProgressText([inGroup[1], inGroup[0]]), /Netflix did not say how far you got with 1 film and episodes of 1 show\. None of it counts as watched/);
-  assert.match(unknownProgressText(inGroup, "Later."), /Later\.$/);
-  assert.deepEqual(reviewFilters([others[0]], inGroup).at(-1), ["unknown", "Maybe not finished", 3]);
+  const movie = { mediaType: "movie", title: "Reacher" };
+  const mixed = [episode(1), film(2, { reasons: ["progress"], match: movie }), film(3, { reasons: ["match", "progress"], suggestions: { options } }), episode(4, { reasons: ["date", "progress"] }),
+    episode(5, { reasons: ["match", "progress"], match: null, suggestions: { show: { tmdbId: "1", title: "The Boys" } } }), film(6, { reasons: ["match", "progress"] }), film(7, { reasons: ["date"], match: movie })];
+  assert.deepEqual(mixed.map(filterOf), ["tv", "films", "title", "tv", "episode", "none", "date"]);
+  assert.deepEqual(reviewFilters(mixed), [["films", "Finished? Films", 1], ["tv", "Finished? TV", 1], ["title", "Which title", 1], ["episode", "Which episode", 1], ["date", "Check date", 1], ["none", "Not identified", 1]]);
+  assert.deepEqual(serviceTabs(mixed).map(({ service, count, unfinished }) => [service, count, unfinished]), [["netflix", 3, true], ["primevideo", 1, true]], "what may not have been finished is not counted");
+});
+
+test("a tab says what its entries have in common, and why they have to wait", () => {
+  const text = "You started these on Netflix, but may not have finished them. Netflix did not say how far you got, so Plekt has not marked them as watched. Add the ones you finished and leave out the rest.";
+  assert.deepEqual([tabIntro("films", "netflix"), tabIntro("tv", "netflix")], [text, text]);
+  assert.match(tabIntro("tv", "primevideo", "Later."), /started these on Prime Video.* as watched\. Later\.$/);
+  assert.match(tabIntro("none", "netflix", "Later."), /found no film or show under these names.* Later\.$/);
+  assert.equal(tabIntro("title", "netflix"), "");
 });
 
 test("each service has its own tab, with its rows counted, and one with only an import is there too", () => {
-  assert.deepEqual(serviceTabs(items).map(({ service, count }) => [service, count]), [["netflix", 2], ["primevideo", 2]]);
+  assert.deepEqual(serviceTabs(items).map(({ service, count }) => [service, count]), [["netflix", 2], ["primevideo", 1]]);
   assert.deepEqual(serviceTabs([film(3)], { imports: [{ service: "primevideo" }] }).map(({ label, count }) => [label, count]), [["Netflix", 1], ["Prime Video", 0]]);
   assert.deepEqual(serviceTabs([]), []);
 });
 
-test("items nothing was found for have their own group, without ticks", () => {
-  assert.equal(isUnidentified(film(1, { suggestions: { options: [] } })), true);
-  assert.equal(isUnidentified(film(1, { suggestions: { options: [{ tmdbId: "7" }] } })), false);
-  assert.equal(isUnidentified(film(1, { suggestions: { show: { tmdbId: "7" }, options: [] } })), false);
-  assert.equal(isUnidentified(items[0]), false);
-  const closed = unidentifiedHtml([film(1), film(2)], view());
-  assert.match(closed, /Could not be identified \(2\)/);
-  assert.doesNotMatch(closed, /data-review-row/);
-  const open = unidentifiedHtml([film(1), film(2)], view(), { open: true });
-  assert.equal(open.match(/data-review-row/g).length, 2);
-  assert.match(open, /Search: Reacher/);
-  assert.doesNotMatch(open, /type="checkbox"/);
-  assert.equal(unidentifiedHtml([], view()), "");
+test("items nothing was found for can be searched and ticked in their own tab", () => {
+  assert.equal(filterOf(film(1, { suggestions: { options: [] } })), "none");
+  assert.equal(filterOf(film(1, { suggestions: { options: [{ tmdbId: "7" }] } })), "title");
+  const html = groupHtml(groupReviewItems([film(1)], "none")[0], view());
+  assert.match(html, /Search: Reacher/);
+  assert.match(html, /type="checkbox"/);
 });
 
 test("a row says how far the service says you got, or that it did not say", () => {

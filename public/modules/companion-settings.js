@@ -2,9 +2,9 @@
 // browsers that may send watches with the Companion extension. A new token is
 // shown once, straight after it is made. Also the "Sign out all sessions" box on
 // General > Account, which leaves those browsers connected.
-import { getWebhookPath } from "./auth.js?v=2.7.1.2.4";
-import { settingsViewer } from "./user-role-settings.js?v=2.7.1.2.4";
-import { escapeAttribute, escapeHtml, isDemoMode, openConfirmDialog } from "./utils.js?v=2.7.1.2.4";
+import { getWebhookPath } from "./auth.js?v=2.7.1.2.6";
+import { settingsViewer } from "./user-role-settings.js?v=2.7.1.2.6";
+import { escapeAttribute, escapeHtml, isDemoMode, openConfirmDialog } from "./utils.js?v=2.7.1.2.6";
 
 let bound = false;
 let copy = async () => {};
@@ -48,7 +48,7 @@ export function companionBrowserHtml(browser) {
 }
 
 const SERVICES = [
-  ["netflix", "Netflix", `<img class="settings-service-icon" src="/icons/netflix.svg?v=2.7.1.2.4" alt="" />`],
+  ["netflix", "Netflix", `<img class="settings-service-icon" src="/icons/netflix.svg?v=2.7.1.2.6" alt="" />`],
   ["primevideo", "Prime Video", `<svg class="settings-service-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 9l5 3-5 3z" fill="currentColor"/></svg>`],
 ];
 
@@ -59,7 +59,8 @@ export function companionServicesHtml(services = []) {
     const count = (value) => value.toLocaleString();
     const [text, tone] = !row ? ["Nothing received", "muted"]
       : row.waiting ? [`${count(row.waiting)} to check`, "warning"]
-        : row.checking ? ["Matching titles", "muted"] : ["Up to date", "success"];
+        : row.checking ? ["Matching titles", "muted"]
+          : row.unfinished ? ["Maybe not finished", "muted"] : ["Up to date", "success"];
     const details = row ? [
       `${count(row.added)} added to your history`,
       row.already ? `${count(row.already)} already there` : "",
@@ -69,7 +70,7 @@ export function companionServicesHtml(services = []) {
     return `<li class="companion-service">
       <div class="companion-browser-copy"><b class="companion-service-name">${icon}${name}</b><span>${details}</span></div>
       <span class="status-pill status-${tone}">${text}</span>
-      ${row?.waiting ? `<a class="button-ghost sync-action-btn sync-tool-button" href="/companion-review?service=${id}" aria-label="Review ${name}">Review</a>` : ""}
+      ${row?.waiting || row?.unfinished ? `<a class="button-ghost sync-action-btn sync-tool-button" href="/companion-review?service=${id}" aria-label="Review ${name}">Review</a>` : ""}
     </li>`;
   }).join("");
 }

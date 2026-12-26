@@ -23,10 +23,10 @@ const unfinishedFirstSyncItem = db.prepare(`SELECT 1 FROM companion_observations
     AND finished.watched_at > partial.watched_at
     AND (finished.status IN ('recorded', 'duplicate') OR (finished.status = 'ignored' AND finished.reasons = '["watched"]')))
   LIMIT 1`);
-// The user sees rows, not items: a film, a show with all its episodes, or one group per service of everything it did not say the progress of.
-// Items nothing was found for are never in that group.
+// The user sees rows, not items: a film, or a show with all its episodes. What may only have been started (maybeUnfinished in
+// companion-review-issues.js) is not in any count, because it may not have been watched at all.
 const selectReviewRows = db.prepare(`SELECT CASE WHEN kind = 'episode' THEN 'show|' || service || '|' || title ELSE 'item|' || id END AS row, service, reasons,
-  (reasons LIKE '%"progress"%' AND (match_json IS NOT NULL OR json_extract(suggestions_json, '$.show') IS NOT NULL OR COALESCE(json_array_length(suggestions_json, '$.options'), 0) > 0)) AS unknown FROM companion_observations WHERE status = 'needs_review'`);
+  (reasons LIKE '%"progress"%' AND match_json IS NOT NULL) AS unfinished FROM companion_observations WHERE status = 'needs_review'`);
 const countByStatus = db.prepare("SELECT status, COUNT(*) AS count FROM companion_observations GROUP BY status");
 const selectServices = db.prepare(`SELECT service, MAX(received_at) AS lastReceivedAt, SUM(status = 'recorded') AS added,
     SUM(status = 'duplicate' OR (status = 'ignored' AND reasons = '["watched"]')) AS already, SUM(status IN ('received', 'matching', 'matched')) AS checking
@@ -143,16 +143,21 @@ export function applyCompanionFirstSync(request, token, now = Date.now()) {
 function reviewCounts() {
   const items = selectReviewRows.all();
   const all = new Set();
+  const unfinished = new Set();
   const byReason = new Map();
   const byService = new Map();
   for (const item of items) {
-    const row = item.unknown ? `unknown|${item.service}` : item.row;
+    const { row } = item;
+    if (item.unfinished) {
+      unfinished.add(item.service);
+      continue;
+    }
     all.add(row);
     byService.set(item.service, (byService.get(item.service) || new Set()).add(row));
     for (const reason of JSON.parse(item.reasons)) byReason.set(reason, (byReason.get(reason) || new Set()).add(row));
   }
   const sizes = (map) => Object.fromEntries([...map].map(([key, rows]) => [key, rows.size]));
-  return { waitingForReview: all.size, reviewReasons: sizes(byReason), reviewServices: sizes(byService) };
+  return { waitingForReview: all.size, reviewReasons: sizes(byReason), reviewServices: sizes(byService), unfinishedServices: [...unfinished] };
 }
 
 export function companionCounts() {
@@ -165,8 +170,8 @@ export function companionCounts() {
 
 /** What each service has brought, for the Settings card. */
 export function companionServices() {
-  const { reviewServices } = reviewCounts();
-  return selectServices.all().map((row) => ({ ...row, waiting: reviewServices[row.service] || 0 }));
+  const { reviewServices, unfinishedServices } = reviewCounts();
+  return selectServices.all().map((row) => ({ ...row, waiting: reviewServices[row.service] || 0, unfinished: unfinishedServices.includes(row.service) }));
 }
 
 export function companionStatus() {

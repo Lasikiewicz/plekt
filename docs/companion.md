@@ -22,7 +22,7 @@ review page.
 
 ## Install
 
-Open **Settings > Connections > Plekt Companion** for the [latest extension release](https://github.com/Lasikiewicz/plekt-companion/releases/latest) and the [browser installation guide](https://plekt.net/docs/companion/#install-plekt-companion).
+Open **Settings > Connections > Plekt Companion** for the [latest extension release](https://github.com/Lasikiewicz/plekt-companion/releases/latest) and the [browser installation guide](https://github.com/Lasikiewicz/plekt-companion/blob/main/docs/setup.md).
 
 ## Tokens
 
@@ -175,9 +175,9 @@ items whose only reason is `progress`. When nothing else is left for the job, `u
    - it ends its season and the two episodes before it were watched in order (97.2% of 214 right), or
    - something was started within 1.3 runtimes, and the episode before it or a later one was watched within 30 days (98.0% of 51).
    A film is never assumed to be finished: of films with known progress only 62% were.
-4. Otherwise it keeps waiting and never counts as watched by itself. The review page sets a service's items with unknown progress apart, films and episodes, matched or not,
-   under the filter "Maybe not finished": tick what was finished and add it, and leave the rest out together. It can be answered once the import is finished
-   and the job has nothing left to do.
+4. Otherwise it keeps waiting and never counts as watched by itself. The review page has a tab for the films and one for the shows,
+   **Finished? Films** and **Finished? TV**: tick what was finished and add it, and leave the rest out together. An item that still needs a match is under **Which title** or **Which episode** first. It can be answered once the import is finished
+   and the job has nothing left to do. Until then **Add as watched** is off, and the page says why beside it. **Leave out** works at any time.
 
 This covers first-sync items only. Later plays with unknown progress wait one by one. The check runs again when an item
 arrives or gets a match.
@@ -238,12 +238,15 @@ sync is saved and it is tried again after 5 minutes. The newest five are kept, p
 
 ## Companion review page
 
-A moving indicator shows active work. Waiting imports show the reason. Entries with unknown progress stay out of the review filters while their service is importing, and the import card reports completed outcomes without a provisional review count.
+A moving indicator shows active work. Waiting imports show the reason. Entries with unknown progress stay out of the review tabs while their service is importing, and the import card reports completed outcomes without a provisional review count.
 
-`/companion-review` has its own sidebar entry, shown only while items wait. Netflix and Prime Video each have a service button with live import status or the grouped review count
-with their own import result, questions, filters and list. Items are grouped under their show and can be filtered by question, ticked, and added or left out together. Every count, here, in the sidebar, in Settings
-and in the extension, is a count of rows: a film is one, a show is one however many episodes wait, and each
-service's "Maybe not finished" group is one.
+`/companion-review` has its own sidebar entry, shown only while items wait. Netflix and Prime Video each have a service button with live import status or the review count,
+and their own import result, tabs and list. The tabs are Finished? Films, Finished? TV, Which title, Which episode, Check date, Duplicate or rewatch, Not identified and Other. Each shows its number of rows, and an empty one is hidden.
+Items are grouped under their show and can be ticked, and added or left out together. **Select all** and the bulk buttons cover the open tab only.
+
+Every count is a count of rows: a film is one, a show is one however many episodes wait. The numbers on the service buttons, in the sidebar, in Settings
+and in the extension leave out the two Finished? tabs, because those titles may not have been watched at all. When nothing else waits, the service button and Settings say
+"Maybe not finished" and the sidebar entry stays without a number.
 
 Each card has the poster, a question (`companion-review-issues.js`), its answers as buttons, and exactly what the
 service sent, with "Not sent" for what it left out: a line for one item, a table for several. An item waits with one question at a time, and the match comes first:
@@ -265,7 +268,7 @@ service sent, with "Not sent" for what it left out: a line for one item, a table
   the question that was asked, so an item can come back once with another one. An item without a match cannot be added.
 - A match is remembered for that service and item id. The same title reported at another time gets the same answer, and later
   episodes under that show name go to the chosen show. After each answer `netflixNumbers.js` runs again for the rest of the show.
-- **Could not be identified** holds the items no film or show was found for. They can be left out together, and a match can still be chosen.
+- **Not identified** holds the items no film or show was found for. A match can still be chosen for each. They can be left out together once Plekt has finished looking up titles.
 - **Leave out** removes the item from the list. It never marks anything unwatched and sends nothing.
 
 ### Import progress
@@ -289,7 +292,7 @@ a start: the job waits for the syncing part of a scheduled tick.
 
 | Route | Purpose |
 | --- | --- |
-| `GET /api/companion-review` | The waiting items; `?summary=1` gives only the counts, `?progress=1` only the import progress |
+| `GET /api/companion-review` | The waiting items; `?summary=1` gives only the counts and `unfinished`, true while a Finished? tab has items, `?progress=1` only the import progress |
 | `GET /api/companion-review/show?tmdbId=` | A show's episodes, for picking by hand |
 | `POST /api/companion-review/approve`, `/dismiss`, `/match` | The user's decisions |
 

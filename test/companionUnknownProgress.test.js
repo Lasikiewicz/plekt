@@ -7,6 +7,7 @@ makeTempDataDir("plekt-companion-unknown-");
 const { browser, DAY, db, episode, film, history, HOUR, iso, items, MINUTE, record, reset, statuses } = await import("./companionHistoryHelpers.js");
 const repo = await import("../server/src/utils/dataRepo.js");
 const { approveItems, reviewList } = await import("../server/src/utils/companion/review.js");
+const { companionServices } = await import("../server/src/utils/companion/observations.js");
 const { queueCompanionMatching } = await import("../server/src/utils/companion/matchJob.js");
 const { stayedToTheEnd, unknownProgressDue } = await import("../server/src/utils/companion/unknownProgress.js");
 
@@ -114,15 +115,15 @@ test("the server counts the same rows as the page shows", async () => {
   const companion = importing();
   companion.upload([film("arrival", START, unknown), ...[1, 3, 5, 7, 9, 11, 13, 15].map((number) => episode(number, START, unknown))]);
   await record();
-  assert.deepEqual([reviewList().items.length, reviewList().total, rowsShown()], [9, 1, 1]);
-  assert.deepEqual(reviewList().reasons, { progress: 1 });
-  assert.equal(reviewFilters(reviewList().items)[0][2], 2, "a film and a show");
+  assert.deepEqual([reviewList().items.length, reviewList().total, rowsShown()], [9, 0, 0], "they may not have been watched at all");
+  assert.deepEqual([reviewList().reasons, reviewList().unfinished], [{}, true]);
+  assert.deepEqual(reviewFilters(reviewList().items).map(([key, , count]) => [key, count]), [["films", 1], ["tv", 1]]);
   companion.upload([17, 19].map((number) => episode(number, START, unknown)));
   await record();
-  assert.deepEqual([reviewList().items.length, reviewList().total, rowsShown()], [11, 1, 1], "all of it is one group");
+  assert.deepEqual([reviewList().items.length, reviewList().total, rowsShown()], [11, 0, 0]);
   browser({ mode: "importing", cutoff: Date.now(), service: "primevideo" }).upload([1, 3, 5].map((number) => episode(number, START - 60 * DAY, unknown)));
   await record();
-  assert.deepEqual([reviewList().total, serviceTabs(reviewList().items).map((tab) => tab.count)], [2, [1, 1]], "each service counts its own");
+  assert.deepEqual(companionServices().map(({ service, waiting, unfinished }) => [service, waiting, unfinished]), [["netflix", 0, true], ["primevideo", 0, true]]);
 });
 
 test("a long list is settled over several turns", async () => {

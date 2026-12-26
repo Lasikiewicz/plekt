@@ -162,7 +162,7 @@ test("the job matches finished items, and items with no progress are matched bef
   ]);
   assert.deepEqual(covered(stored[1].match), ["1x3"]);
   assert.equal(stored[5].match, null);
-  assert.deepEqual(companionStatus().review, { total: 4, reasons: { progress: 1, type: 1, date: 1, match: 1 } });
+  assert.deepEqual(companionStatus().review, { total: 3, reasons: { type: 1, date: 1, match: 1 } });
 });
 
 test("later uploads update matched and waiting items without undoing them", async () => {
@@ -360,8 +360,8 @@ test("the review page's routes need a sign-in, and nothing they do records, send
   upload([film({ progress: null }), film({ progress: null, title: "Twin" }), film({ progress: null })]);
   await chunk();
   const listed = await call("companion-review", { method: "GET" });
-  assert.equal(listed.body.total, 1, "without progress they are one group");
-  assert.deepEqual((await call("companion-review", { method: "GET", query: { summary: "1" } })).body, { ok: true, total: 1, reasons: { match: 1, progress: 1 } });
+  assert.equal(listed.body.total, 1, "only the one without a match counts");
+  assert.deepEqual((await call("companion-review", { method: "GET", query: { summary: "1" } })).body, { ok: true, total: 1, unfinished: true, reasons: { match: 1, progress: 1 } });
   const [first, second] = listed.body.items.map((entry) => entry.id);
   assert.deepEqual((await call("companion-review/approve", { body: { items: [{ id: first }] } })).body, { ok: true, approved: 1, skipped: [] });
   assert.deepEqual((await call("companion-review/dismiss", { body: { ids: [second] } })).body, { ok: true, dismissed: 1 });
