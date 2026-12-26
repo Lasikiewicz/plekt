@@ -39,7 +39,7 @@ import { createLoopStore } from "./loopStore.js";
 import { outboundStateLeaseKey, recordOutboundJellyfinNextUpNudge, recordOutboundPlayedMarks, recordOutboundProgressMarks, recordOutboundRailRefresh, recordOutboundUnplayedMarks, syncMediaProgress } from "./syncOrchestrator.js";
 import { runWithOutboundStateLease } from "./outboundStateLease.js";
 import { clearLegacyUpNextRailSeeds, clearLegacyUpNextRailSeed } from "./upNextRailSeed.js";
-import { checkRailCopies } from "./upNextRailCopies.js";
+import { checkRailCopies, earlierUnwatchedRailReason } from "./upNextRailCopies.js";
 import { providerHadAttemptedRailChanges, readNativeRailSnapshot, verifyProviderRail } from "./upNextRailVerify.js";
 import { buildUpNextRailReport } from "./upNextRailReport.js";
 import { providerSeriesEpisodes, resolveUpNextProviderTargets, upNextLookupMedia } from "./upNextLibraryLookup.js";
@@ -761,15 +761,13 @@ export async function refreshProviderRail({ provider, config, targets = [], unre
     const crossesSeasonBoundary = earlier.length > 0
       && coordinate.season > earlier[earlier.length - 1].coordinate.season
       && coordinate.episode === 1;
-    if (!crossesSeasonBoundary && earlier.some(({ episode }) => !providerItemPlayed(provider, episode) && providerEpisodeReleased(provider, episode))) {
-      addSkipped(
-        title,
-        `An earlier released episode is still unwatched, so ${provider} cannot calculate this as Up Next (mid-season episodes require earlier released episodes watched).`,
-        "unsupported",
-      );
+    const predecessor = earlier[earlier.length - 1];
+    const earlierReason = earlierUnwatchedRailReason({ provider, earlier, predecessor, crossesSeasonBoundary,
+      played: providerItemPlayed, released: providerEpisodeReleased });
+    if (earlierReason) {
+      addSkipped(title, earlierReason, "unsupported");
       continue;
     }
-    const predecessor = earlier[earlier.length - 1];
     const copies = checkRailCopies({ provider, item, coordinate, ordered, target: ordered[targetIndex],
       predecessor, played: providerItemPlayed, position: providerEpisodePositionMs });
     if (copies.reason) {

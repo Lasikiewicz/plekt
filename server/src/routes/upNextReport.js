@@ -5,7 +5,7 @@ import { methodNotAllowed, sendJson, sendOptions } from "../utils/http.js";
 import { fetchSiloContinueWatchingSection, fetchSiloHomeSectionItems } from "../utils/siloSyncClient.js";
 import { getUpNextCacheSnapshot } from "../utils/upNextCache.js";
 import { configuredProvider, providerSeriesEpisodes, resolveUpNextProviderTargets, upNextLookupMedia } from "../utils/upNextLibraryLookup.js";
-import { checkRailCopies } from "../utils/upNextRailCopies.js";
+import { checkRailCopies, earlierUnwatchedRailReason } from "../utils/upNextRailCopies.js";
 import { buildUpNextRailReport } from "../utils/upNextRailReport.js";
 import { readNativeRailSnapshot } from "../utils/upNextRailVerify.js";
 import { buildUpNextProjection } from "../utils/upNextService.js";
@@ -184,11 +184,13 @@ async function inspectMissingProviderItems(provider, config, desiredItems = [], 
     const earlier = ordered.filter(({ coordinate }) => coordinate.season < targetCoord.season
       || (coordinate.season === targetCoord.season && coordinate.episode < targetCoord.episode));
     const crossesSeasonBoundary = earlier.length > 0 && coord.season > earlier[earlier.length - 1].coordinate.season && coord.episode === 1;
-    if (!crossesSeasonBoundary && earlier.some(({ episode }) => !episodePlayed(provider, episode) && episodeReleased(provider, episode))) {
-      railResults.push({ title, item_key: itemKey, status: "skipped", outcome_hint: "unsupported", provider_item_id: providerItemId, reason: `An earlier released episode is still unwatched, so ${provider} cannot calculate this as Up Next (mid-season episodes require earlier released episodes watched).` });
+    const predecessor = earlier[earlier.length - 1];
+    const earlierReason = earlierUnwatchedRailReason({ provider, earlier, predecessor, crossesSeasonBoundary,
+      played: episodePlayed, released: episodeReleased });
+    if (earlierReason) {
+      railResults.push({ title, item_key: itemKey, status: "skipped", outcome_hint: "unsupported", provider_item_id: providerItemId, reason: earlierReason });
       continue;
     }
-    const predecessor = earlier[earlier.length - 1];
     const copies = checkRailCopies({
       provider,
       item,

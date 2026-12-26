@@ -1,6 +1,8 @@
 # Dashboard
 
-Up Next shows episodes with a future air date only when a connected media library confirms availability.
+Up Next checks episode suggestions from Plex, Emby and Jellyfin against the connected libraries.
+If the libraries confirm an episode is missing, its card drops out. A future-dated episode
+requires a library match even if a media app already suggests it.
 
 The home view (`/`): Now Playing, one mixed Up Next rail, and Watch History with separate
 TV-show and movie rows. Part Watched ("continue watching") belongs in Up Next; the recent
@@ -263,6 +265,11 @@ per show and follow the rewatch. Remove on a show with two cards asks whether to
 season (`dismissal_scope: "season"`, stored with season aliases only) or the whole show; the
 dismissed dialog lists a hidden season as its own entry.
 
+In normal episode order, Plekt looks for unwatched episodes in the season you started. When you
+finish that season, earlier unwatched episodes take priority over the next season's premiere.
+If you finish a newer season's premiere yourself, episode 2 becomes the next suggestion when
+it is available. A part-watched premiere can still appear as a resume card.
+
 **Active show rewatch.** While a show rewatch runs ([tv-shows.md](tv-shows.md#show-rewatch)), the
 run owns that show's rewatch lane (`server/src/utils/upNextActiveRewatch.js`):
 
@@ -323,7 +330,9 @@ feed and skips the unwatch/watch toggle when the target is already listed, so th
 last-watched time is not reset on every sync. If the feed cannot be read, Plekt skips the refresh.
 An enabled Mirror can still reorder a listed episode after a successful read.
 
-Plekt checks the target and preceding episode across the returned library copies. Conflicting
+Plekt also checks for earlier unwatched episodes before refreshing a season premiere on a media
+app. The sync details explain when an earlier gap blocks the app's rail. Plekt checks the
+target and preceding episode across the returned library copies. Conflicting
 episode IDs, watched-state differences or genuine playback progress can block the refresh.
 Use Full Sync to review watched-state differences. When a library lookup is deferred or fails,
 a previous missing result still applies until the library changes or a fresh lookup finds a copy.

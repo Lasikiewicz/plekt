@@ -7,26 +7,26 @@
 // card's plugin status, webhook URL, shared secret, and setup guide live in its
 // "Plugin & webhook" section (server-plugin-webhook.js).
 
-import { state } from "./state.js?v=2.7.1.2.2";
-import { loadRouteModule } from "./route-modules.js?v=2.7.1.2.2";
-import { buildAuthHeaders, isUserRoleSession } from "./auth.js?v=2.7.1.2.2";
-import { escapeAttribute, escapeHtml, openConfirmDialog, platformIconMarkup, serviceIconMarkup, trapDialogKey } from "./utils.js?v=2.7.1.2.2";
-import { notWorking, testConnectionById, testPlexNotificationsById } from "./connection-check.js?v=2.7.1.2.2";
-import { setupWatchlistChecked } from "./onboarding-watchlist.js?v=2.7.1.2.2";
-import { openSettingsEditModal, openSettingsPickerModal } from "./settings-ui.js?v=2.7.1.2.2";
-import { linkedConnectionCardNote } from "./user-role-settings.js?v=2.7.1.2.2";
-import { formatLibraryDisambiguator, monitoringStateForTarget, renderLibraryMonitoringForConnection } from "./library-monitoring.js?v=2.7.1.2.2";
-import { plexAccountGuide, plexCredentialGuide, plexLibraryPickerGuide, embyAccountGuide, embyCredentialGuide, embyLikeLibraryPickerGuide, jellyfinCredentialGuide, jellyfinQuickConnectGuide, siloCredentialGuide, siloFieldCopy, SILO_MAPPING_NOTICE, savedCredentialNote } from "./help-content.js?v=2.7.1.2.2";
-import { serverPluginLabel } from "./plugin-update-notice.js?v=2.7.1.2.2";
-import { mountServerPluginSection, renderServerPluginSection, serverPluginSectionVisible } from "./server-plugin-webhook.js?v=2.7.1.2.2";
-import { PLEX_HISTORICAL_SYNC_HELP_HTML, PROVIDER_DATE_NOTE_HTML, plexHistoricalSyncEnabled } from "./plex-history-policy.js?v=2.7.1.2.2";
+import { state } from "./state.js?v=2.7.1.2.3";
+import { loadRouteModule } from "./route-modules.js?v=2.7.1.2.3";
+import { buildAuthHeaders, isUserRoleSession } from "./auth.js?v=2.7.1.2.3";
+import { escapeAttribute, escapeHtml, openConfirmDialog, platformIconMarkup, serviceIconMarkup, trapDialogKey } from "./utils.js?v=2.7.1.2.3";
+import { notWorking, testConnectionById, testPlexNotificationsById } from "./connection-check.js?v=2.7.1.2.3";
+import { setupWatchlistChecked } from "./onboarding-watchlist.js?v=2.7.1.2.3";
+import { openSettingsEditModal, openSettingsPickerModal } from "./settings-ui.js?v=2.7.1.2.3";
+import { linkedConnectionCardNote } from "./user-role-settings.js?v=2.7.1.2.3";
+import { formatLibraryDisambiguator, monitoringStateForTarget, renderLibraryMonitoringForConnection } from "./library-monitoring.js?v=2.7.1.2.3";
+import { plexAccountGuide, plexCredentialGuide, plexLibraryPickerGuide, embyAccountGuide, embyCredentialGuide, embyLikeLibraryPickerGuide, jellyfinCredentialGuide, jellyfinQuickConnectGuide, siloCredentialGuide, siloFieldCopy, SILO_MAPPING_NOTICE, savedCredentialNote } from "./help-content.js?v=2.7.1.2.3";
+import { serverPluginLabel } from "./plugin-update-notice.js?v=2.7.1.2.3";
+import { mountServerPluginSection, renderServerPluginSection, serverPluginSectionVisible } from "./server-plugin-webhook.js?v=2.7.1.2.3";
+import { PLEX_HISTORICAL_SYNC_HELP_HTML, PROVIDER_DATE_NOTE_HTML, plexHistoricalSyncEnabled } from "./plex-history-policy.js?v=2.7.1.2.3";
 import {
   connectionOwnershipTag, findConnection,
   formatServerLabel,
   formatServerTooltip,
   listConfiguredConnections,
   providerDisplayName,
-} from "./server-disambiguation.js?v=2.7.1.2.2";
+} from "./server-disambiguation.js?v=2.7.1.2.3";
 import {
   collectShareConnectionPatches,
   isPlexMainConnection,
@@ -41,7 +41,7 @@ import {
   monitoredLibraryNames,
   plexSharesLines,
   renderPlexSharesSection,
-} from "./plex-shares.js?v=2.7.1.2.2";
+} from "./plex-shares.js?v=2.7.1.2.3";
 
 const SYNC_ROLE_OPTIONS = [
   { value: "bidirectional", label: "Two-way (watched, unwatched and progress sync both ways)" },

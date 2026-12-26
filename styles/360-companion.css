@@ -261,10 +261,6 @@
   background: var(--brand-menu);
 }
 
-#companion-review-view .companion-review-service-field .field {
-  background: var(--brand-main);
-}
-
 #companion-review-view .companion-card {
   --companion-card-surface: var(--brand-menu);
   --companion-section-surface: var(--brand-main);
@@ -380,16 +376,66 @@
   border-radius: var(--radius);
 }
 
-.companion-review-service-field {
+.companion-review-services {
   display: grid;
-  gap: var(--space-1);
-  color: var(--muted);
-  font-size: 0.8rem;
-  font-weight: 600;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  flex: 1 0 100%;
+  gap: var(--space-2);
 }
 
-.companion-review-service-field .field {
-  min-width: 9rem;
+.companion-review-service {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--brand-main);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.companion-review-service[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--line));
+  background: color-mix(in srgb, var(--accent) 16%, var(--panel-2));
+}
+
+.companion-review-service:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.companion-review-service-state {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.companion-review-indicator,
+.companion-review-service[data-moving="true"] .companion-review-service-state::before {
+  display: inline-block;
+  width: 0.65em;
+  height: 0.65em;
+  margin-inline-end: 0.5em;
+  border-radius: 50%;
+  background: var(--accent);
+  content: "";
+}
+
+.companion-review-import[data-waiting="true"] .companion-review-indicator {
+  background: var(--muted);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .companion-review-import[data-waiting="false"] .companion-review-indicator,
+  .companion-review-service[data-moving="true"] .companion-review-service-state::before {
+    animation: companion-review-activity 1.5s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes companion-review-activity {
+  from { opacity: 0.45; transform: scale(0.75); }
+  to { opacity: 1; transform: scale(1.15); }
 }
 
 .companion-review-tools {

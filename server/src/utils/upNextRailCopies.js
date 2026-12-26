@@ -4,6 +4,16 @@ import { providerEpisodeId } from "./upNextLibraryLookup.js";
 
 const same = (a, b) => a?.season === b.season && a.episode === b.episode;
 
+export function earlierUnwatchedRailReason({ provider, earlier, predecessor, crossesSeasonBoundary, played, released }) {
+  const hasGap = earlier.some(({ episode, coordinate }) => (
+    (!crossesSeasonBoundary || !same(coordinate, predecessor.coordinate))
+    && !played(provider, episode) && released(provider, episode)
+  ));
+  if (!hasGap) return "";
+  const rule = crossesSeasonBoundary ? "a new season waits for earlier episodes" : "mid-season episodes require earlier released episodes watched";
+  return `An earlier released episode is still unwatched, so ${provider} cannot calculate this as Up Next (${rule}).`;
+}
+
 function conflictingIds(provider, copies, expected = {}) {
   const ids = copies.map(({ episode }) => normalizeUpNextCandidate({ provider, item: episode }));
   return ["tvdb", "tmdb", "imdb"].some(kind => {

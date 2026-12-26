@@ -2,9 +2,9 @@
 // browsers that may send watches with the Companion extension. A new token is
 // shown once, straight after it is made. Also the "Sign out all sessions" box on
 // General > Account, which leaves those browsers connected.
-import { getWebhookPath } from "./auth.js?v=2.7.1.2.2";
-import { settingsViewer } from "./user-role-settings.js?v=2.7.1.2.2";
-import { escapeAttribute, escapeHtml, isDemoMode, openConfirmDialog } from "./utils.js?v=2.7.1.2.2";
+import { getWebhookPath } from "./auth.js?v=2.7.1.2.3";
+import { settingsViewer } from "./user-role-settings.js?v=2.7.1.2.3";
+import { escapeAttribute, escapeHtml, isDemoMode, openConfirmDialog } from "./utils.js?v=2.7.1.2.3";
 
 let bound = false;
 let copy = async () => {};
@@ -48,7 +48,7 @@ export function companionBrowserHtml(browser) {
 }
 
 const SERVICES = [
-  ["netflix", "Netflix", `<img class="settings-service-icon" src="/icons/netflix.svg?v=2.7.1.2.2" alt="" />`],
+  ["netflix", "Netflix", `<img class="settings-service-icon" src="/icons/netflix.svg?v=2.7.1.2.3" alt="" />`],
   ["primevideo", "Prime Video", `<svg class="settings-service-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 9l5 3-5 3z" fill="currentColor"/></svg>`],
 ];
 

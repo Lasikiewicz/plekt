@@ -27,7 +27,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `companion-review-issues.js`: FILTERS, cardIssues, code, filterOf, hasUsableReportedDate and 6 more
 - `companion-review-match.js`: companionRequest, openCompanionMatchDialog, openCompanionSeasonDialog
 - `companion-review-nav.js`: loadCompanionReviewSummary, setCompanionReviewCount
-- `companion-review-progress.js`: importActive, importProgressHtml
+- `companion-review-progress.js`: importActive, importProgressHtml, serviceActivity
 - `companion-review-suggestions.js`: filterEpisodes, levenshtein, normalizeEpisodeText, scoreSegmentMatch, splitEpisodeSegments and 1 more
 - `companion-review-view.js`: entryCount, groupHtml, groupReviewItems, isUnidentified, itemLabel and 9 more
 - `companion-review.js`: initCompanionReview, loadCompanionReview, renderCompanionReviewPage, startCompanionReviewPage, stopCompanionReviewPage

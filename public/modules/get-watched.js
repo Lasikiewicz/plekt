@@ -1,11 +1,11 @@
 // Settings > Sync > Get watched from servers: read recent activity on the servers switched on
 // here and record what Plekt missed. A server switched off is not read, but still receives
 // plays found on the others. Rows are shared with Send watched (add-missing-watches.js).
-import { bindToolSection, offSwitches, plural, redrawKeepingFocus, serverRowMarkup } from "./add-missing-watches.js?v=2.7.1.2.2";
-import { buildAuthHeaders } from "./auth.js?v=2.7.1.2.2";
-import { state } from "./state.js?v=2.7.1.2.2";
-import { triggerCronSync } from "./sync.js?v=2.7.1.2.2";
-import { escapeHtml } from "./utils.js?v=2.7.1.2.2";
+import { bindToolSection, offSwitches, plural, redrawKeepingFocus, serverRowMarkup } from "./add-missing-watches.js?v=2.7.1.2.3";
+import { buildAuthHeaders } from "./auth.js?v=2.7.1.2.3";
+import { state } from "./state.js?v=2.7.1.2.3";
+import { triggerCronSync } from "./sync.js?v=2.7.1.2.3";
+import { escapeHtml } from "./utils.js?v=2.7.1.2.3";
 
 const switches = offSwitches("plekt.getWatched.off");
 const isOn = (server) => !server.reason && !server.off;

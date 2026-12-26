@@ -1,8 +1,8 @@
-import { state } from "./state.js?v=2.7.1.2.2";
-import { escapeHtml, registerConfirmDialog, releaseConfirmDialog } from "./utils.js?v=2.7.1.2.2";
-import { hydratePosters, posterMarkup, posterUrlFor } from "./images.js?v=2.7.1.2.2";
-import { mediaCardHref } from "./media-card.js?v=2.7.1.2.2";
-import { formatUpNextRelativeTime, handleUpNextDialogKey, SYNC_PROVIDER_NAMES, syncProviderLabels } from "./up-next-shared.js?v=2.7.1.2.2";
+import { state } from "./state.js?v=2.7.1.2.3";
+import { escapeHtml, registerConfirmDialog, releaseConfirmDialog } from "./utils.js?v=2.7.1.2.3";
+import { hydratePosters, posterMarkup, posterUrlFor } from "./images.js?v=2.7.1.2.3";
+import { mediaCardHref } from "./media-card.js?v=2.7.1.2.3";
+import { formatUpNextRelativeTime, handleUpNextDialogKey, SYNC_PROVIDER_NAMES, syncProviderLabels } from "./up-next-shared.js?v=2.7.1.2.3";
 
 const TILES_PER_GROUP = 12;
 const HIDE_ROW_LIMIT = 20;
@@ -84,7 +84,8 @@ function causeOf(entry) {
   const reason = String(entry.reason || "").toLowerCase();
   const outcome = String(entry.outcome || "").toLowerCase();
   if (/queue changed/.test(reason)) return "retry";
-  if (/no watched episode immediately before|earlier released episode is still unwatched|immediately preceding episode/.test(reason)) return "order";
+  if (/earlier released episode is still unwatched/.test(reason)) return "earlier";
+  if (/no watched episode immediately before|immediately preceding episode/.test(reason)) return "order";
   if (/not released yet/.test(reason)) return "unreleased";
   if (/already watched|already shown/.test(reason)) return "done";
   if (/resume progress|resume position/.test(reason)) return "protected";
@@ -122,7 +123,8 @@ function attentionHtml(outcomes, index) {
     const heading = {
       retry: "Sync again. Nothing is wrong with these items.",
       order: `Mark the episode before each one as watched on ${apps}, then sync again.`,
-      missing: `Check the show is in the ${apps} library, then sync again.`,
+      earlier: `An earlier episode is still unwatched on ${apps}.`,
+      missing: `Check each item is in the ${apps} library, then sync again.`,
     }[bucket.cause] || `Plekt could not push these. ${bucket.reason}`;
     const tiles = [...bucket.titles].slice(0, TILES_PER_GROUP).map(([title, { providers, artwork }]) => {
       const poster = artwork ? posterMarkup({ ...artwork, eager_poster: false }, "up-next-sync-poster") : "";

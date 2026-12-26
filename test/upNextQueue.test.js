@@ -1698,6 +1698,41 @@ test("provider inventory cannot jump past the first released unwatched episode",
   assert.equal(projection.items.find((item) => item.show_title === "Ordered Seasons"), undefined);
 });
 
+test("Up Next returns to an older gap before offering a premiere, then follows the season the viewer starts", async () => {
+  const title = "Unfinished Earlier Season";
+  const tmdbId = "88067";
+  const tvdbId = "98067";
+  seedShowMetadata({
+    tmdbId, tvdbId, title, seasonNumber: 1,
+    episodes: [1, 2].map((number) => ({ number, aired: "2026-01-01" })),
+    additionalSeasons: [
+      { seasonNumber: 2, episodes: [{ number: 1, aired: "2026-02-01" }] },
+      { seasonNumber: 3, episodes: [1, 2].map((number) => ({ number, aired: "2026-03-01" })) },
+    ],
+  });
+  const watch = (season) => insertWatchRecordSync({
+    title: `${title} - S0${season}E01`, show_title: title, tmdb_id: tmdbId, tvdb_id: tvdbId,
+    media_type: "episode", season, episode: 1, watched_at: `2026-0${season}-02T11:00:00.000Z`, source: "manual",
+  });
+  watch(1);
+  watch(2);
+  const providers = { plex: "resume", emby: "resume", jellyfin: "next_up" };
+  const options = {
+    now: Date.parse("2026-04-01T12:00:00.000Z"),
+    shows: [{ title, tmdb_id: tmdbId, tvdb_id: tvdbId, episode_count: 2 }],
+    progressRows: [], playstateRows: [],
+    providerItems: Object.entries(providers).map(([provider, feed_kind]) => ({
+      provider, feed_kind, provider_item_id: `${provider}-premiere`, media_type: "episode",
+      title: `${title} - S03E01`, show_title: title, show_ids: { tmdb: tmdbId }, season: 3, episode: 1,
+    })),
+    resolveProviderItems: async (candidate) => ({ plex: [`s${candidate.season}e${candidate.episode}`] }),
+  };
+  const episodes = async () => (await buildUpNextProjection(options)).items.map(({ season, episode }) => [season, episode]);
+  assert.deepEqual(await episodes(), [[1, 2]]);
+  watch(3);
+  assert.deepEqual(await episodes(), [[3, 2]]);
+});
+
 test("a later watch does not make an earlier unwatched episode read as watched", async () => {
   // History rows keep the series ids in their flat id columns. Read as episode
   // ids they gave every episode one shared alias, so the newest state in the
@@ -1822,7 +1857,7 @@ test("local fallback scans watched shows beyond the previous recency boundary", 
   assert.equal(projection.items[0].episode, 1);
 });
 
-test("future episodes from native rails require a verified library item", async () => {
+test("episodes from native rails cannot keep a card after the library confirms the item is gone", async () => {
   seedShowMetadata({
     tmdbId: "88009",
     tvdbId: "88009",
@@ -1860,6 +1895,15 @@ test("future episodes from native rails require a verified library item", async 
       },
     });
     assert.deepEqual(items.map((item) => item.provider_items), [{ [provider]: ["verified-library-id"] }]);
+
+    const afterRelease = { ...options, now: Date.parse("2027-01-05T12:00:00.000Z") };
+    const missing = await buildUpNextProjection({ ...afterRelease, resolveProviderItems: async () => ({}) });
+    assert.deepEqual(missing.items, []);
+    const offline = await buildUpNextProjection({
+      ...afterRelease,
+      resolveProviderItems: async () => ({ providerItems: {}, unanswered: [provider] }),
+    });
+    assert.deepEqual(offline.items.map((item) => item.provider_items), [{ [provider]: ["stale-rail-id"] }]);
   }
 });
 
@@ -2282,7 +2326,7 @@ test("a mixed-identity show does not suppress the next episode of the show it sh
       show_ids: { imdb: "tt72001", tmdb: "72001", tvdb: "72002" },
       air_date: "2026-08-22",
     }],
-    resolveProviderItems: async () => ({}),
+    resolveProviderItems: async (item) => item.show_tmdb_id === "72001" ? { jellyfin: ["other-show-five"] } : {},
   });
 
   const other = projection.items.find((item) => item.episode === 5);
@@ -2344,17 +2388,17 @@ test("a next-up card covered by some providers' observations is looked up in the
     playstateRows: [],
     providerItems: [observation("emby", "resume", "emby-two"), observation("jellyfin", "next_up", "jf-two")],
     resolveProviderItems: async (candidate, options = {}) => {
-      asked.push(options.only);
-      // A covered provider in the answer must not replace the observed id.
-      return { plex: ["plex-two"], emby: ["emby-stale"] };
+      asked.push(options);
+      assert.deepEqual(candidate.provider_items, {});
+      return { providerItems: { plex: ["plex-two"], emby: ["emby-verified"] }, unanswered: ["jellyfin"] };
     },
   });
 
-  assert.deepEqual(asked, [["plex"]]);
+  assert.deepEqual(asked, [{ detailed: true }]);
   const cards = projection.items.filter((item) => item.show_title === "Partly Observed");
   assert.equal(cards.length, 1);
   assert.equal(cards[0].episode, 2);
-  assert.deepEqual(cards[0].provider_items, { emby: ["emby-two"], jellyfin: ["jf-two"], plex: ["plex-two"] });
+  assert.deepEqual(cards[0].provider_items, { emby: ["emby-verified"], jellyfin: ["jf-two"], plex: ["plex-two"] });
 });
 
 // Verified live (matrix step 4): with the canonical resume joined to its show,

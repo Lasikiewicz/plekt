@@ -14,6 +14,7 @@ import {
   findJellyfinItems,
 } from "./jellyfinClient.js";
 import { runWithConcurrency } from "./concurrency.js";
+import { listEffectiveServerConnections } from "./connectionConfig.js";
 import { bumpUpNextVersion, db, parseJson, toJson } from "../db.js";
 import { resolveDefaultConnectionId } from "./mediaConnectionRepo.js";
 import { orderCoordinate as canonicalOrderCoordinate, resolveOrderUpNextItem, orderRevision as upNextOrderRevision } from "./episodeOrderUpNext.js";
@@ -568,6 +569,7 @@ export function createUpNextLibraryLookup(config = {}, { stats = null, deferred 
   const providers = PROVIDERS.filter((provider) => configuredProvider(config, provider));
   if (!providers.length) return null;
   const changes = changedTitles();
+  const connections = Map.groupBy(listEffectiveServerConnections(config), (connection) => connection.provider);
   let budget = MAX_LOOKUPS_PER_BUILD;
 
   return async function resolveProviderItems(candidate, { detailed = false, only = null } = {}) {
@@ -577,7 +579,9 @@ export function createUpNextLibraryLookup(config = {}, { stats = null, deferred 
     const media = upNextLookupMedia(candidate);
     if (!media.type || !media.title) return detailed ? { providerItems: {}, unanswered: [...asked] } : {};
     const providerItems = {};
-    const unanswered = [];
+    // The lookup below only asks the primary connection of each app. A miss
+    // there cannot disprove an observation from a second server of that app.
+    const unanswered = new Set(asked.filter((provider) => connections.get(provider)?.length > 1));
     for (const provider of asked) {
       const key = cacheKey(provider, config, media);
       const entry = readCache(key);
@@ -594,7 +598,7 @@ export function createUpNextLibraryLookup(config = {}, { stats = null, deferred 
       const useRemembered = () => {
         const remembered = rememberedAnswer(key);
         if (remembered) providerItems[provider] = [remembered];
-        if (!priorMiss) unanswered.push(provider);
+        if (!priorMiss) unanswered.add(provider);
       };
       if (providerInOutage(provider, config)) {
         useRemembered();
@@ -613,7 +617,7 @@ export function createUpNextLibraryLookup(config = {}, { stats = null, deferred 
         if (deferred) deferred.push({ candidate, provider });
         // Forced refresh must not resurrect an old playback link while its
         // scoped library miss is waiting for a background recheck.
-        if (!priorMiss) unanswered.push(provider);
+        if (!priorMiss) unanswered.add(provider);
         continue;
       }
       budget -= 1;
@@ -636,7 +640,7 @@ export function createUpNextLibraryLookup(config = {}, { stats = null, deferred 
         useRemembered();
       }
     }
-    return detailed ? { providerItems, unanswered } : providerItems;
+    return detailed ? { providerItems, unanswered: [...unanswered] } : providerItems;
   };
 }
 

@@ -113,15 +113,25 @@ export async function resolveOrderUpNextItem(provider, config, item) {
   return { providerItemId: target?.id || "", direct: false, runtimeMs: 0 };
 }
 
-// A native rail or a historical playback ID can outlive the library item.
+// Native suggestions can outlive the episode in the library. Keep an older
+// suggestion during a provider outage, but require positive proof for an
+// episode with a future air date, even when the native rail lists it.
 export async function availableUpNextEpisode(item, { metadataCache, today, lookup }) {
   if (item.media_type !== "episode") return item;
   const { show_tmdb_id: tmdbId, show_tvdb_id: tvdbId, season, episode } = item;
   const metadata = (tmdbId || tvdbId) && metadataCache.orderSeason({ tmdbId, tvdbId, seasonNumber: season })
     ?.episodes?.find((row) => Number(row.episode_number) === Number(episode));
   const airDay = airDayOf(metadata?.air_date) || airDayOf(item.air_date);
-  if (!airDay || airDay <= today) return item;
-  const providerItems = await lookup?.({ ...item, provider_item_id: "", provider_items: {} }).catch(() => ({}));
-  if (!Object.values(providerItems || {}).some((ids) => Array.isArray(ids) && ids.length)) return null;
+  const future = Boolean(airDay && airDay > today);
+  const hasNativeSuggestion = item.queue_kind === "next_up" && item.sources.some((source) => ["plex", "emby", "jellyfin"].includes(source));
+  if (!future && (!lookup || !hasNativeSuggestion)) return item;
+
+  const result = await lookup?.({ ...item, provider_item_id: "", provider_items: {} }, { detailed: true }).catch(() => null);
+  if (!result) return future ? null : item;
+  const confirmed = result.providerItems ?? result;
+  const unanswered = new Set(future ? [] : result.unanswered || []);
+  const retained = Object.entries(item.provider_items || {}).filter(([provider]) => unanswered.has(provider));
+  const providerItems = { ...Object.fromEntries(retained), ...confirmed };
+  if (!Object.values(providerItems).some((ids) => Array.isArray(ids) && ids.length)) return null;
   return { ...item, provider_items: providerItems };
 }

@@ -9,7 +9,7 @@ const { importProgress } = await import("../server/src/utils/companion/progress.
 const { queueCompanionMatching } = await import("../server/src/utils/companion/matchJob.js");
 const { reviewList } = await import("../server/src/utils/companion/review.js");
 const { beginManagedMovePause } = await import("../server/src/utils/managedProfilePause.js");
-const { importActive, importProgressHtml } = await import("../public/modules/companion-review-progress.js");
+const { importActive, importProgressHtml, serviceActivity } = await import("../public/modules/companion-review-progress.js");
 
 const START = Date.UTC(2020, 5, 1, 20);
 const importing = (extra) => browser({ mode: "importing", cutoff: Date.now(), ...extra });
@@ -135,4 +135,17 @@ test("a second import of a profile says how many entries came earlier, and names
   importing({ profileId: "P2" });
   db.prepare("UPDATE companion_first_syncs SET profile_name = '<b>x' WHERE profile_id = 'P2'").run();
   assert.match(importProgressHtml(importProgress()), /Netflix, &lt;b&gt;x/);
+});
+
+test("service buttons show active stages and distinguish a waiting import", () => {
+  const imports = [
+    { service: "netflix", stage: "reading", waiting: [] },
+    { service: "primevideo", stage: "matching", waiting: [{ reason: "retry" }] },
+  ];
+  assert.deepEqual(serviceActivity({ imports }, "netflix"), { label: "Syncing", moving: true });
+  assert.deepEqual(serviceActivity({ imports }, "primevideo"), { label: "Waiting", moving: false });
+  imports[1].waiting = [];
+  assert.deepEqual(serviceActivity({ imports }, "primevideo"), { label: "Matching titles", moving: true });
+  imports[0].stage = "finished";
+  assert.deepEqual(serviceActivity({ imports }, "netflix"), { label: "", moving: false });
 });

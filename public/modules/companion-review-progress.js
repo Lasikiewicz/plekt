@@ -1,10 +1,10 @@
 // What an import from Netflix or Prime Video is doing, at the top of the Companion
 // review page. Pure: no requests and no page state. Every number here counts entries.
-import { serviceName } from "./companion-review-view.js?v=2.7.1.2.2";
-import { escapeHtml } from "./utils.js?v=2.7.1.2.2";
+import { serviceName } from "./companion-review-view.js?v=2.7.1.2.3";
+import { escapeHtml } from "./utils.js?v=2.7.1.2.3";
 
-const STAGES = { reading: "Reading from your browser", matching: "Matching titles", saving: "Adding watches to your history", rules: "Applying the first-import rules", finished: "Finished" };
-const RESULTS = [["added", "Added to your history"], ["already", "Already in your history"], ["tooLittle", "Too little watched"], ["leftOut", "Left out"], ["review", "Waiting for review"]];
+const STAGES = { reading: "Syncing from your browser", matching: "Matching titles", saving: "Adding watches to your history", rules: "Applying the first-import rules", finished: "Finished" };
+const RESULTS = [["added", "Added to your history"], ["already", "Already in your history"], ["tooLittle", "Too little watched"], ["leftOut", "Left out"]];
 
 const number = (value) => value.toLocaleString();
 const entries = (count) => `${number(count)} ${count === 1 ? "entry" : "entries"}`;
@@ -14,6 +14,15 @@ const timeText = (value) => new Date(value).toLocaleTimeString(undefined, { hour
 function whenText(value, now) {
   const sameDay = new Date(value).toDateString() === new Date(now).toDateString();
   return sameDay ? timeText(value) : `${new Date(value).toLocaleDateString(undefined, { day: "numeric", month: "short" })}, ${timeText(value)}`;
+}
+
+export function serviceActivity(progress, service) {
+  const active = progress?.imports.filter((entry) => entry.service === service && entry.stage !== "finished") || [];
+  const working = active.find((entry) => !entry.waiting.length);
+  return {
+    label: working ? { reading: "Syncing", matching: "Matching titles", saving: "Saving watches", rules: "Checking watch progress" }[working.stage] : active.length ? "Waiting" : "",
+    moving: Boolean(working),
+  };
 }
 
 export const importActive = (progress) => Boolean(progress?.imports.some((entry) => entry.stage !== "finished"));
@@ -56,22 +65,22 @@ function importHtml(entry, { now, nameProfile }) {
   const results = RESULTS.filter(([key]) => counts[key]);
   if (stage === "finished") {
     // What waits is counted in the tab, where a show is one.
-    const summary = results.filter(([key]) => key !== "review").map(([key, label]) => `${number(counts[key])} ${label.toLowerCase()}`).join(", ");
+    const summary = results.map(([key, label]) => `${number(counts[key])} ${label.toLowerCase()}`).join(", ");
     return `<p><b>${title}</b> import of ${escapeHtml(whenText(entry.startedAt, now))} is finished. ${entries(counts.total)}${summary ? `: ${escapeHtml(summary)}` : ""}.</p>`;
   }
   const bar = stage === "reading" || !counts.total ? "" : `<progress max="${counts.total}" value="${counts.total - counts.left}" aria-label="${title}: entries checked"></progress>`;
   const waits = entry.waiting.map((wait) => `<p class="companion-review-wait">${escapeHtml(waitText(wait, service, now))}</p>`).join("");
   const list = results.map(([key, label]) => `<div><dt>${label}</dt><dd>${number(counts[key])}</dd></div>`).join("");
-  return `<h3>${title}: ${STAGES[stage]}</h3>
+  return `<h3 role="status"><span class="companion-review-indicator" aria-hidden="true"></span>${title} ? ${entry.waiting.length ? "Waiting" : STAGES[stage]}</h3>
     <p>${escapeHtml(progressText(entry, service))}</p>${bar}${waits}
     ${list ? `<dl aria-label="${title}: results so far, in entries">${list}</dl>` : ""}
-    <p class="companion-review-note">${NEXT[stage]}${counts.review ? " These numbers count single entries. The list below counts a show once, so its numbers are lower." : ""}</p>`;
+    <p class="companion-review-note">${NEXT[stage]}</p>`;
 }
 
 export function importProgressHtml(progress, now = Date.now()) {
   const imports = progress?.imports || [];
   return imports.map((entry) => {
     const nameProfile = imports.filter((other) => other.service === entry.service).length > 1;
-    return `<section class="companion-review-import" data-stage="${entry.stage}">${importHtml(entry, { now, nameProfile })}</section>`;
+    return `<section class="companion-review-import" data-stage="${entry.stage}" data-waiting="${Boolean(entry.waiting.length)}">${importHtml(entry, { now, nameProfile })}</section>`;
   }).join("");
 }

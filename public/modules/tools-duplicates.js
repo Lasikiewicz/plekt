@@ -1,7 +1,7 @@
-import { buildAuthHeaders } from "./auth.js?v=2.7.1.2.2";
-import { sourceLabel } from "./dashboard-date-burst-card.js?v=2.7.1.2.2";
-import { state } from "./state.js?v=2.7.1.2.2";
-import { escapeHtml, escapeAttribute, episodeCode, formatDate, platformName } from "./utils.js?v=2.7.1.2.2";
+import { buildAuthHeaders } from "./auth.js?v=2.7.1.2.3";
+import { sourceLabel } from "./dashboard-date-burst-card.js?v=2.7.1.2.3";
+import { state } from "./state.js?v=2.7.1.2.3";
+import { escapeHtml, escapeAttribute, episodeCode, formatDate, platformName } from "./utils.js?v=2.7.1.2.3";
 
 // ── Library-wide duplicate watch cleanup ────────────────────────────────────
 // A result of Check my library. The server judges every repeat watch

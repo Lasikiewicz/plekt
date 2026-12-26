@@ -753,12 +753,10 @@ function matchingShowRows(rows) {
 function matchesAuthoritativeNextEpisode(candidate, authoritativeFor, markersFor) {
   if (candidate?.media_type !== "episode") return true;
   const sameShow = authoritativeFor(candidate);
-  // If the local detail page could not resolve this show, retain the provider
-  // observation as the best available source. A resolved show, however, gets
-  // exactly one authoritative next coordinate and provider rows may not jump
-  // past it.
+  // A native rail can still know about an older gap before a season premiere.
   if (sameShow.length) {
-    return sameShow.some((authoritative) => episodeCoordinateMatches(candidate, authoritative));
+    return sameShow.some((row) => episodeCoordinateMatches(candidate, row)
+      || (row.episode === 1 && row.up_next_lane !== "rewatch" && number(candidate.season, 0) < row.season));
   }
   // When an intermediate regular season exists in show metadata but its
   // episodes are not cached yet, do not let provider observations jump past
@@ -963,11 +961,8 @@ async function localNextUpForShow(show, {
     .map((season) => number(season.season_number, NaN))
     .filter((season) => Number.isInteger(season) && season > 0))]
     .sort((left, right) => left - right);
-  // Episode rows also include provider-supplied unplayed/future rows. They
-  // must not make the fallback jump from the last watched S03 episode to an
-  // unrelated S04 placeholder; choose the season from watched coordinates
-  // only, then scan later seasons if that season is exhausted. Manually pinned
-  // shows default to the earliest unwatched season unless the user chose one.
+  // Only watched episodes can start a season. After it is exhausted, check
+  // older seasons for gaps before moving forward. Manual choices set a floor.
   const maxWatchedSeason = Math.max(0, ...episodes
     .filter((row) => watched.has(coordinate(row)))
     .map((row) => number(row.season, 0)));
@@ -980,8 +975,9 @@ async function localNextUpForShow(show, {
     : [];
   const firstSeason = (targetSeason != null && targetAiredSeasons.length ? Math.min(...targetAiredSeasons) : targetSeason)
     || (isManual ? (seasonNumbers[0] || 1) : (maxWatchedSeason || seasonNumbers[0] || 1));
+  const seasonOrder = (left, right) => Number(right === firstSeason) - Number(left === firstSeason) || left - right;
   const candidateSeasons = seasonNumbers.length
-    ? [firstSeason, ...seasonNumbers.filter((season) => season > firstSeason)]
+    ? [...new Set([firstSeason, ...seasonNumbers.filter((season) => targetSeason == null || season >= firstSeason)])].sort(seasonOrder)
     : [firstSeason, firstSeason + 1];
 
   let lookups = 0;
@@ -1032,19 +1028,14 @@ async function localNextUpForShow(show, {
     // list let an already-suppressed card cancel this one too, and the
     // episode vanished from Up Next entirely.
     if (providerCandidates.some((providerCandidate) => providerObservationMatches(candidate, providerCandidate))) {
-      // The observations only list the providers whose native rail holds the
-      // episode. 2001 Scrubs S01E06 was in Emby Resume and Jellyfin Next Up
-      // but not in any Plex rail, so the card listed no Plex item and Watch
-      // now on Plex had no target. Ask the libraries the observations do not
-      // cover and hand back only those ids; the merge adds them to the
-      // observation's card. Only when the candidate shares an alias with an
-      // observation, so the fill-in cannot become a second card.
+      // The final library check fills in other providers for suggestions.
+      // A real resume skips that check, so fill in its missing providers here.
       if (allowUnplayable || isDemoMode() || !resolveProviderItems || lookups >= MAX_LIBRARY_LOOKUPS_PER_SHOW) return null;
       const aliases = aliasesFor(candidate);
       const covering = providerCandidates.filter((providerCandidate) => (
         episodeCoordinateForCandidate(providerCandidate) === key
         && aliasesIntersect(aliases, aliasesFor(providerCandidate))));
-      if (!covering.length) return null;
+      if (!covering.some((row) => row.queue_kind === "resume" && row.playback_position_known)) return null;
       const covered = new Set(covering.flatMap((providerCandidate) => [
         text(providerCandidate.source).toLowerCase(),
         ...Object.keys(providerCandidate.provider_items || {}),
@@ -1190,8 +1181,12 @@ async function localNextUpForShow(show, {
         laneMarkers?.push(withLane(frontierCandidate.covered, "new"));
         return rewatchCards;
       }
+      if (frontierCandidate && rewatchEpisode && key === `${rewatchTarget.season}:${rewatchTarget.episode}`) {
+        return [withLane(frontierCandidate, "rewatch")];
+      }
       const rewatchCards = await rewatchCandidates(frontierCandidate);
-      return runRewatch ? rewatchCards : [rewatchCards.length ? withLane(frontierCandidate, "new") : frontierCandidate, ...rewatchCards].filter(Boolean);
+      return runRewatch || (seasonNumber < firstSeason && rewatchCards.length)
+        ? rewatchCards : [rewatchCards.length ? withLane(frontierCandidate, "new") : frontierCandidate, ...rewatchCards].filter(Boolean);
     }
     if (seasonAttempted && ++attemptedSeasons >= 3) break;
   }
@@ -1222,7 +1217,7 @@ async function localNextUpForShow(show, {
       .filter((candidate) => !watched.has(episodeCoordinateForCandidate(candidate)))
       .filter((candidate) => !stateIsWatched(candidate, playstateIndex))
       .filter((candidate) => !progressCandidates.some((resume) => aliasesIntersect(aliasesFor(candidate), aliasesFor(resume))))
-      .sort((left, right) => coord(left).season - coord(right).season
+      .sort((left, right) => (displayMap ? coord(left).season - coord(right).season : seasonOrder(left.season, right.season))
         || coord(left).episode - coord(right).episode
         || String(left.source || "").localeCompare(String(right.source || "")));
     if (firstAvailable.length) {
@@ -1321,7 +1316,10 @@ export function collapseUncertainEpisodeQueues(items = []) {
       ))[0];
       collapsed.push(...rows.filter((row) => row !== latest && !knownResume.includes(row) && !uncertain.includes(row)), latest);
     } else if (uncertain.length > 1) {
-      const winner = [...uncertain].sort(furthestEpisode)[0];
+      // When inventory knows about an older gap that cached metadata missed,
+      // a native recommendation for a premiere must yield to that gap.
+      const firstSeason = Math.min(...uncertain.map((row) => Number(row.season)));
+      const winner = uncertain.filter((row) => !(Number(row.episode) === 1 && Number(row.season) > firstSeason)).sort(furthestEpisode)[0];
       collapsed.push(...rows.filter((row) => !uncertain.includes(row)), winner);
     } else {
       collapsed.push(...rows);

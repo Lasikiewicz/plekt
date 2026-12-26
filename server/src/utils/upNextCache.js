@@ -10,7 +10,7 @@ import { markActiveRewatchRows } from "./recentWatchedRewatch.js";
 
 // Bump when the projection's episode-order rules change so a persisted queue
 // built by the previous rule cannot keep showing a later-season episode.
-const CACHE_VERSION = 8;
+const CACHE_VERSION = 9;
 const UP_NEXT_TTL_MS = 2 * 60 * 1000;
 const REVALIDATE_MIN_INTERVAL_MS = 10 * 60 * 1000;
 const MAX_ITEMS = 100;

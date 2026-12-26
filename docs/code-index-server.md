@@ -449,7 +449,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `upNextMirror.js`: applyUpNextMirrorHides, checkUpNextMirrorEnable, commitUpNextMirrorEnable, createUpNextDestinationCheck, finishedMirrorShows and 5 more
 - `upNextProviderSync.js`: planUpNextProviderSync, refreshProviderRail, refreshUpNextProviderFeeds, syncUpNextToProviders
 - `upNextPushFailures.js`: classifyUpNextPush
-- `upNextRailCopies.js`: checkRailCopies
+- `upNextRailCopies.js`: checkRailCopies, earlierUnwatchedRailReason
 - `upNextRailReport.js`: UP_NEXT_RAIL_OUTCOMES, UP_NEXT_RAIL_OUTCOME_LABELS, buildProviderRailReport, buildUpNextRailReport
 - `upNextRailSeed.js`: clearLegacyUpNextRailSeed, clearLegacyUpNextRailSeeds
 - `upNextRailVerify.js`: isPlektPrimaryUpNextFeed, providerHadAttemptedRailChanges, readNativeRailSnapshot, verifyProviderRail

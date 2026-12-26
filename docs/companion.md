@@ -234,7 +234,9 @@ sync is saved and it is tried again after 5 minutes. The newest five are kept, p
 
 ## Companion review page
 
-`/companion-review` has its own sidebar entry, shown only while items wait. Netflix and Prime Video each have a tab
+A moving indicator shows active work. Waiting imports show the reason. Entries with unknown progress stay out of the review filters while their service is importing, and the import card reports completed outcomes without a provisional review count.
+
+`/companion-review` has its own sidebar entry, shown only while items wait. Netflix and Prime Video each have a service button with live import status or the grouped review count
 with their own import result, questions, filters and list. Items are grouped under their show and can be filtered by question, ticked, and added or left out together. Every count, here, in the sidebar, in Settings
 and in the extension, is a count of rows: a film is one, a show is one however many episodes wait, and each
 service's "Maybe not finished" group is one.
@@ -270,7 +272,7 @@ browser sent its last page. These numbers count single entries of first-sync ite
 
 | Stage | When |
 | --- | --- |
-| Reading from your browser | The extension has not finished the import. Entries are matched meanwhile. There is no total, because the services do not give one |
+| Syncing from your browser | The extension has not finished the import. Entries are matched meanwhile. There is no total, because the services do not give one |
 | Matching titles | The browser is done and entries are `received` or `matching` |
 | Adding watches to your history | Entries are `matched` and not saved yet |
 | Applying the first-import rules | Nothing else is left and the unknown progress check is due |

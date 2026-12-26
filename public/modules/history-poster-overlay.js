@@ -1,4 +1,4 @@
-import { entrySourceValue, escapeAttribute, escapeHtml, formatDate, sourceBadgeHtml } from "./utils.js?v=2.7.1.2.2";
+import { entrySourceValue, escapeAttribute, escapeHtml, formatDate, sourceBadgeHtml } from "./utils.js?v=2.7.1.2.3";
 
 // History poster overlay (plan/archive/theme-styles/plan.md, step 15). With
 // Posters only on, every folded History poster (grid, list and cards views)

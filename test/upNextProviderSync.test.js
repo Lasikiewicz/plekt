@@ -681,7 +681,7 @@ test("the native rail refresh applies to Plex, Emby, and Jellyfin", async (t) =>
   assert.ok(Date.parse(LastPlayedDate) >= beforeMirror);
 });
 
-test("a new season uses the watched final episode of the previous season as its rail predecessor", async (t) => {
+test("a new season uses the watched finale as its rail predecessor only after earlier episodes are watched", async (t) => {
   const originalFetch = globalThis.fetch;
   const calls = [];
   const episodes = {
@@ -742,12 +742,22 @@ test("a new season uses the watched final episode of the previous season as its 
     emby: { baseUrl: "http://emby-boundary.test", apiKey: "emby-key", userId: "emby-user" },
     jellyfin: { baseUrl: "http://jelly-boundary.test", apiKey: "jelly-key", userId: "jelly-user" },
   };
-  const results = await Promise.all(["plex", "emby", "jellyfin"].map((provider) => refreshProviderRail({
+  const refresh = () => Promise.all(["plex", "emby", "jellyfin"].map((provider) => refreshProviderRail({
     provider,
     config: configs,
     targets: [{ item, providerItemId: `${provider === "plex" ? "plex" : provider === "emby" ? "emby" : "jelly"}-s2e1` }],
   })));
+  const blocked = await refresh();
+  for (const result of blocked) {
+    assert.equal(result.refreshed_count, 0);
+    assert.match(result.results[0].reason, /a new season waits for earlier episodes/i);
+  }
+  assert.ok(calls.every(({ method, url }) => method === "GET" && !url.pathname.startsWith("/:/")));
 
+  episodes.plex[0].viewCount = 1;
+  episodes.emby[0].UserData.Played = true;
+  episodes.jellyfin[0].UserData.Played = true;
+  const results = await refresh();
   assert.deepEqual(results.map((result) => [result.provider, result.status, result.refreshed_count, result.failed_count]), [
     ["plex", "succeeded", 1, 0],
     ["emby", "succeeded", 1, 0],

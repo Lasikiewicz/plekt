@@ -1,16 +1,16 @@
 // The Companion review page: what the browser extension sent and Plekt could not
 // settle by itself. Each card asks its questions (companion-review-issues.js); this file does what the answers say.
-import { setCompanionReviewCount } from "./companion-review-nav.js?v=2.7.1.2.2";
-import { companionRequest, openCompanionMatchDialog, openCompanionSeasonDialog } from "./companion-review-match.js?v=2.7.1.2.2";
-import { openCompanionConfirmDialog } from "./companion-review-confirm.js?v=2.7.1.2.2";
-import { seasonsToOpen, watchedOn } from "./companion-review-episodes.js?v=2.7.1.2.2";
-import { cardIssues, filterOf } from "./companion-review-issues.js?v=2.7.1.2.2";
-import { importActive, importProgressHtml } from "./companion-review-progress.js?v=2.7.1.2.2";
-import { entryCount, groupHtml, groupReviewItems, isUnidentified, outcomeText, reviewFilters, selectionSummary, serviceName, serviceTabs, titlesText, unidentifiedHtml, unknownProgress, unknownProgressText } from "./companion-review-view.js?v=2.7.1.2.2";
-import { tmdbImage } from "./images.js?v=2.7.1.2.2";
-import { currentTenantCacheKey, state } from "./state.js?v=2.7.1.2.2";
-import { episodeCode, escapeHtml, openConfirmDialog } from "./utils.js?v=2.7.1.2.2";
-import { openWatchDatePrompt, watchedReferenceFor } from "./watch-action.js?v=2.7.1.2.2";
+import { setCompanionReviewCount } from "./companion-review-nav.js?v=2.7.1.2.3";
+import { companionRequest, openCompanionMatchDialog, openCompanionSeasonDialog } from "./companion-review-match.js?v=2.7.1.2.3";
+import { openCompanionConfirmDialog } from "./companion-review-confirm.js?v=2.7.1.2.3";
+import { seasonsToOpen, watchedOn } from "./companion-review-episodes.js?v=2.7.1.2.3";
+import { cardIssues, filterOf } from "./companion-review-issues.js?v=2.7.1.2.3";
+import { importActive, importProgressHtml, serviceActivity } from "./companion-review-progress.js?v=2.7.1.2.3";
+import { entryCount, groupHtml, groupReviewItems, isUnidentified, outcomeText, reviewFilters, selectionSummary, serviceName, serviceTabs, titlesText, unidentifiedHtml, unknownProgress, unknownProgressText } from "./companion-review-view.js?v=2.7.1.2.3";
+import { tmdbImage } from "./images.js?v=2.7.1.2.3";
+import { currentTenantCacheKey, state } from "./state.js?v=2.7.1.2.3";
+import { episodeCode, escapeHtml, openConfirmDialog } from "./utils.js?v=2.7.1.2.3";
+import { openWatchDatePrompt, watchedReferenceFor } from "./watch-action.js?v=2.7.1.2.3";
 
 const PAGE_SIZE = 100;
 const PROGRESS_MS = 5_000;
@@ -18,7 +18,6 @@ const PROGRESS_MS = 5_000;
 const TURNS_PER_LIST = 4;
 let items = [];
 let matching = 0;
-let importing = false;
 let checking = false;
 let progress = null;
 let turns = 0;
@@ -43,9 +42,11 @@ function listed() {
   const group = new Set(unknownProgress(mine()));
   return mine().filter((item) => !group.has(item) && !isUnidentified(item));
 }
+const serviceImporting = (id = service) => Boolean(serviceActivity(progress, id).label);
+const unknownForReview = () => serviceImporting() ? [] : unknownProgress(mine());
 const groupOpen = () => filter === "unknown";
-const visible = () => (groupOpen() ? unknownProgress(mine()) : filter === "all" ? listed() : listed().filter((item) => filterOf(item) === filter));
-const waitReason = () => (importing ? "You can answer when the import is finished." : matching || checking ? "Plekt is still checking them. You can answer when it is finished." : "");
+const visible = () => (groupOpen() ? unknownForReview() : filter === "all" ? listed() : listed().filter((item) => filterOf(item) === filter));
+const waitReason = () => (serviceImporting() ? "You can answer when the import is finished." : matching || checking ? "Plekt is still checking them. You can answer when it is finished." : "");
 
 function message(text, tone = "muted") {
   byId("companionReviewMessage").textContent = text;
@@ -76,13 +77,22 @@ function renderServices() {
   const tabs = serviceTabs(items, progress);
   if (!tabs.some((tab) => tab.service === service)) service = (tabs.find((tab) => tab.count) || tabs[0])?.service || "";
   const box = byId("companionReviewServices");
-  const options = tabs.map((tab) => `<option value="${tab.service}">${escapeHtml(tab.label)}</option>`).join("");
-  if (box.dataset.options !== options) {
-    box.innerHTML = options;
-    box.dataset.options = options;
+  const services = tabs.map((tab) => tab.service).join(",");
+  if (box.dataset.services !== services) {
+    box.innerHTML = tabs.map((tab) => `<button type="button" class="companion-review-service" data-review-service="${tab.service}">
+      <strong>${escapeHtml(tab.label)}</strong><span class="companion-review-service-state"></span>
+    </button>`).join("");
+    box.dataset.services = services;
   }
-  box.value = service;
-  byId("companionReviewServiceField").hidden = !tabs.length;
+  for (const tab of tabs) {
+    const button = box.querySelector(`[data-review-service="${tab.service}"]`);
+    const { label, moving } = serviceActivity(progress, tab.service);
+    button.setAttribute("aria-pressed", String(tab.service === service));
+    button.dataset.moving = String(moving);
+    const status = button.querySelector(".companion-review-service-state");
+    const statusText = label || (tab.count ? `${tab.count} to review` : "Up to date");
+    if (status.textContent !== statusText) status.textContent = statusText;
+  }
   byId("companionReviewToolbar").hidden = !tabs.length;
 }
 
@@ -105,7 +115,7 @@ export function renderCompanionReviewPage() {
   const focused = document.activeElement?.closest?.(["action", "select", "group", "filter"].map((key) => `#companion-review-view [data-review-${key}]`).join(", "));
   renderServices();
   if (!visible().length) filter = "all";
-  const filters = reviewFilters(listed(), unknownProgress(mine()));
+  const filters = reviewFilters(listed(), unknownForReview());
   if (!visible().length && filters.length) [[filter]] = filters;
   const focusKey = focused && Object.entries(focused.dataset).filter(([key]) => key !== "reviewPartial").map(([key, value]) => `[data-${key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}="${CSS.escape(value)}"]`).join("");
   byId("companionReviewFilters").innerHTML = filters.map(([key, label, count]) =>
@@ -131,7 +141,6 @@ export function renderCompanionReviewPage() {
 function reset() {
   items = [];
   matching = 0;
-  importing = false;
   checking = false;
   progress = null;
   loaded = false;
@@ -164,7 +173,6 @@ export async function loadCompanionReview() {
   items = data.items;
   view.watched = data.watched;
   matching = data.matching;
-  importing = data.importing;
   checking = data.checking;
   progress = data.progress;
   turns = 0;
@@ -181,10 +189,13 @@ async function loadProgress() {
   const user = currentTenantCacheKey();
   const data = await companionRequest("/api/companion-review?progress=1").catch(() => null);
   if (!data || current !== latestLoad || currentTenantCacheKey() !== user || owner !== user) return;
-  const stages = (value) => JSON.stringify((value?.imports || []).map((entry) => [entry.service, entry.profile.id, entry.stage]));
+  const stages = (value) => JSON.stringify((value?.imports || []).map((entry) => [entry.service, entry.profile.id, entry.stage, entry.waiting.map(({ reason }) => reason)]));
   const moved = stages(data.progress) !== stages(progress);
   progress = data.progress;
-  if (state.activeView === "companionReview") renderProgress();
+  if (state.activeView === "companionReview") {
+    renderServices();
+    renderProgress();
+  }
   if (moved && mayReload()) await loadCompanionReview();
 }
 
@@ -194,7 +205,7 @@ function refresh() {
   if (document.visibilityState === "hidden") return;
   turns += 1;
   if ((turns >= TURNS_PER_LIST || Date.now() - marked < 60_000) && mayReload()) loadCompanionReview();
-  else if (importActive(progress)) loadProgress();
+  else loadProgress();
 }
 
 async function act(work) {
@@ -325,6 +336,17 @@ function answerIssue(action, id, optionIndex) {
 const groupFor = (key) => [...groupReviewItems(visible()), ...groupReviewItems(unidentified())].find((group) => group.key === key);
 
 function onClick(event) {
+  const serviceButton = event.target.closest("[data-review-service]");
+  if (serviceButton) {
+    const next = serviceButton.dataset.reviewService;
+    if (next !== service) {
+      openService();
+      service = next;
+      message("");
+      renderCompanionReviewPage();
+    }
+    return;
+  }
   const filterButton = event.target.closest("[data-review-filter]");
   if (filterButton) {
     filter = filterButton.dataset.reviewFilter;
@@ -348,13 +370,6 @@ function onClick(event) {
 
 function onChange(event) {
   const { target } = event;
-  if (target.id === "companionReviewServices") {
-    if (target.value !== service) openService();
-    service = target.value;
-    message("");
-    renderCompanionReviewPage();
-    return;
-  }
   const select = (ids) => { for (const id of ids) { if (target.checked) view.selected.add(id); else view.selected.delete(id); } };
   if (target.id === "companionReviewAll") select(visible().map((item) => item.id));
   else if (target.dataset.reviewGroup) select((groupFor(target.dataset.reviewGroup)?.items || []).map((item) => item.id));
