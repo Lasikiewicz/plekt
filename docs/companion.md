@@ -20,6 +20,10 @@ review page.
 | Companion review page | `public/modules/companion-review.js`, `companion-review-issues.js`, `companion-review-view.js`, `companion-review-episodes.js`, `companion-review-confirm.js`, `companion-review-progress.js`, `companion-review-match.js`, `companion-review-nav.js` |
 | Tests | `test/companionStorage.test.js`, `test/companionHttp.test.js`, `test/companionSettings.test.js`, `test/companionMatching.test.js`, `test/companionJobTurns.test.js`, `test/companionDuringRefresh.test.js`, `test/companionReviewView.test.js`, `test/companionImportProgress.test.js`, `test/companionHistoryRules.test.js`, `test/companionHistorySending.test.js` |
 
+## Install
+
+Open **Settings > Connections > Plekt Companion** for the [latest extension release](https://github.com/Lasikiewicz/plekt-companion/releases/latest) and the [browser installation guide](https://plekt.net/docs/companion/#install-plekt-companion).
+
 ## Tokens
 
 Settings → Connections → Plekt Companion shows what Netflix and Prime Video brought and how much waits for review, the user's own browsers, and the steps to connect another one. A new token (`plkc_` plus 32 random
