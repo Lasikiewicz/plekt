@@ -7,7 +7,7 @@ import path from "node:path";
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "plembfin-key-test-"));
 process.env.DATA_DIR = dataDir;
 
-const { canonicalTitleKey, mediaKeyFor, normalizeWatchRecord, progressRowToMedia } = await import(`../server/src/utils/dataRepo.js?test=${Date.now()}`);
+const { canonicalShowTitleKey, canonicalTitleKey, mediaKeyFor, normalizeWatchRecord, progressRowToMedia } = await import(`../server/src/utils/dataRepo.js?test=${Date.now()}`);
 const { db } = await import("../server/src/db.js");
 
 test.after(() => {
@@ -19,6 +19,11 @@ test("canonicalTitleKey has stable golden values", () => {
   assert.equal(canonicalTitleKey("The Lord of the Rings: The Fellowship of the Ring"), "the-lord-of-the-rings-the-fellowship-of-the-ring");
   assert.equal(canonicalTitleKey("Tom &amp; Jerry"), "tom-jerry");
   assert.equal(canonicalTitleKey(" Spider-Man: Across the Spider-Verse "), "spider-man-across-the-spider-verse");
+});
+
+test("show title keys remove a trailing parenthesized year", () => {
+  assert.equal(canonicalShowTitleKey("  Ludwig  (2024)\t "), "ludwig");
+  assert.equal(canonicalShowTitleKey("Ludwig (2024) Specials"), "ludwig-2024-specials");
 });
 
 test("mediaKeyFor has stable golden values", () => {

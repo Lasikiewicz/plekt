@@ -65,7 +65,7 @@ export function canonicalTitleKey(value) {
 }
 
 function removeTrailingYear(title) {
-  return cleanString(title).replace(/\s*\(\d{4}\)\s*$/, "").trim();
+  return cleanString(title).replace(/\(\d{4}\)$/, "").trimEnd();
 }
 
 // A show identity that survives a media-server metadata rematch (which

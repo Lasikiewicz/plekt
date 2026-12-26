@@ -33,7 +33,8 @@ function requireCompanionToken(req, path) {
 }
 
 async function readBody(req) {
-  if (Buffer.isBuffer(req.body) && req.body.length > COMPANION_BODY_LIMIT_BYTES) {
+  const body = req.body;
+  if (Buffer.isBuffer(body) && body.byteLength > COMPANION_BODY_LIMIT_BYTES) {
     throw new CompanionError(413, "COMPANION_TOO_LARGE", "Send fewer items at a time");
   }
   return readJson(req).catch(() => { throw invalid("Invalid JSON body"); });
