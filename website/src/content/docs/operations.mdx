@@ -3,7 +3,7 @@ title: Backups and operations
 description: Keep Plekt recoverable with backups, safe imports, hardening, and routine maintenance.
 category: Sync and maintain
 order: 6
-sourceVersion: "2.7.1"
+sourceVersion: "2.8.0"
 sourcePaths:
   - docs/backups.md
   - docs/watch-history-backups.md
@@ -142,7 +142,8 @@ Before restoring:
 
 </DocsSteps>
 
-A restore changes local state and may queue follow-up sync work.
+A restore changes local state and may queue follow-up sync work. A watch-history restore only adds plays
+that Trakt is missing and [removes nothing from Trakt](/docs/settings/restore/#what-happens-on-trakt).
 
 ### Full Plekt restores
 

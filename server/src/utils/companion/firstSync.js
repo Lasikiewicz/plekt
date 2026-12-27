@@ -10,7 +10,7 @@ const listSyncs = db.prepare("SELECT service, profile_id, profile_name, state, c
 const insertSync = db.prepare(`INSERT INTO companion_first_syncs (service, profile_id, profile_name, state, import_id, token_id, cutoff_at, started_at, updated_at)
   VALUES (@service, @profileId, @profileName, @state, @importId, @tokenId, @now, @now, @now)`);
 const restartSync = db.prepare(`UPDATE companion_first_syncs SET state = 'importing', import_id = @importId, token_id = @tokenId,
-  backup_name = CASE WHEN state = 'importing' THEN backup_name END, started_at = @now, finished_at = NULL, updated_at = @now
+  backup_name = CASE WHEN state = 'importing' THEN backup_name END, started_at = @now, finished_at = NULL, settled_at = NULL, updated_at = @now
   WHERE service = @service AND profile_id = @profileId`);
 const finishSync = db.prepare("UPDATE companion_first_syncs SET state = 'finished', finished_at = @now, updated_at = @now WHERE service = @service AND profile_id = @profileId");
 const renameProfile = db.prepare("UPDATE companion_first_syncs SET profile_name = @profileName WHERE service = @service AND profile_id = @profileId AND @profileName <> '' AND profile_name <> @profileName");

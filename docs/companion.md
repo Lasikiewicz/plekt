@@ -5,7 +5,7 @@ user is signed in, and sends it to their own Plekt. This document covers the ser
 routes the extension calls, how uploads are stored and matched, which of them become watches, and the Companion
 review page.
 
-**What works today:** the whole server side. The extension itself is a separate project and is not released yet.
+**What works today:** the whole server side. The extension is a separate project with its own [releases](https://github.com/Lasikiewicz/plekt-companion/releases/latest).
 
 ## Files
 
@@ -18,11 +18,11 @@ review page.
 | Title and episode matching shared with the Netflix CSV import | `server/src/utils/titleMatcher.js` |
 | Settings card and the sign-out button | `public/modules/companion-settings.js` |
 | Companion review page | `public/modules/companion-review.js`, `companion-review-issues.js`, `companion-review-view.js`, `companion-review-episodes.js`, `companion-review-confirm.js`, `companion-review-progress.js`, `companion-review-match.js`, `companion-review-nav.js` |
-| Tests | `test/companionStorage.test.js`, `test/companionHttp.test.js`, `test/companionSettings.test.js`, `test/companionMatching.test.js`, `test/companionJobTurns.test.js`, `test/companionDuringRefresh.test.js`, `test/companionReviewView.test.js`, `test/companionImportProgress.test.js`, `test/companionHistoryRules.test.js`, `test/companionHistorySending.test.js` |
+| Tests | `test/companionStorage.test.js`, `test/companionHttp.test.js`, `test/companionSettings.test.js`, `test/companionMatching.test.js`, `test/companionJobTurns.test.js`, `test/companionDuringRefresh.test.js`, `test/companionReviewView.test.js`, `test/companionImportProgress.test.js`, `test/companionImportLock.test.js`, `test/companionReviewPage.test.js`, `test/companionHistoryRules.test.js`, `test/companionHistorySending.test.js` |
 
 ## Install
 
-Open **Settings > Connections > Plekt Companion** for the [latest extension release](https://github.com/Lasikiewicz/plekt-companion/releases/latest) and the [browser installation guide](https://github.com/Lasikiewicz/plekt-companion/blob/main/docs/setup.md).
+Open **Settings > Connections > Plekt Companion** for the [latest extension release](https://github.com/Lasikiewicz/plekt-companion/releases/latest) and the [browser installation guide](https://plekt.net/docs/companion/#install-plekt-companion).
 
 ## Tokens
 
@@ -82,6 +82,10 @@ Uploads that carry the import id, and anything watched before the cutoff, are st
 
 A second browser gets `COMPANION_IMPORT_ACTIVE` until it sends `takeover: true`, which replaces the import id and
 stops the first browser. The browser that started an import can repeat `start` when its answer was lost.
+
+The browser saying `finish` ends the reading, not the import. An import is over when Plekt has also dealt with what came in, and the job
+then sets `companion_first_syncs.settled_at` (`importState.js`). Later uploads, late entries and the user's answers never clear it. A
+takeover does, and so does a revoked browser that is connected again with a new token and goes on under the same import id.
 
 ## Stored observations
 
@@ -157,8 +161,10 @@ the calendar. A restore stops it, and it starts again afterwards.
   made up: the item waits with `date` and cannot be approved until the user fills one in.
 - `match_rules` says which version of the rules last looked at an item. Raising `MATCH_RULES` in `matchStore.js` makes the job
   look once more at items that wait without a match. Items with a match are left alone.
-- When the metadata service is unavailable, matching pauses for 5 minutes. A title that keeps failing on its own
-  is retried after 1 minute, 5 minutes, 30 minutes, 2 hours and 12 hours, then waits for review.
+- When a lookup fails, Plekt asks TMDB for something else (`outage.js`). If that fails too, TMDB is away and matching pauses for 5 minutes.
+  If it answers, the trouble is that one title. It is retried after 1 minute, 5 minutes, 30 minutes, 2 hours and 12 hours, then
+  waits for review. The other titles go on, and after three tries (about 7 minutes) an import no longer waits for it.
+- Imports the browser has finished are matched before one that is still being read, so two imports do not hold each other up.
 
 ## Unknown progress
 
@@ -176,11 +182,11 @@ items whose only reason is `progress`. When nothing else is left for the job, `u
    - something was started within 1.3 runtimes, and the episode before it or a later one was watched within 30 days (98.0% of 51).
    A film is never assumed to be finished: of films with known progress only 62% were.
 4. Otherwise it keeps waiting and never counts as watched by itself. The review page has a tab for the films and one for the shows,
-   **Finished? Films** and **Finished? TV**: tick what was finished and add it, and leave the rest out together. An item that still needs a match is under **Which title** or **Which episode** first. It can be answered once the import is finished
-   and the job has nothing left to do. Until then **Add as watched** is off, and the page says why beside it. **Leave out** works at any time.
+   **Finished? Films** and **Finished? TV**: tick what was finished and add it, and leave the rest out together. An item that still needs a match is under **Which title** or **Which episode** first.
 
 This covers first-sync items only. Later plays with unknown progress wait one by one. The check runs again when an item
-arrives or gets a match.
+arrives or gets a match. One that is under way first goes on to its end, so an import that is still being read never sends another one
+back to the start. An entry that cannot be checked waits for the user, and the rest is still checked.
 
 ## Which plays become watches
 
@@ -212,7 +218,7 @@ continue to use the repeat and duplicate checks below. Each remaining film or ep
 - A title that was partly watched again after the play keeps its position, and the play only joins the history.
 - A play at least as new as every other watch sets the watched state. During an active show rewatch, a current play
   completes its episode; an older or first-sync play never does.
-- A watch the database refuses is tried three times and then waits with `save`. Approving it tries again.
+- A watch the database refuses, or whose runtime TMDB cannot give while it does answer for others, is tried three times in about 6 minutes and then waits with `save`. Approving it tries again.
 - While the metadata service is away, plays that need a runtime to compare with existing history wait.
 
 ## What is sent
@@ -238,15 +244,20 @@ sync is saved and it is tried again after 5 minutes. The newest five are kept, p
 
 ## Companion review page
 
-A moving indicator shows active work. Waiting imports show the reason. Entries with unknown progress stay out of the review tabs while their service is importing, and the import card reports completed outcomes without a provisional review count.
+While an import of a service runs, its page shows only the progress: no list, no tabs, and nothing can be selected or answered. The list opens by itself
+when the import is over, also on a page that is already open. Netflix and Prime Video are independent. The server refuses an answer for a service
+profile whose import runs with `409 COMPANION_IMPORT_RUNNING`, and changes nothing. There is no way in before the end.
 
-`/companion-review` has its own sidebar entry, shown only while items wait. Netflix and Prime Video each have a service button with live import status or the review count,
+After that, an answer never locks the page again. What an answer started is one line, "Plekt is working on 1 entry", and the other entries and tabs stay.
+When the last entry of a tab is answered, the next tab that has entries opens.
+
+`/companion-review` has its own sidebar entry, shown only while items wait or an import runs. Netflix and Prime Video each have a service button with live import status or the review count,
 and their own import result, tabs and list. The tabs are Finished? Films, Finished? TV, Which title, Which episode, Check date, Duplicate or rewatch, Not identified and Other. Each shows its number of rows, and an empty one is hidden.
 Items are grouped under their show and can be ticked, and added or left out together. **Select all** and the bulk buttons cover the open tab only.
 
 Every count is a count of rows: a film is one, a show is one however many episodes wait. The numbers on the service buttons, in the sidebar, in Settings
 and in the extension leave out the two Finished? tabs, because those titles may not have been watched at all. When nothing else waits, the service button and Settings say
-"Maybe not finished" and the sidebar entry stays without a number.
+"Maybe not finished" and the sidebar entry stays without a number. A service whose import runs is in none of these counts, and Settings says "Importing".
 
 Each card has the poster, a question (`companion-review-issues.js`), its answers as buttons, and exactly what the
 service sent, with "Not sent" for what it left out: a line for one item, a table for several. An item waits with one question at a time, and the match comes first:
@@ -268,35 +279,48 @@ service sent, with "Not sent" for what it left out: a line for one item, a table
   the question that was asked, so an item can come back once with another one. An item without a match cannot be added.
 - A match is remembered for that service and item id. The same title reported at another time gets the same answer, and later
   episodes under that show name go to the chosen show. After each answer `netflixNumbers.js` runs again for the rest of the show.
-- **Not identified** holds the items no film or show was found for. A match can still be chosen for each. They can be left out together once Plekt has finished looking up titles.
+- **Not identified** holds the items no film or show was found for. A match can still be chosen for each. They can be left out together.
 - **Leave out** removes the item from the list. It never marks anything unwatched and sends nothing.
 
 ### Import progress
 
-The top of the page says what each import is doing (`progress.js`, `companion-review-progress.js`). While one runs it
-is read again every 5 seconds, and the list every 20. A finished import is one line, shown for 24 hours after the
-browser sent its last page. These numbers count single entries of first-sync items, not rows, and the page says so.
+The page lists the steps of an import and marks each as done, now, or still to come (`progress.js`, `companion-review-progress.js`). The running step
+says what Plekt does, how many entries are done and how many are left, and when something last happened. It is read again every 5 seconds, and the list
+every 20. A finished import is one line, shown for 24 hours. These numbers count single entries of first-sync items, not rows, and the page says so.
+A screen reader hears only a change of step, from a line of its own (`#companionReviewStep`).
 
-| Stage | When |
+| Step | When | Number |
+| --- | --- | --- |
+| Reading from your browser | The extension has not finished the import. Entries are matched meanwhile | Received, checked and left. There is no total, because the services do not give one |
+| Matching titles | The browser is done and entries are `received` or `matching` | Checked of all entries |
+| Adding watches to your history | Entries are `matched` and not saved yet | Done of all entries |
+| Checking entries without progress | Everything is saved and the [unknown progress](#unknown-progress) check of this import is not over | Checked of the entries it covers. What it finds is saved while it goes on |
+| Ready to review | `settled_at` is set | |
+
+An import goes on without the browser once that has sent everything, and after a restart of Plekt. The page names what holds one up:
+
+| Reason | How it ends |
 | --- | --- |
-| Syncing from your browser | The extension has not finished the import. Entries are matched meanwhile. There is no total, because the services do not give one |
-| Matching titles | The browser is done and entries are `received` or `matching` |
-| Adding watches to your history | Entries are `matched` and not saved yet |
-| Applying the first-import rules | Nothing else is left and the unknown progress check is due |
-| Finished | Nothing is left for Plekt to do |
+| The browser sent nothing for 3 minutes | Only the browser can read the service. The extension goes on from where it stopped when that browser is open again |
+| That browser was revoked | Not a wait: what it sent counts as the whole import. The list then opens with a note that the rest was not read, until another browser takes the import over |
+| A restore or a Plex managed user move runs | When that is finished or cancelled |
+| TMDB does not answer | Tried again after 5 minutes, for as long as it is away |
+| The backup before a first import failed | Tried again after 5 minutes. The page says what is wrong with the backup folder when Plekt knows |
+| Entries that could not be looked up | They hold the import up for three tries, about 7 minutes. Plekt goes on trying after the list has opened, then asks the user |
+| A stopped Plekt was checking entries | They are taken up again after 5 minutes |
+| The job failed | It is started again within a minute |
+| Plekt's other background work comes first | Shown when the job has work and has done nothing for 45 seconds. It is normal just after a start: the job waits for the syncing part of a scheduled tick |
 
-Under it the page names what holds an import up: no request from the browser for 3 minutes, a revoked browser, a
-restore, a Plex managed user move, TMDB not answering, a failed backup, entries waiting for another try, entries a stopped Plekt was checking (taken up again after 5 minutes), or Plekt's other
-background work. The last one is shown when the job has work and has done nothing for 45 seconds. It is normal just after
-a start: the job waits for the syncing part of a scheduled tick.
+The job keeps what it last said about itself in `companion_state.job_json`, so the page is right when the web and worker parts of Plekt run apart.
 
 | Route | Purpose |
 | --- | --- |
-| `GET /api/companion-review` | The waiting items; `?summary=1` gives only the counts and `unfinished`, true while a Finished? tab has items, `?progress=1` only the import progress |
+| `GET /api/companion-review` | The waiting items; `?summary=1` gives only the counts, `unfinished` (a Finished? tab has items) and `importing` (an import runs), `?progress=1` only the import progress |
 | `GET /api/companion-review/show?tmdbId=` | A show's episodes, for picking by hand |
 | `POST /api/companion-review/approve`, `/dismiss`, `/match` | The user's decisions |
 
-These need a normal signed-in session and act on the active user's own items. A metadata service that does not answer
+These need a normal signed-in session and act on the active user's own items. Answers for a service profile whose import runs get `409`
+with `COMPANION_IMPORT_RUNNING`, and nothing of a mixed answer is saved. A metadata service that does not answer
 gives `424` with the reason, because `5xx` answers never carry a message.
 
 ## History id

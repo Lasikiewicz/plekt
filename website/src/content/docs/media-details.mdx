@@ -3,7 +3,7 @@ title: Media details and actions
 description: Understand the detail page, watch dates, Fix Match, artwork, the Options menu, and provider content.
 category: Features
 order: 5
-sourceVersion: "2.7.1"
+sourceVersion: "2.8.0"
 sourcePaths:
   - public/modules/media-detail.js
   - public/modules/media-detail-context.js
@@ -187,7 +187,7 @@ TV show details add season and episode controls below the identity and progress 
 - The three-dot menu on an episode thumbnail holds the rating, watch, unwatch, and date actions for that episode.
   It appears on hover, and is always visible on touch screens.
 - Episode rows and history cards prefer the real stored episode name. If an episode name is missing, run
-  [Settings → Tools → Database Repairs → Restore Missing Episode Names](/docs/settings/tools/#database-repairs).
+  [Settings → Tools → Check my library → Restore Episode Names](/docs/settings/tools/#database-repairs).
   A verified metadata record with no title is shown as **No title provided**.
 - **Request 4K** appears when Seerr is connected and the configured request service exposes a 4K request path. It
   creates a request; it does not mark the episode watched.
@@ -267,8 +267,8 @@ If other dates remain, the newest remaining watch is the canonical watched date.
 <ScreenshotFigure
   darkSrc="/assets/app-captures/fix-match-focus-dark.png"
   lightSrc="/assets/app-captures/fix-match-focus-light.png"
-  alt="Plekt movie Fix Match dialog showing TMDB search results for A Quiet Place and a YouTube fallback"
-  caption="Movie Fix Match searches TMDB and also provides a YouTube fallback for unmatched video content."
+  alt="Plekt movie Fix Match dialog showing the watched date and source, search results for A Quiet Place and a YouTube fallback"
+  caption="Movie Fix Match searches all available sources and also provides a YouTube fallback for unmatched video content."
 />
 
 **Fix Match** changes the provider identity of the local record. Use it when a title is attached to the wrong movie
@@ -405,8 +405,8 @@ title's state from a selected destination. It is title-scoped and does not repla
 <ScreenshotFigure
   darkSrc="/assets/app-captures/settings-sync-tools-dark.png"
   lightSrc="/assets/app-captures/settings-sync-tools-light.png"
-  alt="Plekt Sync Tools settings showing repair, push, and pull controls"
-  caption="Sync Tools shows the wider repair and source-of-truth directions beside the title-level Force Sync menu."
+  alt="Plekt Sync Tools settings showing Send watched to servers, Get watched from servers and Full Sync"
+  caption="Sync Tools holds the library-wide tools; Force Sync on this page covers one title."
 />
 
 <DocsSteps>
@@ -419,7 +419,7 @@ title's state from a selected destination. It is title-scoped and does not repla
 
 </DocsSteps>
 
-For wider scope, use **Repair Recent Items**, **Set Plekt as Source of Truth**, or **Import Watched Status** under
+For more than one title, use **Send watched to servers**, **Get watched from servers** or **Full Sync** under
 [Settings → Sync → Sync tools](/docs/settings/sync/#sync-tools).
 
 #### Info

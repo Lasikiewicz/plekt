@@ -7,7 +7,7 @@
   font-style: normal;
   font-display: swap;
   font-weight: 100 900;
-  src: url("/fonts/outfit-latin-ext-wght-normal.woff2?v=2.7.1.3.0") format("woff2");
+  src: url("/fonts/outfit-latin-ext-wght-normal.woff2?v=2.8.0.0.0") format("woff2");
   unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
 }
 
@@ -16,7 +16,7 @@
   font-style: normal;
   font-display: swap;
   font-weight: 100 900;
-  src: url("/fonts/outfit-latin-wght-normal.woff2?v=2.7.1.3.0") format("woff2");
+  src: url("/fonts/outfit-latin-wght-normal.woff2?v=2.8.0.0.0") format("woff2");
   unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
 }
 
@@ -25,7 +25,7 @@
   font-style: normal;
   font-display: swap;
   font-weight: 100 800;
-  src: url("/fonts/jetbrains-mono-latin-ext-wght-normal.woff2?v=2.7.1.3.0") format("woff2");
+  src: url("/fonts/jetbrains-mono-latin-ext-wght-normal.woff2?v=2.8.0.0.0") format("woff2");
   unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
 }
 
@@ -34,7 +34,7 @@
   font-style: normal;
   font-display: swap;
   font-weight: 100 800;
-  src: url("/fonts/jetbrains-mono-latin-wght-normal.woff2?v=2.7.1.3.0") format("woff2");
+  src: url("/fonts/jetbrains-mono-latin-wght-normal.woff2?v=2.8.0.0.0") format("woff2");
   unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
 }
 
@@ -3989,7 +3989,7 @@ html #settings-view .settings-pane details.library-check-result:not([open]):is(:
 /* Large movie poster grid (Image 2 style) */
 .movie-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(var(--poster-width, 160px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(var(--poster-width, 160px), 1fr));
   gap: var(--space-3);
   align-items: start;
 }
@@ -24691,6 +24691,18 @@ html.light-mode .personal-media-dialog-head .icon-button:hover {
     flex: 0 0 14rem;
     min-height: 14rem;
   }
+
+  /* Full cards need room for the Move control. On a short window the four rails
+     keep this height and the panel scrolls, instead of cutting the control off. */
+  .page-shell[data-active-view="playlists"] [data-view-panel="personal-media"]:not(.page-card-mode-compact) .personal-media-list-viewport {
+    flex: 0 0 auto;
+    min-height: 100%;
+    grid-template-rows: repeat(4, minmax(min-content, 1fr));
+  }
+
+  .page-shell[data-active-view="playlists"] [data-view-panel="personal-media"]:not(.page-card-mode-compact) .personal-media-list-viewport .personal-media-list-row {
+    min-height: 11.25rem;
+  }
 }
 
 @media (max-width: 760px) {
@@ -36210,7 +36222,7 @@ body #statsTopbarControls .stats-filter-field .field {
 /* The Movies / TV poster view is already poster-only. Compact mode makes its
    tiles denser, while overview and list views fold down to the same gallery. */
 .page-shell [data-view-panel="explorer"].page-card-mode-compact .movie-grid:not(.explorer-list-view) {
-  grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(10rem, 100%), 1fr));
   justify-content: stretch;
 }
 
@@ -36313,7 +36325,7 @@ body #statsTopbarControls .stats-filter-field .field {
   }
 
   .page-shell [data-view-panel="explorer"].page-card-mode-compact .movie-grid:not(.explorer-list-view) {
-    grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(10rem, 100%), 1fr));
     justify-content: stretch;
   }
 }
@@ -36506,7 +36518,7 @@ body #statsTopbarControls .stats-filter-field .field {
 }
 
 .page-shell [data-view-panel="explorer"].page-card-mode-compact .movie-grid:not(.explorer-list-view, .explorer-overview-view) {
-  grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(10rem, 100%), 1fr));
 }
 
 @media (min-width: 1800px) {
@@ -36517,7 +36529,7 @@ body #statsTopbarControls .stats-filter-field .field {
 
 @media (max-width: 760px) {
   .page-shell [data-view-panel="explorer"].page-card-mode-compact .movie-grid:not(.explorer-list-view, .explorer-overview-view) {
-    grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(10rem, 100%), 1fr));
   }
 }
 
@@ -46271,9 +46283,87 @@ body:has(#sync-activity-view:not(.hidden)) .confirm-dialog .tracker-preview-item
   border-radius: var(--radius);
 }
 
-.companion-review-import h3 {
+.companion-review-import :is(h3, h4) {
   margin: 0;
   font-size: 0.92rem;
+}
+
+.companion-review-import h4 {
+  font-size: 0.84rem;
+}
+
+.companion-review-import a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+/* The steps of an import, with a line from one to the next. The running one is open. */
+.companion-review-steps {
+  display: grid;
+  margin: var(--space-1) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.companion-review-steps > li {
+  position: relative;
+  min-width: 0;
+  padding: 0 0 var(--space-3) 1.6rem;
+}
+
+.companion-review-steps > li:last-child {
+  padding-bottom: 0;
+}
+
+.companion-review-steps > li::before {
+  position: absolute;
+  z-index: 1;
+  top: 0.2em;
+  left: 0;
+  box-sizing: border-box;
+  width: 0.9rem;
+  height: 0.9rem;
+  border: 2px solid var(--muted);
+  border-radius: 50%;
+  background: var(--brand-menu);
+  content: "";
+}
+
+.companion-review-steps > li:not(:last-child)::after {
+  position: absolute;
+  top: 1rem;
+  bottom: -0.2rem;
+  left: calc(0.45rem - 1px);
+  width: 2px;
+  background: var(--line-strong);
+  content: "";
+}
+
+.companion-review-steps > li:is([data-state="done"], [data-state="now"])::before {
+  border-color: var(--accent);
+}
+
+.companion-review-steps > li[data-state="done"]::before {
+  background: var(--accent);
+}
+
+.companion-review-steps > li > span,
+.companion-review-steps > li[data-state="next"] {
+  color: var(--muted);
+}
+
+.companion-review-steps > li[data-state="now"] > span {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.companion-review-steps > li > span {
+  margin-left: var(--space-1);
+}
+
+.companion-review-steps > li > :is(p, progress) {
+  display: block;
+  margin-top: var(--space-2);
 }
 
 .companion-review-import p {
@@ -46299,25 +46389,28 @@ body:has(#sync-activity-view:not(.hidden)) .confirm-dialog .tracker-preview-item
 }
 
 .companion-review-import dl {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
   gap: var(--space-2) var(--space-4);
   margin: 0;
 }
 
 .companion-review-import dt {
   color: var(--muted);
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .companion-review-import dd {
+  display: grid;
   margin: 0;
-  font-size: 0.9rem;
-  font-weight: 700;
+}
+
+.companion-review-import dd b {
+  font-size: 1.05rem;
   font-variant-numeric: tabular-nums;
+}
+
+.companion-review-import dd span {
+  color: var(--muted);
 }
 
 .companion-review-toolbar {

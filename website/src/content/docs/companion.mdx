@@ -1,0 +1,181 @@
+---
+title: Plekt Companion
+seoTitle: "Plekt Companion Browser Extension (Netflix & Prime Video Sync)"
+description: Connect the Plekt Companion browser extension for Chrome, Edge, Brave, and Firefox to sync Netflix and Prime Video watches, including TV and phone plays, to your own Plekt.
+category: Connect services
+order: 4.55
+sourceVersion: "2.8.0"
+sourcePaths:
+  - docs/companion.md
+  - public/modules/companion-settings.js
+  - public/modules/companion-review.js
+screenshots: []
+---
+
+import DocsCallout from "../../components/DocsCallout.astro";
+import DocsSteps from "../../components/DocsSteps.astro";
+
+Plekt Companion is a browser extension for Chrome, Edge, Brave, and Firefox that reads your **Netflix** and **Prime Video** watch history (including plays made on a TV or phone) from a signed-in browser and sends it to your own Plekt.
+
+<DocsCallout tone="warning" title="Risks and limitations to know before installing">
+- **Unofficial access:** Netflix and Prime Video do not document or officially support automated reading of their viewing-history pages. Using Companion may conflict with their terms of service, and you use it at your own risk.
+- **Rate limits and temporary blocks:** Streaming services can throttle or refuse a browser that makes too many requests. Companion reads slowly on purpose (a large history can take a few hours), and running an import in multiple browsers at once increases the chance of temporary blocks or account flags.
+- **Changes can break syncing:** Because these pages are not public APIs, a layout or endpoint change on Netflix or Prime Video will pause syncing until Companion is updated.
+- **Signed-in browser access:** Companion works inside a browser that is already signed in to your streaming account. Only install it in a trusted browser profile, and only use plain `http://` on a trusted home network.
+- **Not a backup of every repeat:** Netflix lists only the latest watch of each title, so older repeat plays that the service no longer shows cannot be recovered.
+</DocsCallout>
+
+## Install Plekt Companion
+
+Open the [latest Plekt Companion release](https://github.com/Lasikiewicz/plekt-companion/releases/latest) and expand **Assets**. Use the Chrome ZIP for Chrome, Edge, or Brave, or the signed XPI for Firefox. You'll also need a Plekt version that shows the **Plekt Companion** card under **Settings → Connections**.
+
+<details class="docs-callout companion-install-guide" data-tone="note">
+<summary>Chrome</summary>
+
+<div class="docs-callout-body companion-install-body">
+
+1. Download `plekt-companion-chrome-<version>.zip` and extract it to a folder you can keep.
+2. Open `chrome://extensions` and turn on **Developer mode**.
+3. Click **Load unpacked** and select the extracted `plekt-companion-chrome` folder containing `manifest.json`.
+
+Keep the extracted folder in place and leave **Developer mode** on. To update, replace the contents of the same folder with the new release, then click **Reload** on the Companion extension card.
+
+</div>
+
+</details>
+
+<details class="docs-callout companion-install-guide" data-tone="note">
+<summary>Microsoft Edge</summary>
+
+<div class="docs-callout-body companion-install-body">
+
+1. Download `plekt-companion-chrome-<version>.zip` and extract it to a folder you can keep.
+2. Open `edge://extensions` and turn on **Developer mode**.
+3. Click **Load unpacked** and select the extracted `plekt-companion-chrome` folder containing `manifest.json`.
+
+Keep the extracted folder in place and leave **Developer mode** on. To update, replace the contents of the same folder with the new release, then click **Reload** on the Companion extension card.
+
+</div>
+
+</details>
+
+<details class="docs-callout companion-install-guide" data-tone="note">
+<summary>Brave</summary>
+
+<div class="docs-callout-body companion-install-body">
+
+1. Download `plekt-companion-chrome-<version>.zip` and extract it to a folder you can keep.
+2. Open `brave://extensions` and turn on **Developer mode**.
+3. Click **Load unpacked** and select the extracted `plekt-companion-chrome` folder containing `manifest.json`.
+
+Keep the extracted folder in place and leave **Developer mode** on. To update, replace the contents of the same folder with the new release, then click **Reload** on the Companion extension card.
+
+</div>
+
+</details>
+
+<details class="docs-callout companion-install-guide" data-tone="note">
+<summary>Firefox</summary>
+
+<div class="docs-callout-body companion-install-body">
+
+1. Download `plekt-companion-firefox-<version>.xpi`. Keep the XPI as downloaded.
+2. Open `about:addons`, click the gear icon, and choose **Install Add-on From File**.
+3. Select the XPI and click **Add** when Firefox asks you to confirm. Review the requested data permissions. Technical data is optional and goes to your own Plekt server if you allow it.
+
+To update Firefox, install the newer XPI through the same menu.
+
+</div>
+
+</details>
+
+## Connect to Plekt
+
+<DocsSteps>
+
+1. In Plekt, open [Settings → Connections](/docs/settings/connections/) and find **Plekt Companion**.
+2. Under **Connect a browser**, name this browser and click **Create token**. Copy the Plekt address and token. The token is shown only once.
+3. In the browser, open the Companion extension, click **Settings**, paste the address and token, and click **Connect**. Allow it to reach your Plekt address when the browser asks.
+4. Sign in to Netflix or Prime Video in that browser and open the profile you want. Turn on the service in Companion, read and accept the notice, and allow browser access when asked.
+5. Click **Sync this profile**, then choose **Import existing history** or **Start from now**.
+
+</DocsSteps>
+
+<DocsCallout tone="note" title="Multi-user setups">
+Non-admin users manage their own browsers inside their own Plekt account. Their card displays an address ending in `/u/<name>` so watches always go to the right person's history.
+</DocsCallout>
+
+## First import & what gets synced
+
+The first time you connect a Netflix or Prime Video profile, Companion asks whether to:
+
+- **Import existing history:** brings in past watches and creates an automatic watch-history backup just before saving the first watch.
+- **Start from now:** ignores older plays and records only new watches going forward.
+
+| Watch timing | What Plekt does |
+| --- | --- |
+| Watched in the last 3 days (after first sync) | Saved and synced out to your connected media servers, Trakt, and Simkl like any live watch. |
+| First sync, or older than 3 days | Saved locally in Plekt only. No tracker writes, no Up Next changes, and no watchlist changes. |
+
+If you switch profiles in Netflix or Prime Video, Companion notices automatically so nothing is sent from the wrong profile.
+
+## Review page
+
+**Companion review** (`/companion-review`) appears in the sidebar while items are waiting or an import is running. Netflix and Prime Video each have their own button, import progress and list.
+
+### While an import is running
+
+The list for that service is locked until its import has finished. The page shows only the progress, so you cannot select, answer or leave out anything yet. The list then opens by itself. The other service is not affected.
+
+| Step | What happens |
+| --- | --- |
+| **Reading from your browser** | Your browser reads your history and sends it to Plekt. There is no total, because the service does not give one. |
+| **Matching titles** | Plekt finds the right film or episode for each entry. |
+| **Adding watches to your history** | Plekt saves the matched watches. |
+| **Checking entries without progress** | Where the service did not say how much you watched, Plekt checks your history and what you watched next. |
+| **Ready to review** | The list opens. |
+
+The running step shows how many entries are done and left, and when something last happened. **Results so far** explains each number, such as **Added to your history**, **Already in your history** and **For you to answer**.
+
+### If the browser closes or disconnects
+
+- **Browser closed while reading:** the import waits. It goes on when that browser is open again.
+- **Everything has been sent:** you can close the browser. Plekt finishes by itself.
+- **Browser disconnected in Settings:** what had arrived counts as the whole import. The list opens with a note that the rest was not read. To read it, connect a browser and choose **Take over the import** in the extension.
+- **Another cause:** a restore, a managed profile move, an unreachable TMDB or a failed backup pauses the import. The page names the reason.
+
+### Answer the list
+
+Each type of question has its own tab: **Finished? Films**, **Finished? TV**, **Which title**, **Which episode**, **Check date**, **Duplicate or rewatch**, **Not identified** and **Other**. Empty tabs are hidden.
+
+- **One card per title:** episodes are grouped under their show, with a clear question and answer buttons.
+- **Matching:** pick the right title or episode and confirm it. Plekt remembers the choice for later reports. **Show all episodes** shows what Plekt already has as watched.
+- **Finished? tabs:** titles you started, where the service did not say how far you got. Add the ones you finished and leave out the rest. They are not counted as waiting, and the service button says **Maybe not finished** when nothing else waits.
+- **Leave out:** removes an item from the list. It never marks anything unwatched and sends nothing.
+
+## Managing connected browsers
+
+Open **Settings → Connections → Plekt Companion** anytime to see:
+
+- Counts of watches brought in from Netflix and Prime Video, and how many items are waiting for review.
+- Every connected browser, its last-used time, and version (when reported by the browser).
+- **Revoke:** disconnects a single browser immediately without affecting any others.
+
+You can connect up to **25 browsers** per user. Signing out of Plekt, **Sign out all sessions** and changing your password leave connected browsers working. Removing a user deletes their Companion tokens automatically.
+
+## Privacy & backups
+
+- Companion uses its own per-browser token and never sends browser cookies to Plekt.
+- Tokens are stored hashed and are excluded from backups and logs.
+- Remembered matches and deletions are saved in full backups. Remembered deletions are also included in watch-history backups.
+
+<DocsCallout tone="warning" title="Replaces or wipes">
+If you wipe data, factory reset, or restore watch history in replace mode, Plekt resets the Companion history ID and clears waiting observations so an open browser cannot push old items into the new history.
+</DocsCallout>
+
+## Troubleshooting
+
+- **Token rejected:** the token may have been revoked or mistyped. Create a new browser token in **Settings → Connections → Plekt Companion** and paste it into the extension.
+- **Import looks paused:** check the reason shown under the running step on `/companion-review`. For example, the browser has sent nothing for 3 minutes, a restore is running, or TMDB is not answering.
+- **Outdated extension:** if the extension reports that an update is required, install the latest version before resuming sync.
+- **Duplicate or rewatch question:** items watched within 24 hours of an existing play, or Netflix repeats with shorter or unknown session lengths, wait for your confirmation so history stays clean.

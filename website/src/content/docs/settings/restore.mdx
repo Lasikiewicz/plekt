@@ -3,7 +3,7 @@ title: Restore
 description: Restore watch history or a full encrypted Plekt backup from local or remote storage.
 category: Settings
 order: 5.8
-sourceVersion: "2.7.1"
+sourceVersion: "2.8.0"
 sourcePaths:
   - public/index.html
   - public/modules/tools-backups.js
@@ -114,6 +114,23 @@ machine. It does not restore those connections from the backup.
 
 Reconnect any services missing on the destination before resuming sync. See
 [Media servers](/docs/settings/media-servers/) and [Connections](/docs/settings/connections/).
+
+### What happens on Trakt
+
+A watch-history restore treats Trakt the same way for **Merge** and **Replace**:
+
+- Only plays missing from Trakt are added, with their original dates.
+- Nothing is removed from Trakt. Titles it already has keep their dates.
+- If a restore stops part way, run it again. It adds only what is still missing.
+- Removals and updates still waiting for the replaced history are cancelled.
+
+A full Plekt restore does not send its history to Trakt.
+
+### While a restore runs
+
+Pages keep loading. Watch marks made during the restore are saved with the restored history, and open
+pages reload when it is done. A restore is refused while a
+[managed profile move](/docs/move-managed-profile/) is running.
 
 ## Remote restore
 

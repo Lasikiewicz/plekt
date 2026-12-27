@@ -1,4 +1,5 @@
 import { db } from "../../db.js";
+import { READING } from "./importState.js";
 import { companionDateProblem, reviewReasons } from "./reviewReasons.js";
 import { importedMatchIsWatched } from "./titleRows.js";
 
@@ -19,8 +20,10 @@ const markReviewChecked = db.prepare(`UPDATE companion_observations SET match_ru
 const DUE = `((status = 'received' AND (retry_at IS NULL OR retry_at <= @now)) OR (status = 'matching' AND updated_at <= @stale)
   OR (status = 'needs_review' AND match_json IS NULL AND match_rules < ${MATCH_RULES}))`;
 const anyDue = db.prepare(`SELECT 1 FROM companion_observations WHERE ${DUE} LIMIT 1`);
-// One show's episodes stay together, so its lookups are shared.
-const selectDue = db.prepare(`SELECT id FROM companion_observations WHERE ${DUE} ORDER BY kind, title, id LIMIT @limit`);
+// One show's episodes stay together, so its lookups are shared. An import that is still being read comes last: its browser
+// can send faster than titles are matched, and a finished import would then wait for it with only a few entries left.
+const selectDue = db.prepare(`SELECT id FROM companion_observations WHERE ${DUE} ORDER BY EXISTS (SELECT 1 FROM companion_first_syncs s
+  WHERE s.service = companion_observations.service AND s.profile_id = companion_observations.profile_id AND ${READING}), kind, title, id LIMIT @limit`);
 const selectRow = db.prepare("SELECT * FROM companion_observations WHERE id = ?");
 const markMatching = db.prepare("UPDATE companion_observations SET status = 'matching', updated_at = @now WHERE id = @id");
 const release = db.prepare("UPDATE companion_observations SET status = 'received', updated_at = @now WHERE id = @id AND status = 'matching'");

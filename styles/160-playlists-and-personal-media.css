@@ -1285,6 +1285,18 @@ html.light-mode .personal-media-dialog-head .icon-button:hover {
     flex: 0 0 14rem;
     min-height: 14rem;
   }
+
+  /* Full cards need room for the Move control. On a short window the four rails
+     keep this height and the panel scrolls, instead of cutting the control off. */
+  .page-shell[data-active-view="playlists"] [data-view-panel="personal-media"]:not(.page-card-mode-compact) .personal-media-list-viewport {
+    flex: 0 0 auto;
+    min-height: 100%;
+    grid-template-rows: repeat(4, minmax(min-content, 1fr));
+  }
+
+  .page-shell[data-active-view="playlists"] [data-view-panel="personal-media"]:not(.page-card-mode-compact) .personal-media-list-viewport .personal-media-list-row {
+    min-height: 11.25rem;
+  }
 }
 
 @media (max-width: 760px) {

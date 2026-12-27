@@ -3,7 +3,7 @@ title: General
 description: Manage the administrator account, inspect system health, choose the optional anonymous install check, and optimize local storage and artwork cache.
 category: Settings
 order: 5.1
-sourceVersion: "2.7.1"
+sourceVersion: "2.8.0"
 sourcePaths:
   - public/index.html
   - public/modules/settings-shell.js
@@ -46,6 +46,12 @@ Account manages the administrator login used to access Plekt.
 Standard (non-admin) users see only the **Password** fields and **Save Password**. Sign in
 again with the new credentials after a password change. Keep credentials out of screenshots,
 issue reports, and shared logs.
+
+New passwords cannot be made only of spaces. Existing passwords keep working.
+
+**Sign out all sessions** ends your other browser sessions and keeps this one. For the install
+administrator it signs out every user. Browsers connected with
+[Plekt Companion](/docs/companion/) stay connected.
 
 ## System Integrity
 

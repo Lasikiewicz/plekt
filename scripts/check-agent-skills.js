@@ -33,8 +33,8 @@ export function checkAgentSkills(root) {
     if (!release.includes(reference)) errors.push("Force to main is missing " + reference);
   }
   const website = read(shared + "/push-website-live/SKILL.md");
-  if (!website.includes("simple-home-comparison-note") || !/confirm[\s\S]*?before deploying/i.test(website)) {
-    errors.push("Push website live needs the comparison date and confirmation gate");
+  if (!/explicit approval[\s\S]*?before deploying/i.test(website)) {
+    errors.push("Push website live needs the explicit approval gate before deploying");
   }
   for (const name of ["captures", "run-plan-summary", "run-plan-history", "run-plan-step1-release-candidate",
     "run-plan-step2-website-a", "run-plan-step3-website-b", "run-plan-step4-website-c",

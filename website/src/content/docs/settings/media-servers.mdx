@@ -3,7 +3,7 @@ title: Media servers
 description: Connect several Plex, Emby, and Jellyfin servers, set each server's sync options, and set up its plugin or webhook.
 category: Settings
 order: 5.2
-sourceVersion: "2.7.1"
+sourceVersion: "2.8.0"
 sourcePaths:
   - public/index.html
   - public/modules/settings-shell.js
@@ -37,7 +37,7 @@ a card to expand it in place; select **+ Add Media Server** to connect another.
 <ScreenshotFigure
   darkSrc="/assets/app-captures/settings-media-servers-focused-dark.png"
   lightSrc="/assets/app-captures/settings-media-servers-focused-light.png"
-  alt="Plekt Media servers settings listing a Plex server and several Emby and Jellyfin server cards, each with its address, plugin status and connection state"
+  alt="Plekt Media servers settings listing a Plex server and Emby, Jellyfin and Silo server cards, each with its address, plugin status and connection state"
   caption="Each card shows the server's name, address, how its updates arrive, and its connection state. Hosts in this guide's images are placeholders."
 />
 
@@ -205,6 +205,20 @@ After a pass, choose **Yes, remove it from Emby** or **Yes, remove it from Jelly
 the item on the server, or **No, leave it marked** to keep the mark. The test itself adds nothing to
 your watch history and sends nothing to other apps or trackers. Select **Plugin configured** or
 **Webhook configured** to record which sender you set up for that server.
+
+## Connection checks
+
+Plekt checks manual Plex, Emby and Jellyfin details, Seerr, Tautulli, and TMDB, OMDb and YouTube
+keys before it saves them.
+
+- If a check fails, nothing is saved and the reason is shown. Correct the details, or choose
+  **Save anyway**.
+- Details saved that way show **Not working** until a check passes. A manual server that is not
+  working cannot be used for a first sync.
+- **Test** never saves.
+
+**Disconnect** removes only that server or account. A server set through environment variables
+cannot be disconnected from the page.
 
 ## Connection mode rules
 

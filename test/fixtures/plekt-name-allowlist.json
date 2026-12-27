@@ -6,88 +6,6 @@
     "website": "Exact website/deployment references deferred to the separately authorized website release; this guard still rejects new old-name lines here."
   },
   "files": {
-    "test/simklAuthIntegration.test.js": {
-      "reason": "compatibility",
-      "lines": [
-        [
-          "return { method, body, cookies: session ? { plembfin_session: `${payload}.${signature}` } : {}, get: (name) => values[name.toLowerCase()] };",
-          1
-        ]
-      ]
-    },
-    "test/upNextResetReissue.test.js": {
-      "reason": "compatibility",
-      "lines": [
-        [
-          "localStorage.setItem(\"plembfin:upNextCache:v6\", JSON.stringify({",
-          1
-        ]
-      ]
-    },
-    "test/analyticsConfig.test.js": {
-      "reason": "compatibility",
-      "lines": [
-        [
-          "assert.equal(config.collectorOrigin, demoMode ? \"https://plembfin-traks-collect.lasikie.workers.dev\" : \"\");",
-          1
-        ],
-        [
-          "[false, false, \"https://plembfin-traks-collect.lasikie.workers.dev/t.js\", 0],",
-          1
-        ],
-        [
-          "[true, true, \"https://plembfin-traks-collect.lasikie.workers.dev/t.js\", 0],",
-          1
-        ],
-        [
-          "[true, false, \"https://plembfin-traks-collect.lasikie.workers.dev/t.js\", 1],",
-          1
-        ]
-      ]
-    },
-    "docs/agent-release-candidate.md": {
-      "reason": "compatibility",
-      "lines": [
-        [
-          "$releaseWorktree = Join-Path (Split-Path -Parent $releaseRepo) \"plembfin-release-candidate\"",
-          1
-        ]
-      ]
-    },
-    "docs/agent-release-publish.md": {
-      "reason": "compatibility",
-      "lines": [
-        [
-          "`https://demo.plembfin.com/` is served by the dedicated Oracle Cloud Compute instance",
-          1
-        ],
-        [
-          "then runs `scripts/verify-oracle-demo.js` against `https://demo.plembfin.com/`.",
-          1
-        ],
-        [
-          "npx --yes wrangler@latest pages deploy dist --project-name plembfin-website --branch main --commit-message \"Publish Plekt website for v<version>\" --commit-dirty=true",
-          1
-        ],
-        [
-          "Do not deploy when a check or the build fails, and never deploy the `plembfin`",
-          1
-        ],
-        [
-          "$env:PLEMBFIN_WEBSITE_RELEASE_REF = \"HEAD\"   # required: without it the homepage and changelog read origin/main and still show the previous version",
-          1
-        ]
-      ]
-    },
-    "scripts/workflow-check.js": {
-      "reason": "compatibility",
-      "lines": [
-        [
-          "const p = path.join(root, '.git', 'plembfin-release.lock');",
-          1
-        ]
-      ]
-    },
     ".env.example": {
       "reason": "compatibility",
       "lines": [
@@ -1556,6 +1474,55 @@
         ]
       ]
     },
+    "changelog.develop.json": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "\"Explain that new installs retain the backups/plembfin folder for compatibility.\"",
+          1
+        ],
+        [
+          "\"Explain that new installs retain the backups/plembfin folder for compatibility.\",",
+          1
+        ],
+        [
+          "\"Settings given as PLEMBFIN_ environment variables keep working, and the same settings can use PLEKT_ names\",",
+          1
+        ],
+        [
+          "\"Webhooks accept the secret in an X-Plekt-Webhook-Secret header as well as the older X-Plembfin-Webhook-Secret header\",",
+          1
+        ],
+        [
+          "\"New installs store data in plekt.db; an existing plembfin.db is kept and used\",",
+          1
+        ],
+        [
+          "\"Docker images publish under the plekt name, and the old plembfin image name keeps receiving releases with an in-app notice about the change\",",
+          1
+        ],
+        [
+          "\"The Windows installer moves an existing Plembfin service and data folder to the Plekt names\",",
+          1
+        ],
+        [
+          "\"message\": \"This update includes stop one watch splitting into two Trakt writes (v2.2.3), add per-show alternate episode orders, log download ranges, an opt-in install check and a Plembfin image notice, and keep Up Next responsive, close sync, restore and disk-growth gaps, and harden sign-in and per-user caches.\",",
+          1
+        ],
+        [
+          "\"Installs still running the Plembfin Docker image now see a dismissible notice card at the top of the app that tells them to switch to the Plekt image, with a link to the switch steps.\",",
+          1
+        ],
+        [
+          "\"Feature - Add per-show alternate episode orders, log download ranges, an opt-in install check and a Plembfin image notice\",",
+          1
+        ],
+        [
+          "\"Add a retiring Plembfin Docker image warning to the Changelog sidebar, shown only when running the legacy image, alongside a Release channels summary\"",
+          1
+        ]
+      ]
+    },
     "changelog.json": {
       "reason": "history",
       "lines": [
@@ -2255,11 +2222,36 @@
         ]
       ]
     },
-    "docs/architecture.md": {
+    "docs/agent-release-candidate.md": {
       "reason": "compatibility",
       "lines": [
         [
-          "All state lives in a local **SQLite** database (`data/plekt.db`, or `data/plembfin.db` on",
+          "$releaseWorktree = Join-Path (Split-Path -Parent $releaseRepo) \"plembfin-release-candidate\"",
+          1
+        ]
+      ]
+    },
+    "docs/agent-release-publish.md": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "`https://demo.plembfin.com/` is served by the dedicated Oracle Cloud Compute instance",
+          1
+        ],
+        [
+          "then runs `scripts/verify-oracle-demo.js` against `https://demo.plembfin.com/`.",
+          1
+        ],
+        [
+          "npx --yes wrangler@latest pages deploy dist --project-name plembfin-website --branch main --commit-message \"Publish Plekt website for v<version>\" --commit-dirty=true",
+          1
+        ],
+        [
+          "Do not deploy when a check or the build fails, and never deploy the `plembfin`",
+          1
+        ],
+        [
+          "$env:PLEMBFIN_WEBSITE_RELEASE_REF = \"HEAD\"   # required: without it the homepage and changelog read origin/main and still show the previous version",
           1
         ]
       ]
@@ -2281,67 +2273,11 @@
         ]
       ]
     },
-    "docs/code-index.md": {
+    "docs/architecture.md": {
       "reason": "compatibility",
       "lines": [
         [
-          "| `plembfin-backups/restore` | `handlePlektRestore` | `routes/plektRestore.js` |",
-          1
-        ],
-        [
-          "| `plembfin-backups/upload` | `handlePlektRestoreUpload` | `routes/plektRestore.js` |",
-          1
-        ],
-        [
-          "| `plembfin-backups` | `handlePlektBackups` | `routes/backups.js` |",
-          1
-        ]
-      ]
-    },
-    "docs/code-index-server.md": {
-      "reason": "compatibility",
-      "lines": [
-        [
-          "- `upNextRepository.js`: PLEMBFIN_UP_NEXT_FEED_BY_PROVIDER, completeUpNextProviderFeed, failUpNextProviderFeed, getActiveUpNextProviderItemById, getUpNextFeedSourceVersion and 8 more",
-          1
-        ]
-      ]
-    },
-    "docs/file-map-server.md": {
-      "reason": "compatibility",
-      "lines": [
-        [
-          "| `src/db.js` | Opens `data/plekt.db` (or existing `data/plembfin.db`) via better-sqlite3 (WAL), applies concurrency-safe migrations, and exposes helpers plus the SQLite-backed cache version observed by every process. |",
-          1
-        ],
-        [
-          "| `legacyImage.js` (route) | Admin-only `GET /api/legacy-image`: reports whether this install runs the retiring Plembfin Docker image (`PLEKT_LEGACY_IMAGE=1`). |",
-          1
-        ]
-      ]
-    },
-    "docs/file-map-repo.md": {
-      "reason": "compatibility",
-      "lines": [
-        [
-          "Platform listing may still link to them. The legacy installation in r/plembfin was",
-          1
-        ]
-      ]
-    },
-    "docs/file-map-public.md": {
-      "reason": "compatibility",
-      "lines": [
-        [
-          "| `theme-boot.js` | Tiny classic script loaded with a blocking `<script>` in `<head>`, before the stylesheet. Applies the saved (or system) theme and the Card Art / Background Art toggles (`html[data-card-art]`, `html[data-background-art]`) before first paint, clears the retired `plembfin:style` key, and gives every `img[data-theme-logo]` the matching header logo as it is parsed. The logo `<img>` tags carry no `src` so the browser's preload scanner cannot fetch the wrong variant. `app.js` (`initializeTheme`/`updateThemeIcon`) keeps the theme in sync afterwards. |",
-          1
-        ],
-        [
-          "| `icons/plex.svg`, `icons/emby.svg`, `icons/jellyfin.svg`, `icons/trakt.svg`, `icons/plembfin.png`, `icons/tmdb.svg`, `icons/tvdb.svg`, `icons/imdb.svg` | Media-server, Plekt, and metadata-source badge icons used on cards and pills (the media detail page's Ratings/Watch Now rows, and per-watch source badges). A watch recorded with `source: \"manual\"` (marked watched from within Plekt itself, not reported by a media server) normalizes to `plembfin` and renders with `icons/plembfin.png` and the \"Plekt\" label, rather than defaulting to Plex (`normalizePlatformSource` in `modules/utils.js`). `icons/trakt.svg` is used by the Sync Activity page, which resolves tracker names itself. |",
-          1
-        ],
-        [
-          "| `legacy-image-banner.js` | Self-starting notice card for the Plembfin Docker image: fetches `/api/legacy-image` once signed in, shows a top-centre card, and hides per installed version when dismissed. |",
+          "All state lives in a local **SQLite** database (`data/plekt.db`, or `data/plembfin.db` on",
           1
         ]
       ]
@@ -2753,6 +2689,32 @@
         ]
       ]
     },
+    "docs/code-index-server.md": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "- `upNextRepository.js`: PLEMBFIN_UP_NEXT_FEED_BY_PROVIDER, completeUpNextProviderFeed, failUpNextProviderFeed, getActiveUpNextProviderItemById, getUpNextFeedSourceVersion and 8 more",
+          1
+        ]
+      ]
+    },
+    "docs/code-index.md": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "| `plembfin-backups/restore` | `handlePlektRestore` | `routes/plektRestore.js` |",
+          1
+        ],
+        [
+          "| `plembfin-backups/upload` | `handlePlektRestoreUpload` | `routes/plektRestore.js` |",
+          1
+        ],
+        [
+          "| `plembfin-backups` | `handlePlektBackups` | `routes/backups.js` |",
+          1
+        ]
+      ]
+    },
     "docs/dashboard.md": {
       "reason": "compatibility",
       "lines": [
@@ -3078,6 +3040,45 @@
         ]
       ]
     },
+    "docs/file-map-public.md": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "| `theme-boot.js` | Tiny classic script loaded with a blocking `<script>` in `<head>`, before the stylesheet. Applies the saved (or system) theme and the Card Art / Background Art toggles (`html[data-card-art]`, `html[data-background-art]`) before first paint, clears the retired `plembfin:style` key, and gives every `img[data-theme-logo]` the matching header logo as it is parsed. The logo `<img>` tags carry no `src` so the browser's preload scanner cannot fetch the wrong variant. `app.js` (`initializeTheme`/`updateThemeIcon`) keeps the theme in sync afterwards. |",
+          1
+        ],
+        [
+          "| `icons/plex.svg`, `icons/emby.svg`, `icons/jellyfin.svg`, `icons/trakt.svg`, `icons/plembfin.png`, `icons/tmdb.svg`, `icons/tvdb.svg`, `icons/imdb.svg` | Media-server, Plekt, and metadata-source badge icons used on cards and pills (the media detail page's Ratings/Watch Now rows, and per-watch source badges). A watch recorded with `source: \"manual\"` (marked watched from within Plekt itself, not reported by a media server) normalizes to `plembfin` and renders with `icons/plembfin.png` and the \"Plekt\" label, rather than defaulting to Plex (`normalizePlatformSource` in `modules/utils.js`). `icons/trakt.svg` is used by the Sync Activity page, which resolves tracker names itself. |",
+          1
+        ],
+        [
+          "| `legacy-image-banner.js` | Self-starting notice card for the Plembfin Docker image: fetches `/api/legacy-image` once signed in, shows a top-centre card, and hides per installed version when dismissed. |",
+          1
+        ]
+      ]
+    },
+    "docs/file-map-repo.md": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "Platform listing may still link to them. The legacy installation in r/plembfin was",
+          1
+        ]
+      ]
+    },
+    "docs/file-map-server.md": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "| `src/db.js` | Opens `data/plekt.db` (or existing `data/plembfin.db`) via better-sqlite3 (WAL), applies concurrency-safe migrations, and exposes helpers plus the SQLite-backed cache version observed by every process. |",
+          1
+        ],
+        [
+          "| `legacyImage.js` (route) | Admin-only `GET /api/legacy-image`: reports whether this install runs the retiring Plembfin Docker image (`PLEKT_LEGACY_IMAGE=1`). |",
+          1
+        ]
+      ]
+    },
     "docs/frontend.md": {
       "reason": "compatibility",
       "lines": [
@@ -3332,6 +3333,27 @@
         ],
         [
           "comes from `PLEMBFIN_USER` and `PLEMBFIN_PASSWORD`, which it sets for the tool call from",
+          1
+        ]
+      ]
+    },
+    "packaging/legacy-image/Dockerfile": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "# Thin layer for the retiring Plembfin image names.",
+          1
+        ],
+        [
+          "# The Plembfin and Plekt images are the same build. The workflows publish the Plekt",
+          1
+        ],
+        [
+          "# (ghcr.io/lasikiewicz/plembfin, plembfin/plembfin). The only difference is the",
+          1
+        ],
+        [
+          "# It never changes how the app runs. See plan/retire-plembfin-image.md.",
           1
         ]
       ]
@@ -3605,6 +3627,15 @@
         ]
       ]
     },
+    "public/modules/backup-destinations.js": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "? await postBackupEndpoint(\"/api/plembfin-backups\", {",
+          1
+        ]
+      ]
+    },
     "public/modules/changelog-channels.js": {
       "reason": "history",
       "lines": [
@@ -3656,11 +3687,59 @@
         ]
       ]
     },
+    "public/modules/full-sync-wizard.js": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "const response = await fetch(\"/api/plembfin-backups\", { method: \"POST\", headers: buildAuthHeaders(state.token), body: JSON.stringify({ action: \"create\" }) });",
+          1
+        ],
+        [
+          "document.addEventListener(\"plembfin:config-changed\", () => { ui.scope = null; render(); });",
+          1
+        ]
+      ]
+    },
     "public/modules/images.js": {
       "reason": "internal",
       "lines": [
         [
           "const POSTER_LOOKUP_PERSISTED_CACHE_KEY = \"plembfin:posterLookupCache:v4\";",
+          1
+        ]
+      ]
+    },
+    "public/modules/install-check.js": {
+      "reason": "internal",
+      "lines": [
+        [
+          "document.addEventListener(\"plembfin:page-entry\", () => {",
+          1
+        ]
+      ]
+    },
+    "public/modules/legacy-image-banner.js": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "// Notice for installs still running the retiring Plembfin Docker image.",
+          1
+        ],
+        [
+          "// PLEKT_LEGACY_IMAGE=1 (the Plembfin tags). On the Plekt image, bare metal and",
+          1
+        ],
+        [
+          "element(\"p\", { textContent: \"Plekt was formerly Plembfin, and the Plembfin image will stop receiving updates. Switch to the Plekt image:\" }),",
+          1
+        ]
+      ]
+    },
+    "public/modules/library-monitoring.js": {
+      "reason": "internal",
+      "lines": [
+        [
+          "document.dispatchEvent(new CustomEvent(\"plembfin:config-changed\"));",
           1
         ]
       ]
@@ -3709,36 +3788,6 @@
         ]
       ]
     },
-    "public/modules/show-live-updates.js": {
-      "reason": "internal",
-      "lines": [
-        [
-          "if (!row || !isWatchedHistoryAction(row) || normalizePlatformSource(row.source) === \"plembfin\") return false;",
-          1
-        ],
-        [
-          ": normalizePlatformSource(currentWatched?.source) === \"plembfin\"",
-          1
-        ],
-        [
-          ": ignoredWatchedRow && normalizePlatformSource(currentWatched?.source) === \"plembfin\"",
-          1
-        ]
-      ]
-    },
-    "public/modules/show-metadata.js": {
-      "reason": "internal",
-      "lines": [
-        [
-          "const incomingIsManual = normalizePlatformSource(row.source) === \"plembfin\";",
-          1
-        ],
-        [
-          "const existingIsManual = normalizePlatformSource(existing?.source) === \"plembfin\";",
-          1
-        ]
-      ]
-    },
     "public/modules/now-playing-options.js": {
       "reason": "internal",
       "lines": [
@@ -3748,15 +3797,6 @@
         ],
         [
           "document.addEventListener(\"plembfin:config-changed\", renderMenu);",
-          1
-        ]
-      ]
-    },
-    "public/modules/onboarding-sections.js": {
-      "reason": "internal",
-      "lines": [
-        [
-          "const backupConfig = getBackupData()?.plembfin?.config || {};",
           1
         ]
       ]
@@ -3778,11 +3818,11 @@
         ]
       ]
     },
-    "public/modules/library-monitoring.js": {
+    "public/modules/onboarding-sections.js": {
       "reason": "internal",
       "lines": [
         [
-          "document.dispatchEvent(new CustomEvent(\"plembfin:config-changed\"));",
+          "const backupConfig = getBackupData()?.plembfin?.config || {};",
           1
         ]
       ]
@@ -3836,15 +3876,6 @@
         ],
         [
           "const backupConfig = backupSetupData?.plembfin?.config || {};",
-          1
-        ]
-      ]
-    },
-    "public/modules/install-check.js": {
-      "reason": "internal",
-      "lines": [
-        [
-          "document.addEventListener(\"plembfin:page-entry\", () => {",
           1
         ]
       ]
@@ -3927,6 +3958,36 @@
         ]
       ]
     },
+    "public/modules/show-live-updates.js": {
+      "reason": "internal",
+      "lines": [
+        [
+          "if (!row || !isWatchedHistoryAction(row) || normalizePlatformSource(row.source) === \"plembfin\") return false;",
+          1
+        ],
+        [
+          ": normalizePlatformSource(currentWatched?.source) === \"plembfin\"",
+          1
+        ],
+        [
+          ": ignoredWatchedRow && normalizePlatformSource(currentWatched?.source) === \"plembfin\"",
+          1
+        ]
+      ]
+    },
+    "public/modules/show-metadata.js": {
+      "reason": "internal",
+      "lines": [
+        [
+          "const incomingIsManual = normalizePlatformSource(row.source) === \"plembfin\";",
+          1
+        ],
+        [
+          "const existingIsManual = normalizePlatformSource(existing?.source) === \"plembfin\";",
+          1
+        ]
+      ]
+    },
     "public/modules/state.js": {
       "reason": "internal",
       "lines": [
@@ -3984,6 +4045,15 @@
         ]
       ]
     },
+    "public/modules/status-indicators.js": {
+      "reason": "internal",
+      "lines": [
+        [
+          "document.addEventListener(\"plembfin:config-changed\", () => {",
+          1
+        ]
+      ]
+    },
     "public/modules/sync-activity.js": {
       "reason": "internal",
       "lines": [
@@ -4010,15 +4080,6 @@
       "lines": [
         [
           "document.addEventListener(\"plembfin:config-changed\", syncScopeBar);",
-          1
-        ]
-      ]
-    },
-    "public/modules/status-indicators.js": {
-      "reason": "internal",
-      "lines": [
-        [
-          "document.addEventListener(\"plembfin:config-changed\", () => {",
           1
         ]
       ]
@@ -4083,55 +4144,6 @@
         ],
         [
           "document.addEventListener(\"plembfin:config-changed\", () => renderUpNextControls());",
-          1
-        ]
-      ]
-    },
-    "changelog.develop.json": {
-      "reason": "compatibility",
-      "lines": [
-        [
-          "\"Explain that new installs retain the backups/plembfin folder for compatibility.\"",
-          1
-        ],
-        [
-          "\"Explain that new installs retain the backups/plembfin folder for compatibility.\",",
-          1
-        ],
-        [
-          "\"Settings given as PLEMBFIN_ environment variables keep working, and the same settings can use PLEKT_ names\",",
-          1
-        ],
-        [
-          "\"Webhooks accept the secret in an X-Plekt-Webhook-Secret header as well as the older X-Plembfin-Webhook-Secret header\",",
-          1
-        ],
-        [
-          "\"New installs store data in plekt.db; an existing plembfin.db is kept and used\",",
-          1
-        ],
-        [
-          "\"Docker images publish under the plekt name, and the old plembfin image name keeps receiving releases with an in-app notice about the change\",",
-          1
-        ],
-        [
-          "\"The Windows installer moves an existing Plembfin service and data folder to the Plekt names\",",
-          1
-        ],
-        [
-          "\"message\": \"This update includes stop one watch splitting into two Trakt writes (v2.2.3), add per-show alternate episode orders, log download ranges, an opt-in install check and a Plembfin image notice, and keep Up Next responsive, close sync, restore and disk-growth gaps, and harden sign-in and per-user caches.\",",
-          1
-        ],
-        [
-          "\"Installs still running the Plembfin Docker image now see a dismissible notice card at the top of the app that tells them to switch to the Plekt image, with a link to the switch steps.\",",
-          1
-        ],
-        [
-          "\"Feature - Add per-show alternate episode orders, log download ranges, an opt-in install check and a Plembfin image notice\",",
-          1
-        ],
-        [
-          "\"Add a retiring Plembfin Docker image warning to the Changelog sidebar, shown only when running the legacy image, alongside a Release channels summary\"",
           1
         ]
       ]
@@ -4388,6 +4400,15 @@
       "lines": [
         [
           "const SUBREDDIT = \"plembfin\";",
+          1
+        ]
+      ]
+    },
+    "reddit-app/src/generated/release.json": {
+      "reason": "history",
+      "lines": [
+        [
+          "\"Tweak: New installs keep the backups/plembfin folder name for compatibility.\",",
           1
         ]
       ]
@@ -4726,6 +4747,15 @@
         ]
       ]
     },
+    "scripts/workflow-check.js": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "const p = path.join(root, '.git', 'plembfin-release.lock');",
+          1
+        ]
+      ]
+    },
     "server/server.js": {
       "reason": "internal",
       "lines": [
@@ -4793,6 +4823,24 @@
         ]
       ]
     },
+    "server/src/migrationsFrom64.js": {
+      "reason": "internal",
+      "lines": [
+        [
+          "origin TEXT NOT NULL CHECK (origin IN ('plembfin', 'provider')),",
+          1
+        ]
+      ]
+    },
+    "server/src/migrationsThrough29.js": {
+      "reason": "internal",
+      "lines": [
+        [
+          "managed_by_plembfin INTEGER NOT NULL DEFAULT 0 CHECK (managed_by_plembfin IN (0, 1)),",
+          1
+        ]
+      ]
+    },
     "server/src/paths.js": {
       "reason": "internal",
       "lines": [
@@ -4822,6 +4870,15 @@
         ],
         [
           "const legacyDir = path.join(backupsDir, \"plembfin\");",
+          1
+        ]
+      ]
+    },
+    "server/src/routes/legacyImage.js": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "// Tells the signed-in admin whether this install runs the retiring Plembfin image.",
           1
         ]
       ]
@@ -4982,6 +5039,15 @@
         ],
         [
           "// flag, including plembfin's own outbound sync, and they can deliver it",
+          1
+        ]
+      ]
+    },
+    "server/src/routes/syncActivity.js": {
+      "reason": "internal",
+      "lines": [
+        [
+          "const sourceLabel = source.startsWith(\"manual\") || source.startsWith(\"force_sync\") || source.startsWith(\"plembfin\") ? \"Plekt\" : source;",
           1
         ]
       ]
@@ -5352,6 +5418,27 @@
         ]
       ]
     },
+    "server/src/utils/forceSyncRun.js": {
+      "reason": "internal",
+      "lines": [
+        [
+          "// 2. Fetch Plembfin watchHistory to resolve conflicts",
+          1
+        ],
+        [
+          "// 5. Plembfin history is the canonical set of items to consider. Remote-only",
+          1
+        ],
+        [
+          "// No local history row at all means Plembfin never recorded a decision for",
+          1
+        ],
+        [
+          "// The unwatched marker is already the canonical Plembfin decision. Do",
+          1
+        ]
+      ]
+    },
     "server/src/utils/jellyfinAuth.js": {
       "reason": "internal",
       "lines": [
@@ -5386,6 +5473,27 @@
         ],
         [
           "// episode never reached Plembfin (Jellyfin 12.0).",
+          1
+        ]
+      ]
+    },
+    "server/src/utils/legacyImage.js": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "// The Plekt and Plembfin Docker images are the same build. The legacy tags are",
+          1
+        ],
+        [
+          "newImages: [\"ghcr.io/lasikiewicz/plekt\", \"plembfin/plekt\"],",
+          1
+        ],
+        [
+          "// address does not resolve (the README \"Formerly Plembfin\" section covers the same swap).",
+          1
+        ],
+        [
+          "switchUrl: \"https://plekt.net/docs/upgrading-from-plembfin/#switching-from-the-plembfin-docker-image\",",
           1
         ]
       ]
@@ -5425,6 +5533,15 @@
       "lines": [
         [
           "// Older Plembfin Up Next rail seeds opened a short playback session on the media",
+          1
+        ]
+      ]
+    },
+    "server/src/utils/managedProfilePause.js": {
+      "reason": "internal",
+      "lines": [
+        [
+          "/^(?:import|backup\\/import|plembfin-backups\\/restore|setup\\/import|setup\\/restart|setup\\/initial-sync\\/.*)$/,",
           1
         ]
       ]
@@ -5881,6 +5998,35 @@
         ]
       ]
     },
+    "server/src/utils/recentWatchImport.js": {
+      "reason": "internal",
+      "lines": [
+        [
+          "// does not prove another viewing occurred. A canonical Plembfin playstate can",
+          1
+        ],
+        [
+          "// can repeat the old played flag after Plembfin has cleared it.",
+          1
+        ],
+        [
+          "// What a Plex/Emby/Jellyfin library-history row does, given Plembfin's own",
+          1
+        ],
+        [
+          "// state. A review is never queued for an item Plembfin already has watched:",
+          1
+        ],
+        [
+          "// flag, not evidence of another viewing. Plembfin may deliberately keep",
+          1
+        ],
+        [
+          "// Marking an item played on Plex bumps its lastViewedAt, so plembfin's own",
+          1
+        ]
+      ]
+    },
     "server/src/utils/resumeAuthority.js": {
       "reason": "internal",
       "lines": [
@@ -5895,6 +6041,15 @@
       "lines": [
         [
           "// episode's own, and the series'. Plembfin keys episodes on the series ids plus",
+          1
+        ]
+      ]
+    },
+    "server/src/utils/syncHistoryRepository.js": {
+      "reason": "internal",
+      "lines": [
+        [
+          "WHEN LOWER(COALESCE(source, '')) LIKE 'manual%' OR LOWER(COALESCE(source, '')) LIKE 'force_sync%' OR LOWER(COALESCE(source, '')) LIKE 'plembfin%' THEN 'plembfin '",
           1
         ]
       ]
@@ -6248,6 +6403,70 @@
         ]
       ]
     },
+    "styles/030-show-and-library.css": {
+      "reason": "internal",
+      "lines": [
+        [
+          ".source-plembfin {",
+          1
+        ],
+        [
+          ".source-meter .source-plembfin,",
+          1
+        ],
+        [
+          ".timeline-event.source-plembfin::before {",
+          1
+        ]
+      ]
+    },
+    "styles/040-statistics.css": {
+      "reason": "internal",
+      "lines": [
+        [
+          "#plembfinRestoreForm {",
+          1
+        ],
+        [
+          "#plembfinRestoreForm .backup-settings-left {",
+          1
+        ],
+        [
+          "#plembfinRestoreForm .backup-passphrase-label {",
+          1
+        ],
+        [
+          "#plembfinRestoreForm .backup-settings-right {",
+          1
+        ]
+      ]
+    },
+    "styles/240-mobile-controls.css": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          ".changelog-plembfin-warning {",
+          1
+        ],
+        [
+          ".changelog-plembfin-warning code {",
+          1
+        ]
+      ]
+    },
+    "styles/260-modern-dark.css": {
+      "reason": "internal",
+      "lines": [
+        [
+          "html:root .source-plembfin,",
+          1
+        ],
+        [
+          "html:root .media-app-link--plembfin {",
+          1
+        ]
+      ]
+    },
     "templates/plembfin.xml": {
       "reason": "compatibility",
       "lines": [
@@ -6310,6 +6529,27 @@
         ]
       ]
     },
+    "test/analyticsConfig.test.js": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "assert.equal(config.collectorOrigin, demoMode ? \"https://plembfin-traks-collect.lasikie.workers.dev\" : \"\");",
+          1
+        ],
+        [
+          "[false, false, \"https://plembfin-traks-collect.lasikie.workers.dev/t.js\", 0],",
+          1
+        ],
+        [
+          "[true, true, \"https://plembfin-traks-collect.lasikie.workers.dev/t.js\", 0],",
+          1
+        ],
+        [
+          "[true, false, \"https://plembfin-traks-collect.lasikie.workers.dev/t.js\", 1],",
+          1
+        ]
+      ]
+    },
     "test/appLinksDownProviders.test.js": {
       "reason": "internal",
       "lines": [
@@ -6359,6 +6599,27 @@
         ],
         [
           "PLEMBFIN_TEST_PROGRESS_OWNER: JSON.stringify({ ownerId, total, completed }),",
+          1
+        ]
+      ]
+    },
+    "test/backupDestinations.test.js": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "test(\"migrateLegacyFullBackupsDir renames backups/plembfin to backups/plekt when target is absent\", (t) => {",
+          1
+        ],
+        [
+          "const legacy = path.join(root, \"plembfin\");",
+          2
+        ],
+        [
+          "fs.writeFileSync(path.join(legacy, \"plembfin-backup-20260101T000000Z.encrypted.json\"), \"{\\\"ok\\\":1}\");",
+          1
+        ],
+        [
+          "assert.equal(fs.readFileSync(path.join(current, \"plembfin-backup-20260101T000000Z.encrypted.json\"), \"utf8\"), \"{\\\"ok\\\":1}\");",
           1
         ]
       ]
@@ -6417,6 +6678,15 @@
       "lines": [
         [
           "assert.equal(isNoiseCommitMessage(\"Merge branch 'alpha' of https://github.com/Lasikiewicz/plembfin into alpha\"), true);",
+          1
+        ]
+      ]
+    },
+    "test/companionHttp.test.js": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "for (const cookie of [{}, { cookie: \"plembfin_session=x\" }]) {",
           1
         ]
       ]
@@ -6737,6 +7007,41 @@
         ]
       ]
     },
+    "test/installCheck.test.js": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "assert.equal(installCheckUrl({ PLEMBFIN_INSTALL_CHECK_URL: \"off\" }), \"\");",
+          1
+        ]
+      ]
+    },
+    "test/legacyImage.test.js": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "assert.deepEqual(notice.newImages, [\"ghcr.io/lasikiewicz/plekt\", \"plembfin/plekt\"]);",
+          1
+        ]
+      ]
+    },
+    "test/legacyImageBanner.test.js": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "newImages: [\"ghcr.io/lasikiewicz/plekt\", \"plembfin/plekt\"],",
+          1
+        ],
+        [
+          "switchUrl: \"https://plekt.net/docs/upgrading-from-plembfin/#switching-from-the-plembfin-docker-image\",",
+          1
+        ],
+        [
+          "assert.match(banner.text, /plembfin\\/plekt \\(Docker Hub\\)/);",
+          1
+        ]
+      ]
+    },
     "test/legacyNameAllowlist.js": {
       "reason": "internal",
       "lines": [
@@ -6872,6 +7177,15 @@
       "lines": [
         [
           "makeTempDataDir(\"plembfin-loop-key-prune-\");",
+          1
+        ]
+      ]
+    },
+    "test/managedProfileMove.test.js": {
+      "reason": "internal",
+      "lines": [
+        [
+          "for (const path of [\"force-sync\", \"import\", \"tautulli/import\", \"sync-wizard/run\", \"plembfin-backups/restore\", \"server-initial-sync\"]) assert.equal(pause.isRefusedWhilePaused(path, \"POST\"), true, path);",
           1
         ]
       ]
@@ -7449,19 +7763,6 @@
         ]
       ]
     },
-    "test/webhookPortCheck.test.js": {
-      "reason": "compatibility",
-      "lines": [
-        [
-          "makeTempDataDir(\"plembfin-webhook-port-check-\");",
-          1
-        ],
-        [
-          "assert.equal(publishedPortFromEnv({ PLEMBFIN_PUBLISHED_PORT: \"5056\" }), 5056);",
-          1
-        ]
-      ]
-    },
     "test/plektBackupStream.test.js": {
       "reason": "internal",
       "lines": [
@@ -7655,6 +7956,15 @@
         ],
         [
           "assert.equal(plexClientHeaders({ ...device, deviceName: \"Plembfin\" })[\"X-Plex-Product\"], \"Plembfin\");",
+          1
+        ]
+      ]
+    },
+    "test/plexProgressNewerView.test.js": {
+      "reason": "internal",
+      "lines": [
+        [
+          "makeTempDataDir(\"plembfin-plex-progress-newer-view-test-\");",
           1
         ]
       ]
@@ -7893,6 +8203,15 @@
         ]
       ]
     },
+    "test/simklAuthIntegration.test.js": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "return { method, body, cookies: session ? { plembfin_session: `${payload}.${signature}` } : {}, get: (name) => values[name.toLowerCase()] };",
+          1
+        ]
+      ]
+    },
     "test/spaFallbackUnderStartupWork.test.js": {
       "reason": "internal",
       "lines": [
@@ -7926,6 +8245,15 @@
         ],
         [
           "PLEMBFIN_TEST_JOB_POLL_MS: \"50\",",
+          1
+        ]
+      ]
+    },
+    "test/splitEpisodeRepair.test.js": {
+      "reason": "internal",
+      "lines": [
+        [
+          "const dataDir = makeTempDataDir(\"plembfin-split-episode-repair-\");",
           1
         ]
       ]
@@ -8327,6 +8655,15 @@
         ]
       ]
     },
+    "test/upNextResetReissue.test.js": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "localStorage.setItem(\"plembfin:upNextCache:v6\", JSON.stringify({",
+          1
+        ]
+      ]
+    },
     "test/upNextRewatchLane.test.js": {
       "reason": "internal",
       "lines": [
@@ -8437,6 +8774,19 @@
         ],
         [
           "SessionId: \"plembfin-up-next-seed-episode\",",
+          1
+        ]
+      ]
+    },
+    "test/webhookPortCheck.test.js": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "makeTempDataDir(\"plembfin-webhook-port-check-\");",
+          1
+        ],
+        [
+          "assert.equal(publishedPortFromEnv({ PLEMBFIN_PUBLISHED_PORT: \"5056\" }), 5056);",
           1
         ]
       ]
@@ -8587,6 +8937,19 @@
         ]
       ]
     },
+    "website/public/_redirects": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "/why-plembfin /features/ 301",
+          1
+        ],
+        [
+          "/why-plembfin/ /features/ 301",
+          1
+        ]
+      ]
+    },
     "website/public/assets/plembfin-hub.svg": {
       "reason": "website",
       "lines": [
@@ -8626,15 +8989,6 @@
         ]
       ]
     },
-    "website/scripts/lib/release-data.mjs": {
-      "reason": "history",
-      "lines": [
-        [
-          "const websiteMatch = body.match(/^\\[Visit the Plembfin website\\]\\((https:\\/\\/plembfin\\.com[^)]*)\\)$/m);",
-          1
-        ]
-      ]
-    },
     "website/scripts/check-capture-privacy.mjs": {
       "reason": "website",
       "lines": [
@@ -8653,6 +9007,27 @@
         ],
         [
           "const releaseRef = process.env.PLEMBFIN_WEBSITE_RELEASE_REF || \"origin/main\";",
+          1
+        ]
+      ]
+    },
+    "website/scripts/check-labels.mjs": {
+      "reason": "website",
+      "lines": [
+        [
+          "pattern: /\\bPLEMBFIN\\s+v\\d+\\.\\d+/i,",
+          1
+        ],
+        [
+          "id: \"old-plembfin-domain\",",
+          1
+        ],
+        [
+          "pattern: /https?:\\/\\/plembfin\\.com/i,",
+          1
+        ],
+        [
+          "\"src/content/docs/upgrading-from-plembfin.mdx\",",
           1
         ]
       ]
@@ -8703,6 +9078,15 @@
         ],
         [
           "failures.push(\"optimized/plembfin-hub.svg is missing explicit intrinsic dimensions\");",
+          1
+        ]
+      ]
+    },
+    "website/scripts/lib/release-data.mjs": {
+      "reason": "history",
+      "lines": [
+        [
+          "const websiteMatch = body.match(/^\\[Visit the Plembfin website\\]\\((https:\\/\\/plembfin\\.com[^)]*)\\)$/m);",
           1
         ]
       ]
@@ -8790,102 +9174,7 @@
       "reason": "website",
       "lines": [
         [
-          "<a class=\"docs-source-link button-secondary\" href=\"https://github.com/Lasikiewicz/plembfin/tree/main/docs\" target=\"_blank\" rel=\"noreferrer\">Technical source docs</a>",
-          1
-        ]
-      ]
-    },
-    "website/src/components/FeaturesVideo.astro": {
-      "reason": "website",
-      "lines": [
-        [
-          "<h2 id=\"features-video-title\">See Plembfin in 30 seconds.</h2>",
-          1
-        ],
-        [
-          "<li><strong>See your whole stack in sync.</strong> Try the live demo or get started. Plembfin is self-hosted, free, and open source.</li>",
-          1
-        ]
-      ]
-    },
-    "website/src/components/SiteFooter.astro": {
-      "reason": "website",
-      "lines": [
-        [
-          "<a class=\"footer-brand\" href=\"/\">Plembfin</a>",
-          1
-        ],
-        [
-          "<a href=\"/support/\">Support Plembfin</a>",
-          1
-        ],
-        [
-          "<span>© {year} Plembfin</span>",
-          1
-        ],
-        [
-          "Artwork and metadata can come from TMDB, TheTVDB, Fanart.tv, OMDb, and YouTube. Plembfin is not endorsed or certified by those services.",
-          1
-        ]
-      ]
-    },
-    "website/src/components/SiteHeader.astro": {
-      "reason": "website",
-      "lines": [
-        [
-          "<a class:list={{ active: isWhyPlembfin }} href=\"/why-plembfin/\">Why Plekt</a>",
-          1
-        ],
-        [
-          "const isWhyPlembfin = pathname.startsWith(\"/why-plembfin\");",
-          1
-        ],
-        [
-          "<a class=\"site-brand\" href=\"/\" aria-label=\"Plembfin home\">",
-          1
-        ],
-        [
-          "data-dark-src=\"/assets/optimized/plembfin_header_logo_dark-376.webp\"",
-          1
-        ],
-        [
-          "data-light-src=\"/assets/optimized/plembfin_header_logo_light-376.webp\"",
-          1
-        ],
-        [
-          "src=\"/assets/optimized/plembfin_header_logo_dark-376.webp\"",
-          1
-        ],
-        [
-          "alt=\"Plembfin\"",
-          1
-        ],
-        [
-          "<a class:list={{ active: isWhyPlembfin }} href=\"/why-plembfin/\">Why Plembfin</a>",
-          1
-        ],
-        [
-          "<a class:list={[\"nav-icon-link\", \"nav-support-icon\", { active: isSupport }]} href=\"/support/\" aria-label=\"Support Plembfin\" title=\"Support Plembfin\">",
-          1
-        ],
-        [
-          "<a class=\"nav-icon-link nav-github-desktop\" href={site.repository} target=\"_blank\" rel=\"noreferrer\" aria-label=\"Find Plembfin on GitHub\" title=\"Find Plembfin on GitHub\">",
-          1
-        ],
-        [
-          "const themeKey = \"plembfin:theme\";",
-          1
-        ],
-        [
-          "const styleKey = \"plembfin:style\";",
-          1
-        ],
-        [
-          "const themeWindow = window as Window & { __plembfinSyncTheme?: () => void };",
-          1
-        ],
-        [
-          "themeWindow.__plembfinSyncTheme = syncThemeControl;",
+          "{ slug: \"upgrading-from-plembfin\", label: \"Upgrading from Plembfin\" },",
           1
         ]
       ]
@@ -8899,6 +9188,19 @@
         ],
         [
           "alt=\"Plembfin Appearance menu on a media detail page showing independent section switches\"",
+          1
+        ]
+      ]
+    },
+    "website/src/content/docs/collect-logs-and-test-builds.mdx": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "| `ghcr.io/lasikiewicz/plekt:latest` | GHCR (also `plembfin/plekt:latest` on Docker Hub) | Tested stable releases (recommended). |",
+          1
+        ],
+        [
+          "cannot restore, and pre-rename Plembfin builds cannot restore `plekt-*` backups. Keeping a",
           1
         ]
       ]
@@ -9098,6 +9400,15 @@
         ]
       ]
     },
+    "website/src/content/docs/faq-and-limits.mdx": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "- Never open `plekt.db` or `plembfin.db` from the host while the container is running.",
+          1
+        ]
+      ]
+    },
     "website/src/content/docs/getting-started.mdx": {
       "reason": "website",
       "lines": [
@@ -9149,6 +9460,89 @@
       "lines": [
         [
           "alt=\"Plembfin Watch History page showing recent watched movie and episode records\"",
+          1
+        ]
+      ]
+    },
+    "website/src/content/docs/install-docker-compose.mdx": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "    image: plembfin/plekt:latest",
+          1
+        ],
+        [
+          "Stable release images are available as `plembfin/plekt:latest` on Docker Hub and as",
+          1
+        ],
+        [
+          "version, such as `plembfin/plekt:2.0.0`. Alpha and develop images are published on GHCR",
+          1
+        ],
+        [
+          "only. Installs that still use the old `plembfin/plembfin` or `ghcr.io/lasikiewicz/plembfin`",
+          1
+        ],
+        [
+          "[Upgrading from Plembfin to Plekt](/docs/upgrading-from-plembfin/) for the safe update procedure.",
+          1
+        ],
+        [
+          "Never open the database file (`plekt.db`, or `plembfin.db` on an install that predates the",
+          1
+        ],
+        [
+          "Registry and as `plembfin/plekt:latest` on Docker Hub. You can pin a stable version, such as",
+          1
+        ],
+        [
+          "`ghcr.io/lasikiewicz/plekt:2.4.0` or `plembfin/plekt:2.4.0`. Alpha and develop images are published on GHCR",
+          1
+        ]
+      ]
+    },
+    "website/src/content/docs/install-unraid.mdx": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "- templates/plembfin.xml",
+          1
+        ],
+        [
+          "(`ghcr.io/lasikiewicz/plekt:latest`), not the legacy Plembfin template.",
+          1
+        ],
+        [
+          "## Update an existing Plembfin container on Unraid",
+          1
+        ],
+        [
+          "Plembfin image to Plekt:",
+          1
+        ],
+        [
+          "2. Edit your existing Unraid container and change **Repository** to `ghcr.io/lasikiewicz/plekt:latest` (or `plembfin/plekt:latest`).",
+          1
+        ],
+        [
+          "3. Keep your existing `/data` appdata path, existing port mapping (keep `5056:5056` if `PORT=5056` is set, or `5056:5055` without `PORT`), and existing `plembfin.db` (do not rename it).",
+          1
+        ],
+        [
+          "Legacy `plembfin` images remain updated until at least **11 April 2027**. For full migration and",
+          1
+        ],
+        [
+          "port-change details, see [Upgrading from Plembfin to Plekt](/docs/upgrading-from-plembfin/) and",
+          1
+        ]
+      ]
+    },
+    "website/src/content/docs/install-windows.mdx": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "`%ProgramData%\\Plekt`, separate from any source checkout. An existing Plembfin service and",
           1
         ]
       ]
@@ -9507,6 +9901,35 @@
         ],
         [
           "alt=\"Plembfin Appearance menu on a movie detail page showing optional section switches\"",
+          1
+        ]
+      ]
+    },
+    "website/src/content/docs/moving-to-port-5056.mdx": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "description: Move an existing Plembfin install to Plekt's new default port 5056, or keep the old port, with Docker, Unraid, Windows, and webhook steps.",
+          1
+        ],
+        [
+          "Updating an existing Plembfin instance? Start with",
+          1
+        ],
+        [
+          "[Upgrading from Plembfin to Plekt](/docs/upgrading-from-plembfin/) to protect its data and settings.",
+          1
+        ],
+        [
+          "image: plembfin/plekt:latest",
+          1
+        ],
+        [
+          "- `plembfin/plekt` on Docker Hub, or `ghcr.io/lasikiewicz/plekt` on GitHub Container Registry",
+          1
+        ],
+        [
+          "- old names: `plembfin/plembfin` and `ghcr.io/lasikiewicz/plembfin`",
           1
         ]
       ]
@@ -10064,15 +10487,6 @@
         ]
       ]
     },
-    "website/src/content/docs/settings/webhooks.mdx": {
-      "reason": "website",
-      "lines": [
-        [
-          "When the sender supports headers, use `X-Plekt-Webhook-Secret` (the older `X-Plembfin-Webhook-Secret` still works) or the accepted",
-          1
-        ]
-      ]
-    },
     "website/src/content/docs/stats.mdx": {
       "reason": "website",
       "lines": [
@@ -10222,11 +10636,105 @@
         ]
       ]
     },
+    "website/src/content/docs/up-next-and-activity-logs.mdx": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "Plekt updates each app's native rail directly. It does **not** create a `Plembfin Up Next`",
+          1
+        ]
+      ]
+    },
     "website/src/content/docs/upcoming.mdx": {
       "reason": "website",
       "lines": [
         [
           "alt=\"Plembfin Upcoming calendar showing metadata-only episode entries\"",
+          1
+        ]
+      ]
+    },
+    "website/src/content/docs/upgrading-from-plembfin.mdx": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "title: Upgrading from Plembfin to Plekt",
+          1
+        ],
+        [
+          "description: Safely upgrade an existing Plembfin instance while preserving its data, settings, backups, connections, and dashboard address.",
+          1
+        ],
+        [
+          "Plekt is the new name for Plembfin. Upgrade your existing instance with its existing data;",
+          1
+        ],
+        [
+          "an existing `plembfin.db` remains in use; only fresh installs create `plekt.db`.",
+          1
+        ],
+        [
+          "Existing backups still restore, and `PLEMBFIN_` environment settings remain accepted.",
+          1
+        ],
+        [
+          "| Docker Hub | `plembfin/plembfin` | `plembfin/plekt` |",
+          2
+        ],
+        [
+          "| GitHub Container Registry | `ghcr.io/lasikiewicz/plembfin` | `ghcr.io/lasikiewicz/plekt` |",
+          2
+        ],
+        [
+          "For the stable v2.2.0 update, use `plembfin/plekt:2.2.0` or",
+          1
+        ],
+        [
+          "For example, an existing service named `plembfin` can keep that name:",
+          1
+        ],
+        [
+          "plembfin:",
+          1
+        ],
+        [
+          "docker compose pull plembfin",
+          1
+        ],
+        [
+          "docker compose up -d plembfin",
+          1
+        ],
+        [
+          "docker compose logs --tail=100 plembfin",
+          1
+        ],
+        [
+          "Replace `plembfin` in these commands with your actual Compose service name. Check the logs",
+          1
+        ],
+        [
+          "After backing up and stopping the old instance, copy `%ProgramData%\\Plembfin` to a separate",
+          1
+        ],
+        [
+          "the `Plekt` service, and moves `%ProgramData%\\Plembfin` to `%ProgramData%\\Plekt`. It also",
+          1
+        ],
+        [
+          "`X-Plembfin-Webhook-Secret` header remain accepted.",
+          1
+        ],
+        [
+          "## Switching from the Plembfin Docker image",
+          1
+        ],
+        [
+          "The Plembfin Docker image is being retired. If Plekt showed you a notice about it, this is how",
+          1
+        ],
+        [
+          "Keep the tag you use today. Use `plembfin/plekt:latest` or `ghcr.io/lasikiewicz/plekt:latest`",
           1
         ]
       ]
@@ -10330,6 +10838,27 @@
         ]
       ]
     },
+    "website/src/data/app-surface.json": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "\"id\": \"upgrading-from-plembfin\",",
+          1
+        ],
+        [
+          "\"label\": \"Upgrading from Plembfin to Plekt\",",
+          1
+        ],
+        [
+          "\"docSlug\": \"upgrading-from-plembfin\",",
+          1
+        ],
+        [
+          "{\"id\": \"install-unraid\", \"label\": \"Install on Unraid\", \"docSlug\": \"install-unraid\", \"sourcePaths\": [\"templates/plekt.xml\",\"templates/plembfin.xml\",\"README.md\",\"server/src/utils/backupDestinations/folder.js\"]},",
+          1
+        ]
+      ]
+    },
     "website/src/data/features-video.json": {
       "reason": "website",
       "lines": [
@@ -10343,6 +10872,15 @@
         ],
         [
           "\"captions\": \"/assets/videos/plembfin-features-captions-b45fcd3ab7.vtt\",",
+          1
+        ]
+      ]
+    },
+    "website/src/data/release-review.json": {
+      "reason": "website",
+      "lines": [
+        [
+          "\"upgrading-from-plembfin\": \"The v2.7.1 hotfix, already published, only added service icons and version stamps here. Image names, support date, data paths and rollback steps are unchanged.\"",
           1
         ]
       ]
@@ -10425,15 +10963,6 @@
         ],
         [
           "\"path\": \"public/assets/videos/plembfin-features-poster-57caf32586.webp\",",
-          1
-        ]
-      ]
-    },
-    "reddit-app/src/generated/release.json": {
-      "reason": "history",
-      "lines": [
-        [
-          "\"Tweak: New installs keep the backups/plembfin folder name for compatibility.\",",
           1
         ]
       ]
@@ -11026,27 +11555,7 @@
       "reason": "website",
       "lines": [
         [
-          "alt: readAttribute(attributes, \"alt\") || \"Plembfin documentation screenshot\",",
-          1
-        ],
-        [
-          "<SiteLayout title=\"Documentation\" description=\"Practical guides for installing, connecting, using, and maintaining Plembfin.\">",
-          1
-        ],
-        [
-          "<p>Practical guides for installing Plembfin, understanding the sync model, using each page, and keeping your archive safe.</p>",
-          1
-        ],
-        [
-          "          data-dark-src=\"/assets/optimized/plembfin_header_logo_dark-376.webp\"",
-          1
-        ],
-        [
-          "          data-light-src=\"/assets/optimized/plembfin_header_logo_light-376.webp\"",
-          1
-        ],
-        [
-          "          src=\"/assets/optimized/plembfin_header_logo_dark-376.webp\"",
+          "{ slug: \"upgrading-from-plembfin\", title: \"Upgrading from Plembfin\", desc: \"Switch image names safely without losing data.\" },",
           1
         ]
       ]
@@ -11084,71 +11593,11 @@
       "reason": "website",
       "lines": [
         [
-          "{ title: \"Upgrade from Plembfin\", href: \"/docs/upgrading-from-plembfin/\" },",
+          "Upgrading from Plembfin? Keep your existing volume and switch only the image name. <a href=\"/docs/upgrading-from-plembfin/\">Read the upgrade guide →</a>",
           1
         ],
         [
-          "<p>Plekt was formerly called Plembfin; existing installs can read <a href=\"/docs/upgrading-from-plembfin/\">Upgrade from Plembfin</a>.</p>",
-          1
-        ],
-        [
-          "data-dark-src=\"/assets/optimized/plembfin_header_logo_dark-376.webp\"",
-          1
-        ],
-        [
-          "data-light-src=\"/assets/optimized/plembfin_header_logo_light-376.webp\"",
-          1
-        ],
-        [
-          "src=\"/assets/optimized/plembfin_header_logo_dark-376.webp\"",
-          1
-        ],
-        [
-          "const demoUrl = \"https://demo.plembfin.com/\";",
-          1
-        ],
-        [
-          "description=\"Plembfin is the self-hosted source of truth for watched state, playback progress, media history, and sync across Plex, Emby, Jellyfin, and Trakt.\"",
-          1
-        ],
-        [
-          "Plembfin keeps watched status, playback progress, and playlists in sync across Plex, Emby, Jellyfin, and Trakt. Watch anywhere; your whole stack stays up to date.",
-          1
-        ],
-        [
-          "alt=\"Plembfin dashboard showing Now Playing, Up Next, recently watched TV, and recently watched movies\"",
-          1
-        ],
-        [
-          "alt=\"Plembfin Up Next queue showing movie and TV continuation cards with real resume context and provider Watch now links\"",
-          1
-        ],
-        [
-          "<h2 id=\"playlists-home-title\">Playlists, the Plembfin way.</h2>",
-          1
-        ],
-        [
-          "alt=\"Plembfin Playlists page with automatic and hand-picked playlists, each showing its type, synced apps, and item count\"",
-          1
-        ],
-        [
-          "<h2 id=\"stack-title\">Everything talks to Plembfin.</h2>",
-          1
-        ],
-        [
-          "<p>Watch state syncs across your servers and Trakt. Metadata and request tools connect through Plembfin.</p>",
-          1
-        ],
-        [
-          "src=\"/assets/optimized/plembfin-hub.svg\"",
-          1
-        ],
-        [
-          "lightboxSrc=\"/assets/optimized/plembfin-hub.svg\"",
-          1
-        ],
-        [
-          "alt=\"Diagram connecting Plembfin to Plex, Emby, Jellyfin, and Trakt for two-way watch state, and to TMDB, TheTVDB, Fanart.tv, OMDb, and Seerr for metadata and requests\"",
+          "code: \"# Download Plekt-Setup.exe from GitHub Releases\\n# Runs locally at http://localhost:5056\\n# Moves %ProgramData%\\\\Plembfin to %ProgramData%\\\\Plekt on upgrade.\",",
           1
         ]
       ]
@@ -11186,918 +11635,11 @@
         ]
       ]
     },
-    "website/public/_redirects": {
-      "reason": "compatibility",
-      "lines": [
-        [
-          "/why-plembfin /why-plekt/ 301",
-          1
-        ],
-        [
-          "/why-plembfin/ /why-plekt/ 301",
-          1
-        ]
-      ]
-    },
-    "website/src/pages/why-plembfin.astro": {
-      "reason": "website",
-      "lines": [
-        [
-          "<span class=\"simple-stack-node simple-stack-node--hub\"><img data-theme-image src=\"/assets/icons/plembfin.png\" data-dark-src=\"/assets/icons/plembfin.png\" data-light-src=\"/assets/icons/plembfin-light.png\" alt=\"\" aria-hidden=\"true\" width=\"24\" height=\"24\" />Plekt</span>",
-          1
-        ],
-        [
-          "addNode({ name: \"Plekt\", icon: \"/assets/icons/plembfin.png\" }, hubX, hubY, true);",
-          1
-        ],
-        [
-          "{ id: \"none\", name: \"No, start fresh\", role: \"Manual tracking\", icon: \"/assets/icons/plembfin.png\" },",
-          1
-        ],
-        [
-          "text: \"Connected services do not need to write directly to each other. Plembfin is the point of comparison that prevents stale state from winning silently.\",",
-          1
-        ],
-        [
-          "title=\"Why Plembfin\"",
-          1
-        ],
-        [
-          "description=\"See how Plembfin fits different media stacks, from private manual tracking to Plex, Emby, Jellyfin, and Trakt working from one local source of truth.\"",
-          1
-        ],
-        [
-          "image=\"/assets/optimized/plembfin-hub.svg\"",
-          1
-        ],
-        [
-          "<header class=\"simple-why-hero\" aria-labelledby=\"why-plembfin-title\">",
-          1
-        ],
-        [
-          "<p class=\"simple-eyebrow\">PLEMBFIN / WHY</p>",
-          1
-        ],
-        [
-          "<h1 id=\"why-plembfin-title\">One watch history. Every server in sync.</h1>",
-          1
-        ],
-        [
-          "Use Plembfin as a private manual tracker, a bridge to Trakt, or the local source of truth for a whole mixed media stack.",
-          1
-        ],
-        [
-          "src=\"/assets/optimized/plembfin-hub.svg\"",
-          1
-        ],
-        [
-          "alt=\"Plembfin connected as the local hub between Plex, Emby, Jellyfin, Trakt, and supporting services\"",
-          1
-        ],
-        [
-          "caption=\"Every service has a role. Plembfin keeps the record they can agree on.\"",
-          1
-        ],
-        [
-          "data-light-src={option.id === \"none\" ? \"/assets/icons/plembfin-light.png\" : undefined}",
-          1
-        ],
-        [
-          "<span class=\"simple-stack-node simple-stack-node--hub\"><img data-theme-image src=\"/assets/icons/plembfin.png\" data-dark-src=\"/assets/icons/plembfin.png\" data-light-src=\"/assets/icons/plembfin-light.png\" alt=\"\" aria-hidden=\"true\" width=\"24\" height=\"24\" />Plembfin</span>",
-          1
-        ],
-        [
-          "<p>Media players are good at playback. Trackers are good at sharing. Plembfin keeps the durable, explainable record between them.</p>",
-          1
-        ],
-        [
-          "<p>Servers go offline, libraries get rebuilt, and providers occasionally disagree. Plembfin keeps the local archive steady while the rest catches up.</p>",
-          1
-        ],
-        [
-          "<a class=\"simple-button simple-button--primary\" href=\"/docs/getting-started/\">Start with Plembfin <span aria-hidden=\"true\">↗</span></a>",
-          1
-        ],
-        [
-          "? \"Plembfin can import your existing Trakt history and completed Plex history from Tautulli, then keep the combined archive local while Trakt and your selected media servers stay in sync. Tautulli remains a one-time import.\"",
-          1
-        ],
-        [
-          ": \"Plembfin can import your existing Trakt history and completed Plex history from Tautulli, then keep the combined archive local and ready for future watches. Tautulli remains a one-time import; choose Continuous sync to keep Trakt and your selected media servers in sync.\";",
-          1
-        ],
-        [
-          "nextAudience = traktMode === \"continuous\" ? \"Keep Trakt connected while Plembfin remains your local source of truth.\" : \"Bring an existing Trakt archive into a private local record.\";",
-          1
-        ],
-        [
-          "nextDescription = traktMode === \"continuous\" ? \"Import your existing Trakt history, then let future changes flow through Plembfin to your selected media servers.\" : \"Import your existing Trakt history once, then use Plembfin as the archive for future manual or server-reported watches.\";",
-          1
-        ],
-        [
-          "nextDescription = \"Tautulli provides the completed Plex history. Plembfin previews and matches it, creates a backup, then keeps the imported archive local.\";",
-          1
-        ],
-        [
-          "nextDescription = \"Watch on whichever server is convenient. Plembfin keeps watched state, resume progress, and genuine rewatches aligned across the stack.\";",
-          1
-        ],
-        [
-          "nextDescription = `${servers[0].name} provides playback events while Plembfin stores the local record, resume progress, and rewatch history.`;",
-          1
-        ],
-        [
-          "? \"Trakt and Tautulli import into Plembfin; Tautulli is a one-time import, while Trakt and the selected media apps can stay in sync.\"",
-          1
-        ],
-        [
-          ": \"Selected connections flow through Plembfin to the selected media apps.\");",
-          1
-        ],
-        [
-          "? \"/assets/optimized/plembfin_header_logo_light-376.webp\"",
-          1
-        ],
-        [
-          ": \"/assets/optimized/plembfin_header_logo_dark-376.webp\")",
-          1
-        ],
-        [
-          "image.dataset.darkSrc = \"/assets/optimized/plembfin_header_logo_dark-376.webp\";",
-          1
-        ],
-        [
-          "image.dataset.lightSrc = \"/assets/optimized/plembfin_header_logo_light-376.webp\";",
-          1
-        ],
-        [
-          "addNode({ name: \"Plembfin\", icon: \"/assets/icons/plembfin.png\" }, hubX, hubY, true);",
-          1
-        ],
-        [
-          "const syncTheme = Reflect.get(window, \"__plembfinSyncTheme\");",
-          1
-        ]
-      ]
-    },
-    "website/src/pages/why-plekt.astro": {
-      "reason": "website",
-      "lines": [
-        [
-          "<span class=\"simple-stack-node simple-stack-node--hub\"><img data-theme-image src=\"/assets/icons/plembfin.png\" data-dark-src=\"/assets/icons/plembfin.png\" data-light-src=\"/assets/icons/plembfin-light.png\" alt=\"\" aria-hidden=\"true\" width=\"24\" height=\"24\" />Plekt</span>",
-          1
-        ],
-        [
-          "addNode({ name: \"Plekt\", icon: \"/assets/icons/plembfin.png\" }, hubX, hubY, true);",
-          1
-        ],
-        [
-          "{ id: \"none\", name: \"No, start fresh\", role: \"Manual tracking\", icon: \"/assets/icons/plembfin.png\" },",
-          1
-        ],
-        [
-          "text: \"Connected services do not need to write directly to each other. Plembfin is the point of comparison that prevents stale state from winning silently.\",",
-          1
-        ],
-        [
-          "title=\"Why Plembfin\"",
-          1
-        ],
-        [
-          "description=\"See how Plembfin fits different media stacks, from private manual tracking to Plex, Emby, Jellyfin, and Trakt working from one local source of truth.\"",
-          1
-        ],
-        [
-          "image=\"/assets/optimized/plembfin-hub.svg\"",
-          1
-        ],
-        [
-          "<p class=\"simple-eyebrow\">PLEMBFIN / WHY</p>",
-          1
-        ],
-        [
-          "Use Plembfin as a private manual tracker, a bridge to Trakt, or the local source of truth for a whole mixed media stack.",
-          1
-        ],
-        [
-          "src=\"/assets/optimized/plembfin-hub.svg\"",
-          1
-        ],
-        [
-          "alt=\"Plembfin connected as the local hub between Plex, Emby, Jellyfin, Trakt, and supporting services\"",
-          1
-        ],
-        [
-          "caption=\"Every service has a role. Plembfin keeps the record they can agree on.\"",
-          1
-        ],
-        [
-          "data-light-src={option.id === \"none\" ? \"/assets/icons/plembfin-light.png\" : undefined}",
-          1
-        ],
-        [
-          "<span class=\"simple-stack-node simple-stack-node--hub\"><img data-theme-image src=\"/assets/icons/plembfin.png\" data-dark-src=\"/assets/icons/plembfin.png\" data-light-src=\"/assets/icons/plembfin-light.png\" alt=\"\" aria-hidden=\"true\" width=\"24\" height=\"24\" />Plembfin</span>",
-          1
-        ],
-        [
-          "<p>Media players are good at playback. Trackers are good at sharing. Plembfin keeps the durable, explainable record between them.</p>",
-          1
-        ],
-        [
-          "<p>Servers go offline, libraries get rebuilt, and providers occasionally disagree. Plembfin keeps the local archive steady while the rest catches up.</p>",
-          1
-        ],
-        [
-          "<a class=\"simple-button simple-button--primary\" href=\"/docs/getting-started/\">Start with Plembfin <span aria-hidden=\"true\">↗</span></a>",
-          1
-        ],
-        [
-          "? \"Plembfin can import your existing Trakt history and completed Plex history from Tautulli, then keep the combined archive local while Trakt and your selected media servers stay in sync. Tautulli remains a one-time import.\"",
-          1
-        ],
-        [
-          ": \"Plembfin can import your existing Trakt history and completed Plex history from Tautulli, then keep the combined archive local and ready for future watches. Tautulli remains a one-time import; choose Continuous sync to keep Trakt and your selected media servers in sync.\";",
-          1
-        ],
-        [
-          "nextAudience = traktMode === \"continuous\" ? \"Keep Trakt connected while Plembfin remains your local source of truth.\" : \"Bring an existing Trakt archive into a private local record.\";",
-          1
-        ],
-        [
-          "nextDescription = traktMode === \"continuous\" ? \"Import your existing Trakt history, then let future changes flow through Plembfin to your selected media servers.\" : \"Import your existing Trakt history once, then use Plembfin as the archive for future manual or server-reported watches.\";",
-          1
-        ],
-        [
-          "nextDescription = \"Tautulli provides the completed Plex history. Plembfin previews and matches it, creates a backup, then keeps the imported archive local.\";",
-          1
-        ],
-        [
-          "nextDescription = \"Watch on whichever server is convenient. Plembfin keeps watched state, resume progress, and genuine rewatches aligned across the stack.\";",
-          1
-        ],
-        [
-          "nextDescription = `${servers[0].name} provides playback events while Plembfin stores the local record, resume progress, and rewatch history.`;",
-          1
-        ],
-        [
-          "? \"Trakt and Tautulli import into Plembfin; Tautulli is a one-time import, while Trakt and the selected media apps can stay in sync.\"",
-          1
-        ],
-        [
-          ": \"Selected connections flow through Plembfin to the selected media apps.\");",
-          1
-        ],
-        [
-          "? \"/assets/optimized/plembfin_header_logo_light-376.webp\"",
-          1
-        ],
-        [
-          ": \"/assets/optimized/plembfin_header_logo_dark-376.webp\")",
-          1
-        ],
-        [
-          "image.dataset.darkSrc = \"/assets/optimized/plembfin_header_logo_dark-376.webp\";",
-          1
-        ],
-        [
-          "image.dataset.lightSrc = \"/assets/optimized/plembfin_header_logo_light-376.webp\";",
-          1
-        ],
-        [
-          "addNode({ name: \"Plembfin\", icon: \"/assets/icons/plembfin.png\" }, hubX, hubY, true);",
-          1
-        ],
-        [
-          "const syncTheme = Reflect.get(window, \"__plembfinSyncTheme\");",
-          1
-        ]
-      ]
-    },
-    "website/src/styles/site.css": {
-      "reason": "website",
-      "lines": [
-        [
-          ".compare-table td.is-plembfin {",
-          1
-        ],
-        [
-          "/* Why Plembfin: scenario-led explanation of the local source-of-truth model. */",
-          1
-        ],
-        [
-          "/* Homepage overview and feature index: compact Plembfin surfaces. */",
-          1
-        ]
-      ]
-    },
-    "website/src/content/docs/moving-to-port-5056.mdx": {
-      "reason": "compatibility",
-      "lines": [
-        [
-          "description: Move an existing Plembfin install to Plekt's new default port 5056, or keep the old port, with Docker, Unraid, Windows, and webhook steps.",
-          1
-        ],
-        [
-          "Updating an existing Plembfin instance? Start with",
-          1
-        ],
-        [
-          "[Upgrading from Plembfin to Plekt](/docs/upgrading-from-plembfin/) to protect its data and settings.",
-          1
-        ],
-        [
-          "image: plembfin/plekt:latest",
-          1
-        ],
-        [
-          "- `plembfin/plekt` on Docker Hub, or `ghcr.io/lasikiewicz/plekt` on GitHub Container Registry",
-          1
-        ],
-        [
-          "- old names: `plembfin/plembfin` and `ghcr.io/lasikiewicz/plembfin`",
-          1
-        ]
-      ]
-    },
-    "website/src/content/docs/upgrading-from-plembfin.mdx": {
-      "reason": "compatibility",
-      "lines": [
-        [
-          "title: Upgrading from Plembfin to Plekt",
-          1
-        ],
-        [
-          "description: Safely upgrade an existing Plembfin instance while preserving its data, settings, backups, connections, and dashboard address.",
-          1
-        ],
-        [
-          "Plekt is the new name for Plembfin. Upgrade your existing instance with its existing data;",
-          1
-        ],
-        [
-          "an existing `plembfin.db` remains in use; only fresh installs create `plekt.db`.",
-          1
-        ],
-        [
-          "Existing backups still restore, and `PLEMBFIN_` environment settings remain accepted.",
-          1
-        ],
-        [
-          "| Docker Hub | `plembfin/plembfin` | `plembfin/plekt` |",
-          2
-        ],
-        [
-          "| GitHub Container Registry | `ghcr.io/lasikiewicz/plembfin` | `ghcr.io/lasikiewicz/plekt` |",
-          2
-        ],
-        [
-          "For the stable v2.2.0 update, use `plembfin/plekt:2.2.0` or",
-          1
-        ],
-        [
-          "For example, an existing service named `plembfin` can keep that name:",
-          1
-        ],
-        [
-          "plembfin:",
-          1
-        ],
-        [
-          "docker compose pull plembfin",
-          1
-        ],
-        [
-          "docker compose up -d plembfin",
-          1
-        ],
-        [
-          "docker compose logs --tail=100 plembfin",
-          1
-        ],
-        [
-          "Replace `plembfin` in these commands with your actual Compose service name. Check the logs",
-          1
-        ],
-        [
-          "After backing up and stopping the old instance, copy `%ProgramData%\\Plembfin` to a separate",
-          1
-        ],
-        [
-          "the `Plekt` service, and moves `%ProgramData%\\Plembfin` to `%ProgramData%\\Plekt`. It also",
-          1
-        ],
-        [
-          "`X-Plembfin-Webhook-Secret` header remain accepted.",
-          1
-        ],
-        [
-          "## Switching from the Plembfin Docker image",
-          1
-        ],
-        [
-          "The Plembfin Docker image is being retired. If Plekt showed you a notice about it, this is how",
-          1
-        ],
-        [
-          "Keep the tag you use today. Use `plembfin/plekt:latest` or `ghcr.io/lasikiewicz/plekt:latest`",
-          1
-        ]
-      ]
-    },
-    "website/src/data/app-surface.json": {
-      "reason": "compatibility",
-      "lines": [
-        [
-          "\"id\": \"upgrading-from-plembfin\",",
-          1
-        ],
-        [
-          "\"label\": \"Upgrading from Plembfin to Plekt\",",
-          1
-        ],
-        [
-          "\"docSlug\": \"upgrading-from-plembfin\",",
-          1
-        ],
-        [
-          "{\"id\": \"install-unraid\", \"label\": \"Install on Unraid\", \"docSlug\": \"install-unraid\", \"sourcePaths\": [\"templates/plekt.xml\",\"templates/plembfin.xml\",\"README.md\",\"server/src/utils/backupDestinations/folder.js\"]},",
-          1
-        ]
-      ]
-    },
-    "server/src/utils/recentWatchImport.js": {
-      "reason": "internal",
-      "lines": [
-        [
-          "// does not prove another viewing occurred. A canonical Plembfin playstate can",
-          1
-        ],
-        [
-          "// can repeat the old played flag after Plembfin has cleared it.",
-          1
-        ],
-        [
-          "// What a Plex/Emby/Jellyfin library-history row does, given Plembfin's own",
-          1
-        ],
-        [
-          "// state. A review is never queued for an item Plembfin already has watched:",
-          1
-        ],
-        [
-          "// flag, not evidence of another viewing. Plembfin may deliberately keep",
-          1
-        ],
-        [
-          "// Marking an item played on Plex bumps its lastViewedAt, so plembfin's own",
-          1
-        ]
-      ]
-    },
-    "test/plexProgressNewerView.test.js": {
-      "reason": "internal",
-      "lines": [
-        [
-          "makeTempDataDir(\"plembfin-plex-progress-newer-view-test-\");",
-          1
-        ]
-      ]
-    },
-    "test/splitEpisodeRepair.test.js": {
-      "reason": "internal",
-      "lines": [
-        [
-          "const dataDir = makeTempDataDir(\"plembfin-split-episode-repair-\");",
-          1
-        ]
-      ]
-    },
-    "website/src/content/docs/install-docker-compose.mdx": {
-      "reason": "compatibility",
-      "lines": [
-        [
-          "    image: plembfin/plekt:latest",
-          1
-        ],
-        [
-          "Stable release images are available as `plembfin/plekt:latest` on Docker Hub and as",
-          1
-        ],
-        [
-          "version, such as `plembfin/plekt:2.0.0`. Alpha and develop images are published on GHCR",
-          1
-        ],
-        [
-          "only. Installs that still use the old `plembfin/plembfin` or `ghcr.io/lasikiewicz/plembfin`",
-          1
-        ],
-        [
-          "[Upgrading from Plembfin to Plekt](/docs/upgrading-from-plembfin/) for the safe update procedure.",
-          1
-        ],
-        [
-          "Never open the database file (`plekt.db`, or `plembfin.db` on an install that predates the",
-          1
-        ],
-        [
-          "Registry and as `plembfin/plekt:latest` on Docker Hub. You can pin a stable version, such as",
-          1
-        ],
-        [
-          "`ghcr.io/lasikiewicz/plekt:2.4.0` or `plembfin/plekt:2.4.0`. Alpha and develop images are published on GHCR",
-          1
-        ]
-      ]
-    },
-    "website/src/content/docs/install-windows.mdx": {
-      "reason": "compatibility",
-      "lines": [
-        [
-          "`%ProgramData%\\Plekt`, separate from any source checkout. An existing Plembfin service and",
-          1
-        ]
-      ]
-    },
-    "server/src/utils/forceSyncRun.js": {
-      "reason": "internal",
-      "lines": [
-        [
-          "// 2. Fetch Plembfin watchHistory to resolve conflicts",
-          1
-        ],
-        [
-          "// 5. Plembfin history is the canonical set of items to consider. Remote-only",
-          1
-        ],
-        [
-          "// No local history row at all means Plembfin never recorded a decision for",
-          1
-        ],
-        [
-          "// The unwatched marker is already the canonical Plembfin decision. Do",
-          1
-        ]
-      ]
-    },
-    "packaging/legacy-image/Dockerfile": {
-      "reason": "compatibility",
-      "lines": [
-        [
-          "# Thin layer for the retiring Plembfin image names.",
-          1
-        ],
-        [
-          "# The Plembfin and Plekt images are the same build. The workflows publish the Plekt",
-          1
-        ],
-        [
-          "# (ghcr.io/lasikiewicz/plembfin, plembfin/plembfin). The only difference is the",
-          1
-        ],
-        [
-          "# It never changes how the app runs. See plan/retire-plembfin-image.md.",
-          1
-        ]
-      ]
-    },
-    "public/modules/legacy-image-banner.js": {
-      "reason": "compatibility",
-      "lines": [
-        [
-          "// Notice for installs still running the retiring Plembfin Docker image.",
-          1
-        ],
-        [
-          "// PLEKT_LEGACY_IMAGE=1 (the Plembfin tags). On the Plekt image, bare metal and",
-          1
-        ],
-        [
-          "element(\"p\", { textContent: \"Plekt was formerly Plembfin, and the Plembfin image will stop receiving updates. Switch to the Plekt image:\" }),",
-          1
-        ]
-      ]
-    },
-    "server/src/routes/legacyImage.js": {
-      "reason": "compatibility",
-      "lines": [
-        [
-          "// Tells the signed-in admin whether this install runs the retiring Plembfin image.",
-          1
-        ]
-      ]
-    },
-    "server/src/utils/legacyImage.js": {
-      "reason": "compatibility",
-      "lines": [
-        [
-          "// The Plekt and Plembfin Docker images are the same build. The legacy tags are",
-          1
-        ],
-        [
-          "newImages: [\"ghcr.io/lasikiewicz/plekt\", \"plembfin/plekt\"],",
-          1
-        ],
-        [
-          "// address does not resolve (the README \"Formerly Plembfin\" section covers the same swap).",
-          1
-        ],
-        [
-          "switchUrl: \"https://plekt.net/docs/upgrading-from-plembfin/#switching-from-the-plembfin-docker-image\",",
-          1
-        ]
-      ]
-    },
-    "test/installCheck.test.js": {
-      "reason": "compatibility",
-      "lines": [
-        [
-          "assert.equal(installCheckUrl({ PLEMBFIN_INSTALL_CHECK_URL: \"off\" }), \"\");",
-          1
-        ]
-      ]
-    },
     "workers/install-check/wrangler.toml": {
       "reason": "website",
       "lines": [
         [
           "# plembfin-website Pages project or its Functions. Deploy steps and the read",
-          1
-        ]
-      ]
-    },
-    "test/legacyImage.test.js": {
-      "reason": "compatibility",
-      "lines": [
-        [
-          "assert.deepEqual(notice.newImages, [\"ghcr.io/lasikiewicz/plekt\", \"plembfin/plekt\"]);",
-          1
-        ]
-      ]
-    },
-    "test/legacyImageBanner.test.js": {
-      "reason": "compatibility",
-      "lines": [
-        [
-          "newImages: [\"ghcr.io/lasikiewicz/plekt\", \"plembfin/plekt\"],",
-          1
-        ],
-        [
-          "switchUrl: \"https://plekt.net/docs/upgrading-from-plembfin/#switching-from-the-plembfin-docker-image\",",
-          1
-        ],
-        [
-          "assert.match(banner.text, /plembfin\\/plekt \\(Docker Hub\\)/);",
-          1
-        ]
-      ]
-    },
-    "website/src/data/release-review.json": {
-      "reason": "website",
-      "lines": [
-        [
-          "\"upgrading-from-plembfin\": \"Reviewed 9cc5165: notice placement and a startup log line changed, but the image-switch and data-preservation steps did not.\"",
-          1
-        ],
-        [
-          "\"upgrading-from-plembfin\": \"Reviewed against v2.7.0: the image names, support date, data paths and rollback steps did not change.\"",
-          1
-        ]
-      ]
-    },
-    "test/backupDestinations.test.js": {
-      "reason": "compatibility",
-      "lines": [
-        [
-          "test(\"migrateLegacyFullBackupsDir renames backups/plembfin to backups/plekt when target is absent\", (t) => {",
-          1
-        ],
-        [
-          "const legacy = path.join(root, \"plembfin\");",
-          2
-        ],
-        [
-          "fs.writeFileSync(path.join(legacy, \"plembfin-backup-20260101T000000Z.encrypted.json\"), \"{\\\"ok\\\":1}\");",
-          1
-        ],
-        [
-          "assert.equal(fs.readFileSync(path.join(current, \"plembfin-backup-20260101T000000Z.encrypted.json\"), \"utf8\"), \"{\\\"ok\\\":1}\");",
-          1
-        ]
-      ]
-    },
-    "public/modules/backup-destinations.js": {
-      "reason": "compatibility",
-      "lines": [
-        [
-          "? await postBackupEndpoint(\"/api/plembfin-backups\", {",
-          1
-        ]
-      ]
-    },
-    "website/src/content/docs/collect-logs-and-test-builds.mdx": {
-      "reason": "compatibility",
-      "lines": [
-        [
-          "| `ghcr.io/lasikiewicz/plekt:latest` | GHCR (also `plembfin/plekt:latest` on Docker Hub) | Tested stable releases (recommended). |",
-          1
-        ],
-        [
-          "cannot restore, and pre-rename Plembfin builds cannot restore `plekt-*` backups. Keeping a",
-          1
-        ]
-      ]
-    },
-    "website/src/content/docs/faq-and-limits.mdx": {
-      "reason": "compatibility",
-      "lines": [
-        [
-          "- Never open `plekt.db` or `plembfin.db` from the host while the container is running.",
-          1
-        ]
-      ]
-    },
-    "website/src/content/docs/install-unraid.mdx": {
-      "reason": "compatibility",
-      "lines": [
-        [
-          "- templates/plembfin.xml",
-          1
-        ],
-        [
-          "(`ghcr.io/lasikiewicz/plekt:latest`), not the legacy Plembfin template.",
-          1
-        ],
-        [
-          "## Update an existing Plembfin container on Unraid",
-          1
-        ],
-        [
-          "Plembfin image to Plekt:",
-          1
-        ],
-        [
-          "2. Edit your existing Unraid container and change **Repository** to `ghcr.io/lasikiewicz/plekt:latest` (or `plembfin/plekt:latest`).",
-          1
-        ],
-        [
-          "3. Keep your existing `/data` appdata path, existing port mapping (keep `5056:5056` if `PORT=5056` is set, or `5056:5055` without `PORT`), and existing `plembfin.db` (do not rename it).",
-          1
-        ],
-        [
-          "Legacy `plembfin` images remain updated until at least **11 April 2027**. For full migration and",
-          1
-        ],
-        [
-          "port-change details, see [Upgrading from Plembfin to Plekt](/docs/upgrading-from-plembfin/) and",
-          1
-        ]
-      ]
-    },
-    "website/src/content/docs/up-next-and-activity-logs.mdx": {
-      "reason": "compatibility",
-      "lines": [
-        [
-          "Plekt updates each app's native rail directly. It does **not** create a `Plembfin Up Next`",
-          1
-        ]
-      ]
-    },
-    "public/modules/full-sync-wizard.js": {
-      "reason": "compatibility",
-      "lines": [
-        [
-          "const response = await fetch(\"/api/plembfin-backups\", { method: \"POST\", headers: buildAuthHeaders(state.token), body: JSON.stringify({ action: \"create\" }) });",
-          1
-        ],
-        [
-          "document.addEventListener(\"plembfin:config-changed\", () => { ui.scope = null; render(); });",
-          1
-        ]
-      ]
-    },
-    "styles/030-show-and-library.css": {
-      "reason": "internal",
-      "lines": [
-        [
-          ".source-plembfin {",
-          1
-        ],
-        [
-          ".source-meter .source-plembfin,",
-          1
-        ],
-        [
-          ".timeline-event.source-plembfin::before {",
-          1
-        ]
-      ]
-    },
-    "styles/040-statistics.css": {
-      "reason": "internal",
-      "lines": [
-        [
-          "#plembfinRestoreForm {",
-          1
-        ],
-        [
-          "#plembfinRestoreForm .backup-settings-left {",
-          1
-        ],
-        [
-          "#plembfinRestoreForm .backup-passphrase-label {",
-          1
-        ],
-        [
-          "#plembfinRestoreForm .backup-settings-right {",
-          1
-        ]
-      ]
-    },
-    "styles/260-modern-dark.css": {
-      "reason": "internal",
-      "lines": [
-        [
-          "html:root .source-plembfin,",
-          1
-        ],
-        [
-          "html:root .media-app-link--plembfin {",
-          1
-        ]
-      ]
-    },
-    "server/src/migrationsThrough29.js": {
-      "reason": "internal",
-      "lines": [
-        [
-          "managed_by_plembfin INTEGER NOT NULL DEFAULT 0 CHECK (managed_by_plembfin IN (0, 1)),",
-          1
-        ]
-      ]
-    },
-    "server/src/migrationsFrom64.js": {
-      "reason": "internal",
-      "lines": [
-        [
-          "origin TEXT NOT NULL CHECK (origin IN ('plembfin', 'provider')),",
-          1
-        ]
-      ]
-    },
-    "server/src/utils/syncHistoryRepository.js": {
-      "reason": "internal",
-      "lines": [
-        [
-          "WHEN LOWER(COALESCE(source, '')) LIKE 'manual%' OR LOWER(COALESCE(source, '')) LIKE 'force_sync%' OR LOWER(COALESCE(source, '')) LIKE 'plembfin%' THEN 'plembfin '",
-          1
-        ]
-      ]
-    },
-    "server/src/routes/syncActivity.js": {
-      "reason": "internal",
-      "lines": [
-        [
-          "const sourceLabel = source.startsWith(\"manual\") || source.startsWith(\"force_sync\") || source.startsWith(\"plembfin\") ? \"Plekt\" : source;",
-          1
-        ]
-      ]
-    },
-    "styles/240-mobile-controls.css": {
-      "reason": "compatibility",
-      "lines": [
-        [
-          ".changelog-plembfin-warning {",
-          1
-        ],
-        [
-          ".changelog-plembfin-warning code {",
-          1
-        ]
-      ]
-    },
-    "server/src/utils/managedProfilePause.js": {
-      "reason": "internal",
-      "lines": [
-        [
-          "/^(?:import|backup\\/import|plembfin-backups\\/restore|setup\\/import|setup\\/restart|setup\\/initial-sync\\/.*)$/,",
-          1
-        ]
-      ]
-    },
-    "test/companionHttp.test.js": {
-      "reason": "compatibility",
-      "lines": [
-        [
-          "for (const cookie of [{}, { cookie: \"plembfin_session=x\" }]) {",
-          1
-        ]
-      ]
-    },
-    "test/managedProfileMove.test.js": {
-      "reason": "internal",
-      "lines": [
-        [
-          "for (const path of [\"force-sync\", \"import\", \"tautulli/import\", \"sync-wizard/run\", \"plembfin-backups/restore\", \"server-initial-sync\"]) assert.equal(pause.isRefusedWhilePaused(path, \"POST\"), true, path);",
           1
         ]
       ]

@@ -3,7 +3,7 @@ title: Sync
 description: Tune synchronization, run controlled repair tools, and review delivery history.
 category: Settings
 order: 5.6
-sourceVersion: "2.7.1"
+sourceVersion: "2.8.0"
 sourcePaths:
   - public/index.html
   - public/modules/settings-shell.js
@@ -47,12 +47,12 @@ For delivery issues and Cross-Platform Match Issues, open [Sync Activity](/docs/
 <ScreenshotFigure
   darkSrc="/assets/app-captures/settings-sync-tuning-dark.png"
   lightSrc="/assets/app-captures/settings-sync-tuning-light.png"
-  alt="Plekt Sync Tuning settings showing watched-flag policy, playback thresholds, sync timing, and Up Next provider sync"
-  caption="Sync Tuning combines watched-flag policy, playback thresholds, sync timing, and the Up Next provider-sync toggle."
+  alt="Plekt Sync Rules settings showing how app-marked watches are dated and the watched threshold"
+  caption="Sync Rules sets how watches are dated and when playback counts."
 />
 
-Tune the rules that decide when a playback event counts as watched, how manual marks are handled, how
-Up Next is ordered and mirrored, and how resume progress is kept:
+The box is called **Sync Rules** in the app. It decides when playback counts as watched, how manual
+marks are handled and how resume progress is kept. Save changes with **Save Sync Rules**:
 
 - **When you manually mark an item as watched in Plex / Emby / Jellyfin** sets how manual watched flags
   without a reliable play duration are handled: `Require review` (default), `Mark as watched now`,
@@ -63,8 +63,9 @@ Up Next is ordered and mirrored, and how resume progress is kept:
 - **Outbound Request Timeout (sec)** controls how long Plekt waits for a media-server response.
 - **Watch Audit Retention (days)** sets how long diagnostic watch-audit events are retained (default 90
   days; set `0` to retain diagnostic audit events forever; watch history is never deleted).
-- **Up Next controls**: configure **Sync Up Next to media apps**, **Up Next order**, **Part watched first**, and
-  **Custom order for new cards**.
+
+Up Next settings are in their own box under **What Syncs**, with **Save Up Next**: **Sync Up Next to media
+apps**, **Up Next order**, **Part watched first** and **Custom order for new cards**.
 
 **Fast Local-Network Sync**, **Sync historical watched items to Plex**, and the Continue Watching and Next Up
 mirror options are set for each server under **This server** in
@@ -108,7 +109,7 @@ The dashboard's Now Playing and Up Next options cog changes this same saved togg
 
 ## Manual Watch review
 
-Select **Require review** in Sync Tuning when a media server reports **Mark Played** without a reliable
+Select **Require review** in Sync Rules when a media server reports **Mark Played** without a reliable
 completion time. The sidebar then shows **Manual Watch review** while decisions are pending.
 
 Provider-side watched flags are held there, even when the local item is currently unwatched, until you
@@ -170,20 +171,30 @@ The same watchlist toggle appears as **Sync Watchlist with Plekt** on the Plex c
 <ScreenshotFigure
   darkSrc="/assets/app-captures/settings-sync-tools-dark.png"
   lightSrc="/assets/app-captures/settings-sync-tools-light.png"
-  alt="Plekt Sync Tools settings showing repair, source-of-truth, and import controls"
-  caption="Sync Tools separates recent repair, local push, and additive import directions."
+  alt="Plekt Sync Tools settings showing the tools that move watch history"
+  caption="Sync Tools moves watch history between Plekt and your servers."
 />
+
+New plays sync automatically. Use these tools to move history or to look into a difference.
 
 <DocsCallout tone="warning">
 
-Use these actions deliberately, and keep a current backup before library-wide operations.
+Keep a current backup before library-wide operations.
 
 </DocsCallout>
 
-### Repair Recent Items
+### Send watched to servers
 
-Checks recent watched items for missing or incomplete local records and repairs data that can be resolved
-safely.
+Checks every connected Plex, Emby, Jellyfin and Silo server and shows how many watched titles each is
+missing. Send them to one server or to all. Switch off a server to leave it out.
+
+It never marks anything unwatched, and it leaves out resume positions and uncertain matches. A title
+you are part way through on a server is not marked there, so you keep your place.
+
+### Get watched from servers
+
+Checks recent activity on the servers you leave switched on and records anything Plekt missed. A server
+switched off is not read, but still receives plays found on the others.
 
 ### Full Sync
 
@@ -203,33 +214,16 @@ under **Sync tools → Full Sync**. It has six steps:
 
 Decisions are made on Pull in and Review, so Push out has nothing new to decide. A completed run can be
 reopened at Review to resolve remaining issues, and earlier decisions are kept. Episodes in an active
-[show rewatch](/docs/rewatch-tracking/#rewatch-a-show) are skipped and counted. Active runs survive
+[show rewatch](/docs/rewatch-tracking/#rewatch-a-show) are skipped and counted. A title you left out of the
+[initial sync](/docs/onboarding/#follow-the-initial-sync) is sent only when you tick it. Active runs survive
 restarts and can be resumed from the left menu.
 
 Trakt and Simkl are not written by Full Sync in this release.
 
-### Legacy Force Sync
-
-The **Legacy Force Sync** card runs a deliberate library-wide sync with live progress. Its two actions are
-**Set Plekt as Source of Truth** and **Import Watched Status**, described below. Stop or reset cancels a run,
-or clears a stale lock after a restart.
-
-### Set Plekt as Source of Truth
-
-Pushes the local canonical watched state and resume positions to one selected server or all connected
-destinations. Review the preview before confirming, because this can overwrite remote state.
-
-### Import Watched Status
-
-Pulls watched state from one selected server or all connected destinations into Plekt. It does not send
-changes out or remove remote state.
-
-For a show using a non-Aired [episode order](/docs/tv-shows/media-page/#episode-order), Plekt verifies
-episode identity before saving, so differently ordered media-server episodes remain distinct.
-
 ### Advanced merge or overwrite
 
-Combines histories or replaces watched states in Plekt or on one server.
+Combines histories or replaces watched states in Plekt or on one server. Setting Plekt as the source also
+sends its resume positions to that server.
 
 <DocsCallout tone="warning">
 
@@ -237,6 +231,10 @@ Replacing watched states can mark existing watches as unwatched. Check your back
 you confirm.
 
 </DocsCallout>
+
+To add missing plays to Trakt, use **Compare with Plekt** on the Trakt card in
+[Connections](/docs/settings/connections/#trakt), then **Only send to Trakt**. To replay one title, use
+[Force Sync](/docs/sync-tools/#force-sync) on its page.
 
 ## Sync history
 

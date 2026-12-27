@@ -1,11 +1,11 @@
-import { buildAuthHeaders } from "./auth.js?v=2.7.1.3.0";
-import { state, elements } from "./state.js?v=2.7.1.3.0";
-import { escapeHtml, escapeAttribute, slug, tvShowTmdbHref, tvShowTvdbHref } from "./utils.js?v=2.7.1.3.0";
-import { renderMediaCard } from "./media-card.js?v=2.7.1.3.0";
-import { hydratePosters, posterOverflowMenu, proxiedArtworkUrl } from "./images.js?v=2.7.1.3.0";
-import { droppedTitleActionHtml } from "./dropped-titles.js?v=2.7.1.3.0";
-import { closePosterOverflowMenu } from "./poster-menu.js?v=2.7.1.3.0";
-import { loadRouteModule } from "./route-modules.js?v=2.7.1.3.0";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.0";
+import { state, elements } from "./state.js?v=2.8.0.0.0";
+import { escapeHtml, escapeAttribute, slug, tvShowTmdbHref, tvShowTvdbHref } from "./utils.js?v=2.8.0.0.0";
+import { renderMediaCard } from "./media-card.js?v=2.8.0.0.0";
+import { hydratePosters, posterOverflowMenu, proxiedArtworkUrl } from "./images.js?v=2.8.0.0.0";
+import { droppedTitleActionHtml } from "./dropped-titles.js?v=2.8.0.0.0";
+import { closePosterOverflowMenu } from "./poster-menu.js?v=2.8.0.0.0";
+import { loadRouteModule } from "./route-modules.js?v=2.8.0.0.0";
 
 // A separate panel includes dropped titles with no watch history. Filtering the
 // paginated history/library rows would silently omit those titles.
@@ -14,7 +14,7 @@ let revision = 0;
 
 export async function fetchDroppedTitles() {
   const response = await fetch("/api/dropped-titles", { headers: buildAuthHeaders(state.token) });
-  const body = await response.json();
+  const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(body.error || "Could not load dropped titles");
   if (!Array.isArray(body.items)) throw new Error("Dropped title response was incomplete");
   return body.items;

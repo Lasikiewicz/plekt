@@ -29,6 +29,7 @@ const episodeMatch = (...episodes) => ({ mediaType: "episode", tmdbId: SHOW.tmdb
 
 export const outages = { runtimes: false };
 export const jobOptions = {
+  metadataAnswers: async () => !outages.runtimes,
   getRuntimeDetails: async ({ mediaType, tmdbId }) => {
     if (outages.runtimes) throw Object.assign(new Error("TMDB request failed with 503"), { status: 503 });
     if (mediaType === "tv") return { id: Number(tmdbId), external_ids: { imdb_id: "tt900", tvdb_id: 9000 } };
@@ -54,6 +55,8 @@ export function browser({ service = "netflix", profileId = "P1", mode = "finishe
     },
     finish() { firstSync("finish", Date.now(), importId); importId = ""; },
     restart() { importId = firstSync("start", Date.now(), "", true).importId; },
+    /** The user gave this browser a new token. What it remembers of the import stays. */
+    reconnect() { token.id = createCompanionToken("Chrome again").browser.id; },
   };
 }
 

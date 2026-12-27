@@ -27,6 +27,8 @@ test("dropped views use authenticated API data and expose a failed load instead 
     assert.equal((await fetchDroppedTitles())[0].title, "Unwatched movie");
     globalThis.fetch = async () => ({ ok: false, json: async () => ({ error: "Sign in again" }) });
     await assert.rejects(fetchDroppedTitles(), /Sign in again/);
+    globalThis.fetch = async () => ({ ok: false, json: async () => JSON.parse("Too many requests") });
+    await assert.rejects(fetchDroppedTitles(), /^Error: Could not load dropped titles$/);
     globalThis.fetch = async () => ({ ok: true, json: async () => ({}) });
     await assert.rejects(fetchDroppedTitles(), /incomplete/);
   } finally {
@@ -71,4 +73,14 @@ test("hidden Dropped panel is removed from layout", async () => {
   const rule = css.match(/([^{}]*#explorerDroppedPanel\[hidden\][^{}]*)\{([^}]*)\}/);
   assert.ok(rule, "missing #explorerDroppedPanel[hidden] rule");
   assert.match(rule[2], /display:\s*none/);
+});
+
+test("a short poster list keeps normal poster sizes instead of stretching to fill the row", async () => {
+  const { readFile } = await import("node:fs/promises");
+  for (const file of ["030-show-and-library.css", "250-action-bars-and-cards.css"]) {
+    const css = await readFile(new URL(`../styles/${file}`, import.meta.url), "utf8");
+    const rules = css.match(/[^{}]*\.movie-grid[^{}]*\{[^}]*grid-template-columns: repeat\([^}]*\}/g) || [];
+    assert.ok(rules.length, file);
+    for (const rule of rules) assert.doesNotMatch(rule, /auto-fit/, file);
+  }
 });

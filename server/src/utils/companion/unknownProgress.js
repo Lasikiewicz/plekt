@@ -2,32 +2,42 @@ import { db } from "../../db.js";
 import { yieldToEventLoop } from "../eventLoop.js";
 import { createPerUserState } from "../perUserState.js";
 import { getTmdbTitle } from "../tmdbGateway.js";
-import { isProviderOutage } from "./errors.js";
+import { noteCompanionJob } from "./history.js";
+import { importKey, readyImports } from "./importState.js";
+import { metadataIsAway } from "./outage.js";
 import { companionRestoreActive } from "./restoreGate.js";
 import { createRuntimeLookup } from "./runtimes.js";
 import { importedMatchIsWatched } from "./titleRows.js";
 
 // A first sync brings many old titles the service no longer has any progress for
 // (docs/companion.md, "Unknown progress"). This settles the ones Plekt can answer, once
-// nothing else is left for the job. The rest stay on the review page as one question.
+// nothing else is left for the job or for one import. The rest stay on the review page as one question.
 const MINUTE = 60_000;
 export const NEXT_EPISODE_MS = { least: 15 * MINUTE, most: 30 * 24 * 60 * MINUTE };
 const CHUNK_MS = 5_000;
+const NOTE_MS = 2_000;
 // How long the profile stayed with an episode before anything else was started, as a share of its runtime.
 const STAYED = { least: 0.9, most: 1.3 };
 
 const WAITING = `status = 'needs_review' AND reasons = '["progress"]' AND sync_class = 'first_sync' AND match_json IS NOT NULL`;
-const selectWaiting = db.prepare(`SELECT id FROM companion_observations WHERE ${WAITING} AND id > ? ORDER BY id`);
+const anyWaiting = db.prepare(`SELECT 1 FROM companion_observations WHERE ${WAITING} LIMIT 1`);
+const selectWaiting = db.prepare(`SELECT id FROM companion_observations WHERE ${WAITING} AND id > ? AND id <= ? ORDER BY id`);
+const countWaiting = db.prepare(`SELECT COUNT(*) FROM companion_observations WHERE ${WAITING} AND service = @service AND profile_id = @profile_id AND id > @after`).pluck();
 const selectRow = db.prepare(`SELECT * FROM companion_observations WHERE id = ? AND ${WAITING}`);
 const selectEpisodes = db.prepare(`SELECT service, profile_id, watched_at, match_json FROM companion_observations
   WHERE kind = 'episode' AND match_json IS NOT NULL AND status <> 'dismissed'`);
 // Changes when an item arrives or gets a match, which is all that can give a new answer.
 const readMark = db.prepare("SELECT COUNT(match_json) || ':' || COALESCE(MAX(id), 0) AS mark FROM companion_observations").pluck();
+const lastId = db.prepare("SELECT COALESCE(MAX(id), 0) FROM companion_observations").pluck();
+// The same for one import. Only its own items hold up its end.
+const selectMarks = db.prepare("SELECT service, profile_id, COUNT(match_json) || ':' || MAX(id) AS mark FROM companion_observations GROUP BY service, profile_id");
+const readImportMark = db.prepare("SELECT COUNT(match_json) || ':' || MAX(id) FROM companion_observations WHERE service = @service AND profile_id = @profile_id").pluck();
 const selectNextStart = db.prepare("SELECT MIN(watched_at) FROM companion_observations WHERE service = @service AND profile_id = @profileId AND watched_at > @at").pluck();
 const settle = db.prepare(`UPDATE companion_observations SET status = @status, reasons = @reasons, match_attempts = 0, retry_at = NULL,
   revision = revision + 1, updated_at = @now WHERE id = @id`);
 
-const progress = createPerUserState(() => ({ mark: "", checking: "", after: 0 }));
+// `pass` is one look at every waiting item, in the order they arrived. `mark` and `marks` belong to the last one that got to its end.
+const progress = createPerUserState(() => ({ mark: "", marks: new Map(), pass: null }));
 
 const showKey = (row, match) => `${row.service}|${row.profile_id}|${match.tmdbId}`;
 const follows = (last, first) => (first.season === last.season ? first.episode === last.episode + 1 : first.season === last.season + 1 && first.episode === 1);
@@ -100,33 +110,75 @@ async function proves(id, shows, runtimesOf) {
 }
 
 export function unknownProgressDue() {
-  return readMark.get() !== progress().mark && Boolean(selectWaiting.get(0));
+  return readMark.get() !== progress().mark && Boolean(anyWaiting.get());
 }
 
-export async function runUnknownProgressChunk({ isCancelled = async () => false, clock = Date.now, settleBudgetMs = CHUNK_MS, ...metadata } = {}) {
+const waitingAfter = ({ service, profile_id }, after) => countWaiting.get({ service, profile_id, after });
+const importMark = ({ service, profile_id }) => readImportMark.get({ service, profile_id });
+
+/** How many of an import's items this check is for. */
+export const unknownProgressWaiting = (row) => waitingAfter(row, 0);
+
+/** True when every waiting item of this import was looked at after its last one arrived. */
+export const unknownProgressChecked = (row) => !waitingAfter(row, 0) || progress().marks.get(importKey(row)) === importMark(row);
+
+/**
+ * The look that is going on, or a new one. Items that arrive meanwhile wait for the next, so another import that
+ * is still being read cannot keep this one from its end. Only a ready import with something new begins again.
+ */
+function currentPass(state, ready) {
+  if (state.pass && ready.every((row) => state.pass.marks.get(importKey(row)) === importMark(row))) return state.pass;
+  state.pass = { mark: readMark.get(), marks: new Map(selectMarks.all().map((row) => [importKey(row), row.mark])), after: 0, last: lastId.get(), totals: new Map() };
+  return state.pass;
+}
+
+/** What the review page says about this step. An import is known by its import id, so a new one starts at nothing. */
+function notePass(pass, ready, at) {
+  if (!ready.length) return;
+  noteCompanionJob({ checks: Object.fromEntries(ready.map((row) => {
+    const left = waitingAfter(row, pass.after);
+    if (!pass.totals.has(row.import_id)) pass.totals.set(row.import_id, left);
+    return [row.import_id, { total: pass.totals.get(row.import_id), left, at }];
+  })) });
+}
+
+export async function runUnknownProgressChunk({ isCancelled = async () => false, clock = Date.now, settleBudgetMs = CHUNK_MS, metadataAnswers, ...metadata } = {}) {
   const result = { known: 0, finished: 0, more: false };
   const stopped = async () => companionRestoreActive() || await isCancelled();
-  if (!unknownProgressDue() || await stopped()) return result;
+  const ready = readyImports();
+  if (!(unknownProgressDue() || !ready.every(unknownProgressChecked)) || await stopped()) return result;
   const state = progress();
-  const mark = readMark.get();
-  if (state.checking !== mark) Object.assign(state, { checking: mark, after: 0 });
+  const pass = currentPass(state, ready);
   const shows = playsByShow();
   const runtimesOf = createRuntimeLookup({ getDetails: getTmdbTitle, ...metadata });
   let reachable = true;
   const startedAt = clock();
-  for (const { id } of selectWaiting.all(state.after)) {
+  let notedAt = startedAt;
+  notePass(pass, ready, startedAt);
+  for (const { id } of selectWaiting.all(pass.after, pass.last)) {
     if (await stopped()) return result;
-    if (clock() - startedAt > settleBudgetMs) return { ...result, more: true };
-    let outcome = settleOne.immediate(id, shows, clock());
-    if (!outcome && reachable) {
-      // Without the metadata service the rest simply keeps waiting, until the next item arrives.
-      const proven = await proves(id, shows, runtimesOf).catch((error) => { if (!isProviderOutage(error)) throw error; reachable = false; return false; });
-      if (proven) outcome = settleOne.immediate(id, shows, clock(), true);
+    if (clock() - startedAt > settleBudgetMs) {
+      notePass(pass, ready, clock());
+      return { ...result, more: true };
+    }
+    let outcome = "";
+    try {
+      outcome = settleOne.immediate(id, shows, clock());
+      if (!outcome && reachable && await proves(id, shows, runtimesOf)) outcome = settleOne.immediate(id, shows, clock(), true);
+    } catch (error) {
+      // Without the metadata service the rest simply keeps waiting for the user. One item it cannot answer for never stops the others.
+      if (await metadataIsAway(error, metadataAnswers)) reachable = false;
+      else console.error("Plekt Companion could not check how far an item was watched", error);
     }
     if (outcome) result[outcome] += 1;
-    state.after = id;
+    pass.after = id;
+    if (clock() - notedAt >= NOTE_MS) {
+      notedAt = clock();
+      notePass(pass, ready, notedAt);
+    }
     await yieldToEventLoop();
   }
-  Object.assign(state, { mark, after: 0 });
+  Object.assign(state, { mark: pass.mark, marks: pass.marks, pass: null });
+  notePass(pass, ready, clock());
   return result;
 }

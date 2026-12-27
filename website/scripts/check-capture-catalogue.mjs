@@ -64,7 +64,7 @@ for (const [id, entry] of Object.entries(images)) {
   if (!entry.route?.startsWith("/")) failures.push(`image ${id} has no app route`);
   if (!entry.state) failures.push(`image ${id} has no state`);
   if (!FRAMING.has(entry.framing?.type)) failures.push(`image ${id} has unknown framing ${entry.framing?.type}`);
-  if (entry.framing?.type === "crop" && !cropSources[entry.framing.source]) {
+  if (entry.framing?.type === "crop" && !cropSources[entry.framing.source] && !images[entry.framing.source]) {
     failures.push(`image ${id} crops from unknown source ${entry.framing.source}`);
   }
   if (entry.live && !catalogue.live?.[entry.live]) failures.push(`image ${id} has unknown live state ${entry.live}`);

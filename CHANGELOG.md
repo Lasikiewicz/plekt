@@ -4,6 +4,219 @@ Release history for Plekt. This file covers published releases on `main` only -
 for the current pre-release build on `alpha` or `develop`, open **Settings → About**
 in a running instance, which lists that channel's build history separately.
 
+## v2.8.0 - 27 December 2026
+
+Plekt has a redesigned website with better documentation. You can now import your Netflix and Prime Video history, move a Plex managed profile to its own account, and choose which servers sync.
+
+### Redesigned website and better documentation
+
+The website has a new design, and every guide was checked against this version. There are new guides for Plekt Companion and for moving a Plex managed profile.
+
+### Netflix and Prime Video history
+
+The Plekt Companion browser extension imports your watches with their original dates. Anything Plekt is unsure about waits for you on the Companion Review page.
+
+### Move a Plex managed profile
+
+Give a managed profile its own account and keep its play dates, rewatches and resume positions. You see a preview before anything moves.
+
+### Choose which servers sync
+
+Send watched to servers and Get watched from servers each have a switch for every server. You see what is missing before you send anything.
+
+### Check my library
+
+One button looks for suspicious or duplicate watches, missing episode names and split shows. It lists what it finds so you can decide.
+
+### Faster on large libraries
+
+Pages keep working while Plekt rebuilds, restores or marks a whole season on a very large watch history.
+
+### Easier setup and first sync
+
+Plekt checks each connection before it saves it. You can also leave out titles that hold up the first sync.
+
+### Link a Silo profile
+
+Pick the person and click once. Plekt creates the key and selects the libraries they can see.
+
+### Also new
+
+- Sync and Tools settings are simpler, and rarely used options stay hidden until you ask for them.
+- On phones, you can sign out from the menu and move around Settings more easily.
+- Restoring a watch history backup never removes plays from Trakt.
+- Up Next puts earlier unwatched episodes ahead of a later season premiere.
+
+### Worth knowing
+
+Companion is a separate browser extension. Netflix and Amazon do not allow automated tools, so read its warning before you use it.
+
+### Full changelog
+
+#### Features
+
+##### Website and documentation
+
+- The Plekt website at plekt.net has a new design for desktop and phones, with a new Plugins page for the Emby and Jellyfin plugins and Plekt Companion
+- Every guide was checked against this version and many screenshots were taken again. New guides cover Plekt Companion and moving a Plex managed profile
+
+##### Netflix and Prime Video
+
+- Plekt Companion brings Netflix and Prime Video watches into Plekt with their original dates. Each user connects their own browsers under Settings, Connections, with links to the latest extension release and the installation guide, and can revoke a browser at any time. Signing out all Plekt sessions keeps Companion browsers connected
+- Companion matches films, episodes and combined episodes against TMDB, using Netflix title IDs, episode numbering, nearby episode names and what you watched next to settle more entries automatically. Prime Video clips are left out
+- Companion Review groups the entries that need an answer and shows the progress the service reported, Plekt's match and the episodes you have already watched. Netflix and Prime Video each have a tab for every type of question, with separate tabs for films and TV shows you started but may not have finished. Check a suggested match before confirming it, and see how many selected entries will be added or left out. The list opens once that service's import has finished
+- Companion avoids duplicates of plays already recorded from media servers, trackers or a Netflix CSV file. It adds only the missing episodes from combined entries, keeps confirmed rewatches as separate plays, and stops old imports bringing back titles you unwatched or deleted
+- Companion watches from the last 3 days also go to your media servers, Trakt and Simkl, and recent confirmed rewatches go to Trakt. First imports and older plays stay in Plekt, which backs up your watch history before adding the first one
+- Settings and Companion Review show each service's import stage, counts, last upload, result and the reason for any wait. Titles you may not have finished appear for review once the service finishes, and do not add to the number waiting
+
+##### Users and profiles
+
+- Move a Plex managed profile to its own account under Settings, Users. You preview the move, confirm the account and libraries, and get a summary that lists any titles it could not move
+- Profile moves keep original play dates and rewatches, skip plays already there, and preserve resume positions for supported Plex Home and shared accounts. Outgoing sync pauses during the move, an interrupted move can resume, and you can choose to mark approved titles on other media servers. The move itself sends nothing to Trakt or Simkl
+- Link a Silo profile to a user by picking the person and clicking once. Plekt creates and encrypts a key for their Silo account using your own Full access key, selects every library they can see, and deletes that key from Silo when you unlink or remove the user. You can still paste a key instead
+- Send a user's Plekt history to their servers from their card under Settings, Users, Options. It checks which watches each server is missing and only adds them; nothing is removed or re-dated, and it keeps running when the window is closed
+
+##### Sync and library tools
+
+- Send watched to servers replaces Add missing watches. One button checks every server and shows how many watches each is missing, then you send to one server or all of them. Switch off any server you want left out, follow progress in each row, stop it, or leave the page while it runs
+- Get watched from servers replaces Check for missed plays. Each server has its own on/off switch and its own result: how many plays were found, up to date, or what went wrong. A server switched off still receives plays found on the others
+- Check my library in Tools looks for suspicious watches, duplicate watches, missing episode names, titles stored under the wrong identity and split shows with one button. It lists only what it finds, names any check that could not run, and every fix asks first
+- Possible rewatches found by Check my library are listed with their dates and source, each with Remove and Keep this buttons. Kept watches are not listed again and no cleanup removes them; undo it with Restore for review
+
+##### Setup and connections
+
+- Media servers, Seerr, Tautulli, TMDB, OMDb and YouTube are checked before they are saved. If a check fails you can correct the details or choose Save anyway. Details that failed show as Not working, and a server that failed cannot be used in the first sync
+- Leave out titles a media server held during the first sync. The Initial sync page lists each one with its reason, and Leave these out and resume sync lets scheduled sync start again. A left-out title is not sent to that server unless you tick it in Full Sync or use Force Sync on it, and Hold sync again undoes the choice
+- Show advanced settings, off by default and remembered per browser, hides rarely used Settings items and says how many of them you have changed
+- Sign out from the phone navigation drawer, and move around Settings on phones with a back button and section switcher in the top bar
+
+#### Bug Fixes
+
+##### Netflix and Prime Video
+
+- Importing a Netflix CSV or a Plekt history file no longer marks a title watched again when the play is older than your unwatch
+- Choosing a wrong or empty file for the Netflix import now explains what is wrong with it
+
+##### Users and profiles
+
+- Users who are not Plekt admins can link a Silo profile or add their own Silo server, with watched, unwatched and resume syncing both ways
+
+##### Up Next and large libraries
+
+- Up Next puts earlier unwatched episodes ahead of a later season premiere, and suggests episode two once the premiere is watched. Resume cards are kept
+- Up Next drops an old suggestion when your connected libraries confirm the episode is missing
+- Pages and controls keep responding while Up Next and show progress rebuild on large libraries, instead of repeatedly freezing for a moment
+- Shows keep their episode totals and Fix Match season choice after a restore, and episodes watched during a rebuild stay counted
+- Marking or unmarking a whole season no longer freezes Plekt for many seconds on a very large watch history, which could drop the Plex, Jellyfin and Silo connections together
+- On very large histories, Up Next, Stats, the dashboard and TV Shows refresh in short steps and read only what changed, so Full Sync and other pages keep working, and a page opened right after a change includes it
+- Now Playing titles are readable on narrow phones, and Up Next no longer shows a part watched movie twice
+
+##### Sync and library tools
+
+- Sending watched marks to servers leaves part-watched titles alone
+- Tautulli can import films that share a title separately when their identities differ
+- Watched and unwatched marks made on Emby or Jellyfin while Plekt is reconnecting now arrive once it is back, finished plays keep the time they really ended, and Plekt no longer causes many of those reconnects itself
+- A title you mark watched by hand on Emby or Jellyfin stays in Manual Watch review until you decide, instead of sometimes being recorded as a real play by the next scheduled sync
+- Marking a title watched again on Plex, Emby or Jellyfin after unwatching it brings back its Manual Watch review, for films, episodes and whole seasons. Scans, imports and Plekt's own updates do not
+- Marking a Plex title unwatched, watched and unwatched again within a minute keeps the last change
+- Importing an older watch no longer removes that title from your Plex watchlist, and turning Plex watchlist sync off in setup stays off
+- Scheduled repair of unplayed items sends Plekt's watch date instead of showing the day of the repair
+- Playback saves, favourites and ratings in Jellyfin no longer remove watched marks, and late or repeated stop messages no longer undo a newer unwatch
+- Real marks and unmarks are no longer mistaken for Plekt's own updates, and missed watches and unwatches are retried on the right server when several are connected
+- A play that crosses midnight is recorded once, both episodes of a two-episode file are recorded, and same-title films no longer affect each other's watched state or resume position
+- Live sessions no longer end early or stay stuck in Now Playing when a server or Plex account check fails, and older resume positions no longer overwrite newer ones
+- A part watched play newer than a rewatch now reverts only the latest watch and keeps your earlier history
+- Unwatching a title in Silo is followed after you confirmed it in Manual Watch review, and Silo linking problems show their cause
+- Library cleanups no longer delete real rewatches. Only repeats an app marked as watched with no playback can be removed together, and the first watch of each title is always kept
+- The suspicious watch repair asks first and removes only the watches it listed, and the split show repair now finds shows on connected servers
+- One episode that cannot be safely matched no longer stops the whole Trakt or Simkl check, and watches that went missing from Trakt while checks were down for over a day stay watched
+- A newer unwatch in Plekt wins over an older Simkl watch, and a Simkl watch that waited over a day is added to Plekt only
+- Manual Watch review no longer lists items Plekt already has watched, and approving one that is already watched keeps its original date
+- The Move buttons on playlist cards are no longer cut off on smaller screens
+- A title's Info window no longer shows a long internal ID as the person who watched it
+- Movies and TV Shows keep posters at their normal size when only a few titles are listed, for example with Dropped only ticked
+- Dropped titles that cannot be loaded show a plain message instead of code
+
+##### Setup and connections
+
+- The first sync no longer marks a title watched on a server where you are part way through it, so your place is kept
+- Watches that a server import holds for review can be confirmed or dismissed during setup. Dismiss there only leaves the title out of Plekt and never touches your server, and confirmed watches are sent to your apps once, after Continue
+- Connecting Silo in setup no longer sends its resume positions before Continue, which could clear watched marks on other servers, and no longer brings back watches you had unmarked in Silo
+- Setup keeps your Options choices after a refresh, applies the Up Next choice only when you press Continue, saves an added user's options, and no longer jumps back or skips a step
+- A waiting Trakt or Simkl code in setup comes back after a refresh, shows when it expires and can be cancelled, and an expired Silo review is made again instead of opening as Preview expired
+- Disconnecting a manually added server or an account removes only that one, and Plekt says so when nothing was removed or the server is set through environment variables
+- The Plex, Emby and Jellyfin tests fail with a wrong key, Emby and Jellyfin keys no longer need administrator rights to pass, and a manually added server keeps its card after you choose its libraries or connect another server
+- Connection problems name their real cause instead of Internal server error or a technical code, including a wrong username or password, localhost inside Docker, an https address for an http server, an expired certificate, a timeout or a library list that cannot load
+- Testing Seerr no longer saves its details, and an error page from Seerr can no longer show its key
+- Plekt opened at localhost on port 5057 is a normal install again instead of showing the public demo
+- On phones, the Settings section picker is no longer blank on Connections, a failed key check no longer pushes the setup page off the screen, and the Emby and Jellyfin library step shows its whole status message
+- Setup imports, the first sync and scheduled sync now follow the servers, trackers and Start fresh choices made in setup. Scheduled imports of watched titles, Up Next and resume updates wait until you choose Continue
+- Scheduled sync resumes by itself when a finished first sync has only titles missing from a server's library
+- Watches imported from Plex now keep their IDs, so the first sync can match them without a TMDB key, and a watch with no IDs no longer blocks the first sync
+- Signing in to an Emby or Jellyfin server again keeps its connection and library choice, and first sync counts update when you switch a server off
+- Connecting Silo no longer fills Manual Watch review or your history with titles watched before you connected; Import Watch History still brings them in
+
+##### Backups and security
+
+- Restoring a watch history backup on a very large library no longer stops the whole app for up to half a minute, and wiping is much quicker too. Titles you mark watched during a restore are saved with the restored history
+- Open pages reload their lists by themselves after a restore or wipe
+- Restoring a watch-history backup never removes plays from Trakt. It only adds plays Trakt is missing, with their original dates, and a restore that stops part way can be run again
+- Wiping watch history also cancels updates still waiting to be sent to Trakt or Simkl, and restoring a backup cancels waiting updates for the history it replaced
+- After Wipe All / Fresh Start you can claim Plekt and sign in straight away, without a restart
+- Sessions ended by a factory reset, a password change or signing out every session stay ended after a restart, even with a fixed SESSION_SECRET
+- New passwords made only of spaces are refused; existing passwords keep working
+- Backups keep each tracker's prefer earlier watched date setting and connected date, and turning on backups without a passphrase shows what is missing and keeps what you typed
+- Signing out now also ends open live update connections
+
+#### Tweaks
+
+##### Netflix and Prime Video
+
+- Watches imported from Netflix, including by CSV file, and Prime Video show that service's logo and name on the Dashboard, History, Movies, TV Shows and Watch Dates. Watches already imported get the badge without importing again
+- The Netflix import result says how many plays were left out because you had unwatched the title later
+
+##### Users and profiles
+
+- Renaming a user copes with a briefly locked file, and moves the folder back if the new name cannot be saved
+
+##### Up Next and large libraries
+
+- Plekt explains when earlier unwatched episodes stop a media app showing an episode in its own Up Next row
+- Movies updates only the films that changed instead of rereading every film, so large movie libraries refresh with a much shorter pause
+- The Discover filters stay on one line in the top bar on wider screens
+- Up Next settings are one box with its own Save, which no longer touches the other sync settings
+
+##### Sync and library tools
+
+- Settings, Sync is grouped into Sync Tools, What Syncs, Sync Rules and Sync History. Sync Tuning is now called Sync Rules, and Sync Activity and Initial sync are under Quick Links
+- Legacy Force Sync is gone from Settings, Sync, and overwriting every server at once is no longer offered. Use Full Sync for missing watches, Advanced merge or overwrite for one server, or Compare with Plekt for Trakt. Force Sync on movie and show pages is unchanged
+- Checking for missing watches and Full Sync read a Silo library much faster: a test library of about 2,240 films and episodes went from about 6 minutes to about 1 minute
+- Advanced merge sends Silo resume positions faster, looking up its catalog once per run instead of once per title
+- Manual Watch review starts on When detected and shows when Plekt first saw the watched flag
+- Mark watched on a part watched title offers When part watched as the date, and Clear progress offers Mark watched at that time
+- One Fix missing posters button replaces the separate poster repairs, and waits and carries on when the server limits requests
+- After connecting a server, its missing watches appear on the Media servers page instead of in a pop-up
+- Titles a server does not have are no longer counted as uncertain matches, and episodes you are rewatching are no longer counted as missing
+- A sync check that could not start, for example because another sync was running, says so instead of reporting success
+- Full Sync's Summary stops counting a write as not approved once it has been approved and sent
+- The Repair Recent Items box shows its own progress and result, and notes about historical watches point to the Plex server's own settings
+- Imported watches in Check my library show where they came from, such as Trakt import, instead of Plex
+- The Full Sync description in Settings no longer says it adds missing Trakt and Simkl watches, because it only updates Plekt and your servers
+
+##### Setup and connections
+
+- Choices only an administrator may change are hidden from added users during setup
+- Plex manual setup no longer calls the username optional, and the leftover Test and Save manual credentials buttons are gone from the Emby and Jellyfin library step
+- A Full access key sets up the Silo webhook by itself; a pasted webhook URL is checked and always uses the connected server's address
+- The Link Silo card, Add from server help and Silo guides name the exact Silo screens and keys, with separate steps for admins and other users
+- Links to moved, merged or hidden settings open the right item, and setup's reminder to import watched status opens Full Sync
+- The phone navigation drawer returns to the top when closed, so the logo and menu button stay visible
+
+##### Backups and security
+
+- The restore and Wipe data screens say what happens to Trakt plays and waiting tracker updates
+- Wipe data is one box: tick what to delete and it is all removed together or not at all
+
 ## v2.7.1 - 22 December 2026
 
 Fixes unwatched items returning across duplicate Plex libraries, shows source details in Fix Match, and clears matched titles from Attention Needed.

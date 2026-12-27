@@ -3,7 +3,7 @@ title: Up Next
 description: One queue of resume cards and next episodes, pushed to the Plex, Emby, and Jellyfin rails.
 category: Features
 order: 3.2
-sourceVersion: "2.7.1"
+sourceVersion: "2.8.0"
 sourcePaths:
   - public/modules/up-next.js
   - public/modules/dropped-titles.js
@@ -66,6 +66,10 @@ mode for Plex or Emby also hides dismissed, dropped, finished, and superseded it
   watched first** (which keeps part-watched items ahead of other Up Next items when enabled).
 - Per-show **Up Next options** (**Pin to top**, **Push to bottom**, and **Latest released**)
   override the default placement for individual shows.
+- In the normal episode order, Plekt first suggests unwatched episodes in the season you started. When
+  you finish that season, earlier unwatched episodes come before the next season's premiere. If you
+  watch a newer season's premiere yourself, episode 2 is suggested next.
+- A suggestion from Plex, Emby or Jellyfin is dropped when your libraries confirm the episode is missing.
 - Each show appears once. A part-watched episode with a known position replaces that show's
   next-up card, and of several part-watched episodes the most recently updated one is kept.
 - The episode or movie playing right now moves to the top while it plays.
@@ -113,7 +117,7 @@ only).
 ## What each app receives
 
 When **Sync Up Next to media apps** is on in
-[Settings → Sync → Sync tuning](/docs/settings/sync/#sync-tuning) (it is by default), Plekt queues
+[Settings → Sync → What Syncs → Up Next](/docs/settings/sync/#up-next-provider-sync) (it is by default), Plekt queues
 one background push whenever the queue changes, even with the Dashboard closed. Queue builds
 and pushes respect your [monitored library selection](/docs/settings/media-servers/#monitored-libraries)
 for each server. Optional Mirror mode ordering and per-show Up Next overrides let you tune how
@@ -128,7 +132,9 @@ controls the same saved setting.
 
 The [Works on](#works-on) table shows the rail each app uses. For a ready episode, Plekt checks
 that it is unwatched, released, and follows a fully watched run. It then refreshes the app's
-calculated rail from the watched episode just before it. Genuine part-watches in an app are never
+calculated rail from the watched episode just before it. It also looks for earlier unwatched episodes
+before it refreshes a season premiere; the sync details say when an earlier gap blocks the app's rail.
+Genuine part-watches in an app are never
 overwritten.
 
 After each write, Plekt reads the app's rail back and checks it independently. The sync tooltip

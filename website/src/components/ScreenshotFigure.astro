@@ -9,7 +9,7 @@ const {
   src,
   darkSrc = src,
   lightSrc = src,
-  alt,
+  alt = "",
   caption,
   loading = "lazy",
   width,
@@ -85,8 +85,8 @@ const readDimensions = (value: string | undefined): { width: number; height: num
 const dimensions: { width?: number; height?: number } = readDimensions(darkSrc) || readDimensions(fallbackSource) || {};
 const resolvedWidth = width || dimensions.width;
 const resolvedHeight = height || dimensions.height;
-// Assets are served with a one-year immutable cache, so every image URL carries a hash of
-// its source file. A retaken capture then gets a new URL instead of a stale cached copy.
+
+// Assets are served with a one-year immutable cache, so every image URL carries a hash of its source file.
 const versionCache = new Map<string, string>();
 const sourceVersion = (value: string | undefined) => {
   if (!value || !value.startsWith("/")) return "";
@@ -129,8 +129,8 @@ const singleFallback = useOptimizedSingleRaster
 const singleSrcset = useOptimizedSingleRaster ? srcsetFor(fallbackSource, "webp") : undefined;
 const optimizedLightboxSource = (value: string | undefined) => {
   if (!value || !isOptimizableRasterPath(value)) return withVersion(value);
-  const width = getImageVariantWidths(readDimensions(value)?.width || 1440).at(-1) || 1440;
-  return variantUrl(value, width, "webp");
+  const w = getImageVariantWidths(readDimensions(value)?.width || 1440).at(-1) || 1440;
+  return variantUrl(value, w, "webp");
 };
 const linkHref = optimizedLightboxSource(lightboxSrc)
   || (hasThemePair ? optimizedLightboxSource(darkSrc) : optimizedLightboxSource(fallbackSource));
@@ -200,6 +200,7 @@ const usePicture = useOptimizedRaster || useOptimizedSingleRaster;
           data-light-src={hasThemePair ? lightFallback : undefined}
         />
       )}
+      <span class="shot-zoom-hint">⤢ Click to enlarge</span>
     </div>
   </a>
   {caption && <figcaption>{caption}</figcaption>}

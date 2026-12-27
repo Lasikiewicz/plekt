@@ -1,0 +1,106 @@
+---
+title: Move a managed profile
+seoTitle: "Move a Plex Managed Profile to a Full Plex Account | Plekt"
+description: Move a Plex Home managed profile's watch history, resume positions, and optionally other server watches to a full Plex account safely from Settings → Users.
+category: Guides
+order: 6.4
+sourceVersion: "2.8.0"
+sourcePaths:
+  - docs/plex.md
+  - public/modules/managed-move-panel.js
+  - public/modules/managed-move-view.js
+  - server/src/routes/managedProfileMoves.js
+screenshots: []
+---
+
+import DocsCallout from "../../components/DocsCallout.astro";
+import DocsSteps from "../../components/DocsSteps.astro";
+
+**Move a managed profile** transfers watch history and resume positions from a Plex Home managed profile to a full Plex account inside Plekt. It lives under **Settings → Users → Move a managed profile** and is available to the **install administrator** only.
+
+Plekt keeps a backup first, pauses syncing for that person only, shows you everything that will and will not move before writing a single mark, and resumes syncing automatically when finished.
+
+<DocsCallout tone="warning" title="Before you start">
+- Stop watching on the old managed profile before starting the move.
+- **Keep the old managed profile until you have checked the result.** Plex deletes a removed profile permanently.
+- Create the new full Plex account, share your libraries with it, and accept the invite before running the move.
+- Set any parental or content restrictions on the new account directly inside Plex.
+- **Sync historical watched items to Plex** must be turned on in Settings before the move can start.
+</DocsCallout>
+
+## Prerequisites
+
+- An owned Plex server connected to Plekt via Plex sign-in.
+- A clear Plex Home managed profile (restricted, not Guest or admin, with no username and no email).
+- A new, full Plex account that is not the server owner, not the old profile, and not already linked to another Plekt user.
+- The target Plekt user must not already have a different Plex account connected.
+
+## Step-by-step setup
+
+<DocsSteps>
+
+1. Open [Settings → Users](/docs/settings/users/) and expand **Move a managed profile**.
+2. **Pick** the managed profile and the Plekt user who will receive the plays. Plekt reads the profile's history into a temporary holding area and displays the most recent plays so you can confirm you picked the right person.
+3. **Sign in** to the new full Plex account on `plex.tv`, then confirm the account and select the libraries to use. Make sure libraries are shared and the invite has already been accepted.
+4. **Check the summary.** Plekt shows how many titles will be marked watched, already watched, part watched, not visible to the new account, or unable to move. Answer any unclear match questions here. If you also want to mark those titles watched on the person's other connected media servers, tick the opt-in box (off by default).
+5. **Select Move.** Syncing pauses for that user only and Plekt runs the import and sends the marks. You can safely close the page: once everything is sent, the server finishes the move and resumes syncing automatically.
+
+</DocsSteps>
+
+<DocsCallout tone="note" title="Picks up where you left off">
+A move left part way through is kept for **90 days** and reopens at the exact stage you left it. **Continue** and **Cancel the move** appear only if a move stopped before finishing.
+</DocsCallout>
+
+## What the preview checks
+
+Nothing is written to Plex, other servers, or trackers during the preview. Plekt compares every held play against the destination Plekt user's existing watch history:
+
+| Difference between Plex and Plekt play | How Plekt handles it |
+| --- | --- |
+| Within 3 hours | Treated as the same play (not added twice). |
+| Between 3 and 24 hours | Plekt asks you to confirm in the preview. |
+| More than 24 hours apart | Treated as two separate plays. |
+
+Matching is one to one and requires a shared verified ID. Titles with different IDs are never merged.
+
+### What is not added (listed in results)
+
+- Titles that can no longer be identified (for example deleted or changed items whose metadata no longer agrees).
+- Plays of a show that uses a different episode order in Plekt.
+- A second doubtful date for a title that already has a review waiting.
+
+The final result lists every title that did not move along with the reason.
+
+## What happens during the pause
+
+While the move is running, syncing pauses for **that Plekt user only**:
+
+- Scheduled sync, background jobs, Up Next, ratings, watchlist, and tracker sends wait. Backups continue to run normally.
+- Force Sync, Full Sync, restores, wipes, and other imports are refused until the move finishes or is cancelled.
+- Any new play, unwatch, or resume position made during the pause is saved in Plekt with every destination marked waiting, then sent first before any other syncing once the move ends.
+- The new Plex account's connection is not read or listened to during the move.
+
+## What gets imported and sent
+
+- **Inside Plekt:** Plekt takes a watch-history backup first (if the backup fails, nothing is imported). Imported plays keep Plex's original date and time, including same-day rewatches. Their source is `managed_profile_import`. Doubtful dates are sent to [Manual Watch review](/docs/manual-watch-review/).
+- **To the new Plex account:** Only titles from this move are marked watched, checked both before and after each write. Titles already watched or part watched on the new account are left alone.
+- **Resume positions:** Sent after the watched marks, skipping anything under one minute. Existing resume positions on the new account are never replaced. A title the old profile was rewatching keeps both its watched mark and its current position.
+- **Other media servers:** Only marked if you ticked the opt-in box in step 4.
+- **Trakt and Simkl:** Never receive plays from a managed profile move.
+- **Plex's own Sync My Watch State:** Separate Plex feature that this move does not use.
+
+After the move completes, scheduled sync does not send anything watched before the move ended to the new Plex account, and titles watched only through the move are never pushed to other servers later.
+
+## Continuing or cancelling
+
+- **Continue:** Appears only if the move stopped (for example after a server restart or Plex outage). Continues from where it stopped without adding any play twice.
+- **Cancel the move:** Stops the move and keeps anything already imported into Plekt. Syncing resumes and any plays made during the pause are sent first.
+- **If a read fails:** Plekt keeps the last complete read. Held plays are cleaned up automatically after 90 days.
+
+## Troubleshooting
+
+- **Missing "Move a managed profile" section:** Only the install administrator can see it. Promoted administrators and standard users cannot run a managed profile move.
+- **Address refused before reading:** Plex's "List of IP addresses and networks that are allowed without auth" makes every request look like the server owner. Connect using an address that requires authentication (`401` without a valid token).
+- **Sync historical watched items to Plex is off:** Enable it in the user's sync settings before starting the move.
+- **A title marked watched by hand during the pause:** Reported as waiting and sent first once the move finishes or is cancelled.
+- **Plex stops answering mid-move:** The move pauses safely. Use **Continue** once Plex is back online.

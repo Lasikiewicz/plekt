@@ -508,8 +508,9 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `errors.js`: CompanionError, invalid, isProviderOutage
 - `firstSync.js`: changeFirstSync, listFirstSyncs, uploadClassifier
 - `firstSyncBackup.js`: backUpBeforeFirstSync, firstSyncNeedsBackup
-- `history.js`: companionState, noteCompanionUpload, replaceCompanionHistory
+- `history.js`: companionJobStatus, companionState, noteCompanionJob, noteCompanionUpload, replaceCompanionHistory
 - `historyTables.js`: DELETION_COLUMNS, replaceCompanionHistoryIn, restoreCompanionDeletions, validateCompanionDeletions
+- `importState.js`: LATER_AFTER_TRIES, READING, RUNNING_SERVICES, assertImportsOver, importKey and 4 more
 - `itemMatcher.js`: EpisodesUnavailableError, createCompanionItemMatcher, editionName, episodeEntry, episodeMatch and 2 more
 - `job.js`: runCompanionChunk
 - `matchJob.js`: COMPANION_MATCH_JOB, MATCH_CHUNK_ITEMS, createServiceMatchers, matchingPaused, matchingPausedUntil and 2 more
@@ -518,6 +519,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `netflixIds.js`: NO_NETFLIX_IDS, createNetflixIds, getNetflixIds
 - `netflixNumbers.js`: episodesByNumber
 - `observations.js`: applyCompanionFirstSync, companionCounts, companionServices, companionStatus, storeCompanionUpload
+- `outage.js`: metadataIsAway
 - `paths.js`: COMPANION_BODY_LIMIT_BYTES, isCompanionApiPath, isCompanionRoute
 - `playRules.js`: CURRENT_WATCH_MS, FULL_SESSION, SAME_PLAY_MS, TOO_SOON_MS, UNKNOWN_RUNTIME_MS and 4 more
 - `progress.js`: BROWSER_QUIET_MS, TURN_QUIET_MS, importProgress
@@ -527,11 +529,11 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `review.js`: MAX_REVIEW_ITEMS, approveItems, chooseMatch, dismissItems, reviewList and 2 more
 - `reviewReasons.js`: NO_DATE, REPORTED_REASONS, SAVE_REASONS, companionDateProblem, reviewReasons
 - `runtimes.js`: createRuntimeLookup
-- `schema.js`: COMPANION_HISTORY_COLUMNS, COMPANION_MIGRATION_ID, COMPANION_TABLES_SQL, companionHistoryMigration, companionMatchRulesMigration and 1 more
-- `sources.js`: COMPANION_OLDER_SOURCE, COMPANION_SOURCE, isCompanionSource, isOlderCompanionSource
+- `schema.js`: COMPANION_HISTORY_COLUMNS, COMPANION_MIGRATION_ID, COMPANION_TABLES_SQL, companionHistoryMigration, companionImportStateMigration and 2 more
+- `sources.js`: COMPANION_OLDER_SOURCE, COMPANION_SOURCE, SERVICE_NAMES, isCompanionSource, isOlderCompanionSource
 - `titleRows.js`: importedMatchIsWatched, matchedMedia, storedTitle, watchedEpisodes
 - `tokens.js`: MAX_COMPANION_TOKENS, bearerToken, createCompanionToken, deleteCompanionTokensInFolder, findCompanionToken and 3 more
-- `unknownProgress.js`: NEXT_EPISODE_MS, runUnknownProgressChunk, stayedToTheEnd, unknownProgressDue, wentOn
+- `unknownProgress.js`: NEXT_EPISODE_MS, runUnknownProgressChunk, stayedToTheEnd, unknownProgressChecked, unknownProgressDue and 2 more
 
 ### server/src/utils/trackers/
 

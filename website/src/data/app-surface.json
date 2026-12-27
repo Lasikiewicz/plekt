@@ -229,6 +229,12 @@
     "sourcePaths": ["public/modules/tautulli-import.js", "server/src/routes/tautulli.js"]
   },
   {
+    "id": "move-managed-profile",
+    "label": "Move a managed profile",
+    "docSlug": "move-managed-profile",
+    "sourcePaths": ["docs/plex.md", "public/modules/managed-move-panel.js", "public/modules/managed-move-view.js", "server/src/routes/managedProfileMoves.js"]
+  },
+  {
     "id": "move-friends-from-plex-to-emby-or-jellyfin",
     "label": "Move friends' Plex history to Emby or Jellyfin",
     "docSlug": "move-friends-from-plex-to-emby-or-jellyfin",
@@ -330,5 +336,6 @@
   {"id": "fix-episode-ordering-and-matches", "label": "Fix episode ordering and show matches", "docSlug": "fix-episode-ordering-and-matches", "sourcePaths": ["public/modules/episode-order.js","public/modules/edit-dialogs.js","public/modules/manual-watch-review-bulk.js","server/src/utils/tvdbOrderTypes.js","server/src/utils/trackers/simklEpisodeOrder.js","server/src/utils/dataRepo.js"]},
   {"id": "up-next-and-activity-logs", "label": "Understand Up Next sync, activity logs, and dropped shows", "docSlug": "up-next-and-activity-logs", "sourcePaths": ["server/src/utils/upNextProviderSync.js","server/src/utils/upNextRailSeed.js","server/src/utils/embyClient.js","server/src/utils/droppedTitles.js","server/src/utils/upNextDismissals.js"]},
   {"id": "collect-logs-and-test-builds", "label": "Collect redacted logs and test fixes", "docSlug": "collect-logs-and-test-builds", "sourcePaths": ["public/modules/logs.js","public/modules/logs-viewer.js","public/modules/webhook-test.js","server/src/utils/diagnosticLogger.js","server/src/utils/plektBackups.js","README.md"]},
-  {"id": "faq-and-limits", "label": "FAQ, supported topologies, and limits", "docSlug": "faq-and-limits", "sourcePaths": ["server/src/appConfig.js","server/src/utils/watchStateTransitions.js","server/src/routes/trackerAuth.js","docs/hardening.md","docs/troubleshooting.md","README.md"]}
+  {"id": "faq-and-limits", "label": "FAQ, supported topologies, and limits", "docSlug": "faq-and-limits", "sourcePaths": ["server/src/appConfig.js","server/src/utils/watchStateTransitions.js","server/src/routes/trackerAuth.js","docs/hardening.md","docs/troubleshooting.md","README.md"]},
+  {"id": "companion", "label": "Plekt Companion browser extension", "docSlug": "companion", "sourcePaths": ["docs/companion.md","public/modules/companion-settings.js","public/modules/companion-review.js","server/src/routes/companion.js","server/src/routes/companionReview.js","server/src/routes/companionTokens.js"]}
 ]

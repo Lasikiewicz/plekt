@@ -1,268 +1,97 @@
 ---
-import { getCollection, type CollectionEntry } from "astro:content";
+import { getCollection } from "astro:content";
 import SiteLayout from "../../layouts/SiteLayout.astro";
 import DocsSidebar from "../../components/DocsSidebar.astro";
-import { docsNav } from "../../data/site.js";
 
 const entries = await getCollection("docs");
-type DocEntry = CollectionEntry<"docs">;
-const getEntrySlug = (entry: DocEntry) => entry.id.replace(/\.(?:md|mdx)$/i, "");
-const docsBySlug = new Map(entries.map((entry) => [getEntrySlug(entry), entry]));
-const navSlugs = new Set(docsNav.flatMap((section) => section.items.map((item) => item.slug)));
-const extraEntries = entries.filter((entry) => !navSlugs.has(getEntrySlug(entry)));
-const extraGroup = (slug: string) => slug.startsWith("settings/") ? "Settings" :
-  slug.startsWith("movies/") || slug.startsWith("tv-shows/") ? "Features" : "Guides";
+
+const groups = [
+  {
+    title: "Start here",
+    subtitle: "Install Plekt and understand how canonical sync works.",
+    cards: [
+      { slug: "getting-started", title: "Getting started", desc: "Overview, first backup, library opt-in, and initial sync." },
+      { slug: "install-docker-compose", title: "Docker Compose", desc: "Recommended self-hosted install on port 5056." },
+      { slug: "install-unraid", title: "Unraid", desc: "Template setup, appdata path, and updates." },
+      { slug: "upgrading-from-plembfin", title: "Upgrading from Plembfin", desc: "Switch image names safely without losing data." },
+    ],
+  },
+  {
+    title: "Connect your servers & trackers",
+    subtitle: "Two-way watch state, resume progress, and metadata enrichment.",
+    cards: [
+      { slug: "plex", title: "Plex", desc: "Main account, friend-shared libraries, and Mirror." },
+      { slug: "emby", title: "Emby", desc: "Plugin webhooks, HD/4K copies, and Up Next." },
+      { slug: "jellyfin", title: "Jellyfin", desc: "Real-time sync, resume checkpoints, and order mirroring." },
+      { slug: "silo", title: "Silo", desc: "API keys, timestamped webhooks, and limits." },
+    ],
+  },
+  {
+    title: "Sync, rewatches & daily use",
+    subtitle: "Keep multi-server history clean over months of viewing.",
+    cards: [
+      { slug: "concepts", title: "How sync works", desc: "Canonical SQLite hub, roles, and deduplication." },
+      { slug: "rewatch-tracking", title: "Rewatch tracking", desc: "Show, season, and episode rewatches without losing plays." },
+      { slug: "drop-titles", title: "Drop and un-drop", desc: "Hide abandoned titles from Up Next safely." },
+      { slug: "up-next", title: "Up Next sync", desc: "Queue orders, overrides, and verification reports." },
+    ],
+  },
+  {
+    title: "Operations & troubleshooting",
+    subtitle: "Backups, recovery, diagnostics, and common fixes.",
+    cards: [
+      { slug: "settings/backup", title: "Backups & remote schedules", desc: "Local snapshots, Dropbox, Backblaze B2, and encryption." },
+      { slug: "settings/restore", title: "Restore & replay", desc: "Recover a full database or replay watch history." },
+      { slug: "troubleshooting", title: "Troubleshooting", desc: "Symptom-first fixes for sync and webhook issues." },
+      { slug: "faq-and-limits", title: "FAQ & limits", desc: "Supported setups, reverse proxies, and known limits." },
+    ],
+  },
+];
 ---
 
-<SiteLayout title="Watch History Sync Docs for Plex, Jellyfin and Emby" description="Practical guides for installing, connecting, using, and maintaining Plekt.">
-  <div class="docs-shell docs-home-shell">
+<SiteLayout title="Documentation | Plekt" description="Complete documentation for installing, configuring, and running Plekt.">
+  <div class="docs-shell">
     <DocsSidebar />
-    <div class="docs-main">
-      <header class="docs-intro">
-        <h1>Plekt documentation</h1>
-        <p>Find practical guides to install Plekt, connect your services, and keep your watch history in sync.</p>
-      </header>
-
-      <section class="docs-search-results" id="docs-search-results" aria-live="polite" hidden>
-        <p class="docs-search-results-status" id="docs-search-status" aria-live="polite"></p>
-        <div class="docs-search-results-list article-body">
-
-        </div>
-        <p class="docs-search-empty" id="docs-search-empty" hidden>No documentation matches that search.</p>
-      </section>
-
-      <div class="docs-home-directory">
-        <div class="docs-home-directory-heading"><h2>Explore the documentation</h2><p>Choose a collection to find the guide you need.</p></div>
-        <div class="docs-home-collections">
-          {docsNav.map((section) => (
-            <section class="docs-category docs-home-category" data-doc-search-category data-search-text={`${section.label} ${section.items.map((item) => `${item.label} ${item.description}`).join(" ")}`}>
-              <header class="docs-home-category-heading"><h3>{section.label}</h3><p>{section.description}</p></header>
-              <div class="docs-home-guide-list">
-                {section.items.map((item) => {
-                  const entry = docsBySlug.get(item.slug);
-                  return entry && <a class="docs-home-guide" href={`/docs/${item.slug}/`} data-doc-search-card data-search-text={`${item.label} ${item.description}`}>
-                    <span class="docs-home-guide-copy"><strong>{item.label}</strong><span>{item.description}</span></span>
-                    <span class="docs-home-guide-arrow" aria-hidden="true">&#8594;</span>
-                  </a>;
-                })}
-                {extraEntries.filter((entry) => extraGroup(getEntrySlug(entry)) === section.label).map((entry) => (
-                  <a class="docs-home-guide" href={`/docs/${getEntrySlug(entry)}/`} data-doc-search-card>
-                    <span class="docs-home-guide-copy"><strong>{entry.data.title}</strong><span>{entry.data.description}</span></span>
-                    <span class="docs-home-guide-arrow" aria-hidden="true">&#8594;</span>
-                  </a>
-                ))}
-              </div>
-            </section>
-          ))}
-        </div>
+    <main class="docs-main docs-index-main">
+      <div class="docs-breadcrumb">
+        <span>Documentation</span>
+        <span class="docs-version-pill">{entries.length} pages</span>
       </div>
-    </div>
+
+      <h1>Plekt documentation</h1>
+      <p class="docs-lead" style="margin-bottom:8px;">
+        Everything you need to install Plekt, connect your media servers, manage rewatches and drops, and keep your watch history backed up.
+      </p>
+
+      {groups.map((group) => (
+        <section class="docs-index-section">
+          <div class="docs-index-head">
+            <h2>{group.title}</h2>
+            <p>{group.subtitle}</p>
+          </div>
+          <div class="docs-index-grid">
+            {group.cards.map((card) => (
+              <a class="docs-index-card" href={`/docs/${card.slug}/`}>
+                <h3>{card.title}</h3>
+                <p>{card.desc}</p>
+              </a>
+            ))}
+          </div>
+        </section>
+      ))}
+    </main>
+
+    <aside class="docs-rail">
+      <div class="toc-title">On this page</div>
+      {groups.map((g) => (
+        <span class="toc-link" style="color:var(--ink-secondary);">{g.title}</span>
+      ))}
+      <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--border);">
+        <div class="toc-title">Need help?</div>
+        <a class="toc-link" href="/docs/troubleshooting/">Troubleshooting</a>
+        <a class="toc-link" href="https://discord.gg/7ZmEGKcRC5" target="_blank" rel="noreferrer">Discord community</a>
+        <a class="toc-link" href="https://github.com/Lasikiewicz/plekt/issues" target="_blank" rel="noreferrer">Report an issue</a>
+      </div>
+    </aside>
   </div>
 </SiteLayout>
-
-<script>
-  const input = document.querySelector<HTMLInputElement>("#docs-search-input");
-  const clearButton = document.querySelector<HTMLButtonElement>("#docs-search-clear");
-  const status = document.querySelector<HTMLElement>("#docs-search-status");
-  const categories = [...document.querySelectorAll<HTMLElement>("[data-doc-search-category]")];
-  const resultsPanel = document.querySelector<HTMLElement>("#docs-search-results");
-  const resultList = document.querySelector<HTMLElement>(".docs-search-results-list");
-  type SearchItem = { kind: string; label: string; headingPath: string[]; pageSlug: string; pageLabel: string; section: string; body: string; excerpt: string; href: string };
-  let searchItems: SearchItem[] | null = null;
-  let searchRequest: Promise<SearchItem[]> | null = null;
-  let resultItems: HTMLElement[] = [];
-  const emptyState = document.querySelector<HTMLElement>("#docs-search-empty");
-  const resultOrder = new Map<HTMLElement, number>();
-  const normalizeSearchText = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-  const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-  if (input && !input.value) {
-    const query = new URL(window.location.href).searchParams.get("q") || "";
-    if (query) input.value = query;
-  }
-
-  const clearHighlights = () => {
-    resultList?.querySelectorAll("mark[data-doc-search-highlight]").forEach((mark) => {
-      mark.replaceWith(document.createTextNode(mark.textContent || ""));
-    });
-  };
-
-  const highlightMatches = (query: string) => {
-    clearHighlights();
-    if (!query || !resultList) return;
-
-    const terms = query.split(" ").filter(Boolean);
-    const matcher = new RegExp(`(${terms.map(escapeRegExp).join("|")})`, "gi");
-    const walker = document.createTreeWalker(resultList, NodeFilter.SHOW_TEXT);
-    const textNodes: Text[] = [];
-    let node = walker.nextNode();
-
-    while (node) {
-      const parent = node.parentElement;
-      if (node instanceof Text && parent && !parent.closest("pre, code, script, style, mark, [hidden]")) textNodes.push(node);
-      node = walker.nextNode();
-    }
-
-    textNodes.forEach((textNode) => {
-      const value = textNode.nodeValue || "";
-      if (!matcher.test(value)) {
-        matcher.lastIndex = 0;
-        return;
-      }
-      matcher.lastIndex = 0;
-
-      const fragment = document.createDocumentFragment();
-      value.split(matcher).forEach((part) => {
-        if (terms.some((term) => part.toLowerCase() === term)) {
-          const mark = document.createElement("mark");
-          mark.dataset.docSearchHighlight = "true";
-          mark.textContent = part;
-          fragment.append(mark);
-        } else {
-          fragment.append(document.createTextNode(part));
-        }
-      });
-      textNode.parentNode?.replaceChild(fragment, textNode);
-    });
-  };
-
-  const scoreSearchResult = (item: HTMLElement, query: string) => {
-    const label = normalizeSearchText(item.getAttribute("data-search-label") || "");
-    const headings = normalizeSearchText(item.getAttribute("data-search-headings") || "");
-    const text = normalizeSearchText(item.getAttribute("data-search-text") || "");
-    const kind = item.getAttribute("data-search-kind");
-    let score = 0;
-
-    // A section title is the useful destination. Keep exact and title-level
-    // matches ahead of incidental mentions in a guide's body text.
-    if (label === query) score += 100000;
-    else if (label.startsWith(query)) score += 10000;
-    else if (label.includes(query)) score += 5000;
-    else if (headings.includes(query)) score += 2500;
-    if (kind === "section") score += 1000;
-
-    if (text.includes(query)) score += 150;
-    return score;
-  };
-
-  const renderSearch = async () => {
-    if (!input) return;
-    const query = normalizeSearchText(input.value);
-    clearHighlights();
-
-    if (!query) {
-      categories.forEach((category) => { category.hidden = false; });
-      if (resultsPanel) resultsPanel.hidden = true;
-      if (status) status.textContent = "";
-      if (clearButton) clearButton.hidden = true;
-      return;
-    }
-
-    categories.forEach((category) => { category.hidden = true; });
-    if (resultsPanel) resultsPanel.hidden = false;
-    if (status) status.textContent = "Searching documentation...";
-    if (clearButton) clearButton.hidden = false;
-    if (!searchItems) {
-      searchRequest ||= fetch("/docs/search-index.json").then((response) => {
-        if (!response.ok) throw new Error("Search index unavailable");
-        return response.json() as Promise<SearchItem[]>;
-      });
-      try {
-        searchItems = await searchRequest;
-      } catch {
-        searchRequest = null;
-        if (status && normalizeSearchText(input.value) === query) status.textContent = "Search is unavailable. Please try again.";
-        return;
-      }
-      if (normalizeSearchText(input.value) !== query) return;
-    }
-    if (!resultItems.length && resultList) {
-      resultItems = searchItems.map((item, index) => {
-        const article = document.createElement("article");
-        article.className = "docs-global-search-result";
-        article.dataset.docSearchResult = "";
-        article.dataset.searchKind = item.kind;
-        article.dataset.searchLabel = item.label;
-        article.dataset.searchHeadings = item.headingPath.join(" ");
-        article.dataset.searchPath = item.headingPath.map((heading) => heading.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")).join("|");
-        article.dataset.searchPage = item.pageSlug;
-        article.dataset.searchText = `${item.headingPath.join(" ")} ${item.pageLabel} ${item.section} ${item.body}`;
-        const source = document.createElement("p");
-        source.className = "docs-global-search-result-source";
-        source.textContent = item.kind === "section" ? item.pageLabel : item.section;
-        article.append(source);
-        item.headingPath.slice(0, 3).forEach((text, depth) => {
-          const heading = document.createElement(`h${depth + 2}`);
-          if (depth === Math.min(item.headingPath.length, 3) - 1) {
-            const link = document.createElement("a");
-            link.href = item.href;
-            link.textContent = text;
-            heading.append(link);
-          } else heading.textContent = text;
-          article.append(heading);
-        });
-        if (item.excerpt) {
-          const excerpt = document.createElement("p");
-          excerpt.textContent = item.excerpt;
-          article.append(excerpt);
-        }
-        resultOrder.set(article, index);
-        resultList.append(article);
-        return article;
-      });
-    }
-    if (resultsPanel) resultsPanel.hidden = false;
-    if (clearButton) clearButton.hidden = false;
-
-    const candidateItems = resultItems.filter((item) => {
-      const searchableText = normalizeSearchText(item.getAttribute("data-search-text") || "");
-      const headings = normalizeSearchText(item.getAttribute("data-search-headings") || "");
-      return searchableText.includes(query) || headings.includes(query);
-    });
-
-    const matchingItems = candidateItems.filter((item) => {
-      if (item.getAttribute("data-search-kind") !== "section") return true;
-
-      const headings = normalizeSearchText(item.getAttribute("data-search-headings") || "");
-      if (headings.includes(query)) return true;
-
-      const page = item.getAttribute("data-search-page");
-      const path = item.getAttribute("data-search-path") || "";
-      return !candidateItems.some((candidate) => {
-        if (candidate === item || candidate.getAttribute("data-search-kind") !== "section") return false;
-        if (candidate.getAttribute("data-search-page") !== page) return false;
-        const candidatePath = candidate.getAttribute("data-search-path") || "";
-        const candidateHeadings = normalizeSearchText(candidate.getAttribute("data-search-headings") || "");
-        return candidatePath.startsWith(`${path}|`) && candidateHeadings.includes(query);
-      });
-    });
-
-    resultItems.forEach((item) => {
-      item.hidden = !matchingItems.includes(item);
-    });
-
-    matchingItems.sort((first, second) => {
-      const scoreDifference = scoreSearchResult(second, query) - scoreSearchResult(first, query);
-      return scoreDifference || (resultOrder.get(first) ?? 0) - (resultOrder.get(second) ?? 0);
-    });
-    matchingItems.forEach((item) => resultList?.append(item));
-
-    const visible = matchingItems.length;
-
-    if (resultList) resultList.hidden = visible === 0;
-    if (emptyState) emptyState.hidden = visible !== 0;
-    if (status) status.textContent = `${visible} global result${visible === 1 ? "" : "s"}`;
-    highlightMatches(query);
-  };
-
-  input?.addEventListener("input", renderSearch);
-  clearButton?.addEventListener("click", () => {
-    if (!input) return;
-    input.value = "";
-    renderSearch();
-    input.focus();
-  });
-
-  window.addEventListener("docs-global-search-clear", renderSearch);
-  renderSearch();
-</script>

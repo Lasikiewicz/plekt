@@ -4,8 +4,8 @@ import { invalidateHistoryDerivedCaches, prefetchWatchRecordAssets } from "../da
 import { isEpisodeOrderRefusal } from "../episodeOrder.js";
 import { yieldToEventLoop } from "../eventLoop.js";
 import { createPerUserState } from "../perUserState.js";
-import { isProviderOutage } from "./errors.js";
 import { backUpBeforeFirstSync } from "./firstSyncBackup.js";
+import { metadataIsAway } from "./outage.js";
 import { saveMatchedItem } from "./recorder.js";
 import { companionRestoreActive } from "./restoreGate.js";
 import { createRuntimeLookup } from "./runtimes.js";
@@ -15,8 +15,8 @@ import { createRuntimeLookup } from "./runtimes.js";
 export const RECORD_CHUNK_ITEMS = 100;
 const RECORD_CHUNK_MS = 5_000;
 const PAUSE_MS = 5 * 60_000;
-const RETRY_MS = 60_000;
-const MAX_ATTEMPTS = 3;
+// Three tries over about 6 minutes, so a short TMDB failure does not turn a watch into a question.
+const RETRY_DELAYS_MS = [60_000, 5 * 60_000];
 
 const DUE = "status = 'matched' AND (retry_at IS NULL OR retry_at <= @now) AND (@firstSync OR sync_class = 'normal')";
 const anyDue = db.prepare(`SELECT 1 FROM companion_observations WHERE ${DUE} LIMIT 1`);
@@ -27,8 +27,8 @@ const retryLater = db.prepare("UPDATE companion_observations SET match_attempts 
 const askUser = db.prepare(`UPDATE companion_observations SET status = 'needs_review', reasons = '["save"]', match_attempts = 0, retry_at = NULL,
   revision = revision + 1, updated_at = @now WHERE id = @id AND status = 'matched'`);
 
-const pause = createPerUserState(() => ({ until: 0, firstSyncUntil: 0 }));
-/** Until when nothing (`until`) or nothing of a first sync (`firstSyncUntil`) is saved. */
+const pause = createPerUserState(() => ({ until: 0, firstSyncUntil: 0, backupProblem: "" }));
+/** Until when nothing (`until`) or nothing of a first sync (`firstSyncUntil`) is saved, and the error code of the backup that failed. */
 export const recordingPauses = () => ({ ...pause() });
 const dueParams = (now) => ({ now, firstSync: now >= pause().firstSyncUntil ? 1 : 0 });
 
@@ -38,14 +38,14 @@ export function recordingDue(now = Date.now()) {
 
 function saveFailed(row, error, now) {
   console.error("Plekt Companion could not save a watch", error);
-  if (isEpisodeOrderRefusal(error) || row.match_attempts + 1 >= MAX_ATTEMPTS) askUser.run({ id: row.id, now });
-  else retryLater.run({ id: row.id, now, retryAt: now + RETRY_MS });
+  if (isEpisodeOrderRefusal(error) || row.match_attempts >= RETRY_DELAYS_MS.length) askUser.run({ id: row.id, now });
+  else retryLater.run({ id: row.id, now, retryAt: now + RETRY_DELAYS_MS[row.match_attempts] });
 }
 
 /** `isCancelled` covers a cancelled job, a restore and a shutdown. The other options are for tests. */
 export async function runCompanionRecordChunk({
   isCancelled = async () => false, clock = Date.now, recordLimit = RECORD_CHUNK_ITEMS, recordBudgetMs = RECORD_CHUNK_MS,
-  getRuntimeDetails, getSeasonLists, createBackup,
+  getRuntimeDetails, getSeasonLists, createBackup, metadataAnswers,
 } = {}) {
   const result = { success: true, recorded: 0, duplicates: 0, more: false };
   const stopped = async () => companionRestoreActive() || await isCancelled();
@@ -66,7 +66,7 @@ export async function runCompanionRecordChunk({
         try {
           facts = await lookup(JSON.parse(row.match_json));
         } catch (error) {
-          if (!isProviderOutage(error)) throw error;
+          if (!await metadataIsAway(error, metadataAnswers)) throw error;
           pause().until = clock() + PAUSE_MS;
           Object.assign(result, { success: false, error: error.message });
           break;
@@ -78,7 +78,7 @@ export async function runCompanionRecordChunk({
           await backUpBeforeFirstSync(row.service, row.profile_id, createBackup);
         } catch (error) {
           console.error("Plekt Companion could not make the backup before a first sync, so nothing of it is saved", error);
-          pause().firstSyncUntil = clock() + PAUSE_MS;
+          Object.assign(pause(), { firstSyncUntil: clock() + PAUSE_MS, backupProblem: String(error?.code || "") });
           Object.assign(result, { success: false, error: "The backup before the first sync could not be made" });
           continue;
         }

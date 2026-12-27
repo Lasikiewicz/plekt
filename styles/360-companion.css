@@ -309,9 +309,87 @@
   border-radius: var(--radius);
 }
 
-.companion-review-import h3 {
+.companion-review-import :is(h3, h4) {
   margin: 0;
   font-size: 0.92rem;
+}
+
+.companion-review-import h4 {
+  font-size: 0.84rem;
+}
+
+.companion-review-import a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+/* The steps of an import, with a line from one to the next. The running one is open. */
+.companion-review-steps {
+  display: grid;
+  margin: var(--space-1) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.companion-review-steps > li {
+  position: relative;
+  min-width: 0;
+  padding: 0 0 var(--space-3) 1.6rem;
+}
+
+.companion-review-steps > li:last-child {
+  padding-bottom: 0;
+}
+
+.companion-review-steps > li::before {
+  position: absolute;
+  z-index: 1;
+  top: 0.2em;
+  left: 0;
+  box-sizing: border-box;
+  width: 0.9rem;
+  height: 0.9rem;
+  border: 2px solid var(--muted);
+  border-radius: 50%;
+  background: var(--brand-menu);
+  content: "";
+}
+
+.companion-review-steps > li:not(:last-child)::after {
+  position: absolute;
+  top: 1rem;
+  bottom: -0.2rem;
+  left: calc(0.45rem - 1px);
+  width: 2px;
+  background: var(--line-strong);
+  content: "";
+}
+
+.companion-review-steps > li:is([data-state="done"], [data-state="now"])::before {
+  border-color: var(--accent);
+}
+
+.companion-review-steps > li[data-state="done"]::before {
+  background: var(--accent);
+}
+
+.companion-review-steps > li > span,
+.companion-review-steps > li[data-state="next"] {
+  color: var(--muted);
+}
+
+.companion-review-steps > li[data-state="now"] > span {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.companion-review-steps > li > span {
+  margin-left: var(--space-1);
+}
+
+.companion-review-steps > li > :is(p, progress) {
+  display: block;
+  margin-top: var(--space-2);
 }
 
 .companion-review-import p {
@@ -337,25 +415,28 @@
 }
 
 .companion-review-import dl {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
   gap: var(--space-2) var(--space-4);
   margin: 0;
 }
 
 .companion-review-import dt {
   color: var(--muted);
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .companion-review-import dd {
+  display: grid;
   margin: 0;
-  font-size: 0.9rem;
-  font-weight: 700;
+}
+
+.companion-review-import dd b {
+  font-size: 1.05rem;
   font-variant-numeric: tabular-nums;
+}
+
+.companion-review-import dd span {
+  color: var(--muted);
 }
 
 .companion-review-toolbar {

@@ -3,7 +3,7 @@ title: Manual Watch review
 description: Resolve uncertain watch events, correct provider state, and recheck stale reviews.
 category: Features
 order: 6.5
-sourceVersion: "2.7.1"
+sourceVersion: "2.8.0"
 sourcePaths:
   - public/index.html
   - public/modules/manual-watch-review.js
@@ -66,6 +66,15 @@ Episode reviews are grouped by show with flush show posters and collapsed season
 as individual items. Use the search field to narrow the queue, then expand a show or season group when you
 want to process its episodes together.
 
+## Repeat marks and setup
+
+- Marking a title watched again in Plex, Emby or Jellyfin after unwatching it brings the review back.
+  This works for films, episodes and whole seasons.
+- On Emby and Jellyfin, marking again also brings back a review you had dismissed.
+- Scans, imports and Plekt's own updates do not bring back a review you already approved.
+- During Guided Setup, held watches are listed in setup. **Dismiss** there only leaves the title out
+  of Plekt and never changes your server.
+
 ## Choose a watch date
 
 For a movie or a single episode, inline date-option pills let you pick the policy that matches what happened.
@@ -73,7 +82,7 @@ Nearby-episode suggestions show which neighbouring episode each option is based 
 
 - **Same as other episodes** (episodes only) uses nearby episode dates when that context is available.
 - **Air date** (episodes) or **Release date** (movies) uses the episode air date or movie release date.
-- **Detection time** uses the time Plekt detected the provider watched flag.
+- **When detected** (the default) uses the date and time Plekt first saw the watched flag.
 - **Now** records the current date and time.
 - **Pick date & time…** records a specific custom date and time.
 

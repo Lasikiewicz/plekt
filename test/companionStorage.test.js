@@ -12,7 +12,7 @@ const { FULL_BACKUPS_DIR } = await import("../server/src/paths.js");
 const { handleCompanion } = await import("../server/src/routes/companion.js");
 const { handleCompanionTokens } = await import("../server/src/routes/companionTokens.js");
 const { handleWipeData } = await import("../server/src/routes/wipeData.js");
-const { companionHistoryMigration, companionMatchRulesMigration, companionMigration } = await import("../server/src/utils/companion/schema.js");
+const { companionHistoryMigration, companionImportStateMigration, companionMatchRulesMigration, companionMigration } = await import("../server/src/utils/companion/schema.js");
 const { companionState } = await import("../server/src/utils/companion/history.js");
 const { createCompanionToken, listCompanionTokens, MAX_COMPANION_TOKENS } = await import("../server/src/utils/companion/tokens.js");
 const { getFullBackup, importCollectionBatch } = await import("../server/src/utils/backup.js");
@@ -72,7 +72,7 @@ async function wipe(body) {
 
 test("the migration and schema.sql define the same Companion tables", () => {
   const old = new Database(":memory:");
-  for (const migration of [companionMigration, companionMigration, companionHistoryMigration, companionHistoryMigration, companionMatchRulesMigration, companionMatchRulesMigration]) migration.up(old);
+  for (const migration of [companionMigration, companionMigration, companionHistoryMigration, companionHistoryMigration, companionMatchRulesMigration, companionMatchRulesMigration, companionImportStateMigration, companionImportStateMigration]) migration.up(old);
   const named = (database, type) => database.prepare("SELECT name, sql FROM sqlite_master WHERE type = ? AND name LIKE '%companion_%' AND sql IS NOT NULL ORDER BY name").all(type);
   assert.deepEqual(named(old, "index"), named(db, "index"));
   // Added columns come last in an upgraded table, so the columns are compared by name.

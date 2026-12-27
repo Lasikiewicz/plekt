@@ -163,7 +163,8 @@ test("Companion routes on a running server", async (t) => {
     assert.equal((await app.request(review)).status, 401);
     assert.equal((await app.request(review, { headers: bearer(adminToken) })).status, 401);
     for (const headers of [admin, mia]) assert.equal((await app.request(review, { headers })).status, 200);
-    assert.deepEqual((await app.request(`${review}?progress=1`, { headers: mia })).body, { ok: true, progress: { imports: [], otherPending: 0 } });
+    const { ok, progress } = (await app.request(`${review}?progress=1`, { headers: mia })).body;
+    assert.deepEqual([ok, progress.imports, progress.pending], [true, [], []]);
     assert.equal((await app.request("/u/admin/api/companion-review", { headers: mia })).status, 401);
     for (const action of ["approve", "dismiss", "match"]) {
       const body = { ids: [], items: [] };

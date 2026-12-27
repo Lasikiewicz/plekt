@@ -3,7 +3,7 @@ title: The sync model
 description: How Plekt records canonical state, routes changes, and explains delivery.
 category: Understand the app
 order: 2
-sourceVersion: "2.7.1"
+sourceVersion: "2.8.0"
 sourcePaths:
   - docs/architecture.md
   - docs/webhooks.md
@@ -108,8 +108,8 @@ as its only provider and keeps the local movie/show list canonical.
 <ScreenshotFigure
   darkSrc="/assets/app-captures/settings-sync-tuning-dark.png"
   lightSrc="/assets/app-captures/settings-sync-tuning-light.png"
-  alt="Plekt Sync Tuning settings showing watched-flag policy, playback thresholds, sync timing, and Up Next provider sync"
-  caption="Sync Tuning defines watched-state policy, playback thresholds, resume retention, and Up Next provider sync."
+  alt="Plekt Sync Rules settings showing how app-marked watches are dated and the watched threshold"
+  caption="Sync Rules sets how app-marked watches are dated and when playback counts."
 />
 
 Watched state is not the same as a resume marker. A stopped item can have a resume position without
@@ -250,8 +250,8 @@ A `failed` result means the request or provider operation did not complete. Chec
 <ScreenshotFigure
   darkSrc="/assets/app-captures/settings-sync-overview-focused-dark.png"
   lightSrc="/assets/app-captures/settings-sync-overview-focused-light.png"
-  alt="Plekt Sync Tuning settings with watch dating, timing, and provider policies"
-  caption="Sync Tuning makes watch dating, timing rules, and provider policies explicit."
+  alt="Plekt Sync Rules settings with the manual watch choice, the watched threshold and their help"
+  caption="Sync Rules makes watch dating and the watched threshold explicit."
 />
 
 <DocsCallout tone="warning">

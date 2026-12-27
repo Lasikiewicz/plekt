@@ -3,7 +3,7 @@ title: Troubleshooting
 description: Start with the symptom, confirm the source of truth, and take the smallest safe action.
 category: Guides
 order: 7
-sourceVersion: "2.7.1"
+sourceVersion: "2.8.0"
 sourcePaths:
   - docs/troubleshooting.md
   - docs/webhooks.md
@@ -97,7 +97,7 @@ Use this order for almost every issue:
 3. Confirm the Plekt host can reach the server URL, not just the browser.
 4. Reopen the Dashboard or return to it from another tab to request an immediate refresh,
    then inspect [Settings → Logs](/docs/settings/logs/) if the session is still missing.
-5. Check the active-session TTL under [Settings → Sync → Sync Tuning](/docs/settings/sync/#sync-tuning).
+5. Check the active-session TTL under [Settings → Sync → Sync Rules](/docs/settings/sync/#sync-tuning).
 
 A stale session can mean the source stopped sending updates.
 
@@ -114,6 +114,9 @@ background. The notice appears within about a minute of the server going offline
 problem does not delete your local watch history or clear the rail: an offline server is stood
 down briefly instead of being retried on every lookup, skipped by the Up Next push, and cards
 only that server can confirm keep their Watch now links, even across a Plekt restart.
+
+A failed [connection check](/docs/settings/media-servers/#connection-checks) names the cause, such as a
+refused key, an expired certificate, a timeout or `localhost` used inside Docker.
 
 1. Select **Retry Connection** beside the notice.
 2. Check the server URL and credentials under [Settings → Media servers](/docs/settings/media-servers/).
@@ -154,7 +157,7 @@ provider rail is unavailable.
    choose **Mark Watched**, then verify the destination result in
    [Sync Activity](/docs/concepts/#read-sync-activity).
 
-If an episode name is missing, run [Settings → Tools → Database Repairs → Restore Missing
+If an episode name is missing, run [Settings → Tools → Check my library → Restore
 Episode Names](/docs/settings/tools/#database-repairs). Retryable metadata failures remain
 actionable; confirmed metadata without a title is displayed as **No title provided**.
 

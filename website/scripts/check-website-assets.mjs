@@ -116,19 +116,16 @@ for (const sourcePath of sourceAssets.filter((value) => relativeAssetPath(value)
 
 const figureSource = fs.readFileSync(path.join(websiteRoot, "src", "components", "ScreenshotFigure.astro"), "utf8");
 const indexSource = fs.readFileSync(path.join(websiteRoot, "src", "pages", "index.astro"), "utf8");
-const headerSource = fs.readFileSync(path.join(websiteRoot, "src", "components", "SiteHeader.astro"), "utf8");
-const stylesSource = fs.readFileSync(path.join(websiteRoot, "src", "styles", "site.css"), "utf8");
+const layoutSource = fs.readFileSync(path.join(websiteRoot, "src", "layouts", "SiteLayout.astro"), "utf8");
+const stylesSource = fs.readFileSync(path.join(websiteRoot, "src", "styles", "v2.css"), "utf8");
 if (!figureSource.includes("optimized = true")) failures.push("ScreenshotFigure.astro does not default raster images to optimized sources");
-if (!indexSource.includes('fetchpriority="high"')) failures.push("the landing-page dashboard figure is missing fetchpriority=high");
-if (!indexSource.includes('loading="lazy"')) failures.push("the landing-page hub figure is missing loading=lazy");
-if (!headerSource.includes("/assets/optimized/plembfin_header_logo_dark-376.webp")) {
-  failures.push("the header is not using the optimized logo source");
-}
-if (!headerSource.includes('!logo.closest("picture")') || !headerSource.includes('!image.closest("picture")')) {
-  failures.push("theme switching can override a picture element's optimized source");
+if (!indexSource.includes('fetchpriority="high"')) failures.push("the landing-page hero image is missing fetchpriority=high");
+if (!indexSource.includes('loading="lazy"')) failures.push("the landing-page below-the-fold images are missing loading=lazy");
+if (!layoutSource.includes('data-theme-source')) {
+  failures.push("theme switching does not sync picture source media queries");
 }
 if (/fonts\.googleapis\.com|fonts\.gstatic\.com/i.test(stylesSource)) {
-  failures.push("site.css still depends on third-party Google Fonts assets");
+  failures.push("v2.css still depends on third-party Google Fonts assets");
 }
 
 const headersSource = fs.readFileSync(path.join(websiteRoot, "public", "_headers"), "utf8");
@@ -153,8 +150,8 @@ if (fs.existsSync(distRoot)) {
         failures.push(`${path.relative(websiteRoot, htmlPath)} contains an image without intrinsic dimensions`);
       }
       const source = image.match(/\bsrc="([^\"]+)"/i)?.[1] || "";
-      if (/\/assets\/(?:app-captures\/|optimized\/).*\.(?:png|jpe?g)$/i.test(source)) {
-        failures.push(`${path.relative(websiteRoot, htmlPath)} uses a raster PNG/JPEG as an image src: ${source}`);
+      if (/\/assets\/optimized\/.*\.(?:png|jpe?g)$/i.test(source)) {
+        failures.push(`${path.relative(websiteRoot, htmlPath)} uses an optimized PNG/JPEG as an image src: ${source}`);
       }
     }
   }

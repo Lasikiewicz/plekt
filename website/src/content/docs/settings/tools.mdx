@@ -3,7 +3,7 @@ title: Tools
 description: Reopen onboarding, repair local records, rebuild library identities, and wipe data safely.
 category: Settings
 order: 5.9
-sourceVersion: "2.7.1"
+sourceVersion: "2.8.0"
 sourcePaths:
   - public/index.html
   - public/modules/tools.js
@@ -38,100 +38,95 @@ page so recovery scope stays visible on its own.
 <ScreenshotFigure
   darkSrc="/assets/app-captures/settings-tools-database-repairs-dark.png"
   lightSrc="/assets/app-captures/settings-tools-database-repairs-light.png"
-  alt="Plekt Tools Database Repairs showing history-row, phantom-watch, duplicate-watch, episode-name, watch-state alias, and split episode tools"
-  caption="Database Repairs focuses on derived rows, suspicious imports, duplicate watches, missing episode names, and misplaced episode watches."
+  alt="Plekt Tools page showing Check my library and earlier repairs and dismissed items"
+  caption="Check my library finds duplicate, damaged and misplaced watches."
 />
 
-Database Repairs contains confirmed tools for repairing derived or duplicate data:
+**Check my library** runs six checks, one at a time, and lists only the problems it finds. Checking
+never changes a watch. Each problem has its own fix, and Plekt asks before it changes anything.
 
-- **Repair History Rows** fills missing media types and resolvable poster data.
-- **Audit Phantom Watches** finds suspicious duplicate or malformed imported episode rows.
-- **Remove Duplicate Watches** (**Remove Duplicate TV Watches** and **Remove Duplicate Movie
-  Watches**) keeps the oldest watch date and removes duplicate newer watches after you review
-  the count.
-- **Restore Missing Episode Names** checks episode records and fills a missing name when
-  provider metadata supplies one.
-- **Watch-State Aliases** lists episode watch states the automatic repair could not tie to
-  their show, including title-only entries and newer entries that conflict with a show's
-  watch state. See [Watch-State Aliases](#watch-state-aliases).
-- **Repair Split Episode Shows** moves Emby or Jellyfin watches stored under an episode's own
-  IDs back onto their show. See [Repair Split Episode Shows](#repair-split-episode-shows).
+| Check | What it finds and fixes |
+| --- | --- |
+| **Suspicious watches** | Watches that look like import errors. **Remove Suspicious Watches** shows the exact count first. Less certain ones are only listed. |
+| **Duplicate watches** | Repeat watches that may not be real rewatches. |
+| **Missing episode names** | Watches stored with only an episode number. **Restore Episode Names** fills them in. |
+| **Episodes not linked to a show** | Episodes Plekt could not place. See [below](#episodes-not-linked-to-a-show). |
+| **Shows split into separate episodes** | Emby or Jellyfin watches stored under an episode instead of its show. See [below](#shows-split-into-separate-episodes). |
+| **Films stored without an ID** | **Merge Matching Films** merges them into the one matching film, after a full backup. |
 
-The episode-name audit distinguishes resolved rows, retryable metadata failures, and episodes
-verified by the metadata source as **No title provided**. Repairs can change the rows used by
-History, TV progress, and Stats. Check those views and destination telemetry afterward.
+### Duplicate watches
 
-### Watch-State Aliases
+Repeats that an app only marked as watched, with no playback, can be removed together. Repeats that
+Plekt is unsure about are listed with their date and source. For each one, choose **Keep this** or
+**Remove**. The first watch, tracked rewatches, watches you added and real plays are never listed for
+removal. Removals are sent to connected apps and cannot be undone.
 
-Duplicate episode watch states are matched to their show automatically through TMDB, TVDB, and
-the show's own IMDb or TVDB id. Select **Check Watch-State Aliases** to list the ones no lookup
-could place, grouped by show with the reason for each. The list can also include entries stored
-by title alone and a newer entry whose watched/unwatched state conflicts with the show's row.
-Review the reason and available show identity before choosing an action:
+### Episodes not linked to a show
 
-- **Belongs to this show** moves the entries into the selected show, keeping the newest watch
-  state.
-- **Different show** leaves the entries unchanged and stops them being listed or moved again.
-  They appear in **Dismissed**; choose **Restore for review** to return them to the active list.
+For each show, choose an action:
 
-Only Plekt's own watch state changes; nothing is sent to connected platforms.
+- **Belongs to this show** moves the entries into that show. The newest watch state wins.
+- **Different show** leaves them alone and stops listing them.
 
-### Repair Split Episode Shows
+Nothing is sent to connected apps.
 
-Use this for Emby or Jellyfin only, when watches landed on an episode's own IDs instead of its
-show.
+### Shows split into separate episodes
 
-1. Select **Check Split Shows**. This is read-only. It lists the rows it can prove against a
-   watched server episode and skips the rest with a reason.
-2. Tick the shows to repair, then select **Repair Ticked Shows**.
-3. Plekt re-checks those shows and takes a full backup. If the backup fails, it stops.
+This is for Emby and Jellyfin.
 
-A repair changes only watch history and resume positions in Plekt, and never merges into a
-watch the show already has. Those episodes are skipped for
-[Fix Match](/docs/media-details/). Nothing is sent to other apps; watches already sent
-elsewhere under the wrong IDs are flagged for you to check by hand. Each run is listed with
-**Undo this repair**.
+1. Tick the shows to move back.
+2. Select **Repair Ticked Shows**. Plekt takes a full backup first and stops if it fails.
+
+Nothing is sent to other apps, and each repair can be undone.
+
+**Earlier repairs and dismissed items** lets you undo a split-show repair, and bring back dismissed
+episodes or kept watches.
 
 ## Library Rebuilds and Backfills
 
 <ScreenshotFigure
   darkSrc="/assets/app-captures/settings-tools-library-rebuilds-dark.png"
   lightSrc="/assets/app-captures/settings-tools-library-rebuilds-light.png"
-  alt="Plekt Tools Library Rebuilds showing TV rematching and Trakt backfill controls"
-  caption="Library Rebuilds and Backfills contains the broader enrichment jobs that can take longer to finish."
+  alt="Plekt Tools Library Rebuilds showing show rematching and poster repair"
+  caption="Library Rebuilds contains the longer enrichment jobs."
 />
 
-Library Rebuilds and Backfills contains library-wide enrichment actions:
+**Library Rebuilds** contains two library-wide jobs:
 
-- **Rematch TV Shows** (**Rematch All TV Shows**) uses TVDB-first matching, saves TVDB and TMDB
-  IDs onto episode rows, and falls back to TMDB title search when TVDB has no match.
-- **Backfill Trakt Imports** fetches missing posters for imported Trakt events.
+- **Rematch TV Shows** looks up each show on TVDB and saves corrected TVDB and TMDB IDs. It falls
+  back to a TMDB title search.
+- **Fix missing posters** looks for missing posters in your 300 most recent history items and for
+  imported Trakt watches.
 
-These actions can be expensive on a large archive. Keep Logs open while they run.
+These actions can take a while on a large archive. Keep Logs open while they run.
 
 ## Wipe Data
 
 <ScreenshotFigure
   darkSrc="/assets/app-captures/settings-tools-wipe-data-dark.png"
   lightSrc="/assets/app-captures/settings-tools-wipe-data-light.png"
-  alt="Plekt Tools Wipe Data showing destructive scopes and backup warning"
+  alt="Plekt Tools Wipe Data showing the Wipe data box, Wipe All / Fresh Start and the backup warning"
   caption="Wipe Data makes the destructive scope visible; create and verify a backup before confirming."
 />
 
-Wipe Data is destructive and requires two confirmation steps. Its scopes are:
+Wipe Data is destructive and asks you to confirm twice. Tick what to delete and select
+**Wipe selected data**. Everything ticked is deleted together, or nothing is.
 
-- **Watch History**: local watch history, playstate, resume markers, and live sessions.
-- **Personal Watchlist**: the canonical local watchlist, provider observations, queued work,
-  sync runs, activity, and Plekt-owned playlist identifiers.
-- **Sync History & Logs**: synchronization history, watch audit, and diagnostic logs.
-- **Everything Tracked**: deletes **Watch History, Personal Watchlist, and Sync History & Logs**
-  together.
-- **Wipe All / Fresh Start**: all of the above plus settings, connections, API keys, cached
-  artwork, and the administrator login.
+- **Watch history:** watched items, resume positions and live sessions. Trakt and Simkl updates still
+  waiting to be sent are cancelled. One already being sent cannot be recalled.
+- **Watchlist:** your Plekt watchlist and its sync records.
+- **Sync history and logs:** sync history, watch audit events and diagnostic logs.
 
-Before a wipe, create and verify a backup, read the preview, and confirm the scope intentionally.
-If a [show rewatch](/docs/rewatch-tracking/#rewatch-a-show) is active, the preview warns you. Stop it first if
-you want your media apps put back as they were; a wipe does not change them.
+**Wipe All / Fresh Start** is separate. It deletes all of the above plus settings, connections, API
+keys, cached artwork and the administrator login. Every session is signed out, and you can claim
+Plekt again straight away.
 
-For one incorrect title or destination, use Fix Match, Edit watch date, or a targeted Sync
-Activity retry instead.
+A wipe does not unwatch anything on Plex, Emby or Jellyfin. It is refused while a
+[managed profile move](/docs/move-managed-profile/) is running.
+
+Before a wipe, create and verify a backup. If a
+[show rewatch](/docs/rewatch-tracking/#rewatch-a-show) is active, stop it first if you want your media
+apps put back as they were.
+
+For one incorrect title or destination, use Fix Match, Edit watch date, or a targeted Sync Activity
+retry instead.

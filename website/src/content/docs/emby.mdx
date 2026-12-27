@@ -4,7 +4,7 @@ seoTitle: "Emby Watched Status Sync with Plex, Jellyfin & Trakt"
 description: Connect Emby to sync watched status and resume progress with Plex and Jellyfin, and watch history with Trakt and Simkl.
 category: Connect services
 order: 4.2
-sourceVersion: "2.7.1"
+sourceVersion: "2.8.0"
 sourcePaths:
   - docs/emby.md
   - docs/webhooks.md
@@ -17,9 +17,7 @@ import ScreenshotFigure from "../../components/ScreenshotFigure.astro";
 import DocsCallout from "../../components/DocsCallout.astro";
 import DocsSteps from "../../components/DocsSteps.astro";
 
-## Connect Emby
-
-Connect with the server URL and a user login, or provide an API key and user ID.
+Connect Emby to sync watched status and resume progress with Plex and Jellyfin, and watch history with Trakt and Simkl. The setup guide does not store the password after obtaining a token.
 
 <ScreenshotFigure
   darkSrc="/assets/app-captures/settings-media-servers-emby-dark.png"
@@ -28,11 +26,54 @@ Connect with the server URL and a user login, or provide an API key and user ID.
   caption="An expanded Emby card keeps the connection, libraries, and Plugin & webhook sections together. Hosts in this image are placeholders."
 />
 
-The setup guide does not store the password after obtaining a token.
+## Recommended setup
 
-### Test the connection
+Use the Plekt Emby plugin (available as a local beta) for fast, direct event delivery.
 
-**Test** sends the saved token or API key only to the saved server address.
+<DocsSteps>
+
+1. Open [Settings → Media servers](/docs/settings/media-servers/), click **+ Add Media Server**, and choose **Emby**.
+2. Connect with your Emby server URL and a user login, or enter an API key and user ID.
+3. Click **Test** to verify the saved connection.
+4. Under **Libraries**, tick the Emby movie and TV libraries Plekt should monitor. See [Monitored libraries](/docs/settings/media-servers/#monitored-libraries).
+5. Expand **Plugin & webhook** and follow the in-app Emby setup guide to install the Plekt plugin and paste your webhook URL.
+6. Click **Test** inside the setup steps to confirm a manual mark reaches Plekt. See [Test an Emby or Jellyfin sender](/docs/settings/media-servers/#test-an-emby-or-jellyfin-sender).
+
+</DocsSteps>
+
+<DocsCallout tone="warning">
+
+Enable only one event sender (either the Plekt plugin or Emby's built-in webhook) to avoid duplicate events.
+
+</DocsCallout>
+
+## Alternative: Emby built-in webhooks
+
+Use these steps only if you choose webhooks instead of the Plekt Emby plugin.
+
+<DocsSteps>
+
+1. Open **Preferences → Notifications → Webhooks** in Emby.
+2. Add the full Plekt webhook URL from **Plugin & webhook**.
+3. Enable these events:
+   - playback: **Start**, **Pause**, **Unpause**, and **Stop**;
+   - users: **Mark Played** and **Mark Unplayed**; and
+   - **Send All Properties**, so resume fields are present.
+
+</DocsSteps>
+
+Leave unrelated event categories off until the core event path works.
+
+To confirm a manual mark reaches Plekt, use the [webhook Test button](/docs/settings/media-servers/#test-an-emby-or-jellyfin-sender).
+
+## Connection details and testing
+
+**Test** sends the saved token or API key only to the saved server address. A wrong key fails the
+test, and the key does not need administrator rights. Manual details are
+[checked before they are saved](/docs/settings/media-servers/#connection-checks).
+
+A title you mark watched by hand in Emby stays in [Manual Watch review](/docs/manual-watch-review/)
+until you decide, when **Require review** is on. Marks made while Plekt is reconnecting arrive once it is back.
 
 <DocsCallout tone="warning">
 
@@ -40,7 +81,7 @@ If you change the server address, enter the token again before you test. The sam
 
 </DocsCallout>
 
-### Force Sync and episode order
+## Force Sync and episode order
 
 [Force Sync](/docs/sync-tools/#force-sync) scans Emby in 500-item pages ordered by item ID without image metadata. It executes distinct item actions concurrently, bounded per host by the outbound governor, while keeping each item's order.
 
@@ -54,36 +95,7 @@ If an Emby inventory page times out, Plekt retries it in smaller batches. If a p
 
 </DocsCallout>
 
-### Plugin or webhook
-
-The Plekt Emby plugin is available as a local beta. Use the in-app Emby setup guide for plugin installation, or use Emby's built-in webhooks as an alternative.
-
-<DocsCallout tone="warning">
-
-Enable only one event sender to avoid duplicate events.
-
-</DocsCallout>
-
-### Set up Emby webhooks
-
-Use these steps only if you choose the webhook alternative.
-
-<DocsSteps>
-
-1. Open **Preferences → Notifications → Webhooks**.
-2. Add the full Plekt webhook URL.
-3. Enable these events:
-   - playback: **Start**, **Pause**, **Unpause**, and **Stop**;
-   - users: **Mark Played** and **Mark Unplayed**; and
-   - **Send All Properties**, so resume fields are present.
-
-</DocsSteps>
-
-Leave unrelated event categories off until the core event path works.
-
-To confirm a manual mark reaches Plekt, use the [webhook Test button](/docs/settings/media-servers/#test-an-emby-or-jellyfin-sender).
-
-### Libraries and ratings
+## Libraries and ratings
 
 Choose which Emby movie and TV libraries Plekt monitors under [Settings → Media servers](/docs/settings/media-servers/#monitored-libraries).
 

@@ -10,8 +10,8 @@
     "assets:optimize": "node scripts/optimize-assets.mjs",
     "assets:og-card": "node scripts/generate-og-card.mjs",
     "test:scripts": "node --test \"scripts/lib/*.spec.mjs\"",
-    "check:deploy": "npm run check:baseline && npm run check:content && npm run check:quickstart && npm run check:links && npm run check:assets && npm run check:privacy && npm run check:catalogue && npm run check:duplicates && npm run check:accessibility",
-    "check": "npm run check:baseline && npm run check:content && npm run check:quickstart && npm run check:links && npm run check:assets && npm run check:privacy && npm run check:catalogue && npm run check:duplicates && npm run check:accessibility && node scripts/run-astro.mjs check",
+    "check:deploy": "npm run check:baseline && npm run check:content && npm run check:quickstart && npm run check:links && npm run check:labels && npm run check:assets && npm run check:privacy && npm run check:catalogue && npm run check:provenance && npm run check:duplicates && npm run check:accessibility",
+    "check": "npm run check:baseline && npm run check:content && npm run check:quickstart && npm run check:links && npm run check:labels && npm run check:assets && npm run check:privacy && npm run check:catalogue && npm run check:provenance && npm run check:duplicates && npm run check:accessibility && node scripts/run-astro.mjs check",
     "check:quickstart": "node scripts/build-quickstart-data.mjs && node --test scripts/lib/quickstart-parity.spec.mjs",
     "check:content": "node scripts/check-app-coverage.mjs",
     "check:assets": "node scripts/optimize-assets.mjs && node scripts/check-capture-assets.mjs && node scripts/check-website-assets.mjs",
@@ -29,6 +29,8 @@
     "captures:inventory": "node scripts/capture-inventory.mjs --write",
     "preview": "node scripts/run-astro.mjs preview",
     "check:baseline": "node scripts/check-doc-baseline.mjs",
+    "check:labels": "node scripts/check-labels.mjs",
+    "check:provenance": "node scripts/check-capture-provenance.mjs",
     "check:release-parity": "node scripts/check-release-parity.mjs"
   },
   "engines": {

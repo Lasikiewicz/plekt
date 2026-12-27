@@ -3,7 +3,7 @@ title: Sync Activity and tools
 description: Read grouped per-destination results, retry safely, run repairs, and understand match reports.
 category: Sync and maintain
 order: 8
-sourceVersion: "2.7.1"
+sourceVersion: "2.8.0"
 sourcePaths:
   - public/index.html
   - public/modules/sync-activity.js
@@ -217,18 +217,22 @@ Older audit events are preserved, while retry actions operate only on the newest
 <ScreenshotFigure
   darkSrc="/assets/app-captures/settings-sync-tools-dark.png"
   lightSrc="/assets/app-captures/settings-sync-tools-light.png"
-  alt="Plekt Sync Tools settings showing repair and force-sync controls"
-  caption="Sync Tools contains recent repairs, full watch-state sync, and deliberate import or source-of-truth actions."
+  alt="Plekt Sync Tools settings showing the tools that move watch history"
+  caption="Sync Tools moves watch history between Plekt and your servers."
 />
 
 The detailed controls live under [Settings → Sync](/docs/settings/sync/). See [Settings](/docs/settings/) for every
 field. The actions have different scopes.
 
-### Repair Recent Items
+### Send watched to servers
 
-Revisits recent watch records and attempts to repair incomplete delivery or matching state.
+Marks what you have watched in Plekt as watched on servers that are missing it. See
+[Settings → Sync](/docs/settings/sync/#send-watched-to-servers).
 
-Use this for a small recent problem before starting a library-wide operation.
+### Get watched from servers
+
+Adds recent plays on your servers that Plekt missed. Use this for a small recent gap before you start
+a library-wide operation.
 
 ### Full Sync
 
@@ -240,11 +244,10 @@ to Trakt or Simkl. See [Settings → Sync](/docs/settings/sync/#full-sync) for i
 
 ### Force Sync
 
-The title-level **Force Sync** on a media page and the **Legacy Force Sync** card in Sync tools share two deliberate
-directions:
+**Force Sync** on a movie or show page replays one title, in one of two directions:
 
-- **Set Plekt as Source of Truth** replays local watched and resume state to one selected destination or all
-  destinations, overwriting the selected destination's state.
+- **Set Plekt as Source of Truth** sends local watched and resume state to one selected destination or all
+  destinations, overwriting the destination's state.
 - **Import Watched Status** reads watched state from one selected media server or all configured servers and adds
   missing records locally. It does not send those changes back out or remove local state.
 
@@ -254,23 +257,15 @@ Before confirming a Force Sync, check the direction and destination scope.
 
 </DocsCallout>
 
-Keep the activity panel open and review the per-destination result after completion. For an all-destination title
-push, local media-server writes complete before the Trakt phase starts.
-
-Trakt history writes are paced, retried after bounded `429` responses, and cancelled between items. The current
-canonical remove/add pair is allowed to finish before queued items stop.
-
-A library scan reads Plex in pages and Emby and Jellyfin with cheaper paging. A scan that fails or comes back
-incomplete is reported as a failed scan rather than treated as an empty library, so nothing is wrongly replayed from
-it. The replay runs several items at once while keeping each item's own order. Cancelling a preview stops it between
-pages.
+Review the per-destination result after completion. For an all-destination title push, local media-server writes
+complete before the Trakt phase starts.
 
 Only applied actions count as completed. When some items are not found on a destination, the result reads, for
 example, **Partially applied: 12 of 14 actions applied; 2 not found on Emby**, followed by the missing titles. A run
 where nothing applied finishes as failed.
 
-If an Emby or Jellyfin import left watches on an episode's own IDs instead of its show, use
-[Repair Split Episode Shows](/docs/settings/tools/#repair-split-episode-shows).
+If an Emby or Jellyfin import left watches on an episode's own IDs instead of its show, see
+[Shows split into separate episodes](/docs/settings/tools/#shows-split-into-separate-episodes).
 
 ## Sync Issues and Match Report
 

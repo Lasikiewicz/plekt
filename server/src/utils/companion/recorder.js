@@ -10,14 +10,13 @@ import { firstSyncNeedsBackup } from "./firstSyncBackup.js";
 import { CURRENT_WATCH_MS, judgePlay } from "./playRules.js";
 import { companionRestoreActive } from "./restoreGate.js";
 import { companionDateProblem, SAVE_REASONS } from "./reviewReasons.js";
-import { COMPANION_OLDER_SOURCE, COMPANION_SOURCE } from "./sources.js";
+import { COMPANION_OLDER_SOURCE, COMPANION_SOURCE, SERVICE_NAMES } from "./sources.js";
 import { matchedMedia, storedTitle } from "./titleRows.js";
 
 // Turns one matched item into watches. The rules, the watch rows, the playstate, the
 // sending state and the item's new state are one transaction. Sending itself is the
 // normal pending dispatch sweep's work, so a crash after the save loses nothing.
 const POSTER_ROOT = "https://image.tmdb.org/t/p/w500";
-const CLIENTS = { netflix: "Netflix", primevideo: "Prime Video" };
 const KEPT_IN_PLEKT = "Older watch from Plekt Companion, kept in Plekt.";
 
 const selectItem = db.prepare("SELECT * FROM companion_observations WHERE id = ?");
@@ -63,7 +62,7 @@ function watchRecord({ row, match, media, play, source }) {
     poster_url: match.posterPath ? `${POSTER_ROOT}${match.posterPath}` : null,
     sync_action: "watched",
     sync_dispatch_telemetry: settled ? settled.text
-      : `Origin: ${source}\nLoop-check: Pending\nDispatch status: pending\nDetails: Watched on ${CLIENTS[row.service]}; waiting to be sent.`,
+      : `Origin: ${source}\nLoop-check: Pending\nDispatch status: pending\nDetails: Watched on ${SERVICE_NAMES[row.service]}; waiting to be sent.`,
     ...(settled ? { sync_dispatch_json: settled.json } : {}),
     watch_provenance: {
       source,
@@ -71,7 +70,7 @@ function watchRecord({ row, match, media, play, source }) {
       event: "playback.complete",
       phase: "completed",
       item_id: row.service_item_id,
-      client: CLIENTS[row.service],
+      client: SERVICE_NAMES[row.service],
       source_timestamp: at,
       captured_at: new Date(row.received_at).toISOString(),
       confidence: "exact",

@@ -532,7 +532,7 @@ export const docsNav = [
             id: "sync",
             label: "Sync",
             children: [
-              { id: "sync-tuning", label: "Sync Tuning" },
+              { id: "sync-tuning", label: "Sync Rules" },
               { id: "sync-tools", label: "Sync Tools" },
               { id: "sync-history", label: "Sync History" },
             ],

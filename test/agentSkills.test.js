@@ -22,11 +22,11 @@ test("skill checks skip clean clones and diagnose broken local entry points and 
   assert.ok(errors.some(message => message.includes("Missing shared procedure")));
   assert.ok(errors.some(message => message.includes("step1-checklist.md")));
   assert.ok(errors.some(message => message.includes("captures.template.md")));
-  assert.ok(errors.some(message => message.includes("confirmation gate")));
+  assert.ok(errors.some(message => message.includes("explicit approval gate")));
   write(wrapper, "[shared](../../../" + target + ")");
   write("docs/agent-release-publish.md", '$env:TEST_WEBSITE_RELEASE_REF = "HEAD"');
   write(target, "plan/next-release-checks.md plan/active/next-release-checks/step1-checklist.md TEST_WEBSITE_RELEASE_REF=HEAD");
-  write(".claude/skills/push-website-live/SKILL.md", "simple-home-comparison-note: confirm before deploying");
+  write(".claude/skills/push-website-live/SKILL.md", "Wait for explicit approval before deploying");
   write(".agents/skills/check-replies/SKILL.md", "local");
   const missing = checkAgentSkills(root);
   assert.equal(missing.length, 9);

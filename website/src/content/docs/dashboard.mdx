@@ -3,7 +3,7 @@ title: Dashboard
 description: Read live playback, the mixed Up Next queue, and durable watch history from one screen.
 category: Features
 order: 3
-sourceVersion: "2.7.1"
+sourceVersion: "2.8.0"
 sourcePaths:
   - public/index.html
   - public/modules/dashboard.js
@@ -249,7 +249,7 @@ for changes. The server's answer then replaces them. See [Reloads and rebuilds](
 
 ### Syncing to media apps
 
-When **Sync Up Next to media apps** is enabled in [Settings → Sync → Sync tuning](/docs/settings/sync/#sync-tuning), Plekt
+When **Sync Up Next to media apps** is enabled in [Settings → Sync → What Syncs → Up Next](/docs/settings/sync/#up-next-provider-sync), Plekt
 queues one coalesced background push whenever the unified queue changes. Additions, reorderings, and resume-progress
 changes are sent to Plex Continue Watching, Emby Continue Watching, and Jellyfin Next Up.
 
@@ -342,10 +342,12 @@ threshold. It keeps the actions needed to decide what happens next:
 - **Clear** (inline in the resume card footer) or **Clear progress** (in **More options**) removes the resume marker without
   marking the title watched. On a TV show's page, the red **X** beside **N% watched** on an episode does the same.
 - **Mark watched** (in **More options**) records a completed watch and sends it through the normal sync path.
+  For a part-watched title, the date choices include **When part watched**, and **Clear progress** offers
+  **Mark watched at that time instead**.
 
 The card's More options menu also exposes the personal rating, watchlist, and removal actions.
 
-The watched threshold and minimum resume position are controlled by [Sync Tuning](/docs/settings/sync/#sync-tuning).
+The watched threshold and minimum resume position are controlled by [Sync Rules](/docs/settings/sync/#sync-tuning).
 Changing those values affects how future playback is interpreted.
 
 <DocsCallout tone="if-wrong">
@@ -391,6 +393,7 @@ An item can appear in Up Next with resume progress and also in completed history
 
 Dashboard TV and movie history rows open as posters and can switch to full cards. A full card combines the poster, title,
 watch information, and state in a compact layout. The app badge on each card is icon-only, and its tooltip gives the app name.
+A watch imported from Netflix or Prime Video shows that service's logo.
 
 Episode cards use the episode's own still as their backdrop, falling back to the show's backdrop. They show the season and
 episode code directly under the episode name, and **Last Played** directly above the app used. Across desktop widths the

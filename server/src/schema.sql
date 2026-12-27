@@ -1787,7 +1787,8 @@ CREATE TABLE IF NOT EXISTS companion_state (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   history_id TEXT NOT NULL,
   changed_at INTEGER NOT NULL,
-  last_upload_at INTEGER
+  last_upload_at INTEGER,
+  job_json TEXT
 );
 
 CREATE TABLE IF NOT EXISTS companion_tokens (
@@ -1813,6 +1814,7 @@ CREATE TABLE IF NOT EXISTS companion_first_syncs (
   finished_at INTEGER,
   updated_at INTEGER NOT NULL,
   backup_name TEXT,
+  settled_at INTEGER,
   PRIMARY KEY (service, profile_id),
   CHECK (state <> 'importing' OR import_id IS NOT NULL)
 );

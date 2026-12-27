@@ -1,25 +1,25 @@
 // The Companion review page: what the browser extension sent and Plekt could not
 // settle by itself. Each card asks its questions (companion-review-issues.js); this file does what the answers say.
-import { setCompanionReviewCount } from "./companion-review-nav.js?v=2.7.1.3.0";
-import { companionRequest, openCompanionMatchDialog, openCompanionSeasonDialog } from "./companion-review-match.js?v=2.7.1.3.0";
-import { openCompanionConfirmDialog } from "./companion-review-confirm.js?v=2.7.1.3.0";
-import { seasonsToOpen, watchedOn } from "./companion-review-episodes.js?v=2.7.1.3.0";
-import { cardIssues, filterOf, issueOf } from "./companion-review-issues.js?v=2.7.1.3.0";
-import { importActive, importProgressHtml, serviceActivity } from "./companion-review-progress.js?v=2.7.1.3.0";
-import { entryCount, groupHtml, groupReviewItems, outcomeText, reviewFilters, selectionSummary, serviceName, serviceTabs, tabIntro, titlesText } from "./companion-review-view.js?v=2.7.1.3.0";
-import { tmdbImage } from "./images.js?v=2.7.1.3.0";
-import { currentTenantCacheKey, state } from "./state.js?v=2.7.1.3.0";
-import { episodeCode, escapeHtml, openConfirmDialog } from "./utils.js?v=2.7.1.3.0";
-import { openWatchDatePrompt, watchedReferenceFor } from "./watch-action.js?v=2.7.1.3.0";
+// While an import runs, its service shows only the progress (companion-review-progress.js), and nothing can be answered.
+import { setCompanionReviewCount } from "./companion-review-nav.js?v=2.8.0.0.0";
+import { companionRequest, openCompanionMatchDialog, openCompanionSeasonDialog } from "./companion-review-match.js?v=2.8.0.0.0";
+import { openCompanionConfirmDialog } from "./companion-review-confirm.js?v=2.8.0.0.0";
+import { seasonsToOpen, watchedOn } from "./companion-review-episodes.js?v=2.8.0.0.0";
+import { cardIssues, filterOf, FILTERS } from "./companion-review-issues.js?v=2.8.0.0.0";
+import { importProgressHtml, importStepText, pendingText, serviceActivity } from "./companion-review-progress.js?v=2.8.0.0.0";
+import { entryCount, groupHtml, groupReviewItems, outcomeText, reviewFilters, selectionSummary, serviceName, serviceTabs, tabIntro, titlesText } from "./companion-review-view.js?v=2.8.0.0.0";
+import { tmdbImage } from "./images.js?v=2.8.0.0.0";
+import { currentTenantCacheKey, state } from "./state.js?v=2.8.0.0.0";
+import { episodeCode, escapeHtml, openConfirmDialog } from "./utils.js?v=2.8.0.0.0";
+import { openWatchDatePrompt, watchedReferenceFor } from "./watch-action.js?v=2.8.0.0.0";
 
 const PAGE_SIZE = 100;
 const PROGRESS_MS = 5_000;
 // The whole list is read on every fourth turn. In between only a running import's progress is.
 const TURNS_PER_LIST = 4;
 let items = [];
-let matching = 0;
-let checking = false;
 let progress = null;
+let shownProgress = "";
 let turns = 0;
 let loaded = false;
 let filter = "";
@@ -35,18 +35,10 @@ const view = { selected: new Set(), open: new Set(), watched: {}, shows: new Map
 const byId = (id) => document.getElementById(id);
 /** The items of the open tab. Netflix and Prime Video are never mixed, in a list or in an answer. */
 const mine = () => items.filter((item) => item.service === service);
-/** A running import may still settle what has no progress, so that stays out until it is finished. */
-function listed() {
-  const importing = Boolean(serviceActivity(progress, service).label);
-  return mine().filter((item) => !importing || !item.reasons.includes("progress") || issueOf(item) === "none");
-}
+/** While an import of this service runs there is no list. The server refuses its answers too (importState.js). */
+const locked = () => serviceActivity(progress, service).locked;
+const listed = () => (locked() ? [] : mine());
 const visible = () => listed().filter((item) => filterOf(item) === filter);
-const finishedTab = () => filter === "films" || filter === "tv";
-/** Why the open tab cannot be answered in full yet. */
-function waitReason() {
-  if (finishedTab() && (matching || checking)) return "Plekt is still checking them. You can leave out the ones you did not finish now, and add the rest when it is done.";
-  return filter === "none" && matching ? "Plekt is still looking up titles, so you can leave these out when it is done." : "";
-}
 
 function message(text, tone = "muted") {
   byId("companionReviewMessage").textContent = text;
@@ -59,14 +51,13 @@ function renderBar() {
   byId("companionReviewSelected").textContent = text;
   byId("companionReviewAllLabel").textContent = `Select all ${entryCount(entries.length)}`;
   byId("companionReviewBulkBar")?.classList.toggle("has-selection", chosen.length > 0);
-  const wait = waitReason();
-  byId("companionReviewBulkNote").textContent = wait && chosen.length ? `${finishedTab() ? "Add as watched" : "Leave out"} is off for now. ${wait}` : note;
+  byId("companionReviewBulkNote").textContent = note;
   const approveButton = byId("companionReviewApprove");
   const dismissButton = byId("companionReviewDismiss");
   approveButton.textContent = approvable.length ? `Add ${approvable.length} as watched` : "Add as watched";
   dismissButton.textContent = `Leave out ${chosen.length}`;
-  approveButton.disabled = busy || Boolean(wait) || !approvable.length;
-  dismissButton.disabled = busy || !chosen.length || (Boolean(wait) && !finishedTab());
+  approveButton.disabled = busy || !approvable.length;
+  dismissButton.disabled = busy || !chosen.length;
   approveButton.parentElement.hidden = !chosen.length;
   const all = byId("companionReviewAll");
   all.checked = chosen.length > 0 && chosen.length === entries.length;
@@ -74,7 +65,7 @@ function renderBar() {
 }
 
 function renderServices() {
-  const tabs = serviceTabs(items, progress);
+  const tabs = serviceTabs(items, progress, service);
   if (!tabs.some((tab) => tab.service === service)) service = (tabs.find((tab) => tab.count) || tabs.find((tab) => tab.unfinished) || tabs[0])?.service || "";
   const box = byId("companionReviewServices");
   const services = tabs.map((tab) => tab.service).join(",");
@@ -96,17 +87,42 @@ function renderServices() {
   byId("companionReviewToolbar").hidden = !tabs.length;
 }
 
+/** Changes only the text and the attributes that differ, so a refresh does not disturb a reader's place or a selection. */
+function patch(old, fresh) {
+  const [before, after] = [[...old.childNodes], [...fresh.childNodes]];
+  if (before.length !== after.length || before.some((node, index) => node.nodeName !== after[index].nodeName)) {
+    old.replaceChildren(...after);
+    return;
+  }
+  before.forEach((node, index) => {
+    const next = after[index];
+    if (node.nodeType === 3 && node.data !== next.data) node.data = next.data;
+    for (const { name, value } of next.attributes || []) if (node.getAttribute(name) !== value) node.setAttribute(name, value);
+    for (const { name } of [...node.attributes || []]) if (!next.hasAttribute(name)) node.removeAttribute(name);
+    patch(node, next);
+  });
+}
+
 function renderProgress() {
   const box = byId("companionReviewProgress");
   const html = importProgressHtml(progress && { ...progress, imports: progress.imports.filter((entry) => entry.service === service) });
-  // An unchanged text is left alone, so a reader or a selection is not disturbed.
-  if (box.dataset.shown !== html) {
-    box.innerHTML = html;
-    box.dataset.shown = html;
+  if (shownProgress !== html) {
+    const next = document.createElement("template");
+    next.innerHTML = html;
+    patch(box, next.content);
+    shownProgress = html;
   }
   box.hidden = !html;
-  const other = progress?.otherPending || 0;
-  byId("companionReviewMatching").textContent = other ? `${other} ${importActive(progress) ? "other " : ""}${other === 1 ? "entry is" : "entries are"} still being checked.` : "";
+  // Read aloud, so it is written only when the step changes.
+  const step = importStepText(progress, service);
+  if (byId("companionReviewStep").textContent !== step) byId("companionReviewStep").textContent = step;
+  byId("companionReviewMatching").textContent = locked() ? "" : pendingText(progress, service);
+}
+
+/** The open tab. When its last entry was answered, the next one that has entries. */
+function openFilter(filters) {
+  const place = (wanted) => FILTERS.findIndex(([key]) => key === wanted);
+  return (filters.find(([key]) => key === filter) || filters.find(([key]) => place(key) > place(filter)) || filters[0])?.[0] || "";
 }
 
 export function renderCompanionReviewPage() {
@@ -115,19 +131,17 @@ export function renderCompanionReviewPage() {
   const focused = document.activeElement?.closest?.(["action", "select", "group", "filter"].map((key) => `#companion-review-view [data-review-${key}]`).join(", "));
   renderServices();
   const filters = reviewFilters(listed());
-  if (!filters.some(([key]) => key === filter)) filter = filters[0]?.[0] || "";
+  filter = openFilter(filters);
   const focusKey = focused && Object.entries(focused.dataset).filter(([key]) => key !== "reviewPartial").map(([key, value]) => `[data-${key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}="${CSS.escape(value)}"]`).join("");
   byId("companionReviewFilters").innerHTML = filters.map(([key, label, count]) =>
     `<button class="manual-watch-review-date-pill${key === filter ? " is-selected" : ""}" type="button" data-review-filter="${key}" aria-pressed="${key === filter}">${escapeHtml(label)} <span>${count}</span></button>`).join("");
-  byId("companionReviewIntro").textContent = tabIntro(filter, service, waitReason());
+  byId("companionReviewIntro").textContent = tabIntro(filter, service);
   const groups = groupReviewItems(visible());
   list.innerHTML = groups.slice(0, shown).map((group) => groupHtml(group, view)).join("");
   for (const box of list.querySelectorAll('[data-review-partial="true"]')) box.indeterminate = true;
   byId("companionReviewMore").hidden = groups.length <= shown;
   byId("companionReviewTools").hidden = !filters.length;
-  byId("companionReviewEmpty").hidden = !loaded || mine().length > 0;
-  const emptyTitle = byId("companionReviewEmptyTitle") || byId("companionReviewEmpty");
-  emptyTitle.textContent = importActive(progress) ? "Nothing is waiting for you so far." : "Nothing is waiting for you.";
+  byId("companionReviewEmpty").hidden = !loaded || locked() || mine().length > 0;
   renderProgress();
   renderBar();
   if (focusKey) byId("companion-review-view").querySelector(focusKey)?.focus({ preventScroll: true });
@@ -135,8 +149,6 @@ export function renderCompanionReviewPage() {
 
 function reset() {
   items = [];
-  matching = 0;
-  checking = false;
   progress = null;
   loaded = false;
   service = new URLSearchParams(location.search).get("service") || "";
@@ -164,33 +176,34 @@ export async function loadCompanionReview() {
     return;
   }
   if (current !== latestLoad || currentTenantCacheKey() !== user) return;
+  const waited = locked();
   items = data.items;
   view.watched = data.watched;
-  matching = data.matching;
-  checking = data.checking;
   progress = data.progress;
   turns = 0;
   loaded = true;
   const ids = new Set(items.map((item) => item.id));
   for (const id of view.selected) if (!ids.has(id)) view.selected.delete(id);
-  setCompanionReviewCount(data.total, data.unfinished);
+  setCompanionReviewCount(data.total, data.unfinished, data.importing);
   if (state.activeView === "companionReview") renderCompanionReviewPage();
+  if (waited && !locked()) message(`The ${serviceName(service)} import is finished.${mine().length ? " You can answer now." : ""}`, "success");
 }
 
-/** Only what a running import is doing. A new stage changes the list as well, so that reads everything. */
+/** Only what the imports are doing. A new stage changes the list as well, so that reads everything, as soon as no window is open. */
 async function loadProgress() {
   const current = latestLoad;
   const user = currentTenantCacheKey();
   const data = await companionRequest("/api/companion-review?progress=1").catch(() => null);
   if (!data || current !== latestLoad || currentTenantCacheKey() !== user || owner !== user) return;
   const stages = (value) => JSON.stringify((value?.imports || []).map((entry) => [entry.service, entry.profile.id, entry.stage, entry.waiting.map(({ reason }) => reason)]));
-  const moved = stages(data.progress) !== stages(progress);
-  progress = data.progress;
-  if (state.activeView === "companionReview") {
-    renderServices();
-    renderProgress();
+  if (stages(data.progress) !== stages(progress)) {
+    if (mayReload()) await loadCompanionReview();
+    return;
   }
-  if (moved && mayReload()) await loadCompanionReview();
+  progress = data.progress;
+  if (state.activeView !== "companionReview") return;
+  renderServices();
+  renderProgress();
 }
 
 const mayReload = () => !busy && !document.querySelector(".watch-date-overlay");
@@ -223,7 +236,7 @@ async function act(work, doing = "") {
 const ASK_FROM = 10;
 async function approveSelected() {
   const chosen = selectionSummary(visible(), view.selected).approvable;
-  if (!chosen.length || busy || waitReason()) return;
+  if (!chosen.length || busy) return;
   const confirmed = chosen.length < ASK_FROM || await openConfirmDialog({
     title: `Add ${entryCount(chosen.length)} as watched?`,
     body: `Plekt will use the watch dates reported by ${serviceName(chosen[0].service)}.`,

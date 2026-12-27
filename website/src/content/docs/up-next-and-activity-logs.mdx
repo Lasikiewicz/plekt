@@ -3,7 +3,7 @@ title: Understand Up Next sync, activity logs, and dropped shows
 description: Learn how Plekt updates Continue Watching and Next Up on Plex, Emby, and Jellyfin, why Plekt Up Next appears in Emby logs, and when to drop vs. remove a show.
 category: Guides
 order: 4.72
-sourceVersion: "2.7.1"
+sourceVersion: "2.8.0"
 sourcePaths:
   - server/src/utils/upNextProviderSync.js
   - server/src/utils/upNextRailSeed.js
@@ -30,7 +30,8 @@ hiding a card behaves differently on Jellyfin.
 
 Plekt updates each app's native rail directly. It does **not** create a `Plekt Up Next`
 playlist or write 6% fake resume positions. After each write, Plekt reads the rail back and
-reports whether the change took effect in the Up Next sync tooltip.
+reports whether the change took effect in the Up Next sync tooltip. An earlier unwatched episode can
+stop an app from showing a later one; the sync details say so.
 
 ## Why "Plekt Up Next" appears in Emby activity logs
 
@@ -46,7 +47,7 @@ brief start/stop entries under device **`Plekt Up Next`**.
 Disable **Sync Up Next to media apps** in either place:
 
 - The [Dashboard](/docs/dashboard/) **Now Playing and Up Next options** menu.
-- [Settings → Sync](/docs/settings/sync/) under **Sync Tuning**.
+- [Settings → Sync](/docs/settings/sync/) under **What Syncs → Up Next**.
 
 Plekt's own [Up Next](/docs/up-next/) rail keeps working normally; it only stops pushing rail
 refreshes back to Plex, Emby, and Jellyfin.

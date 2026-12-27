@@ -1,0 +1,190 @@
+---
+import SiteLayout from "../layouts/SiteLayout.astro";
+
+const jellyfinManifestUrl = "https://raw.githubusercontent.com/Lasikiewicz/jellyfin-plugin-plekt/main/manifest.json";
+const embyReleasesUrl = "https://github.com/Lasikiewicz/emby-plugin-plekt/releases";
+const jellyfinReleasesUrl = "https://github.com/Lasikiewicz/jellyfin-plugin-plekt/releases";
+const embyVersion = "v0.1.4";
+const jellyfinVersion = "v0.1.4";
+const companionVersion = "v0.2.1";
+---
+
+<SiteLayout
+  title="Plugins & Companion | Plekt"
+  description="Official Plekt plugins for Emby and Jellyfin, plus the Plekt Companion browser extension for tracking Netflix and Prime Video automatically."
+>
+  <main>
+    <section class="features-hero" style="padding-bottom:36px;">
+      <div class="wrap">
+        <h1>Plugins &amp; Companion</h1>
+        <p class="hero-lead" style="margin-bottom:0;">
+          Instant updates from Emby and Jellyfin, plus automatic Netflix and Prime Video tracking in your browser.
+        </p>
+      </div>
+    </section>
+
+    <!-- Scannable at-a-glance strip -->
+    <section class="ext-overview">
+      <div class="wrap">
+        <div class="ext-trio">
+          <a class="ext-tile" href="#emby">
+            <span class="ext-kicker">Emby Server · <span data-ext-version="emby-plugin-plekt">{embyVersion}</span></span>
+            <strong>Plekt for Emby</strong>
+            <span>Instant watched and playback updates straight to Plekt. No Emby Premiere required.</span>
+          </a>
+          <a class="ext-tile ext-blue" href="#jellyfin">
+            <span class="ext-kicker">Jellyfin Server · <span data-ext-version="jellyfin-plugin-plekt">{jellyfinVersion}</span></span>
+            <strong>Plekt for Jellyfin</strong>
+            <span>Install from Jellyfin's plugin catalog. No separate webhook plugin needed.</span>
+          </a>
+          <a class="ext-tile" href="#companion">
+            <span class="ext-kicker">Chrome, Edge &amp; Firefox · <span data-ext-version="plekt-companion">{companionVersion}</span></span>
+            <strong>Plekt Companion</strong>
+            <span>Automatically tracks your Netflix and Prime Video history, including TV and phone plays.</span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Plekt for Emby -->
+    <section class="ext-section" id="emby">
+      <div class="wrap">
+        <div class="ext-row">
+          <div class="ext-lead">
+            <div class="story-eyebrow">Emby Plugin · Beta</div>
+            <h2>Plekt for Emby</h2>
+            <div class="ext-meta">
+              <span>Current release</span>
+              <a href={`${embyReleasesUrl}/latest`} target="_blank" rel="noreferrer" data-ext-version="emby-plugin-plekt">{embyVersion}</a>
+            </div>
+            <p>
+              Keep Emby in sync with Plekt the moment you press play, pause, or mark something watched. No Emby Premiere subscription needed.
+            </p>
+            <div class="ext-actions">
+              <a class="btn btn-sm" href={embyReleasesUrl} target="_blank" rel="noreferrer">Download plugin ↗</a>
+              <a class="btn btn-soft btn-sm" href="/docs/emby/">Setup guide</a>
+              <a class="story-link" href="/docs/update-emby-jellyfin-plugin/">Update guide →</a>
+            </div>
+          </div>
+
+          <div class="ext-detail">
+            <ul class="ext-list">
+              <li><strong>No Premiere required:</strong> get live playback and watched-status updates directly in Plekt on any Emby server.</li>
+              <li><strong>Drop-in setup:</strong> install one plugin file, restart Emby, and you're connected.</li>
+              <li><strong>Built for households:</strong> works for your own account and everyone you share your Emby server with, with no extra setup for them.</li>
+              <li><strong>Stays out of the way:</strong> Plekt lets you know inside Settings whenever a newer plugin version is available.</li>
+            </ul>
+            <p class="ext-note">Using the plugin? Turn off Emby's built-in webhook for the same Plekt server to avoid duplicate events.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Plekt for Jellyfin -->
+    <section class="ext-section" id="jellyfin">
+      <div class="wrap">
+        <div class="ext-row">
+          <div class="ext-lead">
+            <div class="story-eyebrow blue">Jellyfin Plugin · Catalog</div>
+            <h2>Plekt for Jellyfin</h2>
+            <div class="ext-meta ext-blue">
+              <span>Current release</span>
+              <a href={`${jellyfinReleasesUrl}/latest`} target="_blank" rel="noreferrer" data-ext-version="jellyfin-plugin-plekt">{jellyfinVersion}</a>
+            </div>
+            <p>
+              Add Plekt straight from Jellyfin's plugin catalog and get instant playback and watched updates without juggling third-party webhook plugins.
+            </p>
+            <div class="ext-actions">
+              <a class="btn btn-sm" href={jellyfinReleasesUrl} target="_blank" rel="noreferrer">View releases ↗</a>
+              <a class="btn btn-soft btn-sm" href="/docs/jellyfin/">Setup guide</a>
+              <a class="story-link" href="/docs/update-emby-jellyfin-plugin/">Update guide →</a>
+            </div>
+          </div>
+
+          <div class="ext-detail">
+            <div class="code-block" style="margin:0 0 18px;">
+              <div class="code-head">
+                <span>Jellyfin plugin repository URL</span>
+                <button class="copy-btn" data-copy-target="jellyfinManifest" type="button">Copy</button>
+              </div>
+              <pre id="jellyfinManifest" style="white-space:pre-wrap;word-break:break-all;">{jellyfinManifestUrl}</pre>
+            </div>
+            <ul class="ext-list">
+              <li><strong>One-step catalog install:</strong> paste the repository URL above into Jellyfin and install Plekt like any other plugin.</li>
+              <li><strong>Real-time sync:</strong> plays, pauses, and manual watched changes arrive in Plekt right away.</li>
+              <li><strong>Ready for shared servers:</strong> friends using your Jellyfin server can connect their own Plekt with zero webhook setup on your side.</li>
+              <li><strong>Easy updates:</strong> Plekt checks for newer plugin versions and notifies you right inside Settings.</li>
+            </ul>
+            <p class="ext-note">Use either the Plekt plugin or Jellyfin's Webhooks plugin, not both.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Plekt Companion -->
+    <section class="ext-section" id="companion">
+      <div class="wrap">
+        <div class="ext-row">
+          <div class="ext-lead">
+            <div class="story-eyebrow">Browser Extension · Chrome, Edge &amp; Firefox</div>
+            <h2>Plekt Companion</h2>
+            <div class="ext-meta">
+              <span>Current release</span>
+              <span data-ext-version="plekt-companion">{companionVersion}</span>
+            </div>
+            <p>
+              Stop forgetting what you watched on streaming apps. Plekt Companion brings your <strong>Netflix</strong> and <strong>Prime Video</strong> history straight into Plekt, including everything you watch on a TV or phone.
+            </p>
+            <div class="ext-actions">
+              <a class="btn btn-sm" href="/docs/companion/">Companion setup guide</a>
+              <a class="btn btn-soft btn-sm" href="/docs/companion/#review-page">Review page guide</a>
+            </div>
+          </div>
+
+          <div class="ext-detail">
+            <ul class="ext-list">
+              <li><strong>Catches TV and phone watches:</strong> reads your Netflix and Prime Video viewing history right from your browser, no matter what device you watched on.</li>
+              <li><strong>Keeps profiles separate:</strong> notices when you switch profiles so nothing ever ends up in the wrong person's history.</li>
+              <li><strong>You stay in control:</strong> anything unclear waits on a simple review screen with one card per title, where you can confirm, pick the right match, or leave it out.</li>
+              <li><strong>Safe first import:</strong> automatically backs up your watch history before saving your first import, and keeps older history local without flooding your other apps.</li>
+              <li><strong>Private and personal:</strong> connect each browser in seconds and disconnect any browser whenever you like. Works on your home network or over HTTPS, for every user in your household.</li>
+            </ul>
+            <p class="ext-note">Works with Netflix and Prime Video, including regional Amazon sites.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Plex note -->
+    <section class="ext-section" style="padding-bottom:72px;">
+      <div class="wrap">
+        <div class="ext-plex-bar">
+          <div>
+            <strong>Using Plex? No plugin needed.</strong>
+            <span>Plekt connects straight to Plex out of the box with no Plex Pass or plugin install required.</span>
+          </div>
+          <a class="btn btn-soft btn-sm" href="/docs/plex/">Plex setup guide</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script is:inline>
+    (() => {
+      const repos = ["emby-plugin-plekt", "jellyfin-plugin-plekt", "plekt-companion"];
+      for (const repo of repos) {
+        const nodes = document.querySelectorAll(`[data-ext-version="${repo}"]`);
+        if (!nodes.length) continue;
+        fetch(`https://api.github.com/repos/Lasikiewicz/${repo}/releases/latest`, {
+          headers: { Accept: "application/vnd.github+json" },
+        })
+          .then((res) => (res.ok ? res.json() : null))
+          .then((data) => {
+            if (!data || !data.tag_name) return;
+            for (const el of nodes) el.textContent = data.tag_name;
+          })
+          .catch(() => {});
+      }
+    })();
+  </script>
+</SiteLayout>

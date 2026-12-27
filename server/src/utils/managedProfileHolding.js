@@ -10,7 +10,10 @@ import { getActiveUserName } from "./userContext.js";
 
 export const HOLDING_DAYS = 90;
 const HOLDING_MS = HOLDING_DAYS * 24 * 60 * 60 * 1000;
-const BATCH = 500;
+const CLEAR_BATCH = 200;
+const LOG_PAGES = 150;
+// Plays that are only waiting to be removed: of a replaced or unfinished read, or of a move that is gone.
+const LEFT_OVER = "NOT EXISTS (SELECT 1 FROM managed_profile_moves m WHERE m.id=move_id AND read_id IN (m.complete_read_id, m.reading_id))";
 const COUNT_COLUMNS = ["total", "matched", "deleted", "changed", "no_ids", "other"];
 
 // Reads run only in the process that serves the UI, so a "reading" row it does not know about was cut off.
@@ -64,7 +67,8 @@ export function heldMoveForImport(moveId) {
 export function beginHeldRead({ serverId, accountId, profileTitle }, now = Date.now()) {
   const owner = ownerId();
   if (!owner) throw new Error("This Plekt user no longer exists.");
-  pruneHeldMoves(now);
+  // Their plays, and any others left over, can be a whole large history. Nothing returns them any more; this read clears them when it ends.
+  db.transaction(() => dropOldMoves(now))();
   const running = liveMoves(now).some((row) => row.status === "reading" && activeReads.has(row.reading_id));
   if (running) return null;
   const readId = crypto.randomUUID();
@@ -82,8 +86,16 @@ export function heldReadIsCurrent({ moveId, readId }) {
   return Boolean(db.prepare("SELECT 1 FROM managed_profile_moves WHERE id=? AND owner_user_id=? AND status='reading' AND reading_id=?").get(moveId, ownerId(), readId));
 }
 
+// SQLite copies its log into the database file inside the commit that fills it: 1,000 pages by default, which held up the
+// whole server for half a second on a slow disk. The commits of a long read copy less at a time, more often.
+function withShortCommits(work) {
+  const usual = db.pragma("wal_autocheckpoint", { simple: true });
+  db.pragma(`wal_autocheckpoint = ${LOG_PAGES}`);
+  try { return work(); } finally { db.pragma(`wal_autocheckpoint = ${usual}`); }
+}
+
 export function saveHeldBatch(read, plays) {
-  return db.transaction(() => {
+  return withShortCommits(db.transaction(() => {
     if (!heldReadIsCurrent(read)) return false;
     const insert = db.prepare(`INSERT INTO managed_profile_plays(move_id,read_id,history_key,rating_key,media_type,title,show_title,season,episode,release_date,viewed_at,match_state,imdb_id,tmdb_id,tvdb_id)
       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
@@ -92,7 +104,7 @@ export function saveHeldBatch(read, plays) {
         play.match, play.ids.imdb || "", play.ids.tmdb || "", play.ids.tvdb || "");
     }
     return true;
-  })();
+  }));
 }
 
 // The new read replaces the old one in a single step, and only once all of it is stored.
@@ -113,24 +125,36 @@ export function failHeldRead(read, message, now = Date.now()) {
 
 export const finishHeldRead = ({ readId }) => activeReads.delete(readId);
 
-// Rows of superseded or unfinished reads, removed in small batches.
-export async function clearSupersededPlays(moveId) {
-  const remove = () => db.prepare(`DELETE FROM managed_profile_plays WHERE rowid IN (SELECT p.rowid FROM managed_profile_plays p JOIN managed_profile_moves m ON m.id=p.move_id
-    WHERE p.move_id=? AND p.read_id<>m.complete_read_id AND p.read_id<>m.reading_id LIMIT ${BATCH})`).run(moveId).changes;
-  while (remove() === BATCH) await yieldToEventLoop();
+// Removes left-over plays in small batches. `asUser` runs every step as the user they belong to, also after a rename. Each
+// batch checks again that no read points at its rows, and takes them in key order, which keeps it on few pages.
+export async function clearSupersededPlays(asUser = (work) => work()) {
+  const next = db.prepare(`SELECT move_id, read_id FROM (SELECT DISTINCT move_id, read_id FROM managed_profile_plays) WHERE ${LEFT_OVER} LIMIT 1`);
+  const remove = db.prepare(`DELETE FROM managed_profile_plays WHERE rowid IN (SELECT rowid FROM managed_profile_plays
+    WHERE move_id=? AND read_id=? AND ${LEFT_OVER} ORDER BY history_key LIMIT ${CLEAR_BATCH})`);
+  for (;;) {
+    const left = asUser(() => next.get());
+    if (!left) return;
+    while (asUser(() => withShortCommits(() => remove.run(left.move_id, left.read_id).changes)) === CLEAR_BATCH) await yieldToEventLoop();
+    await yieldToEventLoop();
+  }
 }
 
-// Moves past 90 days, moves left by an earlier user of this folder, and plays no read points at.
-export function pruneHeldMoves(now = Date.now()) {
+// Moves past 90 days and moves left by an earlier user of this folder. Without its move, nothing returns a play again.
+function dropOldMoves(now) {
   const owner = ownerId();
+  let removed = db.prepare("DELETE FROM managed_profile_moves WHERE created_at<=? AND id NOT IN (SELECT move_id FROM managed_profile_pause)").run(now - HOLDING_MS).changes;
+  // With no known owner (an unreadable user list) nothing can be called somebody else's.
+  if (owner) removed += db.prepare("DELETE FROM managed_profile_moves WHERE owner_user_id<>?").run(owner).changes;
+  db.prepare("DELETE FROM managed_profile_runs WHERE move_id NOT IN (SELECT id FROM managed_profile_moves)").run();
+  db.prepare("DELETE FROM managed_profile_accounts WHERE move_id NOT IN (SELECT id FROM managed_profile_moves)").run();
+  return removed;
+}
+
+// Old moves and every left-over play in one step, for the daily maintenance.
+export function pruneHeldMoves(now = Date.now()) {
   return db.transaction(() => {
-    let removed = db.prepare("DELETE FROM managed_profile_moves WHERE created_at<=? AND id NOT IN (SELECT move_id FROM managed_profile_pause)").run(now - HOLDING_MS).changes;
-    // With no known owner (an unreadable user list) nothing can be called somebody else's.
-    if (owner) removed += db.prepare("DELETE FROM managed_profile_moves WHERE owner_user_id<>?").run(owner).changes;
-    db.prepare(`DELETE FROM managed_profile_plays WHERE NOT EXISTS (SELECT 1 FROM managed_profile_moves m
-      WHERE m.id=move_id AND read_id IN (m.complete_read_id, m.reading_id))`).run();
-    db.prepare("DELETE FROM managed_profile_runs WHERE move_id NOT IN (SELECT id FROM managed_profile_moves)").run();
-    db.prepare("DELETE FROM managed_profile_accounts WHERE move_id NOT IN (SELECT id FROM managed_profile_moves)").run();
+    const removed = dropOldMoves(now);
+    db.prepare(`DELETE FROM managed_profile_plays WHERE ${LEFT_OVER}`).run();
     return removed;
   })();
 }
@@ -174,6 +198,8 @@ export function managedProfileBackupCollections(rawCollection) {
     managedProfileMoves: { ...moves, dataToRow: (id, data) => moves.dataToRow(id, { ...data, status: "interrupted", reading_id: "" }) },
     managedProfilePlays: {
       table: "managed_profile_plays", key: "rowid", numericKey: true,
+      // Only the last complete read. A restore drops a read that was still running.
+      rowFilter: "EXISTS (SELECT 1 FROM managed_profile_moves m WHERE m.id=move_id AND m.complete_read_id=read_id)",
       rowToData: ({ rowid, ...row }) => row,
       insert: db.prepare(`INSERT OR REPLACE INTO managed_profile_plays(${playColumns.join(",")}) VALUES(${playColumns.map((name) => `@${name}`).join(",")})`),
       dataToRow: (_id, data) => Object.fromEntries(playColumns.map((name) => [name, data[name] ?? (["season", "episode", "viewed_at"].includes(name) ? null : "")])),

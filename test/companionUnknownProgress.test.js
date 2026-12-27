@@ -8,7 +8,6 @@ const { browser, DAY, db, episode, film, history, HOUR, iso, items, MINUTE, reco
 const repo = await import("../server/src/utils/dataRepo.js");
 const { approveItems, reviewList } = await import("../server/src/utils/companion/review.js");
 const { companionServices } = await import("../server/src/utils/companion/observations.js");
-const { queueCompanionMatching } = await import("../server/src/utils/companion/matchJob.js");
 const { stayedToTheEnd, unknownProgressDue } = await import("../server/src/utils/companion/unknownProgress.js");
 
 const START = Date.UTC(2020, 5, 1, 20);
@@ -102,18 +101,12 @@ test("an older page that arrives later is checked again, and a finished check do
   assert.deepEqual([statuses(), unknownProgressDue()], [["recorded", "recorded"], false]);
 });
 
-test("the group question waits while the job still has something to check", async () => {
-  importing().upload(film("arrival", START, unknown));
-  assert.equal(reviewList().checking, false);
-  assert.equal(queueCompanionMatching(), true);
-  assert.equal(reviewList().checking, true);
-});
-
 test("the server counts the same rows as the page shows", async () => {
   const { reviewFilters, serviceTabs } = await import("../public/modules/companion-review-view.js");
   const rowsShown = () => serviceTabs(reviewList().items).reduce((sum, tab) => sum + tab.count, 0);
   const companion = importing();
   companion.upload([film("arrival", START, unknown), ...[1, 3, 5, 7, 9, 11, 13, 15].map((number) => episode(number, START, unknown))]);
+  companion.finish();
   await record();
   assert.deepEqual([reviewList().items.length, reviewList().total, rowsShown()], [9, 0, 0], "they may not have been watched at all");
   assert.deepEqual([reviewList().reasons, reviewList().unfinished], [{}, true]);
@@ -121,7 +114,9 @@ test("the server counts the same rows as the page shows", async () => {
   companion.upload([17, 19].map((number) => episode(number, START, unknown)));
   await record();
   assert.deepEqual([reviewList().items.length, reviewList().total, rowsShown()], [11, 0, 0]);
-  browser({ mode: "importing", cutoff: Date.now(), service: "primevideo" }).upload([1, 3, 5].map((number) => episode(number, START - 60 * DAY, unknown)));
+  const prime = browser({ mode: "importing", cutoff: Date.now(), service: "primevideo" });
+  prime.upload([1, 3, 5].map((number) => episode(number, START - 60 * DAY, unknown)));
+  prime.finish();
   await record();
   assert.deepEqual(companionServices().map(({ service, waiting, unfinished }) => [service, waiting, unfinished]), [["netflix", 0, true], ["primevideo", 0, true]]);
 });
@@ -141,9 +136,10 @@ test("plays after the first sync wait one by one, and the group can be approved"
   const companion = importing();
   companion.upload(film("arrival", START, unknown));
   await record();
-  assert.deepEqual([reviewList().importing, reviewList().items[0].firstSync], [true, true]);
+  assert.deepEqual([reviewList().importing, reviewList().items], [true, []], "not while the import runs");
   companion.finish();
-  assert.equal(reviewList().importing, false);
+  await record();
+  assert.deepEqual([reviewList().importing, reviewList().items[0].firstSync], [false, true]);
   approveItems([{ id: items()[0].id }]);
   await record();
   assert.deepEqual(statuses(), ["recorded"]);

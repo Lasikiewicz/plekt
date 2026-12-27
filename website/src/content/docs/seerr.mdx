@@ -4,7 +4,7 @@ seoTitle: "Connect Seerr to Request Movies and Shows"
 description: Connect Overseerr or Jellyseerr to show movie and TV request actions, availability and request status in Plekt.
 category: Connect services
 order: 4.7
-sourceVersion: "2.7.1"
+sourceVersion: "2.8.0"
 sourcePaths:
   - public/modules/help-content.js
   - docs/media-detail.md
@@ -16,8 +16,9 @@ screenshots:
 ---
 
 import ScreenshotFigure from "../../components/ScreenshotFigure.astro";
+import DocsSteps from "../../components/DocsSteps.astro";
 
-## Connect Seerr
+Connect Overseerr or Jellyseerr to show movie and TV request actions, availability, and request status in Plekt. Availability and request status come from Seerr; watched state remains Plekt's responsibility.
 
 <ScreenshotFigure
   darkSrc="/assets/app-captures/settings-connections-seerr-dark.png"
@@ -26,12 +27,16 @@ import ScreenshotFigure from "../../components/ScreenshotFigure.astro";
   caption="The Seerr card configures request and availability context for media details."
 />
 
-Connect Overseerr or Jellyseerr from [Settings → Connections](/docs/settings/connections/).
+## Recommended setup
 
-When available, detail pages show request actions for movies and shows.
+<DocsSteps>
 
-Availability and request status come from Seerr; watched state remains Plekt's
-responsibility.
+1. Open [Settings → Connections](/docs/settings/connections/) (or the **Connections** step during [Guided Setup](/docs/onboarding/)).
+2. Enter your Overseerr or Jellyseerr server URL and API key.
+3. Save the connection. Plekt checks it first and offers **Save anyway** if the check fails. **Test** checks without saving.
+4. Detail pages now show request actions and availability status for movies and shows.
+
+</DocsSteps>
 
 ## Choose which servers count as available
 

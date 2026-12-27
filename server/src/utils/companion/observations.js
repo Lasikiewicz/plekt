@@ -3,6 +3,7 @@ import { watchedThresholdPercent } from "../tuning.js";
 import { CompanionError } from "./errors.js";
 import { changeFirstSync, listFirstSyncs, uploadClassifier } from "./firstSync.js";
 import { companionState, noteCompanionUpload } from "./history.js";
+import { noteImportUpload, RUNNING_SERVICES, runningServices } from "./importState.js";
 import { assertNoRestoreForCompanion } from "./restoreGate.js";
 import { REPORTED_REASONS } from "./reviewReasons.js";
 import { touchCompanionToken } from "./tokens.js";
@@ -24,9 +25,11 @@ const unfinishedFirstSyncItem = db.prepare(`SELECT 1 FROM companion_observations
     AND (finished.status IN ('recorded', 'duplicate') OR (finished.status = 'ignored' AND finished.reasons = '["watched"]')))
   LIMIT 1`);
 // The user sees rows, not items: a film, or a show with all its episodes. What may only have been started (maybeUnfinished in
-// companion-review-issues.js) is not in any count, because it may not have been watched at all.
+// companion-review-issues.js) is not in any count, because it may not have been watched at all. Neither is a service whose
+// import is still running, because nobody can answer its entries yet.
 const selectReviewRows = db.prepare(`SELECT CASE WHEN kind = 'episode' THEN 'show|' || service || '|' || title ELSE 'item|' || id END AS row, service, reasons,
-  (reasons LIKE '%"progress"%' AND match_json IS NOT NULL) AS unfinished FROM companion_observations WHERE status = 'needs_review'`);
+  (reasons LIKE '%"progress"%' AND match_json IS NOT NULL) AS unfinished FROM companion_observations
+  WHERE status = 'needs_review' AND service NOT IN (${RUNNING_SERVICES})`);
 const countByStatus = db.prepare("SELECT status, COUNT(*) AS count FROM companion_observations GROUP BY status");
 const selectServices = db.prepare(`SELECT service, MAX(received_at) AS lastReceivedAt, SUM(status = 'recorded') AS added,
     SUM(status = 'duplicate' OR (status = 'ignored' AND reasons = '["watched"]')) AS already, SUM(status IN ('received', 'matching', 'matched')) AS checking
@@ -119,6 +122,7 @@ function assertWritable(request, token, now) {
 const storeUpload = db.transaction((upload, token, now) => {
   assertWritable(upload, token, now);
   const classify = uploadClassifier(upload);
+  noteImportUpload(upload, token.id, now);
   const results = upload.items.map(({ item, reason }, index) => (item
     ? { index, result: storeItem(upload, item, classify, now) }
     : { index, result: "rejected", reason }));
@@ -171,7 +175,8 @@ export function companionCounts() {
 /** What each service has brought, for the Settings card. */
 export function companionServices() {
   const { reviewServices, unfinishedServices } = reviewCounts();
-  return selectServices.all().map((row) => ({ ...row, waiting: reviewServices[row.service] || 0, unfinished: unfinishedServices.includes(row.service) }));
+  const importing = runningServices();
+  return selectServices.all().map((row) => ({ ...row, importing: importing.has(row.service), waiting: reviewServices[row.service] || 0, unfinished: unfinishedServices.includes(row.service) }));
 }
 
 export function companionStatus() {

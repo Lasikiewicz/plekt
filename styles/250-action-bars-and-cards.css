@@ -1237,7 +1237,7 @@ body #statsTopbarControls .stats-filter-field .field {
 /* The Movies / TV poster view is already poster-only. Compact mode makes its
    tiles denser, while overview and list views fold down to the same gallery. */
 .page-shell [data-view-panel="explorer"].page-card-mode-compact .movie-grid:not(.explorer-list-view) {
-  grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(10rem, 100%), 1fr));
   justify-content: stretch;
 }
 
@@ -1340,7 +1340,7 @@ body #statsTopbarControls .stats-filter-field .field {
   }
 
   .page-shell [data-view-panel="explorer"].page-card-mode-compact .movie-grid:not(.explorer-list-view) {
-    grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(10rem, 100%), 1fr));
     justify-content: stretch;
   }
 }
@@ -1533,7 +1533,7 @@ body #statsTopbarControls .stats-filter-field .field {
 }
 
 .page-shell [data-view-panel="explorer"].page-card-mode-compact .movie-grid:not(.explorer-list-view, .explorer-overview-view) {
-  grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(10rem, 100%), 1fr));
 }
 
 @media (min-width: 1800px) {
@@ -1544,7 +1544,7 @@ body #statsTopbarControls .stats-filter-field .field {
 
 @media (max-width: 760px) {
   .page-shell [data-view-panel="explorer"].page-card-mode-compact .movie-grid:not(.explorer-list-view, .explorer-overview-view) {
-    grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(10rem, 100%), 1fr));
   }
 }
 

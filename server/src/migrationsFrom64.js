@@ -2,7 +2,7 @@ import { migrateMediaTablesForSilo } from "./utils/siloMediaMigration.js";
 import { migrateSiloSyncTables } from "./utils/siloSyncSchema.js";
 import { syncWizardMigrations } from "./utils/syncWizardSchema.js";
 import { rewatchMigration } from "./utils/rewatchSchema.js";
-import { companionHistoryMigration, companionMatchRulesMigration, companionMigration } from "./utils/companion/schema.js";
+import { companionHistoryMigration, companionImportStateMigration, companionMatchRulesMigration, companionMigration } from "./utils/companion/schema.js";
 import { runIdentityRepairScanOnUpgrade } from "./utils/identityRepairScan.js";
 import { MOVIE_RETRY_TITLE_INITIAL, OUTSTANDING_WATCH_PREDICATE } from "./utils/watchHistorySyncQueries.js";
 
@@ -654,4 +654,5 @@ export const migrationsFrom64 = [
       if (columns.has("source")) database.exec("CREATE INDEX IF NOT EXISTS idx_watch_history_source ON watch_history(source)");
     },
   },
+  companionImportStateMigration,
 ];

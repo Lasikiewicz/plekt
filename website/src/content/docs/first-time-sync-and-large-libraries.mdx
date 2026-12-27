@@ -3,7 +3,7 @@ title: First-time sync and large libraries
 description: Know what to configure before your first import, how large libraries page and time out, and how to confirm progress without interrupting sync.
 category: Guides
 order: 4.52
-sourceVersion: "2.7.1"
+sourceVersion: "2.8.0"
 sourcePaths:
   - public/modules/onboarding.js
   - public/modules/library-monitoring.js
@@ -50,6 +50,10 @@ retries and makes it clear whether Plekt is still making progress.
   Trakt or Simkl has titles left, choose **Come back later** to let syncing resume.
 - **Watches without a date:** In setup, choose whether to be asked about each title or to use release dates
   or nearby episode dates.
+- **Held titles:** When a media server has finished but still holds titles, **Leave these out and resume
+  sync** lets scheduled sync start. See [Follow the initial sync](/docs/onboarding/#follow-the-initial-sync).
+- **Part-watched titles:** A title you are part way through on a server is not marked watched there, so
+  you keep your place.
 - **Adding a server later:** Signing back into a server you already use does not repeat the
   initial transfer offer. Adding a new server can preview its missing watches first. Merge and
   overwrite modes are under **Settings → Sync → Sync Tools → Advanced merge or overwrite**.
@@ -73,8 +77,8 @@ During normal operation, live playback polling runs every **10 seconds** while p
 active and drops to **5 minutes** when idle. Scheduled catch-up scans run every **15 minutes**
 by default.
 
-If a very large or slow server times out during initial scans, adjust **Sync Tuning** in
-[Settings → Sync](/docs/settings/sync/) and choose **Save Sync Tuning**. Fast Local-Network Sync is set
+If a very large or slow server times out during initial scans, adjust **Sync Rules** in
+[Settings → Sync](/docs/settings/sync/) and choose **Save Sync Rules**. Fast Local-Network Sync is set
 for each server under **This server** in [Settings → Media servers](/docs/settings/media-servers/#per-server-settings):
 
 | Setting | Default | When to change it |
@@ -84,12 +88,10 @@ for each server under **This server** in [Settings → Media servers](/docs/sett
 
 ## Safe first-sync rule
 
-While validating a fresh setup, stick to single-server **Pull state** (`Import Watched Status`)
-under **Legacy Force Sync**, or **Repair Recent Items**, rather than forcing a full overwrite.
-To compare whole libraries and approve each change before it is sent, use the **Full Sync**
-wizard in [Sync Tools](/docs/sync-tools/).
+While you check a fresh setup, use **Get watched from servers** under
+[Sync tools](/docs/settings/sync/#sync-tools) rather than forcing an overwrite. To compare whole
+libraries and approve each change before it is sent, use the **Full Sync** wizard.
 
-Once your pulled history looks right, download a local backup in
-[Settings → Backup](/docs/settings/backup/) before using **Settings → Sync → Sync Tools →
-Legacy Force Sync → Set Plekt as Source of Truth** (`Push state`). For day-to-day maintenance
-checks, see [Safe daily workflows](/docs/safe-daily-workflows/).
+Once your history looks right, download a local backup in [Settings → Backup](/docs/settings/backup/)
+before you use **Advanced merge or overwrite**. For day-to-day checks, see
+[Safe daily workflows](/docs/safe-daily-workflows/).

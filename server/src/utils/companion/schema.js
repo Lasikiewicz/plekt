@@ -135,3 +135,16 @@ export const companionMatchRulesMigration = {
   id: 86,
   up(database) { addColumns(database, [["companion_observations", "match_rules", "INTEGER NOT NULL DEFAULT 1"]]); },
 };
+
+// When Plekt was done with everything an import brought (importState.js), and what the job last said about itself (history.js).
+// An import that was already over keeps its list open. One that was still being checked is held until it is done.
+export const companionImportStateMigration = {
+  id: 88,
+  up(database) {
+    const columns = database.pragma("table_info(companion_first_syncs)").map((entry) => entry.name);
+    addColumns(database, [["companion_first_syncs", "settled_at", "INTEGER"], ["companion_state", "job_json", "TEXT"]]);
+    if (!columns.length || columns.includes("settled_at")) return;
+    database.exec(`UPDATE companion_first_syncs SET settled_at = finished_at WHERE state = 'finished' AND NOT EXISTS (SELECT 1 FROM companion_observations o
+      WHERE o.service = companion_first_syncs.service AND o.profile_id = companion_first_syncs.profile_id AND o.sync_class = 'first_sync' AND o.status IN ('received', 'matching', 'matched'))`);
+  },
+};

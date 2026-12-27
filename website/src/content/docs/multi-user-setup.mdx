@@ -3,7 +3,7 @@ title: Set up multi-user household sync
 description: Add household members from your connected servers, link their Plex, Emby, Jellyfin, and Silo accounts, and route webhooks without exposing admin plugins.
 category: Guides
 order: 4.55
-sourceVersion: "2.7.1"
+sourceVersion: "2.8.0"
 sourcePaths:
   - public/modules/settings-users.js
   - public/modules/user-setup-panel.js
@@ -172,10 +172,10 @@ install administrator can add them to the user's Plex, Emby, Jellyfin and Silo s
 1. In [Settings → Users](/docs/settings/users/), expand the person's card and open **Options**.
 2. Under **Send history to their servers**, click **Check servers**. The user must be running with
    sign-in enabled.
-3. Check how many titles are missing on each server, then click **Add missing watches**.
+3. Check how many titles are missing on each server, then click **Send watched to servers**.
 
 Nothing is removed, and watches already on a server keep their dates. Plex and Silo may date the added
-watches today. Uncertain matches are left out. You can close the window while it runs, or click
+watches today. Uncertain matches are left out, and titles part watched on a server are not marked there. You can close the window while it runs, or click
 **Stop**. Watches already added stay.
 
 ## Plex account compatibility
@@ -216,6 +216,9 @@ Because trackers are scoped per Plekt user, connect [Trakt](/docs/trakt/) or
 1. In [Settings → Users](/docs/settings/users/), choose **Open** on the person's user row.
 2. Open [Settings → Connections](/docs/settings/connections/) and link their Trakt or Simkl
    account.
+
+Each person also connects their own [Plekt Companion](/docs/companion/) browsers for Netflix and
+Prime Video.
 
 Each person's watches and ratings stay isolated and never mix with other household users.
 

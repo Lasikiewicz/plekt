@@ -1,15 +1,18 @@
 // What the Companion review page shows, built from GET /api/companion-review.
 // Pure: no requests and no page state. `view` holds what is ticked and open, and `image(path, size)`, the poster address.
-import { cardIssues, code, filterOf, FILTERS, hasUsableReportedDate, issueAnswers, maybeUnfinished, missing, plural, sentFacts, serviceName } from "./companion-review-issues.js?v=2.7.1.3.0";
-import { dayText, showEpisodesHtml, watchedOn } from "./companion-review-episodes.js?v=2.7.1.3.0";
-import { escapeAttribute, escapeHtml, movieTmdbHref, tvShowTmdbHref } from "./utils.js?v=2.7.1.3.0";
+import { cardIssues, code, filterOf, FILTERS, hasUsableReportedDate, issueAnswers, maybeUnfinished, missing, plural, sentFacts, serviceName } from "./companion-review-issues.js?v=2.8.0.0.0";
+import { dayText, showEpisodesHtml, watchedOn } from "./companion-review-episodes.js?v=2.8.0.0.0";
+import { escapeAttribute, escapeHtml, movieTmdbHref, tvShowTmdbHref } from "./utils.js?v=2.8.0.0.0";
 
 export { serviceName };
 
-/** The services with something to show. What may not have been finished is not counted, only noted, because it may not have been watched at all. */
-export function serviceTabs(items, progress) {
-  const imports = progress?.imports || [];
-  return ["netflix", "primevideo"].filter((service) => [...items, ...imports].some((entry) => entry.service === service)).map((service) => {
+/**
+ * The services with something to show, and the one that is open, so its last answer does not take the page somewhere else.
+ * What may not have been finished is not counted, only noted, because it may not have been watched at all.
+ */
+export function serviceTabs(items, progress, open = "") {
+  const shown = [...items, ...progress?.imports || [], { service: open }];
+  return ["netflix", "primevideo"].filter((service) => shown.some((entry) => entry.service === service)).map((service) => {
     const own = items.filter((item) => item.service === service);
     return { service, label: serviceName(service), count: groupReviewItems(own.filter((item) => !maybeUnfinished(item))).length, unfinished: own.some(maybeUnfinished) };
   });
@@ -23,11 +26,11 @@ export function titlesText(items) {
   return [films ? plural(films, "film") : "", shows ? `episodes of ${plural(shows, "show")}` : ""].filter(Boolean).join(" and ");
 }
 
-/** What stands above the list of a tab. `wait` is why it cannot be answered in full yet. */
-export function tabIntro(filter, service, wait = "") {
+/** What stands above the list of a tab. */
+export function tabIntro(filter, service) {
   const name = serviceName(service);
-  if (filter === "films" || filter === "tv") return `You started these on ${name}, but may not have finished them. ${name} did not say how far you got, so Plekt has not marked them as watched. ${wait || "Add the ones you finished and leave out the rest."}`;
-  if (filter === "none") return `Plekt found no film or show under these names. They may be clips, or titles ${name} no longer names. You can still choose a match for each.${wait ? ` ${wait}` : ""}`;
+  if (filter === "films" || filter === "tv") return `You started these on ${name}, but may not have finished them. ${name} did not say how far you got, so Plekt has not marked them as watched. Add the ones you finished and leave out the rest.`;
+  if (filter === "none") return `Plekt found no film or show under these names. They may be clips, or titles ${name} no longer names. You can still choose a match for each.`;
   return "";
 }
 

@@ -2,9 +2,9 @@
 // browsers that may send watches with the Companion extension. A new token is
 // shown once, straight after it is made. Also the "Sign out all sessions" box on
 // General > Account, which leaves those browsers connected.
-import { getWebhookPath } from "./auth.js?v=2.7.1.3.0";
-import { settingsViewer } from "./user-role-settings.js?v=2.7.1.3.0";
-import { escapeAttribute, escapeHtml, isDemoMode, openConfirmDialog } from "./utils.js?v=2.7.1.3.0";
+import { getWebhookPath } from "./auth.js?v=2.8.0.0.0";
+import { settingsViewer } from "./user-role-settings.js?v=2.8.0.0.0";
+import { escapeAttribute, escapeHtml, isDemoMode, openConfirmDialog } from "./utils.js?v=2.8.0.0.0";
 
 let bound = false;
 let copy = async () => {};
@@ -48,7 +48,7 @@ export function companionBrowserHtml(browser) {
 }
 
 const SERVICES = [
-  ["netflix", "Netflix", `<img class="settings-service-icon" src="/icons/netflix.svg?v=2.7.1.3.0" alt="" />`],
+  ["netflix", "Netflix", `<img class="settings-service-icon" src="/icons/netflix.svg?v=2.8.0.0.0" alt="" />`],
   ["primevideo", "Prime Video", `<svg class="settings-service-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 9l5 3-5 3z" fill="currentColor"/></svg>`],
 ];
 
@@ -57,7 +57,7 @@ export function companionServicesHtml(services = []) {
   return SERVICES.map(([id, name, icon]) => {
     const row = services.find((entry) => entry.service === id);
     const count = (value) => value.toLocaleString();
-    const [text, tone] = !row ? ["Nothing received", "muted"]
+    const [text, tone] = !row ? ["Nothing received", "muted"] : row.importing ? ["Importing", "muted"]
       : row.waiting ? [`${count(row.waiting)} to check`, "warning"]
         : row.checking ? ["Matching titles", "muted"]
           : row.unfinished ? ["Maybe not finished", "muted"] : ["Up to date", "success"];
@@ -70,7 +70,7 @@ export function companionServicesHtml(services = []) {
     return `<li class="companion-service">
       <div class="companion-browser-copy"><b class="companion-service-name">${icon}${name}</b><span>${details}</span></div>
       <span class="status-pill status-${tone}">${text}</span>
-      ${row?.waiting || row?.unfinished ? `<a class="button-ghost sync-action-btn sync-tool-button" href="/companion-review?service=${id}" aria-label="Review ${name}">Review</a>` : ""}
+      ${row?.importing || row?.waiting || row?.unfinished ? `<a class="button-ghost sync-action-btn sync-tool-button" href="/companion-review?service=${id}" aria-label="${row.importing ? `${name}: see the import` : `Review ${name}`}">${row.importing ? "See import" : "Review"}</a>` : ""}
     </li>`;
   }).join("");
 }

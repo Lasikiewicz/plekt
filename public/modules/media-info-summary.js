@@ -1,7 +1,7 @@
-import { state } from "./state.js?v=2.7.1.3.0";
-import { escapeHtml, escapeAttribute, platformName, formatDate, formatSeasonTitle } from "./utils.js?v=2.7.1.3.0";
-import { normalizeTargetStatus, syncStatus, telemetryTargetStates } from "./sync.js?v=2.7.1.3.0";
-import { normalizeTargetDispatchStates, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.7.1.3.0";
+import { state } from "./state.js?v=2.8.0.0.0";
+import { escapeHtml, escapeAttribute, platformName, formatDate, formatSeasonTitle } from "./utils.js?v=2.8.0.0.0";
+import { normalizeTargetStatus, syncStatus, telemetryTargetStates } from "./sync.js?v=2.8.0.0.0";
+import { normalizeTargetDispatchStates, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.8.0.0.0";
 
 function infoValue(value, fallback = "Not recorded") {
   if (value == null || value === "") return fallback;
@@ -58,16 +58,31 @@ export function auditEventsForRecord(record = {}, events = [], context = {}) {
   });
 }
 
+// Emby and Jellyfin report the account as an internal ID, which is no use to a reader.
+const INTERNAL_ID = /^[0-9a-f]{32}$|^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+function infoReadableName(...values) {
+  return values
+    .map((value) => String(value ?? "").trim())
+    .find((value) => value && value !== "[object Object]" && !INTERNAL_ID.test(value)) || "";
+}
+
+function infoIngestPath(value) {
+  const words = String(value ?? "").replace(/_/g, " ").trim();
+  if (!words || words === "unavailable" || words === "unknown") return "Not recorded";
+  return words[0].toUpperCase() + words.slice(1);
+}
+
 export function infoWatchDetails(record = {}, events = [], getProvenance = () => ({})) {
   const provenance = getProvenance(record) || {};
   const sortedEvents = [...events].sort((a, b) => Number(b.timestamp || b.createdAt || 0) - Number(a.timestamp || a.createdAt || 0));
   const nonSyncEvents = sortedEvents.filter((event) => !String(event.eventType || "").toLowerCase().startsWith("sync_"));
   const sourceEvent = nonSyncEvents.find((event) => event.source || event.client || event.device || event.user) || nonSyncEvents[0] || sortedEvents[0] || {};
-  const client = provenance.client || sourceEvent.client || "";
-  const device = provenance.device || sourceEvent.device || "";
-  const user = provenance.user || sourceEvent.user || "";
+  const client = infoReadableName(provenance.client, sourceEvent.client);
+  const device = infoReadableName(provenance.device, sourceEvent.device);
+  const user = infoReadableName(provenance.user, sourceEvent.user);
   const how = [client, device ? `on ${device}` : "", user ? `for ${user}` : ""].filter(Boolean).join(" ")
-    || (provenance.ingest_path && provenance.ingest_path !== "unavailable" ? provenance.ingest_path : "Not recorded");
+    || infoIngestPath(provenance.ingest_path);
   const rawSource = record.source || sourceEvent.source || "";
   const sourceRef = {
     provider: rawSource,

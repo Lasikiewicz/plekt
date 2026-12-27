@@ -3,7 +3,7 @@ title: Watchlist
 description: Save movies and TV shows for later without changing watched state.
 category: Features
 order: 3.31
-sourceVersion: "2.7.1"
+sourceVersion: "2.8.0"
 sourcePaths:
   - public/index.html
   - public/modules/personal-media.js
@@ -101,6 +101,8 @@ canonical list. A Plex-only addition is imported locally, and local changes are 
 through a durable queue. A common or duplicate title is resolved by year and then by the
 item's provider ids, so two separate entries such as two *Arrival* (2016) titles each find the
 right Plex item.
+
+Importing an older watch does not remove the title from your Plex watchlist.
 
 Use **Sync now** for a full reconcile. Failed, unavailable, or reauthentication-required
 changes stay visible in the Sync panel with a **Retry queued changes** action. Reconnecting

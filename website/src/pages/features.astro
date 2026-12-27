@@ -1,333 +1,772 @@
 ---
 import SiteLayout from "../layouts/SiteLayout.astro";
-import ScreenshotFigure from "../components/ScreenshotFigure.astro";
-import { integrations } from "../data/site.js";
-import release from "../generated/release.json";
-
-// Grouped feature inventory. Every entry links to the guide that owns it, using
-// the exact generated section anchor, and the number runs continuously across
-// all groups so the page reads as one inventory.
-const featureGroups = [
-  {
-    id: "servers-and-users",
-    label: "SERVERS AND USERS",
-    summary: "One Plekt installation brings your servers and household together while keeping each person's history their own.",
-    items: [
-      {
-        title: "Multiple media servers",
-        text: "Connect owned and shared Plex, Emby, and Jellyfin servers, including several of the same app, and keep your watch history and resume progress together.",
-        href: "/docs/multi-server/",
-      },
-      {
-        title: "A separate space for everyone",
-        text: "Each household member has an isolated history, connections, settings, backups, and their own Trakt or Simkl accounts.",
-        href: "/docs/multi-user-setup/",
-      },
-      {
-        title: "Control each server",
-        text: "Choose whether each server sends, receives, does both, or is monitored without syncing.",
-        href: "/docs/multi-server/#decide-what-each-server-does",
-      },
-    ],
-  },
-  {
-    id: "sync",
-    label: "SYNC AND HISTORY",
-    summary: "Plekt holds the canonical watch state and distributes it, keeping a result for every destination.",
-    items: [
-      {
-        title: "Canonical sync",
-        text: "One local record of watched state, progress, and rewatches that every connected app is brought into line with.",
-        href: "/docs/concepts/#the-canonical-record",
-      },
-      {
-        title: "Cross-platform resume",
-        text: "Pause on one server and pick up where you stopped on another.",
-        href: "/docs/cross-platform-resume/",
-      },
-      {
-        title: "Rewatch tracking",
-        text: "Rewatch a show, a season, or from any episode, and keep every earlier play.",
-        href: "/docs/rewatch-tracking/",
-      },
-      {
-        title: "Sync Activity and retries",
-        text: "See where each change came from, where it went, what happened, and retry only what failed.",
-        href: "/docs/sync-tools/#read-an-activity-row",
-      },
-      {
-        title: "Force Sync and rebuilds",
-        text: "Replay canonical state onto a new server or a rebuilt library, per title or library-wide.",
-        href: "/docs/sync-tools/#force-sync",
-      },
-      {
-        title: "Manual watch review",
-        text: "Choose a trustworthy date for provider Mark Played events that arrive without one.",
-        href: "/docs/manual-watch-review/",
-      },
-    ],
-  },
-  {
-    id: "watch",
-    label: "WATCH AND BROWSE",
-    summary: "Live playback, poster-first libraries, rich detail pages, and reports on what you watched.",
-    items: [
-      {
-        title: "Now Playing",
-        text: "Live sessions from Plex, Emby, and Jellyfin with source, position, and progress.",
-        href: "/docs/now-playing/",
-      },
-      {
-        title: "Up Next",
-        text: "Resume cards and next episodes in one queue, pushed to each app's native rail with links to open it.",
-        href: "/docs/up-next/",
-      },
-      {
-        title: "Drop and Un-drop",
-        text: "Take a title out of Up Next everywhere while keeping its watch history.",
-        href: "/docs/drop-titles/",
-      },
-      {
-        title: "Movie and TV libraries",
-        text: "Poster-first libraries with search, filters, sorting, and per-card actions.",
-        href: "/docs/libraries/#shared-library-controls",
-      },
-      {
-        title: "Media detail pages",
-        text: "Cast, trailers, artwork, reviews, collections, and episode air dates on every title.",
-        href: "/docs/media-details/#what-the-page-can-contain",
-      },
-      {
-        title: "Upcoming calendar",
-        text: "A scrolling month view of upcoming episode air dates across the shows you follow.",
-        href: "/docs/upcoming/#use-the-calendar",
-      },
-      {
-        title: "Unified search",
-        text: "Search your local libraries and external providers together, with local media first.",
-        href: "/docs/dashboard/#global-search",
-      },
-      {
-        title: "Stats and reports",
-        text: "All-time and period totals, top shows, and platform playback distribution.",
-        href: "/docs/stats/#reported-totals",
-      },
-    ],
-  },
-  {
-    id: "personal",
-    label: "DISCOVER AND PERSONAL SHELVES",
-    summary: "Current feeds, requests, and private lists that stay separate from canonical watch history.",
-    items: [
-      {
-        title: "Discovery rails",
-        text: "Browse trending, now-playing, and airing-today feeds before a title reaches your library.",
-        href: "/docs/discover/#discovery-rails",
-      },
-      {
-        title: "Seerr requests",
-        text: "Request missing movies and shows through Overseerr or Jellyseerr from the detail page.",
-        href: "/docs/seerr/",
-      },
-      {
-        title: "Watchlist",
-        text: "Save movies and shows for later without turning your archive into a public profile.",
-        href: "/docs/watchlist/#open-watchlist",
-      },
-      {
-        title: "Ratings",
-        text: "Private 1 to 10 scores for movies, shows, and episodes on one canonical episode identity.",
-        href: "/docs/ratings/#open-ratings",
-      },
-      {
-        title: "Playlists",
-        text: "Ordered playlists you build from any card or detail page, synced to Plex, Emby, or Jellyfin.",
-        href: "/docs/playlists/#open-playlists",
-      },
-      {
-        title: "Personal Rating Sync",
-        text: "Optional two-way rating exchange with Plex, Emby, Jellyfin, and Trakt on its own durable queue.",
-        href: "/docs/settings/sync/#personal-rating-sync",
-      },
-      {
-        title: "Plex Watchlist Sync",
-        text: "Optional two-way sync with the Plex account watchlist, with a safe first-run union.",
-        href: "/docs/settings/sync/#plex-watchlist-sync",
-      },
-    ],
-  },
-  {
-    id: "operate",
-    label: "RUN IT YOUR WAY",
-    summary: "One process, local SQLite storage, guided setup, backups, and a hardened default posture.",
-    items: [
-      {
-        title: "Self-hosted and private",
-        text: "Local SQLite storage on your own hardware, with no external database.",
-        href: "/docs/getting-started/#prerequisites",
-      },
-      {
-        title: "Guided first-run setup",
-        text: "Claim the instance, then a resumable wizard connects servers, metadata, and webhooks.",
-        href: "/docs/onboarding/",
-      },
-      {
-        title: "Automated backups",
-        text: "Daily local backups and compressed encrypted full backups, with scheduled offsite copies to Dropbox, Backblaze B2, S3-compatible storage, WebDAV, or external folders.",
-        href: "/docs/settings/backup/#local-backups",
-      },
-      {
-        title: "Storage optimization",
-        text: "Inspect disk usage gauges, compact local SQLite databases, optimize cached artwork, and recompress legacy backups.",
-        href: "/docs/settings/general/#storage-and-cache",
-      },
-      {
-        title: "Metadata and artwork",
-        text: "TMDB, TheTVDB, Fanart.tv, and OMDb enrichment behind a local high-resolution image cache.",
-        href: "/docs/metadata-providers/",
-      },
-      {
-        title: "Hardened by default",
-        text: "Strict Content Security Policy, scrypt password hashing, rate limiting, signed sessions, and optional 90-day Remember me sign-in.",
-        href: "/docs/operations/#security-basics",
-      },
-      {
-        title: "Progressive Web App",
-        text: "Installable on iOS, Android, macOS, and Windows for a native-feeling experience.",
-        href: "/docs/operations/#pwa-and-local-operation",
-      },
-    ],
-  },
-];
-
-let counter = 0;
-const numberedGroups = featureGroups.map((group) => ({
-  ...group,
-  items: group.items.map((item) => {
-    counter += 1;
-    return { ...item, number: String(counter).padStart(2, "0") };
-  }),
-}));
-
-const proofScreens = [
-  {
-    title: "Up Next",
-    text: "The mixed queue pairs part-watched resumes with released next-up episodes, keeps Plex, Emby, and Jellyfin links nearby, and can sync queue changes in the background.",
-    darkSrc: "/assets/app-captures/dashboard-up-next-dark.png",
-    lightSrc: "/assets/app-captures/dashboard-up-next-light.png",
-    alt: "Plekt Up Next cards showing current resume items with provider Watch now links",
-    href: "/docs/up-next/",
-    linkLabel: "Read the Up Next guide",
-  },
-  {
-    title: "Sync Activity",
-    text: "One row per movie or show, holding the source, every destination result, and a retry that targets only what failed.",
-    darkSrc: "/assets/app-captures/sync-activity-focused-dark.png",
-    lightSrc: "/assets/app-captures/sync-activity-focused-light.png",
-    alt: "Plekt Sync Activity showing per-destination results and the current issue state",
-    href: "/docs/sync-tools/#read-an-activity-row",
-    linkLabel: "Read the Sync Activity guide",
-  },
-];
 ---
 
 <SiteLayout
-  title="Watch History Sync Features for Plex, Jellyfin and Emby"
-  description="The full Plekt feature inventory: canonical watch-state sync, playback and library browsing, private shelves, and self-hosted operation."
-  image="/assets/og-card.png"
+  title="Features | Plekt"
+  description="Explore every Plekt feature individually: multi-server sync, Full Sync, Plekt Companion, Emby and Jellyfin plugins, show rewatches, dropped titles, Up Next, Now Playing, libraries, Discover, Watchlist, Ratings, Playlists, History, Stats, multi-user, backups, and tools."
 >
-  <div class="simple-home simple-features">
-    <div class="modern-home-intro">
-    <header class="simple-home-hero" aria-labelledby="features-title">
-      <p class="simple-eyebrow">PLEKT / FEATURES</p>
-      <div class="simple-home-title">
-        <h1 id="features-title">Everything your watch<br />history needs.</h1>
-      </div>
-      <p class="simple-home-lede">
-        Bring multiple servers and household members together in one Plekt installation. Each person has their own local history, next thing to watch, and sync connections.
-      </p>
-      <p>Sync with <a href="/docs/trakt/">Trakt</a> and <a href="/docs/simkl/">Simkl</a>, or <a href="/docs/import-netflix-viewing-history/">import Netflix viewing history</a>. Each Plekt user can connect a separate Trakt account, with no Trakt VIP or Plex Pass required.</p>
-      <p>Plekt is free and open source under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">AGPL-3.0</a>. Self-host it with Docker, Docker Compose, Portainer, Unraid Community Apps, the Windows installer, or Node.js.</p>
-      <div class="simple-actions">
-        <a class="simple-button simple-button--primary" href="/docs/getting-started/#prerequisites">Get started <span aria-hidden="true">↗</span></a>
-        <a class="simple-button" href="/docs/guides/">Browse guides <span aria-hidden="true">→</span></a>
-      </div>
-      <p class="simple-meta">v{release.version} · self-hosted · local source of truth</p>
-    </header>
+  <main>
+    <section class="features-hero">
+      <div class="wrap">
+        <h1>Everything Plekt handles across your media stack.</h1>
+        <p class="hero-lead">
+          Track watch history, sync media servers and streaming apps, manage rewatches, and keep private lists and encrypted backups.
+        </p>
 
-    </div>
-
-    <section class="simple-features-index" aria-labelledby="feature-index-title">
-      <div class="simple-section-heading">
-        <div>
-          <h2 id="feature-index-title">Explore Plekt’s features.</h2>
+        <div class="shot-controls" id="catFilters" style="margin-bottom:0;">
+          <button class="seg-btn active" data-cat="all" type="button">All</button>
+          <button class="seg-btn" data-cat="sync" type="button">Sync</button>
+          <button class="seg-btn" data-cat="playback" type="button">Playback</button>
+          <button class="seg-btn" data-cat="rewatches" type="button">Rewatches &amp; Drops</button>
+          <button class="seg-btn" data-cat="library" type="button">Libraries &amp; Discover</button>
+          <button class="seg-btn" data-cat="personal" type="button">Personal</button>
+          <button class="seg-btn" data-cat="history" type="button">History &amp; Stats</button>
+          <button class="seg-btn" data-cat="admin" type="button">Admin</button>
         </div>
-        <p>Choose an area to see what Plekt can do.</p>
       </div>
+    </section>
 
-      {numberedGroups.map((group) => (
-        <details class="simple-feature-group">
-          <summary class="simple-feature-group-heading">
-            <span class="simple-feature-group-copy">
-              <span class="simple-feature-group-title">{group.label}</span>
-              <span class="simple-feature-group-summary">{group.summary}</span>
-            </span>
-            <span class="simple-feature-group-count">{String(group.items.length).padStart(2, "0")} features</span>
-          </summary>
-          <div class="simple-feature-grid">
-            {group.items.map((item) => (
-              <a class="simple-feature-item" href={item.href}>
-                <span class="simple-number">{item.number}</span>
-                <span>
-                  <strong>{item.title}</strong>
-                  <small>{item.text}</small>
-                </span>
-                <span class="simple-arrow" aria-hidden="true">→</span>
-              </a>
-            ))}
+    <!-- 1. Multi-server sync & Full Sync -->
+    <section class="story-band" data-section-cat="sync">
+      <div class="wrap">
+        <div class="story">
+          <div class="story-copy">
+            <div class="story-eyebrow">Sync &amp; servers</div>
+            <h2>Multi-server sync &amp; Full Sync</h2>
+            <p>Connect multiple owned and friend-shared Plex, Emby, Jellyfin, and Silo servers per user. Pull missing plays, review conflicts, and approve every write before anything is sent out.</p>
+            <ul class="story-points">
+              <li>Explicit library opt-in with Two-way, Send only, Receive only, or Monitor only roles</li>
+              <li><strong>Send watched to servers</strong> &amp; <strong>Get watched from servers</strong> with per-server switches</li>
+              <li>Grouped failures, Fix match actions, and targeted retries in Sync Activity</li>
+            </ul>
+            <div style="display:flex;gap:18px;flex-wrap:wrap;">
+              <a class="story-link" href="/docs/multi-server/">Multi-server guide →</a>
+              <a class="story-link" href="/docs/sync-tools/">Sync Tools &amp; Activity →</a>
+            </div>
           </div>
-        </details>
-      ))}
-    </section>
-
-    <section class="simple-features-proof" aria-labelledby="proof-title">
-      <div class="simple-section-heading">
-        <div>
-          <p class="simple-eyebrow">IN THE APP</p>
-          <h2 id="proof-title">A clear view of the work.</h2>
+          <div class="story-visual">
+            <div class="story-shot" data-zoom>
+              <img
+                src="/assets/app-captures/settings-media-servers-focused-dark.png"
+                data-dark-src="/assets/app-captures/settings-media-servers-focused-dark.png"
+                data-light-src="/assets/app-captures/settings-media-servers-focused-light.png"
+                alt="Plekt connected media servers"
+                width="716"
+                height="309"
+                loading="lazy"
+              />
+              <span class="shot-zoom-hint">⤢ Click to enlarge</span>
+            </div>
+          </div>
         </div>
-        <p>Focused screens for the two jobs you come back to most: deciding what is next and checking what synced.</p>
-      </div>
-
-      <div class="simple-proof-grid">
-        {proofScreens.map((screen) => (
-          <article class="simple-proof-item">
-            <ScreenshotFigure
-              darkSrc={screen.darkSrc}
-              lightSrc={screen.lightSrc}
-              alt={screen.alt}
-              caption={screen.title}
-              width={screen.title === "Up Next" ? 1200 : 1440}
-              height={screen.title === "Up Next" ? 300 : 703}
-            />
-            <h3>{screen.title}</h3>
-            <p>{screen.text}</p>
-            <a class="simple-text-link" href={screen.href}>{screen.linkLabel} <span aria-hidden="true">→</span></a>
-          </article>
-        ))}
       </div>
     </section>
 
-    <section class="simple-features-stack" aria-labelledby="integrations-title">
-      <div>
-        <p class="simple-eyebrow">CONNECTED SERVICES</p>
-        <h2 id="integrations-title">Built around your stack.</h2>
-      </div>
-      <div class="simple-service-list" aria-label="Supported services">
-        {integrations.map((integration) => (
-          <span><img src={integration.icon} alt="" aria-hidden="true" width="20" height="20" />{integration.name}</span>
-        ))}
+    <!-- 2. Emby & Jellyfin Plugins -->
+    <section class="story-band" data-section-cat="sync">
+      <div class="wrap">
+        <div class="story reverse">
+          <div class="story-copy">
+            <div class="story-eyebrow blue">Plugins</div>
+            <h2>Instant updates from Emby and Jellyfin</h2>
+            <p>Install the official Plekt plugin for Emby or Jellyfin to get real-time playback and watched-status updates the moment you press play, pause, or mark something watched.</p>
+            <ul class="story-points">
+              <li><strong>Emby:</strong> drop-in plugin with no Emby Premiere subscription needed</li>
+              <li><strong>Jellyfin:</strong> install straight from Jellyfin's plugin catalog with no extra webhook plugin</li>
+              <li>Works for your account and everyone you share your server with</li>
+            </ul>
+            <div style="display:flex;gap:18px;flex-wrap:wrap;">
+              <a class="story-link" href="/plugins/">Plugins &amp; downloads →</a>
+              <a class="story-link" href="/docs/emby/">Emby guide →</a>
+              <a class="story-link" href="/docs/jellyfin/">Jellyfin guide →</a>
+            </div>
+          </div>
+          <div class="story-visual">
+            <div class="feature-spec-panel" aria-label="Official server plugins summary">
+              <div class="fsp-row">
+                <span class="fsp-label">Plekt for Emby</span>
+                <span class="fsp-val">v0.1.4 · No Premiere required</span>
+              </div>
+              <div class="fsp-row">
+                <span class="fsp-label">Plekt for Jellyfin</span>
+                <span class="fsp-val">v0.1.4 · Plugin catalog install</span>
+              </div>
+              <div class="fsp-row">
+                <span class="fsp-label">Plex</span>
+                <span class="fsp-val">Built in · No plugin needed</span>
+              </div>
+              <div class="fsp-row">
+                <span class="fsp-label">Updates</span>
+                <span class="fsp-val">Notified right inside Settings</span>
+              </div>
+              <div class="fsp-note">Use the plugin or the built-in webhook for the same server, not both.</div>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
-  </div>
+
+    <!-- 3. Plekt Companion -->
+    <section class="story-band" data-section-cat="sync">
+      <div class="wrap">
+        <div class="story">
+          <div class="story-copy">
+            <div class="story-eyebrow">Browser Extension</div>
+            <h2>Track Netflix and Prime Video automatically</h2>
+            <p>Plekt Companion brings your <strong>Netflix</strong> and <strong>Prime Video</strong> watch history straight into Plekt from Chrome, Edge, or Firefox, including everything you watch on a TV or phone.</p>
+            <ul class="story-points">
+              <li>Keeps profiles separate so nothing lands in the wrong person's history</li>
+              <li>Unclear matches wait on a simple card-per-title review page</li>
+              <li>Creates an automatic watch-history backup before your first import</li>
+            </ul>
+            <div style="display:flex;gap:18px;flex-wrap:wrap;">
+              <a class="story-link" href="/plugins/#companion">About Companion →</a>
+              <a class="story-link" href="/docs/companion/">Setup guide →</a>
+            </div>
+          </div>
+          <div class="story-visual">
+            <div class="feature-spec-panel" aria-label="Plekt Companion overview">
+              <div class="fsp-row">
+                <span class="fsp-label">Services</span>
+                <span class="fsp-val">Netflix &amp; Prime Video (incl. regional Amazon)</span>
+              </div>
+              <div class="fsp-row">
+                <span class="fsp-label">Browsers</span>
+                <span class="fsp-val">Chrome · Edge · Firefox</span>
+              </div>
+              <div class="fsp-row">
+                <span class="fsp-label">First import</span>
+                <span class="fsp-val">Saved locally with auto-backup first</span>
+              </div>
+              <div class="fsp-row">
+                <span class="fsp-label">Privacy</span>
+                <span class="fsp-val">Per-browser token · No cookies sent</span>
+              </div>
+              <div class="fsp-note">Recent plays after first sync flow to your connected servers and trackers automatically.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Up Next -->
+    <section class="story-band" data-section-cat="playback">
+      <div class="wrap">
+        <div class="story-stacked">
+          <div class="story-copy">
+            <div class="story-eyebrow blue">Up Next</div>
+            <h2>Keep Continue Watching and Next Up aligned</h2>
+            <p>Push your unified Up Next queue back to connected servers with post-write verification reports so every device shows the same next episode.</p>
+            <ul class="story-points story-points-row">
+              <li>Five queue orders plus a separate <strong>Part watched first</strong> toggle</li>
+              <li>Mirror display order and hiding on Plex/Emby (order only on Jellyfin)</li>
+              <li>Verification status flags conflicts, protected items, and unavailable rails</li>
+            </ul>
+            <div style="display:flex;gap:18px;flex-wrap:wrap;">
+              <a class="story-link" href="/docs/up-next/">Up Next guide →</a>
+              <a class="story-link" href="/docs/cross-platform-resume/">Cross-platform resume →</a>
+            </div>
+          </div>
+          <div class="story-visual">
+            <div class="story-shot" data-zoom>
+              <img
+                src="/assets/app-captures/dashboard-up-next-dark.png"
+                data-dark-src="/assets/app-captures/dashboard-up-next-dark.png"
+                data-light-src="/assets/app-captures/dashboard-up-next-light.png"
+                alt="Plekt Up Next queue"
+                width="1221"
+                height="231"
+                loading="lazy"
+              />
+              <span class="shot-zoom-hint">⤢ Click to enlarge</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Now Playing -->
+    <section class="story-band" data-section-cat="playback">
+      <div class="wrap">
+        <div class="story-stacked">
+          <div class="story-copy">
+            <div class="story-eyebrow">Now Playing</div>
+            <h2>Live playback across every connected server</h2>
+            <p>See what is playing right now on Plex, Emby, Jellyfin, and Silo with progress bars, devices, and one-click Watch Now launching.</p>
+            <ul class="story-points story-points-row">
+              <li>Live session refresh across owned and shared servers</li>
+              <li>Cross-platform resume positions carried between apps</li>
+              <li>Clear progress directly from any card or detail page</li>
+            </ul>
+            <a class="story-link" href="/docs/now-playing/">Now Playing guide →</a>
+          </div>
+          <div class="story-visual">
+            <div class="story-shot" data-zoom>
+              <img
+                src="/assets/app-captures/now-playing-dark.png"
+                data-dark-src="/assets/app-captures/now-playing-dark.png"
+                data-light-src="/assets/app-captures/now-playing-light.png"
+                alt="Plekt Now Playing sessions"
+                width="1206"
+                height="162"
+                loading="lazy"
+              />
+              <span class="shot-zoom-hint">⤢ Click to enlarge</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Show Rewatch -->
+    <section class="story-band" data-section-cat="rewatches">
+      <div class="wrap">
+        <div class="story reverse">
+          <div class="story-copy">
+            <div class="story-eyebrow blue">Rewatches</div>
+            <h2>Rewatch any show without losing history</h2>
+            <p>Start a rewatch for a full TV show, a single season, or from a chosen episode onward. Selected servers are marked unwatched while your original Plekt history and Trakt plays stay untouched.</p>
+            <ul class="story-points">
+              <li>Stop anytime to restore every previously watched episode</li>
+              <li>Later completions are logged cleanly as <strong>Rewatched</strong></li>
+              <li>Deduplication keeps repeated webhooks from polluting your history</li>
+            </ul>
+            <a class="story-link" href="/docs/rewatch-tracking/">Rewatch tracking guide →</a>
+          </div>
+          <div class="story-visual">
+            <div class="story-shot" data-zoom>
+              <img
+                src="/assets/app-captures/show-rewatch-dark.png"
+                data-dark-src="/assets/app-captures/show-rewatch-dark.png"
+                data-light-src="/assets/app-captures/show-rewatch-light.png"
+                alt="Plekt Rewatch show dialog listing the watched episode count, the specials option and the media servers to reset, before starting"
+                width="520"
+                height="618"
+                loading="lazy"
+              />
+              <span class="shot-zoom-hint">⤢ Click to enlarge</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Dropped Titles -->
+    <section class="story-band" data-section-cat="rewatches">
+      <div class="wrap">
+        <div class="story">
+          <div class="story-copy">
+            <div class="story-eyebrow">Dropped titles</div>
+            <h2>Clean up Up Next without deleting past plays</h2>
+            <p>Drop a show or movie you decided to stop watching. It disappears from Up Next (and from Plex/Emby when Mirror is enabled), while every watched episode and resume position stays intact.</p>
+            <ul class="story-points">
+              <li>Dedicated Dropped filter across libraries, history, and Stats</li>
+              <li>Two-way drop sync with Trakt (shows) and Simkl (shows &amp; movies)</li>
+              <li>Completing a live play automatically un-drops the title</li>
+            </ul>
+            <a class="story-link" href="/docs/drop-titles/">Drop &amp; un-drop guide →</a>
+          </div>
+          <div class="story-visual">
+            <div class="story-shot" data-zoom>
+              <img
+                src="/assets/app-captures/dropped-titles-dark.png"
+                data-dark-src="/assets/app-captures/dropped-titles-dark.png"
+                data-light-src="/assets/app-captures/dropped-titles-light.png"
+                alt="Plekt TV Shows page with Dropped only ticked, showing the dropped shows"
+                width="1100"
+                height="460"
+                loading="lazy"
+              />
+              <span class="shot-zoom-hint">⤢ Click to enlarge</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. Movies & TV Libraries -->
+    <section class="story-band" data-section-cat="library">
+      <div class="wrap">
+        <div class="story reverse">
+          <div class="story-copy">
+            <div class="story-eyebrow blue">Libraries</div>
+            <h2>Poster-first Movies and TV Shows libraries</h2>
+            <p>Browse your synced movie and TV libraries with fast filtering, watch progress, rich detail pages, Fix Match, Edit Images, and alternate episode orders.</p>
+            <ul class="story-points">
+              <li>Unified global search across local media and external providers</li>
+              <li>Force Sync for a single movie, show, or season</li>
+              <li>One-click Watch Now launcher and Seerr request actions</li>
+            </ul>
+            <div style="display:flex;gap:18px;flex-wrap:wrap;">
+              <a class="story-link" href="/docs/movies/">Movies →</a>
+              <a class="story-link" href="/docs/tv-shows/">TV Shows →</a>
+              <a class="story-link" href="/docs/media-details/">Media details →</a>
+            </div>
+          </div>
+          <div class="story-visual">
+            <div class="story-shot" data-zoom>
+              <img
+                src="/assets/app-captures/tvshows-dark.png"
+                data-dark-src="/assets/app-captures/tvshows-dark.png"
+                data-light-src="/assets/app-captures/tvshows-light.png"
+                alt="Plekt TV Shows library"
+                width="1440"
+                height="683"
+                loading="lazy"
+              />
+              <span class="shot-zoom-hint">⤢ Click to enlarge</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. Discover -->
+    <section class="story-band" data-section-cat="library">
+      <div class="wrap">
+        <div class="story">
+          <div class="story-copy">
+            <div class="story-eyebrow">Discover</div>
+            <h2>Find something worth watching next</h2>
+            <p>Discover turns current TMDB feeds into browsable trending, now-playing, and airing-today rails you can filter by type or genre.</p>
+            <ul class="story-points">
+              <li>Movie, TV, and genre filters without leaving Plekt</li>
+              <li>Open any title to rate it, watchlist it, or add it to a playlist</li>
+              <li>Request missing titles directly through Seerr</li>
+            </ul>
+            <a class="story-link" href="/docs/discover/">Discover guide →</a>
+          </div>
+          <div class="story-visual">
+            <div class="story-shot" data-zoom>
+              <img
+                src="/assets/app-captures/discover-dark.png"
+                data-dark-src="/assets/app-captures/discover-dark.png"
+                data-light-src="/assets/app-captures/discover-light.png"
+                alt="Plekt Discover movie and TV rails"
+                width="1440"
+                height="683"
+                loading="lazy"
+              />
+              <span class="shot-zoom-hint">⤢ Click to enlarge</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8. Watchlist -->
+    <section class="story-band" data-section-cat="personal">
+      <div class="wrap">
+        <div class="story reverse">
+          <div class="story-copy">
+            <div class="story-eyebrow blue">Watchlist</div>
+            <h2>Save movies and shows for later</h2>
+            <p>Keep a private local queue of titles you plan to watch, separate from canonical watch history, with optional Plex Universal Watchlist sync.</p>
+            <ul class="story-points">
+              <li>Add or remove movies and shows from any card or detail page</li>
+              <li>Rate or jump straight to Watch Now when available</li>
+              <li>Included optionally in remote backups and restore</li>
+            </ul>
+            <a class="story-link" href="/docs/watchlist/">Watchlist guide →</a>
+          </div>
+          <div class="story-visual">
+            <div class="story-shot" data-zoom>
+              <img
+                src="/assets/app-captures/watchlist-dark.png"
+                data-dark-src="/assets/app-captures/watchlist-dark.png"
+                data-light-src="/assets/app-captures/watchlist-light.png"
+                alt="Plekt Watchlist page"
+                width="1440"
+                height="683"
+                loading="lazy"
+              />
+              <span class="shot-zoom-hint">⤢ Click to enlarge</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 9. Ratings -->
+    <section class="story-band" data-section-cat="personal">
+      <div class="wrap">
+        <div class="story">
+          <div class="story-copy">
+            <div class="story-eyebrow">Ratings</div>
+            <h2>Private 1 to 10 scores across movies, shows, and episodes</h2>
+            <p>Rate titles straight from cards or detail pages. Personal Rating Sync runs in its own queue so ratings never interfere with watched-state history.</p>
+            <ul class="story-points">
+              <li>Separate scores for movies, TV shows, and individual episodes</li>
+              <li>Optional two-way rating sync with Trakt and Simkl</li>
+              <li>Clear conflict handling and optional inclusion in backups</li>
+            </ul>
+            <a class="story-link" href="/docs/ratings/">Ratings guide →</a>
+          </div>
+          <div class="story-visual">
+            <div class="story-shot" data-zoom>
+              <img
+                src="/assets/app-captures/ratings-dark.png"
+                data-dark-src="/assets/app-captures/ratings-dark.png"
+                data-light-src="/assets/app-captures/ratings-light.png"
+                alt="Plekt Ratings page"
+                width="1440"
+                height="683"
+                loading="lazy"
+              />
+              <span class="shot-zoom-hint">⤢ Click to enlarge</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 10. Playlists -->
+    <section class="story-band" data-section-cat="personal">
+      <div class="wrap">
+        <div class="story reverse">
+          <div class="story-copy">
+            <div class="story-eyebrow blue">Playlists</div>
+            <h2>Ordered playlists synced to your media servers</h2>
+            <p>Build custom ordered playlists inside Plekt and sync them out to Plex, Emby, and Jellyfin without turning your library into a public profile.</p>
+            <ul class="story-points">
+              <li>Add movies or TV shows, reorder items, and manage recently deleted lists</li>
+              <li>Kept separate from canonical watch history</li>
+              <li>Optional inclusion in encrypted remote backups</li>
+            </ul>
+            <a class="story-link" href="/docs/playlists/">Playlists guide →</a>
+          </div>
+          <div class="story-visual">
+            <div class="story-shot" data-zoom>
+              <img
+                src="/assets/app-captures/playlists-dark.png"
+                data-dark-src="/assets/app-captures/playlists-dark.png"
+                data-light-src="/assets/app-captures/playlists-light.png"
+                alt="Plekt Playlists page"
+                width="891"
+                height="557"
+                loading="lazy"
+              />
+              <span class="shot-zoom-hint">⤢ Click to enlarge</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 11. History -->
+    <section class="story-band" data-section-cat="history">
+      <div class="wrap">
+        <div class="story">
+          <div class="story-copy">
+            <div class="story-eyebrow">History</div>
+            <h2>Searchable timeline of every single play</h2>
+            <p>Inspect your complete watch history by movie, show, source server, or date. Edit completion timestamps inline and spot genuine rewatches clearly.</p>
+            <ul class="story-points">
+              <li>Filter by media type, source, date, or Dropped only</li>
+              <li>Shows origin server, rewatch tags, and episode counts</li>
+              <li>Edit watch dates or fix a mismatched title right from History</li>
+            </ul>
+            <a class="story-link" href="/docs/history-search/">History guide →</a>
+          </div>
+          <div class="story-visual">
+            <div class="story-shot" data-zoom>
+              <img
+                src="/assets/app-captures/history-dark.png"
+                data-dark-src="/assets/app-captures/history-dark.png"
+                data-light-src="/assets/app-captures/history-light.png"
+                alt="Plekt Watch History page"
+                width="1440"
+                height="683"
+                loading="lazy"
+              />
+              <span class="shot-zoom-hint">⤢ Click to enlarge</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 12. Stats -->
+    <section class="story-band" data-section-cat="history">
+      <div class="wrap">
+        <div class="story reverse">
+          <div class="story-copy">
+            <div class="story-eyebrow blue">Stats</div>
+            <h2>Long-term viewing trends and platform breakdowns</h2>
+            <p>Review all-time and period reports, top shows, completion progress, and which servers you actually watch on most.</p>
+            <ul class="story-points">
+              <li>All-time and filtered date-range analytics</li>
+              <li>Dropped titles excluded automatically from active counts</li>
+              <li>Breakdown across Plex, Emby, Jellyfin, and Silo playback</li>
+            </ul>
+            <a class="story-link" href="/docs/stats/">Stats guide →</a>
+          </div>
+          <div class="story-visual">
+            <div class="story-shot" data-zoom>
+              <img
+                src="/assets/app-captures/stats-dark.png"
+                data-dark-src="/assets/app-captures/stats-dark.png"
+                data-light-src="/assets/app-captures/stats-light.png"
+                alt="Plekt Stats overview"
+                width="456"
+                height="170"
+                loading="lazy"
+              />
+              <span class="shot-zoom-hint">⤢ Click to enlarge</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 13. Multi-user -->
+    <section class="story-band" data-section-cat="admin">
+      <div class="wrap">
+        <div class="story">
+          <div class="story-copy">
+            <div class="story-eyebrow">Multi-user</div>
+            <h2>Separate histories for every person in your home</h2>
+            <p>Add household users straight from Plex, Emby, Jellyfin, or Silo. Each person runs an isolated instance with their own watch history, connections, and backups.</p>
+            <ul class="story-points">
+              <li>One-click Silo profile linking with encrypted per-user API keys</li>
+              <li>Send a user's Plekt history to their connected servers safely</li>
+              <li>Independent remote backup subfolders and sign-in controls</li>
+            </ul>
+            <div style="display:flex;gap:18px;flex-wrap:wrap;">
+              <a class="story-link" href="/docs/settings/users/">Users settings →</a>
+              <a class="story-link" href="/docs/multi-user-setup/">Multi-user guide →</a>
+            </div>
+          </div>
+          <div class="story-visual">
+            <div class="story-shot" data-zoom>
+              <img
+                src="/assets/app-captures/settings-users-add-from-server-dark.png"
+                data-dark-src="/assets/app-captures/settings-users-add-from-server-dark.png"
+                data-light-src="/assets/app-captures/settings-users-add-from-server-light.png"
+                alt="Adding household users from connected media servers"
+                width="1165"
+                height="1025"
+                loading="lazy"
+              />
+              <span class="shot-zoom-hint">⤢ Click to enlarge</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 14. Backups -->
+    <section class="story-band" data-section-cat="admin">
+      <div class="wrap">
+        <div class="story reverse">
+          <div class="story-copy">
+            <div class="story-eyebrow blue">Backups</div>
+            <h2>Encrypted local and remote backups</h2>
+            <p>Schedule daily local snapshots and encrypted remote backups to Dropbox, Backblaze B2, and more, each user stored in their own subfolder with independent retention.</p>
+            <ul class="story-points">
+              <li>Choose what to include: Ratings, Watchlist, Playlists, and Up Next choices</li>
+              <li>Full-instance backups are encrypted before upload</li>
+              <li>Merge or replace restore with replay to connected servers</li>
+            </ul>
+            <div style="display:flex;gap:18px;flex-wrap:wrap;">
+              <a class="story-link" href="/docs/settings/backup/">Backup guide →</a>
+              <a class="story-link" href="/docs/settings/restore/">Restore guide →</a>
+            </div>
+          </div>
+          <div class="story-visual">
+            <div class="story-shot" data-zoom>
+              <img
+                src="/assets/app-captures/settings-backup-remote-dark.png"
+                data-dark-src="/assets/app-captures/settings-backup-remote-dark.png"
+                data-light-src="/assets/app-captures/settings-backup-remote-light.png"
+                alt="Plekt remote backup settings"
+                width="716"
+                height="462"
+                loading="lazy"
+              />
+              <span class="shot-zoom-hint">⤢ Click to enlarge</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 15. Tools -->
+    <section class="story-band" data-section-cat="admin">
+      <div class="wrap">
+        <div class="story">
+          <div class="story-copy">
+            <div class="story-eyebrow">Tools &amp; maintenance</div>
+            <h2>One-click library checks and repairs</h2>
+            <p>Find and fix problems safely without guessing. Every maintenance tool asks before changing data and keeps real rewatches protected.</p>
+            <ul class="story-points">
+              <li><strong>Check my library</strong> flags duplicates, wrong IDs, missing episode names, and split shows</li>
+              <li>One-button <strong>Fix missing posters</strong> with automatic rate-limit retries</li>
+              <li>Unified <strong>Wipe data</strong> box with all-or-nothing selection</li>
+            </ul>
+            <a class="story-link" href="/docs/settings/tools/">Tools guide →</a>
+          </div>
+          <div class="story-visual">
+            <div class="story-shot" data-zoom>
+              <img
+                src="/assets/app-captures/settings-tools-dark.png"
+                data-dark-src="/assets/app-captures/settings-tools-dark.png"
+                data-light-src="/assets/app-captures/settings-tools-light.png"
+                alt="Plekt Tools page"
+                width="1440"
+                height="683"
+                loading="lazy"
+              />
+              <span class="shot-zoom-hint">⤢ Click to enlarge</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Clickable Feature Directory -->
+    <section class="grid-section" id="directory">
+      <div class="wrap">
+        <div class="section-intro">
+          <h2>Jump directly to any feature guide</h2>
+          <p id="filterSummary">Showing all 17 features. Click any card to open its docs.</p>
+        </div>
+
+        <div class="soft-grid" id="featureCards">
+          <a class="soft-card" data-cat="sync" href="/docs/sync-tools/">
+            <h3>Full Sync wizard</h3>
+            <p>Scope → Pull in → Review → Push out. Resumable across restarts with explicit approval before writes.</p>
+          </a>
+          <a class="soft-card" data-cat="sync" href="/plugins/">
+            <h3>Emby &amp; Jellyfin plugins</h3>
+            <p>Real-time playback and watched updates. No Emby Premiere or extra Jellyfin webhook plugin needed.</p>
+          </a>
+          <a class="soft-card" data-cat="sync" href="/docs/companion/">
+            <h3>Plekt Companion</h3>
+            <p>Browser extension for Chrome, Edge, and Firefox that tracks Netflix and Prime Video, including TV and phone plays.</p>
+          </a>
+          <a class="soft-card" data-cat="sync" href="/docs/media-details/">
+            <h3>Force Sync for one title</h3>
+            <p>Push or pull watched state for a single movie or TV show (with season picker) right from its detail page.</p>
+          </a>
+          <a class="soft-card" data-cat="sync" href="/docs/multi-server/">
+            <h3>Multi-server &amp; shared libraries</h3>
+            <p>Connect owned and friend-shared Plex, Emby, Jellyfin, and Silo servers with per-server sync roles.</p>
+          </a>
+          <a class="soft-card" data-cat="playback" href="/docs/up-next/">
+            <h3>Up Next sync &amp; Mirror</h3>
+            <p>Five queue orders, Part watched first toggle, and post-write verification reports.</p>
+          </a>
+          <a class="soft-card" data-cat="playback" href="/docs/now-playing/">
+            <h3>Now Playing &amp; Watch Now</h3>
+            <p>Real-time playback monitoring and one-click server launcher straight from any title page.</p>
+          </a>
+          <a class="soft-card" data-cat="playback" href="/docs/cross-platform-resume/">
+            <h3>Cross-platform resume</h3>
+            <p>Pause on one server and continue on another; clearing progress syncs across connected servers.</p>
+          </a>
+          <a class="soft-card" data-cat="rewatches" href="/docs/rewatch-tracking/">
+            <h3>Show Rewatch</h3>
+            <p>Rewatch a full show, season, or from any episode onward while keeping original history and Trakt plays intact.</p>
+          </a>
+          <a class="soft-card" data-cat="rewatches" href="/docs/drop-titles/">
+            <h3>Drop &amp; un-drop titles</h3>
+            <p>Hide abandoned shows or movies from Up Next while keeping history intact; syncs two-way with Trakt &amp; Simkl.</p>
+          </a>
+          <a class="soft-card" data-cat="library" href="/docs/movies/">
+            <h3>Movies &amp; TV libraries</h3>
+            <p>Poster-first browsing, Fix Match, Edit Images, and alternate episode orders.</p>
+          </a>
+          <a class="soft-card" data-cat="library" href="/docs/discover/">
+            <h3>Discover &amp; global search</h3>
+            <p>TMDB trending, now-playing, and airing-today rails plus unified local &amp; external search.</p>
+          </a>
+          <a class="soft-card" data-cat="library" href="/docs/upcoming/">
+            <h3>Upcoming episodes calendar</h3>
+            <p>Track airing episodes with live library availability confirmation.</p>
+          </a>
+          <a class="soft-card" data-cat="personal" href="/docs/watchlist/">
+            <h3>Watchlist</h3>
+            <p>Private local queue with optional Plex Universal Watchlist sync.</p>
+          </a>
+          <a class="soft-card" data-cat="personal" href="/docs/ratings/">
+            <h3>Ratings</h3>
+            <p>Private 1 to 10 scores for movies, shows, and episodes with optional Trakt &amp; Simkl sync.</p>
+          </a>
+          <a class="soft-card" data-cat="personal" href="/docs/playlists/">
+            <h3>Playlists</h3>
+            <p>Ordered playlists synced to Plex, Emby, and Jellyfin.</p>
+          </a>
+          <a class="soft-card" data-cat="history" href="/docs/history-search/">
+            <h3>Watch History</h3>
+            <p>Searchable timeline with inline watch-date editing, origin tags, and rewatch labels.</p>
+          </a>
+          <a class="soft-card" data-cat="history" href="/docs/stats/">
+            <h3>Stats</h3>
+            <p>All-time and period reports, top shows, and platform playback breakdowns.</p>
+          </a>
+          <a class="soft-card" data-cat="admin" href="/docs/multi-user-setup/">
+            <h3>Multi-user household sync</h3>
+            <p>Separate histories, servers, one-click Silo profile linking, and isolated backups per user.</p>
+          </a>
+          <a class="soft-card" data-cat="admin" href="/docs/settings/backup/">
+            <h3>Encrypted backups &amp; restore</h3>
+            <p>Daily local snapshots and encrypted Dropbox / Backblaze B2 backups in per-user subfolders.</p>
+          </a>
+          <a class="soft-card" data-cat="admin" href="/docs/settings/tools/">
+            <h3>Check my library &amp; Tools</h3>
+            <p>One-button check for suspicious watches, duplicates, missing episode names, wrong IDs, and split shows.</p>
+          </a>
+          <a class="soft-card" data-cat="admin" href="/docs/manual-watch-review/">
+            <h3>Manual Watch review</h3>
+            <p>Review watched flags without reliable timestamps, starting on <strong>When detected</strong>.</p>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <section class="install-band">
+      <div class="wrap">
+        <div class="install-panel" style="display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;">
+          <div>
+            <h2 style="margin:0 0 6px;font-size:22px;">Ready to try it?</h2>
+            <p style="margin:0;color:var(--ink-secondary);font-size:14.5px;">Start with Docker Compose in under a minute, or browse the full docs.</p>
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <a class="btn" href="/#install">Get started</a>
+            <a class="btn btn-soft" href="/docs/">Browse Docs</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script is:inline>
+    (function () {
+      const buttons = document.querySelectorAll("#catFilters .seg-btn");
+      const cards = document.querySelectorAll("#featureCards .soft-card");
+      const bands = document.querySelectorAll("[data-section-cat]");
+      const summary = document.getElementById("filterSummary");
+      const labels = {
+        all: "Showing all 17 features. Click any card to open its docs.",
+        sync: "Showing sync, plugin, and Companion extension features.",
+        playback: "Showing playback, resume, and Up Next features.",
+        rewatches: "Showing rewatch and dropped-title features.",
+        library: "Showing library, media detail, and discovery features.",
+        personal: "Showing Watchlist, Ratings, and Playlists features.",
+        history: "Showing Watch History and Stats features.",
+        admin: "Showing multi-user, backups, review, and maintenance features.",
+      };
+      buttons.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const cat = btn.dataset.cat;
+          buttons.forEach((b) => b.classList.toggle("active", b === btn));
+          cards.forEach((c) => { c.style.display = cat === "all" || c.dataset.cat === cat ? "" : "none"; });
+          bands.forEach((b) => { b.style.display = cat === "all" || b.dataset.sectionCat === cat ? "" : "none"; });
+          if (summary) summary.textContent = labels[cat] || labels.all;
+        });
+      });
+    })();
+  </script>
 </SiteLayout>

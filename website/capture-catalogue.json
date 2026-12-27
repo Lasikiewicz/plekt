@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "description": "Every website app capture: how to retake it and which application files drive it. Checked by scripts/check-capture-catalogue.mjs.",
-  "baseUrl": "http://localhost:5055",
+  "baseUrl": "http://localhost:5056",
   "browser": {
     "channel": "msedge",
     "viewport": {
@@ -53,9 +53,12 @@
   "commonSources": {
     "all": [
       "public/index.html",
-      "public/styles.css",
       "public/app.js",
-      "public/theme-boot.js"
+      "public/theme-boot.js",
+      "styles/010-foundations.css",
+      "styles/150-light-and-shared-controls.css",
+      "styles/260-modern-dark.css",
+      "styles/270-modern-light-and-shared.css"
     ],
     "modern": [
       "public/modules/card-art.js"
@@ -96,7 +99,10 @@
         "public/modules/dashboard.js",
         "public/modules/dashboard-modern.js",
         "public/modules/up-next.js",
-        "public/modules/sync.js"
+        "public/modules/sync.js",
+        "styles/100-dashboard-rails.css",
+        "styles/130-dashboard-posters.css",
+        "styles/110-sidebar-and-rows.css"
       ],
       "sizes": {
         "dark": {
@@ -123,7 +129,7 @@
         "light"
       ],
       "route": "/",
-      "state": "Dashboard with a live Plex playback session and the updated Now Playing panel.",
+      "state": "Dashboard Now Playing panel with a playing session. The published 2.8.0 frame shows an invented session (user Alex, device Living Room TV) supplied in the browser only.",
       "framing": {
         "type": "element",
         "target": {
@@ -136,16 +142,18 @@
         "public/modules/dashboard.js",
         "public/modules/dashboard-modern.js",
         "public/modules/sync.js",
-        "public/modules/media-routing.js"
+        "public/modules/media-routing.js",
+        "styles/100-dashboard-rails.css",
+        "styles/130-dashboard-posters.css"
       ],
       "sizes": {
         "dark": {
-          "height": 162,
-          "width": 1231
+          "width": 1206,
+          "height": 162
         },
         "light": {
-          "height": 162,
-          "width": 1231
+          "width": 1206,
+          "height": 162
         }
       },
       "steps": [
@@ -180,7 +188,9 @@
         "public/modules/dashboard.js",
         "public/modules/dashboard-modern.js",
         "public/modules/now-playing-options.js",
-        "public/modules/sync.js"
+        "public/modules/sync.js",
+        "styles/100-dashboard-rails.css",
+        "styles/130-dashboard-posters.css"
       ],
       "sizes": {
         "dark": {
@@ -227,7 +237,10 @@
         "public/modules/dashboard.js",
         "public/modules/dashboard-modern.js",
         "public/modules/up-next.js",
-        "public/modules/up-next-shared.js"
+        "public/modules/up-next-shared.js",
+        "styles/100-dashboard-rails.css",
+        "styles/130-dashboard-posters.css",
+        "styles/110-sidebar-and-rows.css"
       ],
       "sizes": {
         "dark": {
@@ -250,168 +263,6 @@
       "viewport": {
         "width": 1440,
         "height": 900
-      }
-    },
-    "dashboard-up-next-dismissed": {
-      "pages": [
-        "dashboard"
-      ],
-      "variants": [
-        "dark",
-        "light"
-      ],
-      "route": "/",
-      "state": "Open Dismissed Up Next with at least two dismissed shows, so Add back and Add all back are visible. The operator restores only the two temporary items individually after capture; never press Add all back.",
-      "framing": {
-        "type": "viewport"
-      },
-      "steps": [
-        {
-          "click": "#upNextDismissedButton"
-        },
-        {
-          "waitFor": "[data-up-next-restore-all]"
-        },
-        {
-          "wait": 1500
-        }
-      ],
-      "automation": "auto",
-      "sources": [
-        "public/modules/up-next.js",
-        "public/modules/up-next-shared.js"
-      ],
-      "sizes": {
-        "dark": {
-          "height": 683,
-          "width": 1440
-        },
-        "light": {
-          "height": 683,
-          "width": 1440
-        }
-      }
-    },
-    "dashboard-history-tv": {
-      "pages": [
-        "dashboard"
-      ],
-      "variants": [
-        "dark",
-        "light"
-      ],
-      "route": "/",
-      "state": "Dashboard; the Recently watched TV Shows row in full-card mode, scrolled into view. Capture at 1396x950: four complete cards per rail and portrait poster areas; do not reuse the short 683px frame.",
-      "framing": {
-        "type": "element",
-        "target": {
-          "css": "#dashboardTvHistoryPanel"
-        },
-        "padding": 0
-      },
-      "automation": "auto",
-      "sources": [
-        "public/modules/dashboard.js",
-        "public/modules/dashboard-modern.js"
-      ],
-      "sizes": {
-        "dark": {
-          "height": 229,
-          "width": 1187
-        },
-        "light": {
-          "height": 229,
-          "width": 1187
-        }
-      },
-      "viewport": {
-        "width": 1396,
-        "height": 950
-      },
-      "storage": {
-        "plembfin:dashboard-compact:tv": "0"
-      }
-    },
-    "dashboard-history-movies": {
-      "pages": [
-        "dashboard"
-      ],
-      "variants": [
-        "dark",
-        "light"
-      ],
-      "route": "/",
-      "state": "Dashboard; the Recently watched Movies row in full-card mode, scrolled into view. Capture at 1396x950: four complete cards per rail and portrait poster areas; do not reuse the short 683px frame.",
-      "framing": {
-        "type": "element",
-        "target": {
-          "css": "#dashboardMovieHistoryPanel"
-        },
-        "padding": 0
-      },
-      "automation": "auto",
-      "sources": [
-        "public/modules/dashboard.js",
-        "public/modules/dashboard-modern.js"
-      ],
-      "sizes": {
-        "dark": {
-          "height": 229,
-          "width": 1187
-        },
-        "light": {
-          "height": 229,
-          "width": 1187
-        }
-      },
-      "viewport": {
-        "width": 1396,
-        "height": 950
-      },
-      "storage": {
-        "plembfin:dashboard-compact:movie": "0"
-      }
-    },
-    "global-search": {
-      "pages": [
-        "dashboard"
-      ],
-      "variants": [
-        "dark",
-        "light"
-      ],
-      "route": "/search?q=batman",
-      "state": "Search results page for Batman, All tab, posters loaded.",
-      "framing": {
-        "type": "viewport"
-      },
-      "steps": [
-        {
-          "waitFor": "#searchViewResults img"
-        },
-        {
-          "wait": 5000
-        }
-      ],
-      "automation": "auto",
-      "sources": [
-        "public/modules/app-events.js",
-        "public/app.js",
-        "public/modules/explorer-search.js"
-      ],
-      "sizes": {
-        "dark": {
-          "width": 1440,
-          "height": 683
-        },
-        "light": {
-          "width": 1440,
-          "height": 683
-        }
-      },
-      "viewport": {
-        "width": 1440,
-        "height": 683
       }
     },
     "appearance-dashboard": {
@@ -475,7 +326,9 @@
       "automation": "auto",
       "sources": [
         "public/modules/explorer.js",
-        "public/modules/card-art.js"
+        "public/modules/card-art.js",
+        "styles/030-show-and-library.css",
+        "styles/250-action-bars-and-cards.css"
       ],
       "sizes": {
         "dark": {
@@ -505,7 +358,9 @@
       "automation": "auto",
       "sources": [
         "public/modules/explorer.js",
-        "public/modules/card-art.js"
+        "public/modules/card-art.js",
+        "styles/030-show-and-library.css",
+        "styles/250-action-bars-and-cards.css"
       ],
       "sizes": {
         "dark": {
@@ -583,7 +438,8 @@
       "automation": "auto",
       "sources": [
         "public/modules/explorer.js",
-        "public/modules/history-poster-overlay.js"
+        "public/modules/history-poster-overlay.js",
+        "styles/140-history.css"
       ],
       "sizes": {
         "dark": {
@@ -616,7 +472,8 @@
       "automation": "auto",
       "sources": [
         "public/modules/history-day-view.js",
-        "public/modules/explorer.js"
+        "public/modules/explorer.js",
+        "styles/140-history.css"
       ],
       "sizes": {
         "dark": {
@@ -666,16 +523,18 @@
       },
       "automation": "auto",
       "sources": [
-        "public/modules/upcoming.js"
+        "public/modules/upcoming.js",
+        "styles/030-show-and-library.css",
+        "styles/080-date-and-request-controls.css"
       ],
       "sizes": {
         "dark": {
-          "height": 2241,
-          "width": 1161
+          "width": 1126,
+          "height": 2310
         },
         "light": {
-          "height": 2241,
-          "width": 1161
+          "width": 1126,
+          "height": 2310
         }
       },
       "viewport": {
@@ -699,16 +558,18 @@
       },
       "automation": "auto",
       "sources": [
-        "public/modules/discover.js"
+        "public/modules/discover.js",
+        "styles/250-action-bars-and-cards.css",
+        "styles/030-show-and-library.css"
       ],
       "sizes": {
         "dark": {
-          "height": 683,
-          "width": 1440
+          "width": 1440,
+          "height": 683
         },
         "light": {
-          "height": 683,
-          "width": 1440
+          "width": 1440,
+          "height": 683
         }
       }
     },
@@ -731,16 +592,17 @@
       },
       "automation": "auto",
       "sources": [
-        "public/modules/stats.js"
+        "public/modules/stats.js",
+        "styles/040-statistics.css"
       ],
       "sizes": {
         "dark": {
-          "width": 466,
-          "height": 150
+          "width": 456,
+          "height": 170
         },
         "light": {
-          "width": 466,
-          "height": 150
+          "width": 456,
+          "height": 170
         }
       }
     },
@@ -762,7 +624,8 @@
       "sources": [
         "public/modules/personal-media.js",
         "public/modules/media-card.js",
-        "public/modules/personal-media-metadata.js"
+        "public/modules/personal-media-metadata.js",
+        "styles/160-playlists-and-personal-media.css"
       ],
       "sizes": {
         "dark": {
@@ -795,7 +658,8 @@
       "automation": "auto",
       "sources": [
         "public/modules/personal-media.js",
-        "public/modules/media-card.js"
+        "public/modules/media-card.js",
+        "styles/160-playlists-and-personal-media.css"
       ],
       "sizes": {
         "dark": {
@@ -827,7 +691,8 @@
       "automation": "auto",
       "sources": [
         "public/modules/personal-media.js",
-        "public/modules/media-card.js"
+        "public/modules/media-card.js",
+        "styles/160-playlists-and-personal-media.css"
       ],
       "sizes": {
         "dark": {
@@ -863,20 +728,25 @@
       "automation": "auto",
       "sources": [
         "public/modules/personal-media.js",
-        "public/modules/media-card.js"
+        "public/modules/media-card.js",
+        "styles/160-playlists-and-personal-media.css"
       ],
       "sizes": {
         "dark": {
-          "height": 629,
-          "width": 1231
+          "width": 1205,
+          "height": 729
         },
         "light": {
-          "height": 629,
-          "width": 1231
+          "width": 1205,
+          "height": 729
         }
       },
       "storage": {
         "plembfin:card-mode:personal": "0"
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
       }
     },
     "ratings-episode-focus": {
@@ -899,16 +769,17 @@
       "automation": "auto",
       "sources": [
         "public/modules/personal-media.js",
-        "public/modules/media-card.js"
+        "public/modules/media-card.js",
+        "styles/160-playlists-and-personal-media.css"
       ],
       "sizes": {
         "dark": {
-          "height": 201,
-          "width": 1231
+          "width": 1205,
+          "height": 233
         },
         "light": {
-          "height": 201,
-          "width": 1231
+          "width": 1205,
+          "height": 233
         }
       },
       "storage": {
@@ -924,14 +795,14 @@
         "light"
       ],
       "route": "/playlists",
-      "state": "Playlists at scroll top; the headings, app badges, item counts, and first three complete cards in each of the four rails. Full-card mode (Posters only off).",
+      "state": "Playlists at scroll top; the headings, app badges, item counts, and first three complete cards in each of the first three rails. Full-card mode (Posters only off).",
       "framing": {
         "type": "element",
         "target": {
           "css": ".personal-media-list-section:first-child .personal-media-list-heading h2"
         },
         "through": {
-          "css": ".personal-media-list-section:nth-of-type(4) [data-playlist-rail] > .shared-media-card:nth-child(3)"
+          "css": ".personal-media-list-section:nth-of-type(3) [data-playlist-rail] > .shared-media-card:nth-child(3)"
         },
         "padding": 5,
         "noScroll": true
@@ -939,16 +810,17 @@
       "automation": "auto",
       "sources": [
         "public/modules/playlists.js",
-        "public/modules/playlist-rules.js"
+        "public/modules/playlist-rules.js",
+        "styles/160-playlists-and-personal-media.css"
       ],
       "sizes": {
         "dark": {
-          "height": 623,
-          "width": 889
+          "width": 891,
+          "height": 557
         },
         "light": {
-          "height": 623,
-          "width": 889
+          "width": 891,
+          "height": 557
         }
       },
       "steps": [
@@ -961,7 +833,7 @@
       ],
       "viewport": {
         "width": 1440,
-        "height": 683
+        "height": 760
       },
       "storage": {
         "plembfin:card-mode:personal": "0"
@@ -986,16 +858,17 @@
       },
       "automation": "auto",
       "sources": [
-        "public/modules/playlists.js"
+        "public/modules/playlists.js",
+        "styles/160-playlists-and-personal-media.css"
       ],
       "sizes": {
         "dark": {
-          "height": 124,
-          "width": 1216
+          "width": 1190,
+          "height": 151
         },
         "light": {
-          "height": 124,
-          "width": 1216
+          "width": 1190,
+          "height": 151
         }
       },
       "storage": {
@@ -1027,66 +900,20 @@
       },
       "automation": "auto",
       "sources": [
-        "public/modules/sync-activity.js"
+        "public/modules/sync-activity.js",
+        "styles/210-sync-activity.css",
+        "styles/330-sync-activity-layout.css"
       ],
       "sizes": {
         "dark": {
-          "width": 1190,
-          "height": 683
+          "width": 1205,
+          "height": 682
         },
         "light": {
-          "width": 1190,
-          "height": 683
+          "width": 1205,
+          "height": 682
         }
       }
-    },
-    "sync-activity-issues-focused": {
-      "pages": [
-        "settings/sync",
-        "sync-tools"
-      ],
-      "variants": [
-        "dark",
-        "light"
-      ],
-      "route": "/sync-activity",
-      "state": "Classic only. Sync Activity with the Issues only filter on; current issues and failed groups visible.",
-      "framing": {
-        "type": "element",
-        "target": {
-          "css": "#syncActivitySummary"
-        },
-        "through": {
-          "css": "#syncActivityRows .sync-activity-group-row"
-        },
-        "padding": 0
-      },
-      "live": "sync-issue",
-      "automation": "auto",
-      "sources": [
-        "public/modules/sync-activity.js"
-      ],
-      "sizes": {
-        "dark": {
-          "height": 210,
-          "width": 1231
-        },
-        "light": {
-          "height": 210,
-          "width": 1231
-        }
-      },
-      "steps": [
-        {
-          "click": "[data-sync-activity-failed-toggle]"
-        },
-        {
-          "waitFor": "[data-sync-activity-failed-toggle][aria-pressed=true]"
-        },
-        {
-          "wait": 2000
-        }
-      ]
     },
     "movie-detail-page": {
       "pages": [
@@ -1144,7 +971,9 @@
         "public/modules/media-detail.js",
         "public/modules/media-detail-events.js",
         "public/modules/media-detail-movie.js",
-        "public/modules/media-detail-shared.js"
+        "public/modules/media-detail-shared.js",
+        "styles/120-media-detail.css",
+        "styles/060-media-information.css"
       ],
       "sizes": {
         "dark": {
@@ -1183,7 +1012,9 @@
         "public/modules/media-detail.js",
         "public/modules/media-detail-events.js",
         "public/modules/media-detail-movie.js",
-        "public/modules/media-detail-shared.js"
+        "public/modules/media-detail-shared.js",
+        "styles/120-media-detail.css",
+        "styles/060-media-information.css"
       ],
       "sizes": {
         "dark": {
@@ -1225,7 +1056,9 @@
         "public/modules/media-detail-events.js",
         "public/modules/media-detail-show.js",
         "public/modules/media-detail-shared.js",
-        "public/modules/dropped-titles.js"
+        "public/modules/dropped-titles.js",
+        "styles/120-media-detail.css",
+        "styles/060-media-information.css"
       ],
       "sizes": {
         "dark": {
@@ -1263,7 +1096,9 @@
         "public/modules/media-detail-events.js",
         "public/modules/media-detail-movie.js",
         "public/modules/media-detail-shared.js",
-        "public/modules/media-info-summary.js"
+        "public/modules/media-info-summary.js",
+        "styles/120-media-detail.css",
+        "styles/060-media-information.css"
       ],
       "sizes": {
         "dark": {
@@ -1299,16 +1134,18 @@
         "public/modules/media-detail.js",
         "public/modules/media-detail-events.js",
         "public/modules/media-detail-movie.js",
-        "public/modules/media-detail-shared.js"
+        "public/modules/media-detail-shared.js",
+        "styles/120-media-detail.css",
+        "styles/060-media-information.css"
       ],
       "sizes": {
         "dark": {
-          "height": 37,
-          "width": 386
+          "width": 376,
+          "height": 42
         },
         "light": {
-          "height": 37,
-          "width": 386
+          "width": 376,
+          "height": 42
         }
       }
     },
@@ -1336,7 +1173,9 @@
         "public/modules/media-detail-events.js",
         "public/modules/media-detail-movie.js",
         "public/modules/media-detail-shared.js",
-        "public/modules/cast-disclosure.js"
+        "public/modules/cast-disclosure.js",
+        "styles/120-media-detail.css",
+        "styles/060-media-information.css"
       ],
       "sizes": {
         "dark": {
@@ -1372,7 +1211,9 @@
         "public/modules/media-detail.js",
         "public/modules/media-detail-events.js",
         "public/modules/media-detail-movie.js",
-        "public/modules/media-detail-shared.js"
+        "public/modules/media-detail-shared.js",
+        "styles/120-media-detail.css",
+        "styles/060-media-information.css"
       ],
       "sizes": {
         "dark": {
@@ -1408,7 +1249,9 @@
         "public/modules/media-detail.js",
         "public/modules/media-detail-events.js",
         "public/modules/media-detail-movie.js",
-        "public/modules/media-detail-shared.js"
+        "public/modules/media-detail-shared.js",
+        "styles/120-media-detail.css",
+        "styles/060-media-information.css"
       ],
       "sizes": {
         "dark": {
@@ -1444,7 +1287,9 @@
         "public/modules/media-detail.js",
         "public/modules/media-detail-events.js",
         "public/modules/media-detail-movie.js",
-        "public/modules/media-detail-shared.js"
+        "public/modules/media-detail-shared.js",
+        "styles/120-media-detail.css",
+        "styles/060-media-information.css"
       ],
       "sizes": {
         "dark": {
@@ -1479,7 +1324,9 @@
         "public/modules/media-detail.js",
         "public/modules/media-detail-events.js",
         "public/modules/media-detail-movie.js",
-        "public/modules/media-detail-shared.js"
+        "public/modules/media-detail-shared.js",
+        "styles/120-media-detail.css",
+        "styles/060-media-information.css"
       ],
       "sizes": {
         "dark": {
@@ -1523,7 +1370,9 @@
         "public/modules/media-detail.js",
         "public/modules/media-detail-events.js",
         "public/modules/media-detail-movie.js",
-        "public/modules/media-detail-shared.js"
+        "public/modules/media-detail-shared.js",
+        "styles/120-media-detail.css",
+        "styles/060-media-information.css"
       ],
       "sizes": {
         "dark": {
@@ -1571,7 +1420,9 @@
         "public/modules/media-detail.js",
         "public/modules/media-detail-events.js",
         "public/modules/media-detail-movie.js",
-        "public/modules/media-detail-shared.js"
+        "public/modules/media-detail-shared.js",
+        "styles/120-media-detail.css",
+        "styles/060-media-information.css"
       ],
       "sizes": {
         "dark": {
@@ -1607,7 +1458,9 @@
         "public/modules/media-detail-events.js",
         "public/modules/media-detail-movie.js",
         "public/modules/media-detail-shared.js",
-        "public/modules/appearance.js"
+        "public/modules/appearance.js",
+        "styles/120-media-detail.css",
+        "styles/060-media-information.css"
       ],
       "sizes": {
         "dark": {
@@ -1660,7 +1513,9 @@
         "public/modules/media-detail.js",
         "public/modules/media-detail-events.js",
         "public/modules/media-detail-movie.js",
-        "public/modules/media-detail-shared.js"
+        "public/modules/media-detail-shared.js",
+        "styles/120-media-detail.css",
+        "styles/060-media-information.css"
       ],
       "sizes": {
         "dark": {
@@ -1706,7 +1561,9 @@
         "public/modules/media-detail-events.js",
         "public/modules/media-detail-movie.js",
         "public/modules/media-detail-shared.js",
-        "public/modules/media-info-summary.js"
+        "public/modules/media-info-summary.js",
+        "styles/120-media-detail.css",
+        "styles/060-media-information.css"
       ],
       "sizes": {
         "dark": {
@@ -1762,7 +1619,9 @@
         "public/modules/media-detail-events.js",
         "public/modules/media-detail-movie.js",
         "public/modules/media-detail-shared.js",
-        "public/modules/edit-dialogs.js"
+        "public/modules/edit-dialogs.js",
+        "styles/120-media-detail.css",
+        "styles/060-media-information.css"
       ],
       "sizes": {
         "dark": {
@@ -1783,52 +1642,6 @@
         },
         {
           "click": ".actions-tools-panel >> text=Edit Images"
-        },
-        {
-          "wait": 1500
-        }
-      ]
-    },
-    "fix-match": {
-      "pages": [
-        "troubleshooting"
-      ],
-      "variants": [
-        "dark",
-        "light"
-      ],
-      "route": "/movie/a-quiet-place",
-      "state": "Movie detail; Fix Match open with a search across all sources, result cards and the YouTube fallback. Apply nothing.",
-      "framing": {
-        "type": "viewport"
-      },
-      "automation": "auto",
-      "sources": [
-        "public/modules/media-detail.js",
-        "public/modules/media-detail-events.js",
-        "public/modules/media-detail-movie.js",
-        "public/modules/media-detail-shared.js",
-        "public/modules/edit-dialogs.js"
-      ],
-      "sizes": {
-        "dark": {
-          "height": 683,
-          "width": 1440
-        },
-        "light": {
-          "height": 683,
-          "width": 1440
-        }
-      },
-      "steps": [
-        {
-          "click": ".actions-tools-trigger"
-        },
-        {
-          "wait": 600
-        },
-        {
-          "click": ".actions-tools-panel >> text=Fix Match"
         },
         {
           "wait": 1500
@@ -1864,12 +1677,12 @@
       ],
       "sizes": {
         "dark": {
-          "height": 642,
-          "width": 1320
+          "width": 1320,
+          "height": 642
         },
         "light": {
-          "height": 642,
-          "width": 1320
+          "width": 1320,
+          "height": 642
         }
       },
       "steps": [
@@ -2306,7 +2119,10 @@
       "sources": [
         "public/modules/settings-shell.js",
         "public/modules/settings-ui.js",
-        "public/modules/settings-events.js"
+        "public/modules/settings-events.js",
+        "styles/020-settings-shell.css",
+        "styles/170-settings-controls.css",
+        "styles/180-settings-layout.css"
       ],
       "sizes": {
         "dark": {
@@ -2345,7 +2161,10 @@
         "public/modules/settings-shell.js",
         "public/modules/settings-ui.js",
         "public/modules/settings-events.js",
-        "public/modules/changelog-channels.js"
+        "public/modules/changelog-channels.js",
+        "styles/020-settings-shell.css",
+        "styles/170-settings-controls.css",
+        "styles/180-settings-layout.css"
       ],
       "sizes": {
         "dark": {
@@ -2355,126 +2174,6 @@
         "light": {
           "width": 1205,
           "height": 594
-        }
-      }
-    },
-    "settings-general-account": {
-      "pages": [
-        "operations",
-        "settings/general"
-      ],
-      "variants": [
-        "dark",
-        "light"
-      ],
-      "route": "/settings/general",
-      "state": "Settings general page at scroll top; section panels loaded.",
-      "framing": {
-        "type": "crop",
-        "source": "settings-general",
-        "target": {
-          "subPanel": "general-login"
-        },
-        "legacyRect": {
-          "top": 65,
-          "height": 270
-        }
-      },
-      "automation": "auto",
-      "sources": [
-        "public/modules/settings-shell.js",
-        "public/modules/settings-ui.js",
-        "public/modules/settings-events.js",
-        "public/modules/auth.js"
-      ],
-      "sizes": {
-        "dark": {
-          "width": 1205,
-          "height": 214
-        },
-        "light": {
-          "width": 1205,
-          "height": 214
-        }
-      }
-    },
-    "settings-general-integrity": {
-      "pages": [
-        "settings/general",
-        "troubleshooting"
-      ],
-      "variants": [
-        "dark",
-        "light"
-      ],
-      "route": "/settings/general",
-      "state": "Settings general page at scroll top; section panels loaded.",
-      "framing": {
-        "type": "crop",
-        "source": "settings-general",
-        "target": {
-          "subPanel": "tools-diagnostics"
-        },
-        "legacyRect": {
-          "top": 315,
-          "height": 245
-        }
-      },
-      "automation": "auto",
-      "sources": [
-        "public/modules/settings-shell.js",
-        "public/modules/settings-ui.js",
-        "public/modules/settings-events.js",
-        "public/modules/tools-health.js",
-        "public/modules/tools-maintenance.js"
-      ],
-      "sizes": {
-        "dark": {
-          "width": 1205,
-          "height": 179
-        },
-        "light": {
-          "width": 1205,
-          "height": 179
-        }
-      }
-    },
-    "settings-general-storage-cache": {
-      "pages": [
-        "settings/general"
-      ],
-      "variants": [
-        "dark",
-        "light"
-      ],
-      "route": "/settings/general",
-      "state": "Settings general page at scroll top; section panels loaded.",
-      "framing": {
-        "type": "crop",
-        "source": "settings-general",
-        "target": {
-          "subPanel": "cache"
-        },
-        "legacyRect": {
-          "top": 550,
-          "height": 170
-        }
-      },
-      "automation": "auto",
-      "sources": [
-        "public/modules/settings-shell.js",
-        "public/modules/settings-ui.js",
-        "public/modules/settings-events.js",
-        "public/modules/tools-maintenance.js"
-      ],
-      "sizes": {
-        "dark": {
-          "width": 1205,
-          "height": 179
-        },
-        "light": {
-          "width": 1205,
-          "height": 179
         }
       }
     },
@@ -2500,15 +2199,19 @@
         "public/modules/settings-shell.js",
         "public/modules/settings-ui.js",
         "public/modules/settings-events.js",
-        "public/modules/settings-services.js"
+        "public/modules/settings-services.js",
+        "styles/020-settings-shell.css",
+        "styles/170-settings-controls.css",
+        "styles/180-settings-layout.css",
+        "styles/300-media-servers.css"
       ],
       "sizes": {
         "dark": {
-          "width": 717,
+          "width": 716,
           "height": 309
         },
         "light": {
-          "width": 717,
+          "width": 716,
           "height": 309
         }
       }
@@ -2536,7 +2239,11 @@
         "public/modules/settings-shell.js",
         "public/modules/settings-ui.js",
         "public/modules/settings-events.js",
-        "public/modules/settings-services.js"
+        "public/modules/settings-services.js",
+        "styles/020-settings-shell.css",
+        "styles/170-settings-controls.css",
+        "styles/180-settings-layout.css",
+        "styles/300-media-servers.css"
       ],
       "sizes": {
         "dark": {
@@ -2583,7 +2290,11 @@
         "public/modules/settings-shell.js",
         "public/modules/settings-ui.js",
         "public/modules/settings-events.js",
-        "public/modules/settings-services.js"
+        "public/modules/settings-services.js",
+        "styles/020-settings-shell.css",
+        "styles/170-settings-controls.css",
+        "styles/180-settings-layout.css",
+        "styles/300-media-servers.css"
       ],
       "sizes": {
         "dark": {
@@ -2630,7 +2341,11 @@
         "public/modules/settings-shell.js",
         "public/modules/settings-ui.js",
         "public/modules/settings-events.js",
-        "public/modules/settings-services.js"
+        "public/modules/settings-services.js",
+        "styles/020-settings-shell.css",
+        "styles/170-settings-controls.css",
+        "styles/180-settings-layout.css",
+        "styles/300-media-servers.css"
       ],
       "sizes": {
         "dark": {
@@ -2681,7 +2396,11 @@
         "public/modules/settings-ui.js",
         "public/modules/settings-events.js",
         "public/modules/tracker-settings.js",
-        "public/modules/tools.js"
+        "public/modules/tools.js",
+        "styles/020-settings-shell.css",
+        "styles/170-settings-controls.css",
+        "styles/180-settings-layout.css",
+        "styles/050-connections-and-tools.css"
       ],
       "sizes": {
         "dark": {
@@ -2719,7 +2438,11 @@
         "public/modules/settings-ui.js",
         "public/modules/settings-events.js",
         "public/modules/settings-services.js",
-        "public/modules/tautulli-import.js"
+        "public/modules/tautulli-import.js",
+        "styles/020-settings-shell.css",
+        "styles/170-settings-controls.css",
+        "styles/180-settings-layout.css",
+        "styles/050-connections-and-tools.css"
       ],
       "sizes": {
         "dark": {
@@ -2756,7 +2479,11 @@
         "public/modules/settings-shell.js",
         "public/modules/settings-ui.js",
         "public/modules/settings-events.js",
-        "public/modules/settings-services.js"
+        "public/modules/settings-services.js",
+        "styles/020-settings-shell.css",
+        "styles/170-settings-controls.css",
+        "styles/180-settings-layout.css",
+        "styles/050-connections-and-tools.css"
       ],
       "sizes": {
         "dark": {
@@ -2798,7 +2525,10 @@
         "public/modules/settings-shell.js",
         "public/modules/settings-ui.js",
         "public/modules/settings-events.js",
-        "public/modules/settings-services.js"
+        "public/modules/settings-services.js",
+        "styles/020-settings-shell.css",
+        "styles/170-settings-controls.css",
+        "styles/180-settings-layout.css"
       ],
       "sizes": {
         "dark": {
@@ -2838,7 +2568,10 @@
         "public/modules/settings-shell.js",
         "public/modules/settings-ui.js",
         "public/modules/settings-events.js",
-        "public/modules/tools-maintenance.js"
+        "public/modules/tools-maintenance.js",
+        "styles/020-settings-shell.css",
+        "styles/170-settings-controls.css",
+        "styles/180-settings-layout.css"
       ],
       "sizes": {
         "dark": {
@@ -2878,7 +2611,10 @@
         "public/modules/settings-shell.js",
         "public/modules/settings-ui.js",
         "public/modules/settings-events.js",
-        "public/modules/tools-maintenance.js"
+        "public/modules/tools-maintenance.js",
+        "styles/020-settings-shell.css",
+        "styles/170-settings-controls.css",
+        "styles/180-settings-layout.css"
       ],
       "sizes": {
         "dark": {
@@ -2926,7 +2662,10 @@
         "public/modules/settings-shell.js",
         "public/modules/settings-ui.js",
         "public/modules/settings-events.js",
-        "public/modules/tools-maintenance.js"
+        "public/modules/tools-maintenance.js",
+        "styles/020-settings-shell.css",
+        "styles/170-settings-controls.css",
+        "styles/180-settings-layout.css"
       ],
       "sizes": {
         "dark": {
@@ -2946,91 +2685,6 @@
           "waitFor": "#refresh-tvdb-metadata[open] .settings-actions"
         }
       ]
-    },
-    "settings-sync-overview-focused": {
-      "pages": [
-        "concepts"
-      ],
-      "variants": [
-        "dark",
-        "light"
-      ],
-      "route": "/settings/sync",
-      "state": "Sync settings; the complete Sync Tuning card and its help panel, including the save action. Subsequent Sync Tools cards are outside this frame.",
-      "framing": {
-        "type": "element",
-        "target": {
-          "subPanel": "sync-tuning"
-        },
-        "padding": 0
-      },
-      "automation": "auto",
-      "sources": [
-        "public/modules/settings-shell.js",
-        "public/modules/settings-ui.js",
-        "public/modules/settings-events.js",
-        "public/modules/sync.js"
-      ],
-      "sizes": {
-        "dark": {
-          "width": 1126,
-          "height": 978
-        },
-        "light": {
-          "width": 1126,
-          "height": 978
-        }
-      },
-      "viewport": {
-        "width": 1440,
-        "height": 1400
-      }
-    },
-    "settings-sync-tuning": {
-      "pages": [
-        "concepts",
-        "settings/sync",
-        "sync-tools",
-        "troubleshooting"
-      ],
-      "variants": [
-        "dark",
-        "light"
-      ],
-      "route": "/settings/sync",
-      "state": "Settings sync page; the Sync Tuning panel and its help scrolled clear of the top bar.",
-      "framing": {
-        "type": "crop",
-        "source": "settings-sync",
-        "target": {
-          "subPanel": "sync-tuning"
-        },
-        "legacyRect": {
-          "top": 65,
-          "height": 125
-        }
-      },
-      "automation": "auto",
-      "sources": [
-        "public/modules/settings-shell.js",
-        "public/modules/settings-ui.js",
-        "public/modules/settings-events.js",
-        "public/modules/plex-history-policy.js"
-      ],
-      "sizes": {
-        "dark": {
-          "width": 1205,
-          "height": 715
-        },
-        "light": {
-          "width": 1205,
-          "height": 715
-        }
-      },
-      "viewport": {
-        "width": 1440,
-        "height": 1000
-      }
     },
     "settings-sync-tools": {
       "pages": [
@@ -3063,16 +2717,19 @@
         "public/modules/settings-ui.js",
         "public/modules/settings-events.js",
         "public/modules/tools-maintenance.js",
-        "public/modules/sync-preview.js"
+        "public/modules/full-sync-wizard.js",
+        "styles/020-settings-shell.css",
+        "styles/170-settings-controls.css",
+        "styles/180-settings-layout.css"
       ],
       "sizes": {
         "dark": {
           "width": 1205,
-          "height": 622
+          "height": 311
         },
         "light": {
           "width": 1205,
-          "height": 622
+          "height": 311
         }
       }
     },
@@ -3103,7 +2760,11 @@
         "public/modules/settings-shell.js",
         "public/modules/settings-ui.js",
         "public/modules/settings-events.js",
-        "public/modules/tools-backups.js"
+        "public/modules/tools-backups.js",
+        "styles/020-settings-shell.css",
+        "styles/170-settings-controls.css",
+        "styles/180-settings-layout.css",
+        "styles/280-galleries-and-settings.css"
       ],
       "sizes": {
         "dark": {
@@ -3148,7 +2809,11 @@
         "public/modules/settings-shell.js",
         "public/modules/settings-ui.js",
         "public/modules/settings-events.js",
-        "public/modules/tools-backups.js"
+        "public/modules/tools-backups.js",
+        "styles/020-settings-shell.css",
+        "styles/170-settings-controls.css",
+        "styles/180-settings-layout.css",
+        "styles/280-galleries-and-settings.css"
       ],
       "sizes": {
         "dark": {
@@ -3158,46 +2823,6 @@
         "light": {
           "width": 716,
           "height": 462
-        }
-      }
-    },
-    "settings-restore-focused": {
-      "pages": [
-        "settings/restore"
-      ],
-      "variants": [
-        "dark",
-        "light"
-      ],
-      "route": "/settings/restore",
-      "state": "Restore page at scroll top with local watch-history and full-backup sources.",
-      "framing": {
-        "type": "element",
-        "target": {
-          "css": "[data-settings-panel='backups']:not(.hidden)"
-        },
-        "padding": 0
-      },
-      "steps": [
-        {
-          "waitFor": "[data-settings-panel='backups']:not(.hidden)"
-        }
-      ],
-      "automation": "auto",
-      "sources": [
-        "public/modules/settings-shell.js",
-        "public/modules/settings-ui.js",
-        "public/modules/settings-events.js",
-        "public/modules/tools-backups.js"
-      ],
-      "sizes": {
-        "dark": {
-          "width": 1205,
-          "height": 369
-        },
-        "light": {
-          "width": 1205,
-          "height": 369
         }
       }
     },
@@ -3231,16 +2856,20 @@
         "public/modules/settings-shell.js",
         "public/modules/settings-ui.js",
         "public/modules/settings-events.js",
-        "public/modules/tools-backups.js"
+        "public/modules/tools-backups.js",
+        "styles/020-settings-shell.css",
+        "styles/170-settings-controls.css",
+        "styles/180-settings-layout.css",
+        "styles/280-galleries-and-settings.css"
       ],
       "sizes": {
         "dark": {
           "width": 694,
-          "height": 472
+          "height": 487
         },
         "light": {
           "width": 694,
-          "height": 472
+          "height": 487
         }
       }
     },
@@ -3268,7 +2897,11 @@
         "public/modules/settings-shell.js",
         "public/modules/settings-ui.js",
         "public/modules/settings-events.js",
-        "public/modules/tools-backups.js"
+        "public/modules/tools-backups.js",
+        "styles/020-settings-shell.css",
+        "styles/170-settings-controls.css",
+        "styles/180-settings-layout.css",
+        "styles/280-galleries-and-settings.css"
       ],
       "sizes": {
         "dark": {
@@ -3288,126 +2921,6 @@
           "wait": 800
         }
       ]
-    },
-    "settings-tools-database-repairs": {
-      "pages": [
-        "settings/tools"
-      ],
-      "variants": [
-        "dark",
-        "light"
-      ],
-      "route": "/settings/tools",
-      "state": "Settings tools page at scroll top; section panels loaded.",
-      "framing": {
-        "type": "crop",
-        "source": "settings-tools",
-        "target": {
-          "subPanel": "tools-repairs"
-        },
-        "legacyRect": {
-          "top": 65,
-          "height": 450
-        }
-      },
-      "automation": "auto",
-      "sources": [
-        "public/modules/settings-shell.js",
-        "public/modules/settings-ui.js",
-        "public/modules/settings-events.js",
-        "public/modules/tools-maintenance.js",
-        "public/modules/tools-duplicates.js",
-        "public/modules/tools-playstate-aliases.js",
-        "public/modules/tools-split-episode-repair.js"
-      ],
-      "sizes": {
-        "dark": {
-          "width": 1205,
-          "height": 492
-        },
-        "light": {
-          "width": 1205,
-          "height": 492
-        }
-      }
-    },
-    "settings-tools-library-rebuilds": {
-      "pages": [
-        "settings/tools"
-      ],
-      "variants": [
-        "dark",
-        "light"
-      ],
-      "route": "/settings/tools",
-      "state": "Settings tools page at scroll top; section panels loaded.",
-      "framing": {
-        "type": "crop",
-        "source": "settings-tools",
-        "target": {
-          "subPanel": "tools-sync"
-        },
-        "legacyRect": {
-          "top": 520,
-          "height": 235
-        }
-      },
-      "automation": "auto",
-      "sources": [
-        "public/modules/settings-shell.js",
-        "public/modules/settings-ui.js",
-        "public/modules/settings-events.js",
-        "public/modules/tools-maintenance.js"
-      ],
-      "sizes": {
-        "dark": {
-          "width": 1205,
-          "height": 179
-        },
-        "light": {
-          "width": 1205,
-          "height": 179
-        }
-      }
-    },
-    "settings-tools-wipe-data": {
-      "pages": [
-        "settings/tools"
-      ],
-      "variants": [
-        "dark",
-        "light"
-      ],
-      "route": "/settings/tools",
-      "state": "Settings tools page at scroll top; section panels loaded.",
-      "framing": {
-        "type": "crop",
-        "source": "settings-tools",
-        "target": {
-          "subPanel": "tools-wipe-data"
-        },
-        "legacyRect": {
-          "top": 750,
-          "height": 430
-        }
-      },
-      "automation": "auto",
-      "sources": [
-        "public/modules/settings-shell.js",
-        "public/modules/settings-ui.js",
-        "public/modules/settings-events.js",
-        "public/modules/tools-wipe-data.js"
-      ],
-      "sizes": {
-        "dark": {
-          "width": 1205,
-          "height": 446
-        },
-        "light": {
-          "width": 1205,
-          "height": 446
-        }
-      }
     },
     "settings-tools-guided-setup": {
       "pages": [
@@ -3432,16 +2945,19 @@
         "public/modules/settings-shell.js",
         "public/modules/settings-ui.js",
         "public/modules/settings-events.js",
-        "public/modules/onboarding.js"
+        "public/modules/onboarding.js",
+        "styles/020-settings-shell.css",
+        "styles/170-settings-controls.css",
+        "styles/180-settings-layout.css"
       ],
       "sizes": {
         "dark": {
-          "height": 44,
-          "width": 1248
+          "width": 1224,
+          "height": 49
         },
         "light": {
-          "height": 44,
-          "width": 1248
+          "width": 1224,
+          "height": 49
         }
       }
     },
@@ -3467,7 +2983,10 @@
         "public/modules/settings-shell.js",
         "public/modules/settings-ui.js",
         "public/modules/settings-events.js",
-        "public/modules/logs.js"
+        "public/modules/logs.js",
+        "styles/020-settings-shell.css",
+        "styles/170-settings-controls.css",
+        "styles/180-settings-layout.css"
       ],
       "sizes": {
         "dark": {
@@ -3479,49 +2998,6 @@
           "height": 619
         }
       }
-    },
-    "settings-general-privacy": {
-      "pages": [
-        "settings/general"
-      ],
-      "variants": [
-        "dark",
-        "light"
-      ],
-      "route": "/settings/general",
-      "state": "Settings general page at scroll top; the Privacy panel showing the anonymous daily check switch, its status line and the exact payload as they stand.",
-      "framing": {
-        "type": "crop",
-        "source": "settings-general",
-        "target": {
-          "subPanel": "install-check"
-        }
-      },
-      "automation": "auto",
-      "sources": [
-        "public/modules/settings-shell.js",
-        "public/modules/settings-ui.js",
-        "public/modules/settings-events.js",
-        "public/modules/install-check.js"
-      ],
-      "sizes": {
-        "dark": {
-          "width": 1205,
-          "height": 438
-        },
-        "light": {
-          "width": 1205,
-          "height": 438
-        }
-      },
-      "steps": [
-        {
-          "click": "[data-sub-panel=\"install-check\"] summary"
-        },
-        {
-          "wait": 1000
-        }
-      ]
     },
     "tv-episode-order-dialog": {
       "pages": [
@@ -3596,10 +3072,11 @@
         "light"
       ],
       "route": "/",
-      "state": "Homepage dashboard frame at 1440 x 683: Now Playing / Up Next panel and the first history rows loaded with posters, at scroll top. Used as the homepage product image. The sidebar Manual Watch review and Sync - Attention badges are hidden in the frame only.",
+      "state": "Homepage dashboard frame at 1440 x 683: Now Playing / Up Next panel and the first history rows loaded with posters, at scroll top. Used as the homepage product image. The sidebar Manual Watch review and Sync - Attention badges and the Up Next sync time are hidden in the frame only.",
       "hide": [
         "#manualWatchReviewButton",
-        "#syncProgressIndicator"
+        "#syncProgressIndicator",
+        "#upNextSyncStatusButton"
       ],
       "storage": {
         "plembfin:dashboard-compact:tv": "1",
@@ -3624,7 +3101,10 @@
         "public/modules/dashboard.js",
         "public/modules/dashboard-modern.js",
         "public/modules/up-next.js",
-        "public/modules/sync.js"
+        "public/modules/sync.js",
+        "styles/100-dashboard-rails.css",
+        "styles/130-dashboard-posters.css",
+        "styles/110-sidebar-and-rows.css"
       ],
       "sizes": {
         "dark": {
@@ -3691,7 +3171,11 @@
       "sources": [
         "public/modules/settings-users.js",
         "public/modules/user-setup-panel.js",
-        "public/modules/user-setup-logic.js"
+        "public/modules/user-setup-logic.js",
+        "styles/020-settings-shell.css",
+        "styles/170-settings-controls.css",
+        "styles/180-settings-layout.css",
+        "styles/290-users.css"
       ],
       "sizes": {
         "dark": {
@@ -3706,6 +3190,625 @@
       "viewport": {
         "width": 1440,
         "height": 1100
+      }
+    },
+    "dashboard-history-movies": {
+      "pages": [
+        "dashboard"
+      ],
+      "variants": [
+        "dark",
+        "light"
+      ],
+      "route": "/",
+      "state": "Dashboard; the Recently watched Movies row in full-card mode, scrolled into view. Capture at 1396x950: four complete cards per rail and portrait poster areas; do not reuse the short 683px frame.",
+      "framing": {
+        "type": "element",
+        "target": {
+          "css": "#dashboardMovieHistoryPanel"
+        },
+        "padding": 0
+      },
+      "automation": "auto",
+      "sources": [
+        "public/modules/dashboard.js",
+        "public/modules/dashboard-modern.js"
+      ],
+      "sizes": {
+        "dark": {
+          "height": 229,
+          "width": 1187
+        },
+        "light": {
+          "height": 229,
+          "width": 1187
+        }
+      },
+      "viewport": {
+        "width": 1396,
+        "height": 950
+      },
+      "storage": {
+        "plembfin:dashboard-compact:movie": "0"
+      }
+    },
+    "dashboard-history-tv": {
+      "pages": [
+        "dashboard"
+      ],
+      "variants": [
+        "dark",
+        "light"
+      ],
+      "route": "/",
+      "state": "Dashboard; the Recently watched TV Shows row in full-card mode, scrolled into view. Capture at 1396x950: four complete cards per rail and portrait poster areas; do not reuse the short 683px frame.",
+      "framing": {
+        "type": "element",
+        "target": {
+          "css": "#dashboardTvHistoryPanel"
+        },
+        "padding": 0
+      },
+      "automation": "auto",
+      "sources": [
+        "public/modules/dashboard.js",
+        "public/modules/dashboard-modern.js"
+      ],
+      "sizes": {
+        "dark": {
+          "height": 229,
+          "width": 1187
+        },
+        "light": {
+          "height": 229,
+          "width": 1187
+        }
+      },
+      "viewport": {
+        "width": 1396,
+        "height": 950
+      },
+      "storage": {
+        "plembfin:dashboard-compact:tv": "0"
+      }
+    },
+    "dashboard-up-next-dismissed": {
+      "pages": [
+        "dashboard"
+      ],
+      "variants": [
+        "dark",
+        "light"
+      ],
+      "route": "/",
+      "state": "Open Dismissed Up Next with at least two dismissed shows, so Add back and Add all back are visible. The operator restores only the two temporary items individually after capture; never press Add all back.",
+      "framing": {
+        "type": "viewport"
+      },
+      "steps": [
+        {
+          "click": "#upNextDismissedButton"
+        },
+        {
+          "waitFor": "[data-up-next-restore-all]"
+        },
+        {
+          "wait": 1500
+        }
+      ],
+      "automation": "auto",
+      "sources": [
+        "public/modules/up-next.js",
+        "public/modules/up-next-shared.js"
+      ],
+      "sizes": {
+        "dark": {
+          "height": 683,
+          "width": 1440
+        },
+        "light": {
+          "height": 683,
+          "width": 1440
+        }
+      }
+    },
+    "fix-match": {
+      "pages": [
+        "troubleshooting"
+      ],
+      "variants": [
+        "dark",
+        "light"
+      ],
+      "route": "/movie/a-quiet-place",
+      "state": "Movie detail; Fix Match open with a search across all sources, result cards and the YouTube fallback. Apply nothing.",
+      "framing": {
+        "type": "viewport"
+      },
+      "automation": "auto",
+      "sources": [
+        "public/modules/media-detail.js",
+        "public/modules/media-detail-events.js",
+        "public/modules/media-detail-movie.js",
+        "public/modules/media-detail-shared.js",
+        "public/modules/edit-dialogs.js"
+      ],
+      "sizes": {
+        "dark": {
+          "width": 1440,
+          "height": 683
+        },
+        "light": {
+          "width": 1440,
+          "height": 683
+        }
+      },
+      "steps": [
+        {
+          "click": ".actions-tools-trigger"
+        },
+        {
+          "wait": 600
+        },
+        {
+          "click": ".actions-tools-panel >> text=Fix Match"
+        },
+        {
+          "wait": 1500
+        }
+      ]
+    },
+    "global-search": {
+      "pages": [
+        "dashboard"
+      ],
+      "variants": [
+        "dark",
+        "light"
+      ],
+      "route": "/search?q=batman",
+      "state": "Search results page for Batman, All tab, posters loaded.",
+      "framing": {
+        "type": "viewport"
+      },
+      "steps": [
+        {
+          "waitFor": "#searchViewResults img"
+        },
+        {
+          "wait": 5000
+        }
+      ],
+      "automation": "auto",
+      "sources": [
+        "public/modules/app-events.js",
+        "public/app.js",
+        "public/modules/explorer-search.js"
+      ],
+      "sizes": {
+        "dark": {
+          "width": 1440,
+          "height": 683
+        },
+        "light": {
+          "width": 1440,
+          "height": 683
+        }
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 683
+      }
+    },
+    "settings-general-account": {
+      "pages": [
+        "operations",
+        "settings/general"
+      ],
+      "variants": [
+        "dark",
+        "light"
+      ],
+      "route": "/settings/general",
+      "state": "Settings general page at scroll top; section panels loaded.",
+      "framing": {
+        "type": "crop",
+        "source": "settings-general",
+        "target": {
+          "subPanel": "general-login"
+        },
+        "legacyRect": {
+          "top": 65,
+          "height": 270
+        }
+      },
+      "automation": "auto",
+      "sources": [
+        "public/modules/settings-shell.js",
+        "public/modules/settings-ui.js",
+        "public/modules/settings-events.js",
+        "public/modules/auth.js"
+      ],
+      "sizes": {
+        "dark": {
+          "width": 1205,
+          "height": 295
+        },
+        "light": {
+          "width": 1205,
+          "height": 295
+        }
+      }
+    },
+    "settings-general-integrity": {
+      "pages": [
+        "settings/general",
+        "troubleshooting"
+      ],
+      "variants": [
+        "dark",
+        "light"
+      ],
+      "route": "/settings/general",
+      "state": "Settings general page at scroll top; section panels loaded.",
+      "framing": {
+        "type": "crop",
+        "source": "settings-general",
+        "target": {
+          "subPanel": "tools-diagnostics"
+        },
+        "legacyRect": {
+          "top": 315,
+          "height": 245
+        }
+      },
+      "automation": "auto",
+      "sources": [
+        "public/modules/settings-shell.js",
+        "public/modules/settings-ui.js",
+        "public/modules/settings-events.js",
+        "public/modules/tools-health.js",
+        "public/modules/tools-maintenance.js"
+      ],
+      "sizes": {
+        "dark": {
+          "width": 1205,
+          "height": 179
+        },
+        "light": {
+          "width": 1205,
+          "height": 179
+        }
+      }
+    },
+    "settings-general-privacy": {
+      "pages": [
+        "settings/general"
+      ],
+      "variants": [
+        "dark",
+        "light"
+      ],
+      "route": "/settings/general",
+      "state": "Settings general page at scroll top; the Privacy panel showing the anonymous daily check switch, its status line and the exact payload as they stand.",
+      "framing": {
+        "type": "crop",
+        "source": "settings-general",
+        "target": {
+          "subPanel": "install-check"
+        }
+      },
+      "automation": "auto",
+      "sources": [
+        "public/modules/settings-shell.js",
+        "public/modules/settings-ui.js",
+        "public/modules/settings-events.js",
+        "public/modules/install-check.js"
+      ],
+      "sizes": {
+        "dark": {
+          "width": 1205,
+          "height": 438
+        },
+        "light": {
+          "width": 1205,
+          "height": 438
+        }
+      },
+      "steps": [
+        {
+          "click": "[data-sub-panel=\"install-check\"] summary"
+        },
+        {
+          "wait": 1000
+        }
+      ]
+    },
+    "settings-general-storage-cache": {
+      "pages": [
+        "settings/general"
+      ],
+      "variants": [
+        "dark",
+        "light"
+      ],
+      "route": "/settings/general",
+      "state": "Settings general page at scroll top; section panels loaded.",
+      "framing": {
+        "type": "crop",
+        "source": "settings-general",
+        "target": {
+          "subPanel": "cache"
+        },
+        "legacyRect": {
+          "top": 550,
+          "height": 170
+        }
+      },
+      "automation": "auto",
+      "sources": [
+        "public/modules/settings-shell.js",
+        "public/modules/settings-ui.js",
+        "public/modules/settings-events.js",
+        "public/modules/tools-maintenance.js"
+      ],
+      "sizes": {
+        "dark": {
+          "width": 1205,
+          "height": 179
+        },
+        "light": {
+          "width": 1205,
+          "height": 179
+        }
+      }
+    },
+    "settings-restore-focused": {
+      "pages": [
+        "settings/restore"
+      ],
+      "variants": [
+        "dark",
+        "light"
+      ],
+      "route": "/settings/restore",
+      "state": "Restore page at scroll top with local watch-history and full-backup sources.",
+      "framing": {
+        "type": "element",
+        "target": {
+          "css": "[data-settings-panel='backups']:not(.hidden)"
+        },
+        "padding": 0
+      },
+      "steps": [
+        {
+          "waitFor": "[data-settings-panel='backups']:not(.hidden)"
+        }
+      ],
+      "automation": "auto",
+      "sources": [
+        "public/modules/settings-shell.js",
+        "public/modules/settings-ui.js",
+        "public/modules/settings-events.js",
+        "public/modules/tools-backups.js"
+      ],
+      "sizes": {
+        "dark": {
+          "width": 1205,
+          "height": 369
+        },
+        "light": {
+          "width": 1205,
+          "height": 369
+        }
+      }
+    },
+    "settings-sync-overview-focused": {
+      "pages": [
+        "concepts"
+      ],
+      "variants": [
+        "dark",
+        "light"
+      ],
+      "route": "/settings/sync",
+      "state": "Sync settings; the complete Sync Rules card and its help panel, including the save action. Subsequent Sync Tools cards are outside this frame.",
+      "framing": {
+        "type": "element",
+        "target": {
+          "subPanel": "sync-tuning"
+        },
+        "padding": 0
+      },
+      "automation": "auto",
+      "sources": [
+        "public/modules/settings-shell.js",
+        "public/modules/settings-ui.js",
+        "public/modules/settings-events.js",
+        "public/modules/sync.js"
+      ],
+      "sizes": {
+        "dark": {
+          "width": 1126,
+          "height": 318
+        },
+        "light": {
+          "width": 1126,
+          "height": 318
+        }
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 1400
+      }
+    },
+    "settings-sync-tuning": {
+      "pages": [
+        "concepts",
+        "settings/sync",
+        "sync-tools",
+        "troubleshooting"
+      ],
+      "variants": [
+        "dark",
+        "light"
+      ],
+      "route": "/settings/sync",
+      "state": "Settings sync page; the Sync Rules panel and its help scrolled clear of the top bar.",
+      "framing": {
+        "type": "crop",
+        "source": "settings-sync",
+        "target": {
+          "subPanel": "sync-tuning"
+        },
+        "legacyRect": {
+          "top": 65,
+          "height": 125
+        }
+      },
+      "automation": "auto",
+      "sources": [
+        "public/modules/settings-shell.js",
+        "public/modules/settings-ui.js",
+        "public/modules/settings-events.js",
+        "public/modules/plex-history-policy.js"
+      ],
+      "sizes": {
+        "dark": {
+          "width": 1205,
+          "height": 214
+        },
+        "light": {
+          "width": 1205,
+          "height": 214
+        }
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      }
+    },
+    "settings-tools-database-repairs": {
+      "pages": [
+        "settings/tools"
+      ],
+      "variants": [
+        "dark",
+        "light"
+      ],
+      "route": "/settings/tools",
+      "state": "Settings Tools at scroll top; the Check my library panel and its help, before the check is run.",
+      "framing": {
+        "type": "crop",
+        "source": "settings-tools",
+        "target": {
+          "subPanel": "tools-repairs"
+        },
+        "legacyRect": {
+          "top": 65,
+          "height": 450
+        }
+      },
+      "automation": "auto",
+      "sources": [
+        "public/modules/settings-shell.js",
+        "public/modules/settings-ui.js",
+        "public/modules/settings-events.js",
+        "public/modules/tools-maintenance.js",
+        "public/modules/tools-duplicates.js",
+        "public/modules/tools-playstate-aliases.js",
+        "public/modules/tools-split-episode-repair.js"
+      ],
+      "sizes": {
+        "dark": {
+          "width": 1205,
+          "height": 155
+        },
+        "light": {
+          "width": 1205,
+          "height": 155
+        }
+      }
+    },
+    "settings-tools-library-rebuilds": {
+      "pages": [
+        "settings/tools"
+      ],
+      "variants": [
+        "dark",
+        "light"
+      ],
+      "route": "/settings/tools",
+      "state": "Settings tools page at scroll top; section panels loaded.",
+      "framing": {
+        "type": "crop",
+        "source": "settings-tools",
+        "target": {
+          "subPanel": "tools-sync"
+        },
+        "legacyRect": {
+          "top": 520,
+          "height": 235
+        }
+      },
+      "automation": "auto",
+      "sources": [
+        "public/modules/settings-shell.js",
+        "public/modules/settings-ui.js",
+        "public/modules/settings-events.js",
+        "public/modules/tools-maintenance.js"
+      ],
+      "sizes": {
+        "dark": {
+          "width": 1205,
+          "height": 179
+        },
+        "light": {
+          "width": 1205,
+          "height": 179
+        }
+      },
+      "storage": {
+        "plekt_show_advanced_settings": "1"
+      }
+    },
+    "settings-tools-wipe-data": {
+      "pages": [
+        "settings/tools"
+      ],
+      "variants": [
+        "dark",
+        "light"
+      ],
+      "route": "/settings/tools",
+      "state": "Settings tools page at scroll top; section panels loaded.",
+      "framing": {
+        "type": "crop",
+        "source": "settings-tools",
+        "target": {
+          "subPanel": "tools-wipe-data"
+        },
+        "legacyRect": {
+          "top": 750,
+          "height": 430
+        }
+      },
+      "automation": "auto",
+      "sources": [
+        "public/modules/settings-shell.js",
+        "public/modules/settings-ui.js",
+        "public/modules/settings-events.js",
+        "public/modules/tools-wipe-data.js"
+      ],
+      "sizes": {
+        "dark": {
+          "width": 1205,
+          "height": 259
+        },
+        "light": {
+          "width": 1205,
+          "height": 259
+        }
       }
     },
     "settings-users-card-links": {
@@ -3760,6 +3863,178 @@
         "width": 1440,
         "height": 1100
       }
+    },
+    "sync-activity-issues-focused": {
+      "pages": [
+        "settings/sync",
+        "sync-tools"
+      ],
+      "variants": [
+        "dark",
+        "light"
+      ],
+      "route": "/sync-activity",
+      "state": "Classic only. Sync Activity with the Issues only filter on; current issues and failed groups visible.",
+      "framing": {
+        "type": "element",
+        "target": {
+          "css": "#syncActivitySummary"
+        },
+        "through": {
+          "css": "#syncActivityRows .sync-activity-group-row"
+        },
+        "padding": 0
+      },
+      "live": "sync-issue",
+      "automation": "auto",
+      "sources": [
+        "public/modules/sync-activity.js"
+      ],
+      "sizes": {
+        "dark": {
+          "height": 210,
+          "width": 1231
+        },
+        "light": {
+          "height": 210,
+          "width": 1231
+        }
+      },
+      "steps": [
+        {
+          "click": "[data-sync-activity-failed-toggle]"
+        },
+        {
+          "waitFor": "[data-sync-activity-failed-toggle][aria-pressed=true]"
+        },
+        {
+          "wait": 2000
+        }
+      ]
+    },
+    "settings-tools": {
+      "pages": [
+        "features",
+        "settings/tools"
+      ],
+      "variants": [
+        "dark",
+        "light"
+      ],
+      "route": "/settings/tools",
+      "state": "Full Settings Tools page overview.",
+      "framing": {
+        "type": "full-page"
+      },
+      "automation": "auto",
+      "sources": [
+        "public/modules/settings-shell.js",
+        "public/modules/tools-maintenance.js",
+        "styles/020-settings-shell.css",
+        "styles/050-connections-and-tools.css"
+      ],
+      "sizes": {
+        "dark": {
+          "width": 1440,
+          "height": 683
+        },
+        "light": {
+          "width": 1440,
+          "height": 683
+        }
+      }
+    },
+    "show-rewatch": {
+      "pages": [
+        "features"
+      ],
+      "variants": [
+        "dark",
+        "light"
+      ],
+      "route": "/tvshow/lioness",
+      "state": "Show page; the whole-show Rewatch dialog open and not confirmed. Never select Start rewatch.",
+      "framing": {
+        "type": "element",
+        "target": {
+          "css": ".rewatch-dialog"
+        },
+        "padding": 0
+      },
+      "automation": "auto",
+      "sources": [
+        "public/modules/rewatch-dialog.js",
+        "public/modules/media-detail-show.js"
+      ],
+      "sizes": {
+        "dark": {
+          "width": 520,
+          "height": 618
+        },
+        "light": {
+          "width": 520,
+          "height": 618
+        }
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "steps": [
+        {
+          "click": ".actions-tools-trigger"
+        },
+        {
+          "wait": 600
+        },
+        {
+          "click": "[data-rewatch-open=\"start\"][data-rewatch-scope=\"show\"]"
+        },
+        {
+          "wait": 1500
+        }
+      ]
+    },
+    "dropped-titles": {
+      "pages": [
+        "features"
+      ],
+      "variants": [
+        "dark",
+        "light"
+      ],
+      "route": "/tvshows",
+      "state": "TV Shows with Dropped only ticked, showing the dropped shows.",
+      "framing": {
+        "type": "viewport"
+      },
+      "automation": "auto",
+      "sources": [
+        "public/modules/dropped-title-views.js",
+        "public/modules/dropped-titles.js"
+      ],
+      "sizes": {
+        "dark": {
+          "width": 1100,
+          "height": 460
+        },
+        "light": {
+          "width": 1100,
+          "height": 460
+        }
+      },
+      "steps": [
+        {
+          "click": "label:has-text(\"Dropped only\")"
+        },
+        {
+          "wait": 3000
+        }
+      ],
+      "viewport": {
+        "width": 1100,
+        "height": 460
+      }
     }
   },
   "cropSources": {
@@ -3776,22 +4051,6 @@
         "light": {
           "width": 1600,
           "height": 759
-        }
-      }
-    },
-    "settings-general": {
-      "route": "/settings/general",
-      "framing": {
-        "type": "full-page"
-      },
-      "sizes": {
-        "dark": {
-          "width": 1600,
-          "height": 1189
-        },
-        "light": {
-          "width": 1600,
-          "height": 1189
         }
       }
     },
@@ -3843,22 +4102,6 @@
         }
       }
     },
-    "settings-sync": {
-      "route": "/settings/sync",
-      "framing": {
-        "type": "full-page"
-      },
-      "sizes": {
-        "dark": {
-          "width": 1600,
-          "height": 1189
-        },
-        "light": {
-          "width": 1600,
-          "height": 1189
-        }
-      }
-    },
     "settings-backup": {
       "route": "/settings/backup",
       "framing": {
@@ -3891,8 +4134,24 @@
         }
       }
     },
-    "settings-tools": {
-      "route": "/settings/tools",
+    "settings-general": {
+      "route": "/settings/general",
+      "framing": {
+        "type": "full-page"
+      },
+      "sizes": {
+        "dark": {
+          "width": 1600,
+          "height": 1189
+        },
+        "light": {
+          "width": 1600,
+          "height": 1189
+        }
+      }
+    },
+    "settings-sync": {
+      "route": "/settings/sync",
       "framing": {
         "type": "full-page"
       },
@@ -3908,15 +4167,5 @@
       }
     }
   },
-  "retired": [
-    "media-sections-overview",
-    "media-actions",
-    "media-actions-focus",
-    "media-edit-images",
-    "media-info",
-    "media-tools-menu",
-    "sync-activity",
-    "settings-sync-history",
-    "settings-sync-issues"
-  ]
+  "retired": []
 }

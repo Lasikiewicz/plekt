@@ -3,7 +3,7 @@ title: Connections
 description: Connect Trakt, Simkl, Tautulli, Netflix, and Seerr for watch-history imports, sync, and media requests.
 category: Settings
 order: 5.4
-sourceVersion: "2.7.1"
+sourceVersion: "2.8.0"
 sourcePaths:
   - public/index.html
   - public/modules/settings-shell.js
@@ -23,9 +23,9 @@ screenshots:
 
 import ScreenshotFigure from "../../../components/ScreenshotFigure.astro";
 
-Connections organizes optional services into three cards (**External trackers**, **One-time
-imports**, and **Seerr - Live connection**) that extend the local archive without replacing a
-media server connection.
+Connections holds optional services that extend the local archive without replacing a media
+server connection: **External trackers**, **Plekt Companion**, **One-time imports** and
+**Seerr - Live connection**. The install administrator also sees **Tautulli - Live connection**.
 
 ## External trackers
 
@@ -64,6 +64,16 @@ watch dates, and removals enter the same synchronization pipeline as media-serve
 Plekt should be the only Trakt bridge. Disable Emby and Jellyfin Trakt plugins and scheduled
 Trakt tasks so a second writer cannot reapply old state.
 
+## Plekt Companion
+
+[Plekt Companion](/docs/companion/) is a browser extension that brings in your **Netflix** and
+**Prime Video** watches. Every signed-in user connects their own browsers here.
+
+- **Connect a browser:** name it, click **Create token**, then copy the Plekt address and token
+  into the extension. The token is shown once.
+- **Revoke:** disconnects one browser. What it already sent is kept.
+- The card shows what each service brought in and links to **Companion review**.
+
 ## One-time imports
 
 ### Tautulli
@@ -91,7 +101,7 @@ ZIP. Choose a profile when needed, review matches and skipped items, then import
 watches with their original dates. Plekt creates a backup before importing. See
 [Import your Netflix viewing history](/docs/import-netflix-viewing-history/).
 
-## Seerr - Live connection
+## Seerr
 
 <ScreenshotFigure
   darkSrc="/assets/app-captures/settings-connections-seerr-dark.png"
@@ -100,9 +110,10 @@ watches with their original dates. Plekt creates a backup before importing. See
   caption="Seerr adds request and availability context to detail pages without replacing a media-server connection."
 />
 
-Seerr is optional and adds request and availability context to media detail pages. It does not
+In the app this card is **Seerr - Live connection**. Seerr is optional and adds request and availability context to media detail pages. It does not
 replace a Plex, Emby, or Jellyfin connection.
 
-Configure the Seerr server URL and credentials, save, and test the connection. When it is
+Configure the Seerr server URL and credentials, then save. Plekt checks the details before it
+saves them; see [Connection checks](/docs/settings/media-servers/#connection-checks). When it is
 connected, detail pages can show availability and request actions, including season and
 optional 4K requests where the server exposes them.

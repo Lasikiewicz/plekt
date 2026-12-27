@@ -2,10 +2,11 @@ import { enqueueBackgroundJob } from "../backgroundJobs.js";
 import { yieldToEventLoop } from "../eventLoop.js";
 import { createPerUserState } from "../perUserState.js";
 import { matchByNumbers } from "./episodeNumbers.js";
-import { isProviderOutage } from "./errors.js";
+import { readyImports } from "./importState.js";
 import { createCompanionItemMatcher, EpisodesUnavailableError } from "./itemMatcher.js";
 import { rememberedMatch, rememberedShow } from "./matches.js";
 import { claimForMatching, matchingDue, postponeMatching, recheckMatchedReviews, releaseUnmatched, saveMatchResult, siblingItems, unmatchedSiblings } from "./matchStore.js";
+import { metadataIsAway } from "./outage.js";
 import { recordingDue } from "./recordJob.js";
 import { companionRestoreActive } from "./restoreGate.js";
 import { unknownProgressDue } from "./unknownProgress.js";
@@ -23,10 +24,10 @@ const pause = createPerUserState(() => ({ until: 0 }));
 export const matchingPausedUntil = () => pause().until;
 export const matchingPaused = (now = Date.now()) => now < pause().until;
 
-/** Starts the job for the active user when an item is waiting. Also picks up what a crash or a cancelled job left. */
+/** Starts the job for the active user when an item or the end of an import is waiting. Also picks up what a crash or a cancelled job left. */
 export function queueCompanionMatching(now = Date.now()) {
   const matching = !matchingPaused(now) && matchingDue(now);
-  if (!(matching || recordingDue(now) || unknownProgressDue()) || companionRestoreActive()) return false;
+  if (!(matching || recordingDue(now) || unknownProgressDue() || readyImports().length) || companionRestoreActive()) return false;
   try {
     enqueueBackgroundJob(COMPANION_MATCH_JOB, {}, now);
     return true;
@@ -55,7 +56,7 @@ export function createServiceMatchers(options = {}) {
  * Matches one chunk. `isCancelled` covers a cancelled job, a restore and a shutdown.
  * Returns counts and `more`, which asks the worker for another turn.
  */
-export async function runCompanionMatchChunk({ isCancelled = async () => false, clock = Date.now, limit = MATCH_CHUNK_ITEMS, budgetMs = MATCH_CHUNK_MS, ...metadata } = {}) {
+export async function runCompanionMatchChunk({ isCancelled = async () => false, clock = Date.now, limit = MATCH_CHUNK_ITEMS, budgetMs = MATCH_CHUNK_MS, metadataAnswers, ...metadata } = {}) {
   const result = { success: true, matched: 0, review: 0, postponed: 0, more: false };
   const stopped = async () => companionRestoreActive() || await isCancelled();
   if (await stopped()) return result;
@@ -78,7 +79,7 @@ export async function runCompanionMatchChunk({ isCancelled = async () => false, 
       count(saveMatchResult.immediate(item.id, remembered ? { match: remembered } : await matcherFor(item.service).match(item), clock()));
       if (item.kind === "episode") shows.set(`${item.service} ${item.title}`, item);
     } catch (error) {
-      if (isProviderOutage(error)) {
+      if (await metadataIsAway(error, metadataAnswers)) {
         pause().until = clock() + OUTAGE_PAUSE_MS;
         result.success = false;
         result.error = error.message;

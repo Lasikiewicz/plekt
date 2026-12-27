@@ -502,3 +502,10 @@ test("Users list wraps user cards inside one shared section box and follows nest
   assert.ok(userCardRule, ".users-list .user-card rule exists");
   assert.doesNotMatch(userCardRule, /background/, "user card surface tone comes from the shared depth rules");
 });
+
+test("the Full Sync description only promises Trakt and Simkl while that stage is switched on", () => {
+  const shell = fs.readFileSync(path.resolve(import.meta.dirname, "../public/modules/settings-shell.js"), "utf8");
+  const description = shell.match(/id: "sync-tools-full-sync"[^\n]*description: "([^"]*)"/)[1];
+  const store = fs.readFileSync(path.resolve(import.meta.dirname, "../server/src/utils/syncWizardStore.js"), "utf8");
+  assert.equal(/Trakt|Simkl/.test(description), /WIZARD_TRACKERS_ENABLED = true/.test(store));
+});

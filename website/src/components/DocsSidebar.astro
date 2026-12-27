@@ -1,124 +1,283 @@
 ---
-import { docsNav } from "../data/site.js";
-import { site } from "../data/site.js";
-
-type DocsNavItem = { slug: string; label: string };
-type DocsNavSection = { label: string; items: DocsNavItem[] };
+interface Props {
+  currentSlug?: string;
+}
 
 const { currentSlug = "" } = Astro.props;
-const isDocsHome = Astro.url.pathname === "/docs/";
-const sections = docsNav as DocsNavSection[];
+
+const sections = [
+  {
+    id: "start",
+    label: "Start here",
+    defaultOpen: true,
+    items: [
+      { slug: "getting-started", label: "Getting started" },
+      { slug: "concepts", label: "How sync works" },
+      { slug: "onboarding", label: "Onboarding" },
+      { group: "Install" },
+      { slug: "install-docker-compose", label: "Docker Compose" },
+      { slug: "install-node-js", label: "Node.js" },
+      { slug: "portainer", label: "Portainer" },
+      { slug: "install-unraid", label: "Unraid" },
+      { slug: "install-windows", label: "Windows" },
+      { group: "Upgrades" },
+      { slug: "moving-to-port-5056", label: "Moving to port 5056" },
+      { slug: "upgrading-from-plembfin", label: "Upgrading from Plembfin" },
+    ],
+  },
+  {
+    id: "providers",
+    label: "Providers & integrations",
+    defaultOpen: true,
+    items: [
+      { slug: "integrations", label: "All integrations" },
+      { group: "Media servers" },
+      { slug: "emby", label: "Emby" },
+      { slug: "jellyfin", label: "Jellyfin" },
+      { slug: "plex", label: "Plex" },
+      { slug: "silo", label: "Silo" },
+      { slug: "multi-server", label: "Multi-server setup" },
+      { group: "Trackers" },
+      { slug: "simkl", label: "Simkl" },
+      { slug: "trakt", label: "Trakt" },
+      { group: "Browser extension" },
+      { slug: "companion", label: "Plekt Companion" },
+      { group: "Metadata & imports" },
+      { slug: "metadata-providers", label: "Metadata providers" },
+      { slug: "seerr", label: "Seerr" },
+      { slug: "tautulli", label: "Tautulli" },
+    ],
+  },
+  {
+    id: "workflows",
+    label: "Sync & core workflows",
+    defaultOpen: false,
+    items: [
+      { slug: "cross-platform-resume", label: "Cross-platform resume" },
+      { slug: "drop-titles", label: "Drop & un-drop" },
+      { slug: "first-time-sync-and-large-libraries", label: "First-time sync" },
+      { slug: "manual-watch-review", label: "Manual watch review" },
+      { slug: "multi-user-setup", label: "Multi-user setup" },
+      { slug: "rewatch-tracking", label: "Rewatch tracking" },
+      { slug: "sync-tools", label: "Sync Activity & Full Sync" },
+      { slug: "up-next", label: "Up Next" },
+    ],
+  },
+  {
+    id: "app",
+    label: "App pages",
+    defaultOpen: false,
+    items: [
+      { slug: "appearance", label: "Appearance" },
+      { slug: "dashboard", label: "Dashboard" },
+      { slug: "discover", label: "Discover" },
+      { slug: "history-search", label: "History" },
+      { slug: "media-details", label: "Media details" },
+      { slug: "movies", label: "Movies" },
+      { slug: "movies/media-page", label: "Movies media page" },
+      { slug: "navigation", label: "Navigation" },
+      { slug: "now-playing", label: "Now Playing" },
+      { slug: "playlists", label: "Playlists" },
+      { slug: "ratings", label: "Ratings" },
+      { slug: "libraries", label: "Shared library controls" },
+      { slug: "stats", label: "Stats" },
+      { slug: "tv-shows", label: "TV Shows" },
+      { slug: "tv-shows/media-page", label: "TV Shows media page" },
+      { slug: "upcoming", label: "Upcoming" },
+      { slug: "watchlist", label: "Watchlist" },
+    ],
+  },
+  {
+    id: "settings",
+    label: "Settings & backups",
+    defaultOpen: false,
+    items: [
+      { slug: "settings", label: "Settings overview" },
+      { slug: "settings/about", label: "About" },
+      { slug: "settings/backup", label: "Backup" },
+      { slug: "settings/changelog", label: "Changelog" },
+      { slug: "settings/connections", label: "Connections" },
+      { slug: "settings/general", label: "General" },
+      { slug: "settings/logs", label: "Logs" },
+      { slug: "settings/media-servers", label: "Media servers" },
+      { slug: "settings/metadata", label: "Metadata" },
+      { slug: "settings/restore", label: "Restore" },
+      { slug: "settings/sync", label: "Sync" },
+      { slug: "settings/tools", label: "Tools" },
+      { slug: "settings/users", label: "Users" },
+    ],
+  },
+  {
+    id: "guides",
+    label: "Guides & migrations",
+    defaultOpen: false,
+    items: [
+      { slug: "guides", label: "All guides" },
+      { group: "Imports & moves" },
+      { slug: "import-netflix-viewing-history", label: "Import Netflix history" },
+      { slug: "move-managed-profile", label: "Move a managed profile" },
+      { slug: "move-friends-from-plex-to-emby-or-jellyfin", label: "Move friends' history" },
+      { slug: "move-from-other-sync-tools", label: "Move from other tools" },
+      { group: "Provider guides" },
+      { slug: "run-plex-with-emby-or-jellyfin", label: "Plex with Emby/Jellyfin" },
+      { slug: "sync-jellyfin-with-trakt", label: "Sync Jellyfin with Trakt" },
+      { slug: "sync-plex-with-trakt", label: "Sync Plex with Trakt" },
+      { group: "Maintenance" },
+      { slug: "fix-episode-ordering-and-matches", label: "Fix episode ordering" },
+      { slug: "up-next-and-activity-logs", label: "Up Next & activity logs" },
+      { slug: "update-emby-jellyfin-plugin", label: "Update plugins" },
+    ],
+  },
+  {
+    id: "troubleshoot",
+    label: "Operations & help",
+    defaultOpen: false,
+    items: [
+      { slug: "operations", label: "Backups & operations" },
+      { slug: "watch-history-before-library-rebuild", label: "Before a library rebuild" },
+      { slug: "collect-logs-and-test-builds", label: "Collect logs & test fixes" },
+      { slug: "faq-and-limits", label: "FAQ & limits" },
+      { slug: "safe-daily-workflows", label: "Safe daily workflows" },
+      { slug: "troubleshooting", label: "Troubleshooting" },
+      { slug: "watch-progress-not-syncing", label: "Watch progress not syncing" },
+    ],
+  },
+];
 ---
 
-<aside class="docs-sidebar" data-doc-sidebar data-doc-current-slug={currentSlug} aria-label="Documentation navigation">
-  <a
-    class:list={{ active: isDocsHome }}
-    class="docs-sidebar-home"
-    href="/docs/"
-    aria-current={isDocsHome ? "page" : undefined}
-  >Documentation home</a>
+<aside class="docs-sidebar" aria-label="Documentation navigation">
+  <div class="docs-search-wrap">
+    <input
+      class="docs-search-input"
+      id="docsSearchInput"
+      type="search"
+      placeholder="Search 76 docs…  (Ctrl K)"
+      autocomplete="off"
+      aria-label="Search documentation"
+    />
+    <div class="docs-search-results" id="docsSearchResults" role="listbox" aria-label="Search results"></div>
+  </div>
 
-  <details class="docs-tree-disclosure" open>
-    <summary class="docs-tree-disclosure-toggle">Browse documentation<span class="docs-tree-caret" aria-hidden="true">&#8250;</span></summary>
-    <nav class="docs-content-tree" aria-label="Documentation contents">
-      {sections.map((section, index) => {
-        const isCurrent = section.items.some((item) => item.slug === currentSlug);
-        return (
-          <details class="docs-tree-group" data-doc-accordion open={isCurrent || (isDocsHome && index === 0)}>
-            <summary>{section.label}<span class="docs-tree-caret" aria-hidden="true">&#8250;</span></summary>
-            <div class="docs-tree-panel">
-              <div class="docs-tree-panel-inner">
-                <div class="docs-tree-links">
-                  {section.items.map((item) => (
-                    <a
-                      class:list={{ active: item.slug === currentSlug }}
-                      class="docs-tree-link"
-                      href={`/docs/${item.slug}/`}
-                      aria-current={item.slug === currentSlug ? "page" : undefined}
-                    >{item.label}</a>
-                  ))}
-                </div>
-              </div>
+  <nav id="docsNavTree">
+    {sections.map((section) => {
+      const containsCurrent = section.items.some((i) => "slug" in i && i.slug === currentSlug);
+      const isOpen = currentSlug ? containsCurrent : section.id === "start";
+      return (
+        <div class={`docs-section${isOpen ? " is-open" : ""}`} data-accordion>
+          <button class="docs-section-summary" type="button" aria-expanded={isOpen ? "true" : "false"}>
+            <span>{section.label}</span>
+            <span class="docs-section-chev" aria-hidden="true">▾</span>
+          </button>
+          <div class="docs-section-collapse">
+            <div class="docs-section-items">
+              {section.items.map((item) =>
+                "group" in item && item.group ? (
+                  <div class="docs-nav-group-label">{item.group}</div>
+                ) : (
+                  <a
+                    class={`docs-nav-item${item.slug === currentSlug ? " active" : ""}`}
+                    href={`/docs/${item.slug}/`}
+                  >
+                    {item.label}
+                  </a>
+                )
+              )}
             </div>
-          </details>
-        );
-      })}
-    </nav>
-  </details>
-  <a class="docs-source-link button-secondary" href={site.repositoryDocs} target="_blank" rel="noreferrer">Technical source docs</a>
+          </div>
+        </div>
+      );
+    })}
+  </nav>
 </aside>
 
-<script>
-  const treeDisclosure = document.querySelector(".docs-tree-disclosure");
-  const treeMedia = window.matchMedia("(max-width: 760px)");
-  const syncTreeDisclosure = () => {
-    if (treeDisclosure instanceof HTMLDetailsElement) treeDisclosure.open = !treeMedia.matches;
-  };
-  syncTreeDisclosure();
-  treeMedia.addEventListener("change", syncTreeDisclosure);
+<script is:inline>
+  (function () {
+    const input = document.getElementById("docsSearchInput");
+    const results = document.getElementById("docsSearchResults");
+    if (!input || !results) return;
 
-  const accordionTargets = new WeakMap<HTMLDetailsElement, boolean>();
-  const accordionAnimations = new WeakMap<HTMLDetailsElement, Animation>();
-  const setAccordionOpen = (group: HTMLDetailsElement, open: boolean) => {
-    const panel = group.querySelector<HTMLElement>(":scope > .docs-tree-panel");
-    if (!panel) {
-      group.open = open;
-      return;
-    }
-
-    const currentHeight = group.open ? panel.getBoundingClientRect().height : 0;
-    accordionAnimations.get(group)?.cancel();
-    accordionTargets.set(group, open);
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduceMotion || typeof panel.animate !== "function") {
-      group.open = open;
-      panel.style.height = "";
-      panel.style.opacity = "";
-      return;
-    }
-
-    if (open && !group.open) {
-      panel.style.height = "0px";
-      panel.style.opacity = "0";
-      group.open = true;
-    } else {
-      panel.style.height = `${currentHeight}px`;
-    }
-
-    const fromHeight = open && !currentHeight ? 0 : currentHeight;
-    const toHeight = open ? panel.scrollHeight : 0;
-    const animation = panel.animate(
-      [
-        { height: `${fromHeight}px`, opacity: fromHeight ? 1 : 0 },
-        { height: `${toHeight}px`, opacity: open ? 1 : 0 },
-      ],
-      { duration: 180, easing: "cubic-bezier(0.2, 0.75, 0.25, 1)" },
-    );
-    accordionAnimations.set(group, animation);
-    animation.onfinish = () => {
-      if (accordionTargets.get(group) !== open) return;
-      if (!open) group.open = false;
-      panel.style.height = "";
-      panel.style.opacity = "";
-      accordionAnimations.delete(group);
-      accordionTargets.delete(group);
-    };
-  };
-
-  document.querySelectorAll<HTMLDetailsElement>("[data-doc-accordion]").forEach((group) => {
-    group.querySelector<HTMLElement>(":scope > summary")?.addEventListener("click", (event) => {
-      event.preventDefault();
-      const currentlyOpen = accordionTargets.get(group) ?? group.open;
-      const open = !currentlyOpen;
-      if (open) {
-        Array.from(group.parentElement?.children || []).forEach((sibling) => {
-          if (sibling instanceof HTMLDetailsElement && sibling !== group && sibling.hasAttribute("data-doc-accordion")) {
-            const siblingOpen = accordionTargets.get(sibling) ?? sibling.open;
-            if (siblingOpen) setAccordionOpen(sibling, false);
-          }
-        });
+    let indexPromise = null;
+    function loadIndex() {
+      if (!indexPromise) {
+        indexPromise = fetch("/docs/search-index.json").then((r) => r.json()).catch(() => []);
       }
-      setAccordionOpen(group, open);
+      return indexPromise;
+    }
+
+    function esc(s) {
+      return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    input.addEventListener("input", async () => {
+      const q = input.value.trim().toLowerCase();
+      if (!q) {
+        results.classList.remove("open");
+        results.innerHTML = "";
+        return;
+      }
+      const items = await loadIndex();
+      const hits = items
+        .map((item) => {
+          const title = (item.title || "").toLowerCase();
+          const desc = (item.description || "").toLowerCase();
+          const body = (item.text || "").toLowerCase();
+          let score = 0;
+          if (title.includes(q)) score += 10;
+          if (desc.includes(q)) score += 4;
+          if (body.includes(q)) score += 1;
+          return { item, score };
+        })
+        .filter((x) => x.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 12);
+
+      if (!hits.length) {
+        results.innerHTML = `<div style="padding:10px;font-size:12.5px;color:var(--ink-muted);">No matching docs found.</div>`;
+      } else {
+        results.innerHTML = hits
+          .map(
+            ({ item }) =>
+              `<a class="docs-search-hit" href="/docs/${esc(item.slug)}/"><strong>${esc(item.title)}</strong><span>${esc(item.description)}</span></a>`
+          )
+          .join("");
+      }
+      results.classList.add("open");
+      clearTimeout(window.__docsSearchTimer);
+      window.__docsSearchTimer = setTimeout(() => {
+        window.dispatchEvent(new CustomEvent("plekt:docs-search", { detail: { hasResults: hits.length > 0 } }));
+      }, 600);
     });
-  });
+
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest(".docs-search-wrap")) {
+        results.classList.remove("open");
+      }
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if ((e.key === "/" || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k")) && document.activeElement !== input) {
+        e.preventDefault();
+        input.focus();
+      } else if (e.key === "Escape") {
+        results.classList.remove("open");
+        input.blur();
+      }
+    });
+
+    // Smooth accordion: opening one sidebar section gently collapses the others
+    const allSections = Array.from(document.querySelectorAll("#docsNavTree [data-accordion]"));
+    allSections.forEach((sec) => {
+      const btn = sec.querySelector(".docs-section-summary");
+      if (!btn) return;
+      btn.addEventListener("click", () => {
+        const willOpen = !sec.classList.contains("is-open");
+        allSections.forEach((other) => {
+          const open = other === sec && willOpen;
+          other.classList.toggle("is-open", open);
+          const ob = other.querySelector(".docs-section-summary");
+          if (ob) ob.setAttribute("aria-expanded", open ? "true" : "false");
+        });
+      });
+    });
+  })();
 </script>

@@ -59,7 +59,7 @@ const metadata = {
   catalogue: createNetflixCatalogue(),
 };
 const getDetails = async ({ mediaType, tmdbId }) => (mediaType === "tv" ? TV[tmdbId] : MOVIES.find((movie) => String(movie.id) === tmdbId)) || {};
-const chunk = (options = {}) => runCompanionMatchChunk({ clock: () => NOW, ...metadata, ...options });
+const chunk = (options = {}) => runCompanionMatchChunk({ clock: () => NOW, metadataAnswers: async () => false, ...metadata, ...options });
 
 let token;
 let importId;
@@ -74,6 +74,8 @@ test.beforeEach(() => {
 function upload(items, service = "netflix", now = NOW) {
   const base = { historyId: companionState().history_id, service, profileId: "P1", profileName: "Jason", client: { version: "1", browser: "chrome" }, timeZone: null };
   importId[service] ??= applyCompanionFirstSync({ ...base, importId: "", action: "start", takeover: false }, token, now).importId;
+  // These tests are about matches and answers, so the import counts as over. companionImportLock.test.js is about one that is not.
+  db.prepare("UPDATE companion_first_syncs SET settled_at = 1").run();
   return storeCompanionUpload({ ...base, importId: importId[service], items: items.map((item) => ({ item })) }, token, now).map((entry) => entry.result);
 }
 let itemCounter = 0;
@@ -361,7 +363,7 @@ test("the review page's routes need a sign-in, and nothing they do records, send
   await chunk();
   const listed = await call("companion-review", { method: "GET" });
   assert.equal(listed.body.total, 1, "only the one without a match counts");
-  assert.deepEqual((await call("companion-review", { method: "GET", query: { summary: "1" } })).body, { ok: true, total: 1, unfinished: true, reasons: { match: 1, progress: 1 } });
+  assert.deepEqual((await call("companion-review", { method: "GET", query: { summary: "1" } })).body, { ok: true, total: 1, unfinished: true, importing: false, reasons: { match: 1, progress: 1 } });
   const [first, second] = listed.body.items.map((entry) => entry.id);
   assert.deepEqual((await call("companion-review/approve", { body: { items: [{ id: first }] } })).body, { ok: true, approved: 1, skipped: [] });
   assert.deepEqual((await call("companion-review/dismiss", { body: { ids: [second] } })).body, { ok: true, dismissed: 1 });

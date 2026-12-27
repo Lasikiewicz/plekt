@@ -3,7 +3,7 @@ title: Metadata providers
 description: Configure TMDB, TheTVDB, Fanart.tv, OMDb, and YouTube for metadata and artwork.
 category: Connect services
 order: 4.8
-sourceVersion: "2.7.1"
+sourceVersion: "2.8.0"
 sourcePaths:
   - docs/metadata.md
 screenshots:
@@ -12,8 +12,9 @@ screenshots:
 ---
 
 import ScreenshotFigure from "../../components/ScreenshotFigure.astro";
+import DocsSteps from "../../components/DocsSteps.astro";
 
-## Metadata and artwork providers
+Configure TMDB, TheTVDB, Fanart.tv, OMDb, YouTube, and AniDB for metadata, posters, artwork, and episode ordering.
 
 <ScreenshotFigure
   darkSrc="/assets/app-captures/settings-metadata-providers-dark.png"
@@ -21,6 +22,21 @@ import ScreenshotFigure from "../../components/ScreenshotFigure.astro";
   alt="Plekt Metadata Providers settings showing provider cards and connection status"
   caption="Metadata Providers contains the keys and connection status used for enrichment and artwork."
 />
+
+## Recommended setup
+
+<DocsSteps>
+
+1. Open [Settings → Metadata](/docs/settings/metadata/).
+2. Add your personal **TMDB v3 API key** (required for posters, search, and detail pages).
+3. Optionally add personal keys for **TheTVDB** and **Fanart.tv** to raise rate limits (both already work out of the box with built-in project keys).
+4. Optionally add **OMDb** (IMDb badges), **YouTube** (trailer metadata), or **AniDB** (anime enrichment).
+5. If a TMDB, OMDb or YouTube key fails its [check](/docs/settings/media-servers/#connection-checks), correct it or choose **Save anyway**.
+6. Refresh metadata from [Settings → Metadata](/docs/settings/metadata/) after saving keys.
+
+</DocsSteps>
+
+## Provider reference
 
 - **TMDB** supplies posters, backdrops, cast, summaries, search, trailers, reviews, and
   recommendations. A personal TMDB v3 API key is **required** for artwork, search, and detail

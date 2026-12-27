@@ -495,7 +495,7 @@ function documentIdOf(config, row) {
 
 // Filter before LIMIT so a keyless legacy row cannot consume an export page.
 function backupRowFilter(name, cursorFilter = "") {
-  const keyFilter = name === "trackerItemState" ? "media_key <> ''" : "";
+  const keyFilter = name === "trackerItemState" ? "media_key <> ''" : collections[name].rowFilter || "";
   const where = [keyFilter, cursorFilter].filter(Boolean).join(" AND ");
   return where ? ` WHERE ${where}` : "";
 }

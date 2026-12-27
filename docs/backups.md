@@ -248,7 +248,8 @@ Nightly encrypted snapshots of the entire portable backup document.
   full backup brings them back, with every open target quarantined (generation bumped,
   in-flight writes marked uncertain) so nothing is sent to a media server before a fresh
   read. Plays held or imported from a Plex managed user (the `managedProfile*` collections) follow
-  the same rule: full backups only, and every restored move comes back interrupted.
+  the same rule: full backups only, with the plays of the last complete read, and every restored move
+  comes back interrupted.
   Restoring watch history also rebuilds the show progress
   cache about 1.5 seconds after the last batch (`scheduleShowProgressRebuild`), so
   restored shows get their totals and removed shows leave the cache without a restart;

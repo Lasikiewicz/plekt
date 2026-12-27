@@ -58,6 +58,6 @@ async function runRead({ read, userId, connection, accountId, onProgress }, deps
     return { ok: false, code: known ? error.code : "READ_FAILED", error: message };
   } finally {
     finishHeldRead(read);
-    try { await inUser(userId, () => clearSupersededPlays(read.moveId)); } catch { /* the user was removed or stopped; maintenance clears it */ }
+    try { await clearSupersededPlays((work) => inUser(userId, work)); } catch { /* the user was removed or stopped; maintenance clears it */ }
   }
 }

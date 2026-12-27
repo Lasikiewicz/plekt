@@ -1,10 +1,10 @@
 import { db } from "../../db.js";
-import { getLatestBackgroundJob } from "../backgroundJobs.js";
 import { getTmdbTitle } from "../tmdbGateway.js";
 import { episodesInLists } from "../netflixEpisodes.js";
 import { matchByNumbers, plainNumber, seasonBlock } from "./episodeNumbers.js";
 import { invalid } from "./errors.js";
-import { COMPANION_MATCH_JOB, createServiceMatchers } from "./matchJob.js";
+import { assertImportsOver, runningServices, RUNNING_SERVICES } from "./importState.js";
+import { createServiceMatchers } from "./matchJob.js";
 import { episodeMatch, movieMatch } from "./itemMatcher.js";
 import { rememberMatch } from "./matches.js";
 import { observationItem, readObservation, writeMatch } from "./matchStore.js";
@@ -19,10 +19,10 @@ import { watchedEpisodes } from "./titleRows.js";
 export const MAX_REVIEW_ITEMS = 5000;
 const MAX_EPISODES_PER_ITEM = 30;
 
-const selectWaiting = db.prepare("SELECT * FROM companion_observations WHERE status = 'needs_review' ORDER BY title COLLATE NOCASE, season, episode, watched_at, id");
+// While an import runs, everything of its service stays out of the list.
+const selectWaiting = db.prepare(`SELECT * FROM companion_observations WHERE status = 'needs_review' AND service NOT IN (${RUNNING_SERVICES})
+  ORDER BY title COLLATE NOCASE, season, episode, watched_at, id`);
 const selectSameItem = db.prepare("SELECT * FROM companion_observations WHERE service = ? AND service_item_id = ? AND status = 'needs_review' AND match_json IS NULL");
-const anyImporting = db.prepare("SELECT 1 FROM companion_first_syncs WHERE state = 'importing' LIMIT 1");
-const countInProgress = db.prepare("SELECT COUNT(*) AS count FROM companion_observations WHERE status IN ('received', 'matching')");
 const approveRow = db.prepare(`UPDATE companion_observations SET status = 'matched', reasons = '[]', suggestions_json = NULL,
   approved_at = @now, approved_watched_at = COALESCE(@watchedAt, approved_watched_at), approved_reasons = @answered, revision = revision + 1, updated_at = @now WHERE id = @id`);
 const dismissRow = db.prepare(`UPDATE companion_observations SET status = 'dismissed', reasons = '[]', suggestions_json = NULL,
@@ -36,13 +36,17 @@ const waiting = (id) => {
   return row?.status === "needs_review" ? row : null;
 };
 
-export function reviewSummary() {
-  const { waitingForReview, reviewReasons, unfinishedServices } = companionCounts();
-  return { total: waitingForReview, unfinished: unfinishedServices.length > 0, reasons: reviewReasons };
+/** Items the user may answer now. An import that is still running holds back its own. */
+function answerable(ids) {
+  const rows = ids.map(waiting).filter(Boolean);
+  assertImportsOver(rows);
+  return rows;
 }
 
-// The job may still settle items by itself (unknownProgress.js).
-const jobActive = () => ["queued", "running"].includes(getLatestBackgroundJob(COMPANION_MATCH_JOB)?.status);
+export function reviewSummary() {
+  const { waitingForReview, reviewReasons, unfinishedServices } = companionCounts();
+  return { total: waitingForReview, unfinished: unfinishedServices.length > 0, importing: runningServices().size > 0, reasons: reviewReasons };
+}
 
 export function reviewList(now = Date.now()) {
   const items = selectWaiting.all().map((row) => {
@@ -51,7 +55,7 @@ export function reviewList(now = Date.now()) {
     return { ...item, watchedAt: watchedAt || null, progress: row.progress, block: item.match ? "" : seasonBlock({ ...item, serviceItemId }), firstSync: row.sync_class === "first_sync", dateProblem: companionDateProblem(watchedAt, item.match, now, row.service) };
   });
   const shows = new Map(items.map((item) => (item.match?.mediaType === "episode" ? item.match : item.suggestions?.show)).filter(Boolean).map((show) => [String(show.tmdbId), show]));
-  return { ...reviewSummary(), watched: watchedEpisodes([...shows.values()]), matching: countInProgress.get().count, importing: Boolean(anyImporting.get()), checking: jobActive(), progress: importProgress(now), items };
+  return { ...reviewSummary(), watched: watchedEpisodes([...shows.values()]), progress: importProgress(now), items };
 }
 
 function idList(value) {
@@ -63,6 +67,7 @@ function idList(value) {
 
 const applyApproval = db.transaction((items, now) => {
   assertNoRestoreForCompanion();
+  answerable(items.map(([id]) => id));
   const skipped = [];
   let approved = 0;
   for (const [id, watchedAt] of items) {
@@ -89,7 +94,7 @@ export function approveItems(items, now = Date.now()) {
 
 const applyDismissal = db.transaction((ids, now) => {
   assertNoRestoreForCompanion();
-  return { dismissed: ids.reduce((sum, id) => sum + (waiting(id) ? dismissRow.run({ id, now }).changes : 0), 0) };
+  return { dismissed: answerable(ids).reduce((sum, { id }) => sum + dismissRow.run({ id, now }).changes, 0) };
 });
 
 /** Discards the stored items. Watched marks, history and every connected app stay as they are. */
@@ -100,6 +105,7 @@ export function dismissItems(ids, now = Date.now()) {
 /** With `confirm`, the user's match also says it was watched, at `confirm.watchedAt` or the service's own time. */
 const saveChosen = db.transaction((results, now, confirm = null) => {
   assertNoRestoreForCompanion();
+  answerable(results.map(({ item }) => item.id));
   const outcome = { matched: 0, unresolved: 0, changed: 0 };
   for (const { item, match, suggestions } of results) {
     const row = waiting(item.id);
@@ -162,7 +168,7 @@ function pickEpisodes(lists, wanted) {
  * `watched` adds one item, matched to a film or named episodes, to the history with that same answer.
  */
 export async function chooseMatch({ ids, mediaType, tmdbId, episodes, season, suggested, watched, watchedAt = null }, { getDetails = getTmdbTitle, now = Date.now(), ...metadata } = {}) {
-  const items = idList(ids).map(waiting).filter(Boolean).map(observationItem);
+  const items = answerable(idList(ids)).map(observationItem);
   if (suggested === true) return settleRest(items, useSuggestions(items, now), createServiceMatchers(metadata), now);
   if (!["movie", "tv"].includes(mediaType)) throw invalid("Choose a film or a show");
   if (!/^\d+$/.test(String(tmdbId || ""))) throw invalid("Choose a title from the search results");

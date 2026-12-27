@@ -100,11 +100,11 @@ test("films and shows that may not have been finished have a tab each, and one w
   assert.deepEqual(serviceTabs(mixed).map(({ service, count, unfinished }) => [service, count, unfinished]), [["netflix", 3, true], ["primevideo", 1, true]], "what may not have been finished is not counted");
 });
 
-test("a tab says what its entries have in common, and why they have to wait", () => {
+test("a tab says what its entries have in common", () => {
   const text = "You started these on Netflix, but may not have finished them. Netflix did not say how far you got, so Plekt has not marked them as watched. Add the ones you finished and leave out the rest.";
   assert.deepEqual([tabIntro("films", "netflix"), tabIntro("tv", "netflix")], [text, text]);
-  assert.match(tabIntro("tv", "primevideo", "Later."), /started these on Prime Video.* as watched\. Later\.$/);
-  assert.match(tabIntro("none", "netflix", "Later."), /found no film or show under these names.* Later\.$/);
+  assert.match(tabIntro("tv", "primevideo"), /started these on Prime Video/);
+  assert.match(tabIntro("none", "netflix"), /found no film or show under these names/);
   assert.equal(tabIntro("title", "netflix"), "");
 });
 
@@ -112,6 +112,7 @@ test("each service has its own tab, with its rows counted, and one with only an 
   assert.deepEqual(serviceTabs(items).map(({ service, count }) => [service, count]), [["netflix", 2], ["primevideo", 1]]);
   assert.deepEqual(serviceTabs([film(3)], { imports: [{ service: "primevideo" }] }).map(({ label, count }) => [label, count]), [["Netflix", 1], ["Prime Video", 0]]);
   assert.deepEqual(serviceTabs([]), []);
+  assert.deepEqual(serviceTabs([film(3)], null, "primevideo").map(({ service, count }) => [service, count]), [["netflix", 1], ["primevideo", 0]], "the open one stays when its last entry is answered");
 });
 
 test("items nothing was found for can be searched and ticked in their own tab", () => {

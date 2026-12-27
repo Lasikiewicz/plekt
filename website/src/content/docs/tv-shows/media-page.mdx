@@ -3,7 +3,7 @@ title: TV Shows media page
 description: Read and use a single TV show media page in Plekt.
 category: Features
 order: 3.1
-sourceVersion: "2.7.1"
+sourceVersion: "2.8.0"
 sourcePaths:
   - public/app.js
   - public/index.html
@@ -133,8 +133,8 @@ shimmer while artwork arrives, so the show header and controls remain usable on 
 Episode rows prefer the real episode name stored on the watch record. Verified metadata with no
 title remains **No title provided**.
 
-> If the actual episode name is missing, run [Settings → Tools → Database Repairs → Restore
-> Missing Episode Names](/docs/settings/tools/#database-repairs). The repair fills the name
+> If the actual episode name is missing, run [Settings → Tools → Check my library → Restore
+> Episode Names](/docs/settings/tools/#database-repairs). The repair fills the name
 > when provider metadata supplies one.
 
 The page can also preserve a season or episode in the URL when opening a direct detail
@@ -226,8 +226,8 @@ Sync](/docs/settings/sync/).
 <ScreenshotFigure
   darkSrc="/assets/app-captures/settings-sync-tools-dark.png"
   lightSrc="/assets/app-captures/settings-sync-tools-light.png"
-  alt="Plekt Sync Tools settings showing repair, push, and pull controls"
-  caption="Settings → Sync provides broader push and pull choices when a title-level Force Sync is not enough."
+  alt="Plekt Sync Tools settings showing Send watched to servers, Get watched from servers and Full Sync"
+  caption="Settings → Sync holds the library-wide tools for when a title-level Force Sync is not enough."
 />
 
 For a single show or episode:
@@ -244,10 +244,9 @@ For a whole-show push to all destinations, local media-server writes finish befo
 history phase. Trakt writes are paced and retried after rate limits; cancelling stops queued
 episodes after the current remove/add pair completes, so a replay is not left half-applied.
 
-Use **Repair Recent Items**, **Set Plekt as Source of Truth**, or **Import Watched Status**
-under [Settings → Sync → Sync tools](/docs/settings/sync/#sync-tools) for wider repair and
-source-of-truth operations. The watched threshold and resume minimum are controlled in
-[Sync Tuning](/docs/settings/sync/#sync-tuning).
+For more than one show, use **Send watched to servers**, **Get watched from servers** or **Full Sync** under
+[Settings → Sync → Sync tools](/docs/settings/sync/#sync-tools). The watched threshold and resume minimum are controlled in
+[Sync Rules](/docs/settings/sync/#sync-tuning).
 
 #### Info
 

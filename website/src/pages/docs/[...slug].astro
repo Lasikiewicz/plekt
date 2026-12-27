@@ -2,8 +2,6 @@
 import { getCollection, render, type CollectionEntry } from "astro:content";
 import SiteLayout from "../../layouts/SiteLayout.astro";
 import DocsSidebar from "../../components/DocsSidebar.astro";
-import DocsPageRail from "../../components/DocsPageRail.astro";
-import DocsArticleSearch from "../../components/DocsArticleSearch.astro";
 import { flatDocs } from "../../data/site.js";
 
 type DocEntry = CollectionEntry<"docs">;
@@ -11,155 +9,105 @@ const getEntrySlug = (entry: DocEntry) => entry.id.replace(/\.(?:md|mdx)$/i, "")
 
 export async function getStaticPaths() {
   const entries = await getCollection("docs");
-  const getPathSlug = (entry: DocEntry) => entry.id.replace(/\.(?:md|mdx)$/i, "");
   return entries.map((entry) => ({
-    params: { slug: getPathSlug(entry) },
+    params: { slug: entry.id.replace(/\.(?:md|mdx)$/i, "") },
     props: { entry },
   }));
 }
 
 const { entry } = Astro.props;
 const entrySlug = getEntrySlug(entry);
-const { Content } = await render(entry);
+const { Content, headings } = await render(entry);
+
+const toc = (headings || []).filter((h) => h.depth === 2 || h.depth === 3);
 const currentIndex = flatDocs.findIndex((item) => item.slug === entrySlug);
 const previous = currentIndex > 0 ? flatDocs[currentIndex - 1] : null;
 const next = currentIndex >= 0 && currentIndex < flatDocs.length - 1 ? flatDocs[currentIndex + 1] : null;
-const sourceLinks = entry.data.sourcePaths;
-const browserTitle = entry.data.seoTitle ?? (entrySlug === "history-search" ? "History" : entry.data.title);
+const title = entry.data.seoTitle ?? entry.data.title;
 const heading = entry.data.heading ?? entry.data.title;
-const url = new URL(`/docs/${entrySlug}/`, "https://plekt.net").href;
+const docUrl = new URL(`/docs/${entrySlug}/`, "https://plekt.net").href;
 const structuredData = [
   {
-    "@context": "https://schema.org", "@type": "BreadcrumbList",
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
     itemListElement: [
       { "@type": "ListItem", position: 1, name: "Home", item: "https://plekt.net/" },
       { "@type": "ListItem", position: 2, name: "Documentation", item: "https://plekt.net/docs/" },
-      { "@type": "ListItem", position: 3, name: heading, item: url },
+      { "@type": "ListItem", position: 3, name: heading, item: docUrl },
     ],
   },
-  { "@context": "https://schema.org", "@type": "TechArticle", headline: heading, description: entry.data.description, url },
+  {
+    "@context": "https://schema.org",
+    "@type": "TechArticle",
+    headline: heading,
+    description: entry.data.description,
+    url: docUrl,
+    inLanguage: "en",
+  },
 ];
 ---
 
-<SiteLayout title={browserTitle} description={entry.data.description}>
-  {structuredData.map((data) => <script type="application/ld+json" is:inline set:html={JSON.stringify(data).replace(/</g, "\\u003c")} />)}
-  <div class="docs-shell docs-shell--article">
+<SiteLayout title={`${title} | Plekt Docs`} description={entry.data.description} ogType="article" structuredData={structuredData}>
+  <div class="docs-shell">
     <DocsSidebar currentSlug={entrySlug} />
+
     <article class="docs-main">
-      <header class="article-header">
-        <div class="article-heading">
-          <h1>{heading}</h1>
-          <p>{entry.data.description}</p>
-        </div>
-      </header>
-      <DocsArticleSearch />
+      <div class="docs-breadcrumb">
+        <span><a href="/docs/" style="text-decoration:underline;">Docs</a> / {entry.data.category} / {heading}</span>
+        <span class="docs-version-pill">v{entry.data.sourceVersion}</span>
+      </div>
+
+      <h1>{heading}</h1>
+      <p class="docs-lead">{entry.data.description}</p>
+
+      {toc.filter((h) => h.depth === 2).length > 1 && (
+        <nav class="doc-jump-strip" aria-label="Jump to section">
+          {toc.filter((h) => h.depth === 2).map((item) => (
+            <a class="doc-jump-pill" href={`#${item.slug}`}>{item.text}</a>
+          ))}
+        </nav>
+      )}
+
       <div class="article-body">
         <Content />
       </div>
-      <nav class="article-next" aria-label="Documentation pagination">
-        {previous ? <a class="button-secondary" href={`/docs/${previous.slug}/`}>{previous.label}</a> : <span></span>}
-        <button class="back-to-top" type="button" data-back-to-top hidden>Back to top</button>
-        {next ? <a class="button-secondary" href={`/docs/${next.slug}/`}>{next.label}</a> : <a class="button-secondary" href="/docs/">Back to documentation</a>}
+
+      <nav class="docs-pager" aria-label="Documentation pagination">
+        <div>
+          {previous && (
+            <a class="pager-btn" href={`/docs/${previous.slug}/`}>
+              <small>← Previous</small>
+              <span>{previous.label}</span>
+            </a>
+          )}
+        </div>
+        <div>
+          {next ? (
+            <a class="pager-btn" href={`/docs/${next.slug}/`}>
+              <small>Next →</small>
+              <span>{next.label}</span>
+            </a>
+          ) : (
+            <a class="pager-btn" href="/docs/">
+              <small>Done</small>
+              <span>Back to docs index</span>
+            </a>
+          )}
+        </div>
       </nav>
     </article>
-    <DocsPageRail sourceVersion={entry.data.sourceVersion} sourceCount={sourceLinks.length} />
+
+    <aside class="docs-rail" aria-label="On this page">
+      <div class="toc-title">On this page</div>
+      {toc.length === 0 ? (
+        <span style="font-size:12.5px;color:var(--ink-muted);">Top of page</span>
+      ) : (
+        toc.map((item) => (
+          <a class={`toc-link depth-${item.depth}`} href={`#${item.slug}`}>
+            {item.text}
+          </a>
+        ))
+      )}
+    </aside>
   </div>
 </SiteLayout>
-
-<script>
-  const getHashTarget = () => {
-    const hash = window.location.hash.slice(1);
-    if (!hash) return null;
-
-    try {
-      return document.getElementById(decodeURIComponent(hash));
-    } catch {
-      return null;
-    }
-  };
-
-  const scrollToHashTarget = (behavior: ScrollBehavior = "auto") => {
-    const target = getHashTarget();
-    if (!(target instanceof HTMLElement)) return;
-
-    const header = document.querySelector(".site-header");
-    const offset = (header instanceof HTMLElement ? header.getBoundingClientRect().height : 0) + 16;
-    const top = target.getBoundingClientRect().top + window.scrollY - offset;
-    window.scrollTo({ top: Math.max(0, top), behavior });
-  };
-
-  const scheduleHashScroll = (behavior: ScrollBehavior = "auto") => {
-    const align = () => {
-      scrollToHashTarget(behavior);
-      window.setTimeout(() => scrollToHashTarget("auto"), 180);
-      window.setTimeout(() => scrollToHashTarget("auto"), 600);
-    };
-
-    window.requestAnimationFrame(() => {
-      align();
-      if (document.fonts?.ready) document.fonts.ready.then(() => scrollToHashTarget("auto"));
-    });
-  };
-
-  document.addEventListener("click", (event) => {
-    if (!(event.target instanceof Element)) return;
-
-    const link = event.target.closest("a[href]");
-    if (!(link instanceof HTMLAnchorElement)) return;
-
-    const url = new URL(link.href, window.location.href);
-    if (url.origin !== window.location.origin || url.pathname !== window.location.pathname || !url.hash) return;
-
-    let targetId = "";
-    try {
-      targetId = decodeURIComponent(url.hash.slice(1));
-    } catch {
-      return;
-    }
-
-    const target = document.getElementById(targetId);
-    if (!(target instanceof HTMLElement)) return;
-
-    event.preventDefault();
-    window.history.pushState({}, "", `${url.pathname}${url.search}${url.hash}`);
-    window.dispatchEvent(new Event("hashchange"));
-    scrollToHashTarget("smooth");
-  });
-
-  window.addEventListener("hashchange", () => scheduleHashScroll("smooth"));
-  window.addEventListener("load", () => scheduleHashScroll());
-  scheduleHashScroll();
-  window.setTimeout(() => scheduleHashScroll(), 120);
-</script>
-
-<script>
-  const docsBackButton = document.querySelector("[data-doc-back]");
-
-  if (docsBackButton instanceof HTMLButtonElement) {
-    const historyLengthAtLoad = window.history.length;
-    const hasSameOriginReferrer = (() => {
-      if (!document.referrer) return false;
-
-      try {
-        return new URL(document.referrer).origin === window.location.origin;
-      } catch {
-        return false;
-      }
-    })();
-
-    const canReturnToPrevious = () =>
-      (hasSameOriginReferrer && window.history.length > 1) || window.history.length > historyLengthAtLoad;
-
-    const updateDocsBackButton = () => {
-      docsBackButton.hidden = !canReturnToPrevious();
-    };
-
-    docsBackButton.addEventListener("click", () => {
-      if (canReturnToPrevious()) window.history.back();
-    });
-
-    window.addEventListener("popstate", updateDocsBackButton);
-    window.addEventListener("hashchange", updateDocsBackButton);
-    updateDocsBackButton();
-  }
-</script>

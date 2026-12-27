@@ -3,7 +3,7 @@ title: Now Playing
 description: See live sessions from Plex, Emby, Jellyfin, and Silo, with source, position, and progress.
 category: Features
 order: 3.1
-sourceVersion: "2.7.1"
+sourceVersion: "2.8.0"
 sourcePaths:
   - public/modules/dashboard.js
   - public/modules/up-next.js
@@ -57,7 +57,7 @@ means the show has an active [rewatch](/docs/rewatch-tracking/#rewatch-a-show). 
 - Playback checks run every 10 seconds while something is playing and every 5 minutes while idle.
 - Opening the Dashboard or returning to a background tab requests a fresh snapshot at once.
 - A plugin, webhook, or Plex notification reports a new session sooner than the idle check.
-- **Active Session TTL** in [Settings → Sync → Sync tuning](/docs/settings/sync/#sync-tuning)
+- **Active Session TTL** in [Settings → Sync → Sync Rules](/docs/settings/sync/#sync-tuning)
   controls when an inactive session is treated as stale.
 
 Each user sees their own playback from their [monitored libraries](/docs/settings/media-servers/#monitored-libraries).
@@ -85,7 +85,7 @@ whole server.
 - **Up Next order** sets how the queue is ordered: **Recently watched**, **Newly aired first**,
   **Oldest unwatched first**, **Closest to finishing**, or **Custom**.
 - **Part watched first** keeps part-watched items ahead of other Up Next items.
-- **Sync Up Next to media apps** changes the same saved setting as [Sync tuning](/docs/settings/sync/#up-next-provider-sync).
+- **Sync Up Next to media apps** changes the same saved setting as [What Syncs → Up Next](/docs/settings/sync/#up-next-provider-sync).
 
 While an episode or movie plays, its own Up Next card is hidden and never featured in the panel,
 so the title shows once, as its live session.

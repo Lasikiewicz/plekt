@@ -4,7 +4,7 @@ seoTitle: "Plex Watch History Sync (No Plex Pass Needed)"
 description: Connect Plex to sync watched status and resume progress across media servers, with Trakt and Simkl history sync. No Plex Pass required.
 category: Connect services
 order: 4.1
-sourceVersion: "2.7.1"
+sourceVersion: "2.8.0"
 sourcePaths:
   - docs/plex.md
   - docs/webhooks.md
@@ -33,9 +33,10 @@ Plex needs a server URL and token, or the account connection flow.
 <DocsSteps>
 
 1. Enter the Plex server URL and token, or use the account connection flow.
-2. Use **Test** to check the connection. It sends the saved token only to the saved server address.
-3. Choose which movie and TV libraries Plekt monitors in [Settings → Media servers](/docs/settings/media-servers/#monitored-libraries).
-4. In Plex, turn off **Refresh library metadata periodically**.
+2. With a manual token, enter your Plex username too. Plekt uses it to pick out your plays.
+3. Use **Test** to check the connection. It sends the saved token only to the saved server address.
+4. Choose which movie and TV libraries Plekt monitors in [Settings → Media servers](/docs/settings/media-servers/#monitored-libraries).
+5. In Plex, turn off **Refresh library metadata periodically**.
 
 </DocsSteps>
 
@@ -65,6 +66,9 @@ If Plex events are absent, check the token, server URL and WebSocket status. The
 
 Unwatching a title in Plekt is recorded as a manual unwatch. A later Plex playback that passes the watched threshold does not mark it watched again; only a completed live session does.
 
+If you mark a title watched again in Plex after unwatching it, it returns to
+[Manual Watch review](/docs/manual-watch-review/) when **Require review** is on.
+
 ### Accounts and multiple users
 
 Each Plekt user should connect their own Plex account. Account sign-in refuses a Plex account that is already connected to another Plekt user, so watch histories stay separate.
@@ -74,6 +78,9 @@ Each Plekt user should connect their own Plex account. Account sign-in refuses a
 When an added user plays on a Plex server another Plekt user owns, Now Playing uses the owner's session list for that server, matched by Plex user. The added user's history and writes still use their own connection. Sessions that carry only Plex's anonymous owner ID are left out.
 
 </DocsCallout>
+
+Moving someone from a Plex Home managed profile to a full account? See
+[Move a managed profile](/docs/move-managed-profile/).
 
 ### Force Sync
 

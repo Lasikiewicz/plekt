@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import "./domStubs.js";
 
 // The Playlists page module (public/modules/playlists.js) run in Node with
@@ -537,4 +538,11 @@ test("a restore refused for a taken name asks for a new name; other failures are
   await settle();
   assert.equal(dialogBody, "");
   assert.deepEqual(messages, [["error", "Deleted playlist not found"]]);
+});
+
+test("full playlist cards keep enough height for the Move control on a short window", () => {
+  const css = fs.readFileSync(new URL("../styles/160-playlists-and-personal-media.css", import.meta.url), "utf8");
+  const rail = css.match(/:not\(\.page-card-mode-compact\) \.personal-media-list-viewport \.personal-media-list-row \{\s*min-height: ([\d.]+)rem;/);
+  assert.ok(rail, "the full-card rails need a minimum height");
+  assert.ok(Number(rail[1]) >= 11, `${rail[1]}rem cuts the Move control off`);
 });

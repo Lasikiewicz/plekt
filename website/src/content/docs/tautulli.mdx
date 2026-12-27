@@ -4,7 +4,7 @@ seoTitle: "Import Tautulli Watch History into Plekt"
 description: Import completed Plex watch history from Tautulli into Plekt with a preview, identity review and backup before committing.
 category: Connect services
 order: 4.6
-sourceVersion: "2.7.1"
+sourceVersion: "2.8.0"
 sourcePaths:
   - public/modules/tautulli-import.js
   - server/src/routes/tautulli.js
@@ -14,8 +14,9 @@ screenshots:
 ---
 
 import ScreenshotFigure from "../../components/ScreenshotFigure.astro";
+import DocsSteps from "../../components/DocsSteps.astro";
 
-## Import from Tautulli
+Tautulli is an optional import source for completed Plex watch history. Plekt fetches up to 50,000 rows per media type (movies and TV episodes) and never silently overwrites existing watch history.
 
 <ScreenshotFigure
   darkSrc="/assets/app-captures/settings-connections-tautulli-dark.png"
@@ -24,16 +25,26 @@ import ScreenshotFigure from "../../components/ScreenshotFigure.astro";
   caption="The Tautulli card previews completed Plex history and keeps backup and identity review before commit."
 />
 
-Tautulli is an optional import source for completed Plex history. Configure its server URL,
-API key, and user, then preview the import before committing it. Plekt fetches up to 50,000
-rows per media type (movies and TV episodes) from Tautulli.
-The saved API key is used only with the saved server address. Enter the key again when
-testing a different address.
+## Recommended setup
 
-Step 3 offers a recommended local watch-history backup (**Create backup (Recommended)** or
-**Skip backup**) before importing. Plekt matches rows by provider identity where possible and
-keeps ambiguous rows in the preview for review. Decide each **Possible match**, and choose whether a possible
-rewatch is a separate play. The summary and the import confirmation follow those decisions. The import
+<DocsSteps>
+
+1. Open [Settings → Connections](/docs/settings/connections/) and locate the **Tautulli** card.
+2. Enter your Tautulli server URL, API key, and choose the user to import.
+3. Preview the import and decide each **Possible match** and whether any possible rewatch is a separate play.
+4. On Step 3, choose **Create backup (Recommended)** (or **Skip backup**) before committing the import.
+
+</DocsSteps>
+
+## Backup, matching, and limits
+
+The saved API key is used only with the saved server address. Enter the key again when
+testing a different address. The connection is
+[checked before it is saved](/docs/settings/media-servers/#connection-checks).
+
+Films that share a title but have different identities are imported separately.
+
+The summary and the import confirmation follow your preview decisions. The import
 does not silently overwrite existing watch history.
 
 To import each person's history into a separate Emby or Jellyfin account, follow the

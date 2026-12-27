@@ -338,8 +338,11 @@ Part of the file map (with [file-map-public.md](file-map-public.md) and [file-ma
 | `companion/playRules.js`, `companion/titleRows.js`, `companion/runtimes.js` | The rules for same plays, repeats and older decisions, what Plekt already holds about a title, and how long titles run. |
 | `companion/sources.js`, `companion/deletions.js`, `companion/firstSyncBackup.js`, `companion/csvDays.js` | The two watch sources, remembered deletions, the backup before a first sync, and the day a watch has in a Netflix CSV. |
 | `companion/matches.js`, `companion/review.js`, `companion/reviewReasons.js` | Remembered matches, the review page's decisions, and why an item waits. |
+| `companion/importState.js` | Whether an import is still running, when it is over, and the refusal of answers until then. |
+| `companion/outage.js` | Tells a TMDB that is away from one title it cannot answer for. |
+| `companion/unknownProgress.js` | The check of entries whose service did not say how much was watched. |
 | `companion/progress.js` | What an import is doing, its counts and why it waits, for the review page. |
-| `companion/schema.js` | Migrations 84 and 85 and the Companion table definitions. |
+| `companion/schema.js` | Migrations 84, 85, 86 and 88 and the Companion table definitions. |
 | `watchHistoryBackups.js` | Watch-history-only backup subsystem: gzip JSON of `watch_history` + `playstate` + `playback_progress` with checksum manifest, independent daily local and remote schedules with separate retention counts, dry-run/merge/replace restore, remote destination management (secrets kept server-side, redacted in every API response), cron-sync pausing around restores. See [backups.md](backups.md). |
 | `plektBackups.js` | Full encrypted backup subsystem: gzip-compressed, AES-256-GCM (PBKDF2) encrypted export of the entire portable backup, daily scheduling + retention, optional remote mirroring. |
 | `sharedBackupScope.js` | Shared backup destinations: runs destination and schedule reads in the install administrator's database (`inRootScope`), hands out each user's fixed remote folder name (`backupFolderKey`, a root registry prevents reuse), and stores the per-user schedule opt-out. |

@@ -1,347 +1,411 @@
 ---
-import { site } from "../data/site.js";
-import SiteHeader from "../components/SiteHeader.astro";
-import SiteFooter from "../components/SiteFooter.astro";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import "../styles/site.css";
+import "../styles/v2.css";
+
+interface Props {
+  title?: string;
+  description?: string;
+  image?: string;
+  ogType?: string;
+  noindex?: boolean;
+  structuredData?: Record<string, unknown>[];
+}
 
 const {
-  title,
-  description = site.description,
+  title = "Plekt | Sync watch history across Plex, Emby, Jellyfin & more",
+  description = "Plekt is the self-hosted hub that tracks what you watch in SQLite and keeps Plex, Emby, Jellyfin, Silo, Trakt, and Simkl in sync.",
   image = "/assets/og-card.png",
+  ogType = "website",
   noindex = false,
+  structuredData = [],
 } = Astro.props;
 
-const pageTitle = title ? `${title} | ${site.name}` : site.title;
+const siteUrl = "https://plekt.net";
+const pathName = Astro.url.pathname;
+const canonicalUrl = new URL(pathName, siteUrl).href;
+
 const imagePath = path.join(process.cwd(), "public", image.replace(/^\//, ""));
 const imageVersion = fs.existsSync(imagePath)
   ? crypto.createHash("sha256").update(fs.readFileSync(imagePath)).digest("hex").slice(0, 10)
   : "";
-const socialImage = new URL(image, site.url);
-if (imageVersion) socialImage.searchParams.set("v", imageVersion);
-const canonical = new URL(Astro.url.pathname, site.url).href;
-const previewBranch = import.meta.env.MODE !== "development" && process.env.CF_PAGES_BRANCH && process.env.CF_PAGES_BRANCH !== "main";
+const ogImage = new URL(image, siteUrl);
+if (imageVersion) ogImage.searchParams.set("v", imageVersion);
+
+const previewBranch =
+  import.meta.env.MODE !== "development" &&
+  Boolean(process.env.CF_PAGES_BRANCH && process.env.CF_PAGES_BRANCH !== "main");
 const robots = noindex || previewBranch ? "noindex,nofollow" : "index,follow";
-const traksScriptUrl = "https://plembfin-traks-collect.lasikie.workers.dev/t.js";
-const traksSiteKey = "pb_live_fnve8des76y7lxf58ivx7a5s";
-const traksEnabled = Boolean(traksSiteKey);
+
+// Traks analytics: first-party Pages Function proxy (/t -> /t.js, /api/event -> /api/event).
+// Skipped automatically on localhost / loopback and Cloudflare preview branches, and honors DNT/GPC.
+const traksSiteKey = (process.env.PUBLIC_TRAKS_SITE_KEY || "pb_live_fnve8des76y7lxf58ivx7a5s").trim();
+const traksEnabled = Boolean(traksSiteKey) && !previewBranch;
+const isActive = (prefix: string) =>
+  prefix === "/" ? pathName === "/" : pathName.startsWith(prefix);
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width" />
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#05080c" data-theme-color />
     <meta name="color-scheme" content="dark light" />
+    <title>{title}</title>
     <meta name="description" content={description} />
     <meta name="robots" content={robots} />
-    <link rel="canonical" href={canonical} />
-    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+    <link rel="canonical" href={canonicalUrl} />
+    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
-    <title>{pageTitle}</title>
-    <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Plekt" />
-    <meta property="og:title" content={pageTitle} />
+    <meta property="og:type" content={ogType} />
+    <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
-    <meta property="og:url" content={canonical} />
-    <meta property="og:image" content={socialImage.href} />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:image" content={ogImage.href} />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content={pageTitle} />
+    <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
-    <meta name="twitter:image" content={socialImage.href} />
+    <meta name="twitter:image" content={ogImage.href} />
+    {structuredData.map((data) => (
+      <script type="application/ld+json" is:inline set:html={JSON.stringify(data).replace(/</g, "\\u003c")} />
+    ))}
     <script is:inline>
-      (() => {
-        const themeKey = "plembfin:theme";
-        let savedTheme = null;
-
+      (function () {
+        let saved = null;
         try {
-          savedTheme = window.localStorage.getItem(themeKey);
+          saved = localStorage.getItem("plekt-v2-theme");
         } catch {
-          // Continue with the system preference when storage is unavailable.
+          // Storage unavailable; fall back to dark default.
         }
-
-        const useLightMode = savedTheme === "light" || (savedTheme === null && !window.matchMedia("(prefers-color-scheme: dark)").matches);
-        document.documentElement.classList.toggle("light-mode", useLightMode);
-        document.documentElement.dataset.theme = useLightMode ? "light" : "dark";
-        document.querySelector("[data-theme-color]")?.setAttribute("content", useLightMode ? "#ffffff" : "#05080c");
-
+        const initial = saved === "light" || saved === "dark" ? saved : "dark";
+        document.documentElement.setAttribute("data-theme", initial);
+        document.documentElement.classList.toggle("light-mode", initial === "light");
+        document.querySelector("[data-theme-color]")?.setAttribute("content", initial === "light" ? "#ffffff" : "#05080c");
       })();
     </script>
   </head>
   <body>
-    <SiteHeader />
-    <main id="main-content">
-      <slot />
-    </main>
-    <SiteFooter />
+    <header class="site-header">
+      <div class="header-inner">
+        <a class="brand" href="/" aria-label="Plekt home">
+          <img class="plekt-logo plekt-logo-dark" src="/assets/plekt-logo-dark.png" alt="Plekt" width="1260" height="205" />
+          <img class="plekt-logo plekt-logo-light" src="/assets/plekt-logo-light.png" alt="Plekt" width="1260" height="205" />
+        </a>
+        <nav class="site-nav" id="primaryNav" aria-label="Primary">
+          <a class={isActive("/") ? "active" : undefined} href="/">Overview</a>
+          <a class={isActive("/features") ? "active" : undefined} href="/features/">Features</a>
+          <a class={isActive("/plugins") ? "active" : undefined} href="/plugins/">Plugins</a>
+          <a class={isActive("/docs") ? "active" : undefined} href="/docs/">Docs</a>
+          <a class={isActive("/changelog") ? "active" : undefined} href="/changelog/">Changelog</a>
+          <a class={isActive("/support") ? "active" : undefined} href="/support/">Support</a>
+          <a class="mobile-nav-cta btn btn-sm" href="/#install">Get started</a>
+        </nav>
+        <div class="header-right">
+          <button class="ghost-btn" id="themeToggle" type="button">Light mode</button>
+          <a class="btn btn-sm desktop-cta" href="/#install">Get started</a>
+          <button class="ghost-btn mobile-menu-btn" id="mobileMenuToggle" type="button" aria-label="Toggle navigation menu" aria-controls="primaryNav" aria-expanded="false">
+            <span class="menu-icon" aria-hidden="true">☰</span>
+          </button>
+        </div>
+      </div>
+    </header>
 
-    <dialog class="image-lightbox" data-image-lightbox aria-labelledby="image-lightbox-title" aria-describedby="image-lightbox-caption">
-      <div class="image-lightbox-shell">
-        <div class="image-lightbox-toolbar">
-          <p class="image-lightbox-title" id="image-lightbox-title">Image preview</p>
-          <div class="image-lightbox-controls" role="group" aria-label="Image controls">
-            <button class="image-lightbox-control" type="button" data-lightbox-theme hidden>Light</button>
-            <button class="image-lightbox-control" type="button" data-lightbox-zoom-out aria-label="Zoom out">−</button>
-            <button class="image-lightbox-control image-lightbox-zoom-reset" type="button" data-lightbox-zoom-reset aria-label="Reset zoom">100%</button>
-            <button class="image-lightbox-control" type="button" data-lightbox-zoom-in aria-label="Zoom in">+</button>
-            <button class="image-lightbox-control" type="button" data-lightbox-close>Close</button>
+    <slot />
+
+    <footer class="site-footer">
+      <div class="footer-inner">
+        <div class="footer-brand">
+          <img class="plekt-logo plekt-logo-dark" src="/assets/plekt-logo-dark.png" alt="Plekt" width="1260" height="205" style="height:22px;width:fit-content;" />
+          <img class="plekt-logo plekt-logo-light" src="/assets/plekt-logo-light.png" alt="Plekt" width="1260" height="205" style="height:22px;width:fit-content;" />
+          <span>Self-hosted watch history sync for your media servers.</span>
+        </div>
+        <div class="footer-links">
+          <a href="/features/">Features</a>
+          <a href="/plugins/">Plugins</a>
+          <a href="/docs/">Docs</a>
+          <a href="/changelog/">Changelog</a>
+          <a href="/support/">Support</a>
+          <a href="/privacy/">Privacy</a>
+          <a href="https://demo.plekt.net/" target="_blank" rel="noreferrer">Live demo ↗</a>
+          <a href="https://github.com/Lasikiewicz/plekt" target="_blank" rel="noreferrer">GitHub</a>
+          <a href="https://discord.gg/7ZmEGKcRC5" target="_blank" rel="noreferrer">Discord</a>
+          <a href="https://www.reddit.com/r/plekt/" target="_blank" rel="noreferrer">Reddit</a>
+        </div>
+      </div>
+    </footer>
+
+    <div class="lightbox" id="plektLightbox" role="dialog" aria-modal="true" aria-labelledby="lightboxCaption">
+      <div class="lightbox-inner">
+        <div class="lightbox-bar">
+          <span id="lightboxCaption"></span>
+          <div class="lightbox-actions">
+            <a class="lightbox-btn" id="lightboxOpen" href="#" target="_blank" rel="noreferrer">Open full size</a>
+            <button class="lightbox-btn" id="lightboxClose" type="button">Close (Esc)</button>
           </div>
         </div>
-        <div class="image-lightbox-stage" data-lightbox-stage>
-          <img data-lightbox-image alt="" width="1440" height="900" decoding="async" />
-        </div>
-        <p class="image-lightbox-caption" id="image-lightbox-caption" data-lightbox-caption></p>
+        <img id="lightboxImg" src="" alt="" width="1440" height="683" />
       </div>
-    </dialog>
-    <script>
-  const imageLightbox = document.querySelector("[data-image-lightbox]");
+    </div>
 
-  if (imageLightbox instanceof HTMLDialogElement) {
-    const lightboxImage = imageLightbox.querySelector("[data-lightbox-image]") as HTMLImageElement | null;
-    const lightboxStage = imageLightbox.querySelector("[data-lightbox-stage]") as HTMLElement | null;
-    const lightboxCaption = imageLightbox.querySelector("[data-lightbox-caption]") as HTMLElement | null;
-    const zoomReset = imageLightbox.querySelector("[data-lightbox-zoom-reset]") as HTMLButtonElement | null;
-    const closeButton = imageLightbox.querySelector("[data-lightbox-close]") as HTMLButtonElement | null;
-    const themeButton = imageLightbox.querySelector("[data-lightbox-theme]") as HTMLButtonElement | null;
-    let lastTrigger: HTMLElement | null = null;
-    let scale = 1;
-    let translateX = 0;
-    let translateY = 0;
-    let isDragging = false;
-    let dragMoved = false;
-    let pointerStartX = 0;
-    let pointerStartY = 0;
-    let dragOriginX = 0;
-    let dragOriginY = 0;
-
-    const clampPan = () => {
-      if (!(lightboxImage instanceof HTMLImageElement) || !(lightboxStage instanceof HTMLElement) || scale <= 1) {
-        translateX = 0;
-        translateY = 0;
-        return;
-      }
-
-      const maxX = Math.max(0, (lightboxImage.offsetWidth * scale - lightboxStage.clientWidth) / 2 + 24);
-      const maxY = Math.max(0, (lightboxImage.offsetHeight * scale - lightboxStage.clientHeight) / 2 + 24);
-      translateX = Math.min(maxX, Math.max(-maxX, translateX));
-      translateY = Math.min(maxY, Math.max(-maxY, translateY));
-    };
-
-    const setTransform = () => {
-      clampPan();
-
-      if (lightboxImage instanceof HTMLImageElement) {
-        lightboxImage.style.transform = `translate3d(${translateX}px, ${translateY}px, 0) scale(${scale})`;
-        lightboxImage.style.cursor = isDragging ? "grabbing" : scale > 1 ? "grab" : "zoom-in";
-        lightboxImage.classList.toggle("is-dragging", isDragging);
-      }
-    };
-
-    const setScale = (nextScale: number) => {
-      scale = Math.min(3.5, Math.max(1, nextScale));
-      if (scale <= 1) {
-        translateX = 0;
-        translateY = 0;
-      }
-      setTransform();
-
-      if (zoomReset instanceof HTMLButtonElement) {
-        zoomReset.textContent = `${Math.round(scale * 100)}%`;
-      }
-    };
-
-    const closeLightbox = () => {
-      if (imageLightbox.open) imageLightbox.close();
-    };
-
-    // The theme switch drives the header toggle, saving the choice and updating figures
-    // and each preview link to the matching capture.
-    const syncSwitches = () => {
-      const hasThemePair = Boolean(lastTrigger?.dataset.themeImageLink);
-      const isLight = document.documentElement.classList.contains("light-mode");
-
-      if (themeButton instanceof HTMLButtonElement) {
-        themeButton.hidden = !hasThemePair;
-        themeButton.textContent = isLight ? "Dark" : "Light";
-        themeButton.setAttribute("aria-label", `Show ${isLight ? "dark" : "light"} screenshot`);
-      }
-    };
-
-    const switchCapture = (toggleSelector: string) => {
-      const toggle = document.querySelector(toggleSelector);
-      if (toggle instanceof HTMLButtonElement) toggle.click();
-      const href = lastTrigger?.getAttribute("href");
-      if (href && lightboxImage instanceof HTMLImageElement && lightboxImage.getAttribute("src") !== href) {
-        lightboxImage.src = href;
-      }
-      syncSwitches();
-    };
-
-    themeButton?.addEventListener("click", () => switchCapture("[data-theme-toggle]"));
-
-    document.addEventListener("click", (event: MouseEvent) => {
-      if (!(event.target instanceof Element)) return;
-
-      const trigger = event.target.closest("[data-lightbox-trigger]");
-      if (!(trigger instanceof HTMLAnchorElement) || !(lightboxImage instanceof HTMLImageElement)) return;
-
-      const href = trigger.getAttribute("href");
-      if (!href || imageLightbox.open) return;
-
-      event.preventDefault();
-      lastTrigger = trigger;
-      const sourceImage = trigger.querySelector("img");
-      lightboxImage.src = href;
-      lightboxImage.alt = sourceImage?.getAttribute("alt") || "";
-
-      if (lightboxCaption instanceof HTMLElement) {
-        lightboxCaption.textContent = trigger.getAttribute("data-lightbox-caption") || lightboxImage.alt;
-      }
-
-      translateX = 0;
-      translateY = 0;
-      setScale(1);
-      syncSwitches();
-      imageLightbox.showModal();
-      closeButton?.focus();
-    });
-
-    imageLightbox.querySelector("[data-lightbox-close]")?.addEventListener("click", closeLightbox);
-    imageLightbox.querySelector("[data-lightbox-zoom-in]")?.addEventListener("click", () => setScale(scale + 0.25));
-    imageLightbox.querySelector("[data-lightbox-zoom-out]")?.addEventListener("click", () => setScale(scale - 0.25));
-    zoomReset?.addEventListener("click", () => setScale(1));
-    lightboxImage?.addEventListener("dragstart", (event) => event.preventDefault());
-    lightboxImage?.addEventListener("pointerdown", (event) => {
-      dragMoved = false;
-      if (scale <= 1 || !(lightboxImage instanceof HTMLImageElement)) return;
-
-      event.preventDefault();
-      isDragging = true;
-      pointerStartX = event.clientX;
-      pointerStartY = event.clientY;
-      dragOriginX = translateX;
-      dragOriginY = translateY;
-      lightboxImage.setPointerCapture(event.pointerId);
-      setTransform();
-    });
-    lightboxImage?.addEventListener("pointermove", (event) => {
-      if (!isDragging) return;
-
-      const deltaX = event.clientX - pointerStartX;
-      const deltaY = event.clientY - pointerStartY;
-      if (Math.hypot(deltaX, deltaY) > 4) dragMoved = true;
-      translateX = dragOriginX + deltaX;
-      translateY = dragOriginY + deltaY;
-      setTransform();
-    });
-
-    const endDrag = (event: PointerEvent) => {
-      if (!isDragging) return;
-      isDragging = false;
-      if (lightboxImage instanceof HTMLImageElement && lightboxImage.hasPointerCapture(event.pointerId)) {
-        lightboxImage.releasePointerCapture(event.pointerId);
-      }
-      setTransform();
-    };
-
-    lightboxImage?.addEventListener("pointerup", endDrag);
-    lightboxImage?.addEventListener("pointercancel", endDrag);
-    lightboxImage?.addEventListener("click", () => {
-      if (dragMoved) {
-        dragMoved = false;
-        return;
-      }
-      setScale(scale > 1 ? 1 : 2);
-    });
-    lightboxImage?.addEventListener("load", setTransform);
-
-    lightboxStage?.addEventListener("wheel", (event) => {
-      if (!(event instanceof WheelEvent)) return;
-      if (!imageLightbox.open) return;
-      event.preventDefault();
-      setScale(scale + (event.deltaY < 0 ? 0.25 : -0.25));
-    }, { passive: false });
-
-    imageLightbox.addEventListener("click", (event: MouseEvent) => {
-      if (event.target === imageLightbox) closeLightbox();
-    });
-
-    imageLightbox.addEventListener("close", () => {
-      if (lightboxImage instanceof HTMLImageElement) {
-        lightboxImage.removeAttribute("src");
-        lightboxImage.style.transform = "";
-        lightboxImage.style.cursor = "";
-        lightboxImage.classList.remove("is-dragging");
-      }
-
-      if (lightboxCaption instanceof HTMLElement) lightboxCaption.textContent = "";
-      isDragging = false;
-      translateX = 0;
-      translateY = 0;
-      setScale(1);
-      if (lastTrigger instanceof HTMLElement) lastTrigger.focus();
-      lastTrigger = null;
-    });
-  }
-    </script>
     <script is:inline>
-      const syncTheme = Reflect.get(window, "__plembfinSyncTheme");
-      if (typeof syncTheme === "function") syncTheme();
+      (function () {
+        const root = document.documentElement;
+        const themeBtn = document.getElementById("themeToggle");
+
+        function syncThemeAssets() {
+          const theme = root.getAttribute("data-theme") === "light" ? "light" : "dark";
+          root.classList.toggle("light-mode", theme === "light");
+          document.querySelector("[data-theme-color]")?.setAttribute("content", theme === "light" ? "#ffffff" : "#05080c");
+          if (themeBtn) themeBtn.textContent = theme === "dark" ? "Light mode" : "Dark mode";
+
+          document.querySelectorAll("picture source[data-theme-source]").forEach((source) => {
+            const target = source.dataset.themeSource;
+            if (target === "dark") source.media = theme === "dark" ? "all" : "not all";
+            if (target === "light") source.media = theme === "light" ? "all" : "not all";
+          });
+
+          document.querySelectorAll("img[data-dark-src][data-light-src]").forEach((img) => {
+            img.src = theme === "light" ? img.dataset.lightSrc : img.dataset.darkSrc;
+          });
+          document.querySelectorAll("a[data-dark-href][data-light-href]").forEach((a) => {
+            a.href = theme === "light" ? a.dataset.lightHref : a.dataset.darkHref;
+          });
+          if (window.__updateShot) window.__updateShot();
+        }
+
+        if (themeBtn) {
+          themeBtn.addEventListener("click", () => {
+            const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+            root.setAttribute("data-theme", next);
+            try {
+              localStorage.setItem("plekt-v2-theme", next);
+            } catch {
+              // Storage unavailable; apply in memory only.
+            }
+            syncThemeAssets();
+
+        // Mobile navigation drawer toggle
+        const menuBtn = document.getElementById("mobileMenuToggle");
+        const nav = document.getElementById("primaryNav");
+        if (menuBtn && nav) {
+          const setMenu = (open) => {
+            nav.classList.toggle("is-open", open);
+            menuBtn.setAttribute("aria-expanded", open ? "true" : "false");
+          };
+          menuBtn.addEventListener("click", () => setMenu(!nav.classList.contains("is-open")));
+          nav.addEventListener("click", (e) => {
+            if (e.target.closest("a")) setMenu(false);
+          });
+          window.addEventListener("keydown", (e) => {
+            if (e.key === "Escape" && nav.classList.contains("is-open")) {
+              setMenu(false);
+              menuBtn.focus();
+            }
+          });
+          window.addEventListener("resize", () => {
+            if (window.innerWidth >= 860 && nav.classList.contains("is-open")) setMenu(false);
+          });
+        }
+          });
+        }
+
+        syncThemeAssets();
+
+        // Mobile navigation drawer toggle
+        const menuBtn = document.getElementById("mobileMenuToggle");
+        const nav = document.getElementById("primaryNav");
+        if (menuBtn && nav) {
+          const setMenu = (open) => {
+            nav.classList.toggle("is-open", open);
+            menuBtn.setAttribute("aria-expanded", open ? "true" : "false");
+          };
+          menuBtn.addEventListener("click", () => setMenu(!nav.classList.contains("is-open")));
+          nav.addEventListener("click", (e) => {
+            if (e.target.closest("a")) setMenu(false);
+          });
+          window.addEventListener("keydown", (e) => {
+            if (e.key === "Escape" && nav.classList.contains("is-open")) {
+              setMenu(false);
+              menuBtn.focus();
+            }
+          });
+          window.addEventListener("resize", () => {
+            if (window.innerWidth >= 860 && nav.classList.contains("is-open")) setMenu(false);
+          });
+        }
+
+        // Auto-add Copy buttons to every standalone <pre> code box (all docs pages)
+        function copyText(text) {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+          }
+          fallbackCopy(text);
+          return Promise.resolve();
+        }
+        function fallbackCopy(text) {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          try { document.execCommand("copy"); } catch {}
+          document.body.removeChild(ta);
+        }
+
+        document.querySelectorAll("pre").forEach((pre) => {
+          if (pre.closest(".code-block") || pre.closest(".pre-wrap")) return;
+          const wrap = document.createElement("div");
+          wrap.className = "pre-wrap";
+          pre.parentNode.insertBefore(wrap, pre);
+          wrap.appendChild(pre);
+
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "pre-copy-btn";
+          btn.textContent = "Copy";
+          btn.setAttribute("aria-label", "Copy code to clipboard");
+          btn.addEventListener("click", () => {
+            copyText(pre.textContent || "").then(() => {
+              btn.textContent = "Copied";
+              btn.classList.add("copied");
+              setTimeout(() => {
+                btn.textContent = "Copy";
+                btn.classList.remove("copied");
+              }, 1400);
+            });
+          });
+          wrap.appendChild(btn);
+        });
+
+        // Copy buttons
+        document.addEventListener("click", (e) => {
+          const btn = e.target.closest("[data-copy-target]");
+          if (!btn) return;
+          const targetId = btn.getAttribute("data-copy-target");
+          const el = document.getElementById(targetId);
+          if (!el) return;
+          copyText(el.textContent || "").then(() => {
+            const prev = btn.textContent;
+            btn.textContent = "Copied";
+            if (targetId === "installCode") {
+              const activeTab = document.querySelector("#installTabs .seg-btn.active");
+              window.__plektTrack?.("install_copy", { method: activeTab?.dataset.install || "docker" });
+            }
+            setTimeout(() => { btn.textContent = prev; }, 1200);
+          });
+        });
+
+        // Global lightbox with keyboard focus return
+        const box = document.getElementById("plektLightbox");
+        const boxImg = document.getElementById("lightboxImg");
+        const boxCap = document.getElementById("lightboxCaption");
+        const boxOpen = document.getElementById("lightboxOpen");
+        const boxClose = document.getElementById("lightboxClose");
+        let lastTrigger = null;
+
+        const closeBox = () => {
+          if (!box || !box.classList.contains("open")) return;
+          box.classList.remove("open");
+          boxImg?.removeAttribute("src");
+          if (lastTrigger instanceof HTMLElement && document.contains(lastTrigger)) {
+            lastTrigger.focus();
+          }
+          lastTrigger = null;
+        };
+
+        if (box) {
+          box.addEventListener("click", (e) => { if (e.target === box) closeBox(); });
+          boxClose?.addEventListener("click", closeBox);
+          window.addEventListener("keydown", (e) => {
+            if (e.key === "Escape" && box.classList.contains("open")) closeBox();
+          });
+        }
+
+        document.addEventListener("click", (e) => {
+          const trigger = e.target.closest("[data-zoom], [data-lightbox-trigger]");
+          if (!trigger || !box) return;
+          const img = trigger.querySelector("img");
+          const src = trigger.getAttribute("href") || (img && (img.currentSrc || img.src));
+          if (!src) return;
+          e.preventDefault();
+          lastTrigger = trigger;
+          const alt = trigger.getAttribute("data-lightbox-caption") || (img && img.alt) || "Screenshot";
+          boxImg.src = src;
+          boxImg.alt = alt;
+          boxCap.textContent = alt;
+          boxOpen.href = src;
+          box.classList.add("open");
+          boxClose?.focus();
+        });
+      })();
     </script>
+
     {traksEnabled && (
-      <script is:inline define:vars={{ traksScriptUrl, traksSiteKey, traksEnabled }}>
+      <script is:inline define:vars={{ traksSiteKey }}>
         (() => {
-          const trackingWindow = window;
-          const hasPrivacySignal = navigator.doNotTrack === "1"
-            || trackingWindow.doNotTrack === "1"
-            || navigator.globalPrivacyControl === true;
+          const host = window.location.hostname;
+          const isLocal = host === "localhost" || host === "127.0.0.1" || host === "::1" || host.endsWith(".local");
+          const hasPrivacySignal =
+            navigator.doNotTrack === "1" ||
+            window.doNotTrack === "1" ||
+            navigator.globalPrivacyControl === true;
+
+          // Privacy-safe conversion event helper: no-op when tracking is suppressed.
+          // Traks t.js signature: traks(eventName, propsObj?, numericValue?).
+          window.__plektTrack = (eventName, props = {}) => {
+            if (isLocal || hasPrivacySignal || typeof window.traks !== "function") return;
+            try {
+              window.traks(eventName, props);
+            } catch {
+              // Ignore analytics failures.
+            }
+          };
+
+          if (isLocal || hasPrivacySignal) return;
 
           const loadTraks = () => {
-            if (
-              !traksEnabled
-              || trackingWindow.__plembfinTraksLoaded
-              || hasPrivacySignal
-            ) return;
-
-            window.traks=window.traks||function(){(window.traks.q=window.traks.q||[]).push(arguments)};
+            if (window.__plektTraksLoaded) return;
+            window.traks = window.traks || function () { (window.traks.q = window.traks.q || []).push(arguments); };
             const script = document.createElement("script");
             script.defer = true;
-            script.src = traksScriptUrl;
+            script.src = "/t";
             script.dataset.site = traksSiteKey;
-            script.onload = () => {
-              trackingWindow.__plembfinTraksLoaded = true;
-            };
+            script.onload = () => { window.__plektTraksLoaded = true; };
             document.head.appendChild(script);
           };
 
-          if (hasPrivacySignal) return;
           if ("requestIdleCallback" in window) {
             window.requestIdleCallback(loadTraks, { timeout: 2000 });
           } else {
             window.setTimeout(loadTraks, 2000);
           }
+
+          document.addEventListener("click", (e) => {
+            const link = e.target instanceof Element ? e.target.closest("a[href]") : null;
+            if (!link) return;
+            const href = link.getAttribute("href") || "";
+            if (href.includes("demo.plekt.net")) {
+              window.__plektTrack?.("demo_click", { path: window.location.pathname });
+            } else if (href.includes("github.com/sponsors")) {
+              window.__plektTrack?.("support_click", { target: "github_sponsors" });
+            } else if (href.includes("ko-fi.com")) {
+              window.__plektTrack?.("support_click", { target: "kofi" });
+            } else if (href === "/support/" || href === "/support") {
+              window.__plektTrack?.("support_click", { target: "support_page" });
+            }
+          });
+
+          window.addEventListener("plekt:docs-search", (e) => {
+            const detail = e instanceof CustomEvent && e.detail ? e.detail : {};
+            window.__plektTrack?.("docs_search", { has_results: Boolean(detail.hasResults) });
+          });
         })();
       </script>
     )}
-    <script>
-      const backToTop = document.querySelector("[data-back-to-top]");
-
-      if (backToTop instanceof HTMLButtonElement) {
-        const updateBackToTop = () => {
-          backToTop.hidden = window.scrollY < 520;
-        };
-
-        backToTop.addEventListener("click", () => {
-          window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-        });
-
-        window.addEventListener("scroll", updateBackToTop, { passive: true });
-        updateBackToTop();
-      }
-    </script>
   </body>
 </html>

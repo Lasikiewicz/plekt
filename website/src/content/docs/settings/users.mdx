@@ -3,7 +3,7 @@ title: Users
 description: Add household users from your connected servers, manage their separate instances, and control sign-in and administrator access.
 category: Settings
 order: 5.15
-sourceVersion: "2.7.1"
+sourceVersion: "2.8.0"
 sourcePaths:
   - public/index.html
   - public/modules/settings-users.js
@@ -20,6 +20,7 @@ screenshots:
   - /assets/app-captures/settings-users-card-links-light.png
 ---
 
+import DocsCallout from "../../../components/DocsCallout.astro";
 import ScreenshotFigure from "../../../components/ScreenshotFigure.astro";
 
 Users lets an administrator add more people to one Plekt server. Each user gets their own
@@ -29,7 +30,7 @@ artwork and metadata are reused across users.
 
 Only administrators see **Users**. Signed-in standard (non-admin) users see **Password** (under
 Account), **Plex**, **Emby**, and **Jellyfin** (read-only linked status with optional
-own-account sign-in), **Trakt** and other external trackers, **Netflix import**, and
+own-account sign-in), **Trakt** and other external trackers, **Plekt Companion**, **Netflix import**, and
 **Changelog**, plus the **Plugin & webhook** section of a server card, only when they connect their own
 Emby or Jellyfin server. When an administrator uses **Open** on a user, the administrator sees
 the fuller user management panels.
@@ -174,7 +175,16 @@ Expand a user in the account list to see their linked server icons, history impo
 - **Remove user** also deletes any Silo key Plekt created for them. It asks for confirmation. Tick **Also delete** to remove their folder with all of
   their watch history, connections, and backups; shared artwork and metadata are kept.
 
+## Move a managed profile
+
+Moving someone off a Plex Home managed profile onto a full Plex account? The **install administrator** can run **Settings → Users → Move a managed profile** to transfer watch history and resume positions safely with a backup, a preview, and a per-user sync pause. See [Move a managed profile](/docs/move-managed-profile/) for prerequisites and step-by-step instructions.
+
 The install administrator account opens any user's instance and manages users. Its card's
 **Options** show **Restart**, plus **Open** when you are currently viewing another user. It
 cannot be stopped, disabled, renamed, or removed, and its data stays in the root `data/`
 folder.
+
+<DocsCallout tone="note" title="One-click Silo linking and safe renaming">
+- **Link Silo:** On any user's card, pick the matching Silo person and click once. Plekt creates and encrypts an API key using your Full access key and selects every library they can see. Unlinking or removing the user deletes that key automatically. Non-admin users can also link their own Silo profile or add their own Silo server.
+- **Per-user backups & renaming:** Each user gets their own subfolder inside remote backup destinations. Renaming a user handles briefly locked files safely and rolls the folder back if the new name cannot be saved.
+</DocsCallout>

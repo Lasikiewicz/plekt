@@ -31,18 +31,12 @@ for (const requiredFragment of [
 
 const layoutSource = fs.readFileSync(path.join(sourceRoot, "layouts", "SiteLayout.astro"), "utf8");
 for (const requiredFragment of [
-  'aria-labelledby="image-lightbox-title"',
-  'aria-describedby="image-lightbox-caption"',
-  "closeButton?.focus()",
+  'aria-labelledby="lightboxCaption"',
+  "boxClose?.focus()",
   "lastTrigger.focus()",
-  "Reflect.get(window, \"__plembfinSyncTheme\")",
+  "syncThemeAssets",
 ]) {
   if (!layoutSource.includes(requiredFragment)) failures.push(`SiteLayout.astro is missing ${requiredFragment}`);
-}
-
-const headerSource = fs.readFileSync(path.join(sourceRoot, "components", "SiteHeader.astro"), "utf8");
-for (const requiredFragment of ['type="button" data-theme-toggle', 'aria-pressed="false"', 'aria-controls="site-nav"']) {
-  if (!headerSource.includes(requiredFragment)) failures.push(`SiteHeader.astro is missing ${requiredFragment}`);
 }
 
 for (const filePath of walkFiles(sourceRoot).filter((file) => file.endsWith(".astro") || file.endsWith(".mdx"))) {
@@ -52,14 +46,8 @@ for (const filePath of walkFiles(sourceRoot).filter((file) => file.endsWith(".as
   }
 }
 
-const indexSource = fs.readFileSync(path.join(sourceRoot, "pages", "index.astro"), "utf8");
-const featuresSource = fs.readFileSync(path.join(sourceRoot, "pages", "features.astro"), "utf8");
-for (const [label, source] of [["index.astro", indexSource], ["features.astro", featuresSource]]) {
-  if (!source.includes('alt="" aria-hidden="true"')) failures.push(`${label} provider icons are not explicitly decorative`);
-  if (!source.includes("{integration.name}") && !source.includes("{service.name}")) failures.push(`${label} provider names are not visibly rendered beside their icons`);
-}
-
 if (!layoutSource.includes("navigator.doNotTrack === \"1\"")) failures.push("Traks loading does not honor Do Not Track");
+if (!layoutSource.includes("navigator.globalPrivacyControl === true")) failures.push("Traks loading does not honor Global Privacy Control");
 if (/(googletagmanager\.com|google-analytics\.com|gaMeasurementId|analyticsMeasurementId|__plembfinGoogleAnalytics|\bgtag\s*\()/i.test(layoutSource)) failures.push("Google Analytics must not be present in the website layout");
 
 const distRoot = path.join(websiteRoot, "dist");

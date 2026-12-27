@@ -4,7 +4,7 @@ seoTitle: "Import Your Netflix Viewing History into Plex, Jellyfin, Emby or Trak
 description: Download your Netflix viewing activity CSV, import it into Plekt, review the matches, and send it to Trakt, Simkl or your media servers.
 category: Guides
 order: 4.2
-sourceVersion: "2.7.1"
+sourceVersion: "2.8.0"
 sourcePaths:
   - public/modules/netflix-import.js
   - server/src/routes/netflixImport.js
@@ -14,6 +14,8 @@ screenshots: []
 ---
 
 Bring selected Netflix watches into your Plekt history with their original dates. The import previews matches before making changes and creates a local watch-history backup before importing.
+
+To bring in new Netflix watches automatically, use [Plekt Companion](/docs/companion/) instead.
 
 ## Download your viewing activity
 
@@ -36,6 +38,8 @@ Review the preview's suggested titles and episodes. Choose matches for ambiguous
 Plekt adds the selected watches to the current user's local history and queues outbound sync to eligible connected Plex, Jellyfin, Emby, Trakt and Simkl destinations. Delivery depends on your connections and sync settings; inspect [Sync Activity](/docs/sync-tools/) for results.
 
 ## Limits
+
+- A play from before you marked the title unwatched in Plekt is left out, and the result says how many.
 
 - Upload the extracted CSV, not the ZIP; the CSV limit is 12 MB.
 - For the personal-information export, activity for a profile, title and day must total at least five minutes. Other profiles and shorter activity are excluded.

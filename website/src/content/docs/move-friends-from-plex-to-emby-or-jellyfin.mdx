@@ -3,7 +3,7 @@ title: Move friends' Plex history to Emby or Jellyfin
 description: Import each friend's Tautulli watch history into a separate Plekt user and their Emby or Jellyfin account using Add from server.
 category: Guides
 order: 4.6
-sourceVersion: "2.7.1"
+sourceVersion: "2.8.0"
 sourcePaths:
   - public/modules/settings-users.js
   - public/modules/user-setup-panel.js
@@ -51,8 +51,8 @@ Plekt creates each friend's isolated user (with **No password yet**, so they do 
 login), links their Emby or Jellyfin account, takes a backup, and imports their past Tautulli
 and Emby or Jellyfin history into their Plekt user. Initial imports stay inside Plekt until you
 push them out, so open each friend's instance (**Open** on their card), verify their imported
-history, and run [Force Sync](/docs/sync-tools/#force-sync) (**Set Plekt as Source of Truth** →
-**Push state**) to send the imported watches to their linked Emby or Jellyfin account.
+history, and use [Send watched to servers](/docs/multi-user-setup/#send-a-users-history-to-their-servers)
+on their user card to send the imported watches to their linked Emby or Jellyfin account.
 
 Because their Emby or Jellyfin account is linked, your administrator webhook routes their new
 plays automatically. Leave linked friends out of **Additional users** in the Emby or Jellyfin

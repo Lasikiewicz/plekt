@@ -1,127 +1,120 @@
 ---
 import SiteLayout from "../layouts/SiteLayout.astro";
-import { site } from "../data/site.js";
+
+const sponsorsUrl = "https://github.com/sponsors/Lasikiewicz";
+const kofiUrl = "https://ko-fi.com/lasikie";
 
 const tiers = [
-  {
-    name: "Backer",
-    amount: "$2 / month",
-    checkoutAmount: 2,
-    text: "A small recurring contribution that helps keep the project moving.",
-  },
-  {
-    name: "Supporter",
-    amount: "$5 / month",
-    checkoutAmount: 5,
-    text: "Help fund maintenance, releases, documentation, and the public demo.",
-    recommended: true,
-  },
-  {
-    name: "Sponsor",
-    amount: "$10 / month",
-    checkoutAmount: 10,
-    text: "A larger contribution for people who rely on Plekt every week.",
-  },
-  {
-    name: "Maintainer",
-    amount: "$25 / month",
-    checkoutAmount: 25,
-    text: "Help create room for sustained security and development work.",
-  },
+  { name: "Backer", monthly: "$2 / mo", onetime: "$5 once", mAmt: 2, oAmt: 5, text: "A small contribution that adds up and helps keep updates shipping regularly." },
+  { name: "Supporter", monthly: "$5 / mo", onetime: "$15 once", mAmt: 5, oAmt: 15, text: "Helps fund new integrations, bug fixes, docs, and keeping Plekt reliable across releases.", recommended: true },
+  { name: "Sponsor", monthly: "$10 / mo", onetime: "$30 once", mAmt: 10, oAmt: 30, text: "For people running multi-server setups who rely on Plekt every week." },
+  { name: "Maintainer", monthly: "$25 / mo", onetime: "$75 once", mAmt: 25, oAmt: 75, text: "Directly creates room for larger architectural work and long-term support." },
 ];
-
-const sponsorshipUrl = (amount: number) => `${site.support}/sponsorships?amount=${amount}&frequency=recurring`;
 ---
 
-<SiteLayout
-  title="Support Plekt"
-  description="Help keep Plekt free, private, self-hosted, and maintained for everyone."
->
-  <div class="support-page">
-    <section class="hero support-hero" aria-labelledby="support-title">
-      <div class="hero-copy">
-        <h1 id="support-title">Keep every feature <em>free.</em></h1>
-        <p>
-          Plekt is community-funded software for people who want their watch history to stay private and under their control. If it saves you time or keeps your media stack in sync, you can help support the work.
+<SiteLayout title="Support Plekt" description="Help keep Plekt free, private, self-hosted, and actively maintained.">
+  <main>
+    <section class="features-hero">
+      <div class="wrap">
+        <div class="support-hero-grid">
+          <div>
+            <h1>Keep every feature free.</h1>
+            <p class="hero-lead" style="margin-bottom:24px;">
+              Plekt is built and maintained independently. If it keeps your media servers in sync or saves you time, sponsoring helps cover development, releases, testing, and docs, without putting anything behind a paywall.
+            </p>
+            <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
+              <a class="btn" href={sponsorsUrl} target="_blank" rel="noreferrer">Sponsor on GitHub</a>
+              <a class="btn btn-soft" href={kofiUrl} target="_blank" rel="noreferrer">Buy a coffee (Ko-fi)</a>
+            </div>
+            <p style="margin:12px 0 0;font-size:12px;color:var(--ink-muted);">
+              No features, integrations, or sync paths are locked behind a subscription.
+            </p>
+          </div>
+
+          <aside class="support-promise">
+            <span class="support-eyebrow">What support funds</span>
+            <strong>One product, same features for everyone.</strong>
+            <p>Contributions go directly toward ongoing maintenance, Plex/Emby/Jellyfin/Silo API changes, security fixes, documentation, and time to build requested features.</p>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <section class="grid-section">
+      <div class="wrap">
+        <div class="install-top" style="margin-bottom:24px;">
+          <div>
+            <h2 style="margin:0 0 4px;font-size:24px;">Choose a level that feels right</h2>
+            <p style="margin:0;color:var(--ink-secondary);font-size:14.5px;">Monthly support helps plan maintenance; one-time tips are just as appreciated.</p>
+          </div>
+          <div class="shot-controls" id="freqTabs" style="margin:0;">
+            <button class="seg-btn active" data-freq="recurring" type="button">Monthly</button>
+            <button class="seg-btn" data-freq="one-time" type="button">One-time</button>
+          </div>
+        </div>
+
+        <div class="tier-grid">
+          {tiers.map((tier) => (
+            <article class={`tier-card${tier.recommended ? " tier-recommended" : ""}`}>
+              {tier.recommended && <span class="tier-badge">Popular</span>}
+              <div class="tier-name">{tier.name}</div>
+              <div class="tier-price" data-monthly={tier.monthly} data-onetime={tier.onetime}>{tier.monthly}</div>
+              <p>{tier.text}</p>
+              <a
+                class={`btn btn-sm tier-cta${tier.recommended ? "" : " btn-soft"}`}
+                data-monthly-href={`${sponsorsUrl}/sponsorships?amount=${tier.mAmt}&frequency=recurring`}
+                data-onetime-href={`${sponsorsUrl}/sponsorships?amount=${tier.oAmt}&frequency=one-time`}
+                href={`${sponsorsUrl}/sponsorships?amount=${tier.mAmt}&frequency=recurring`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Choose {tier.name}
+              </a>
+            </article>
+          ))}
+        </div>
+
+        <p style="margin:16px 0 0;font-size:12.5px;color:var(--ink-muted);">
+          Prefer a quick one-off tip? You can also <a href={kofiUrl} target="_blank" rel="noreferrer" style="color:var(--teal);font-weight:500;">support on Ko-fi</a>.
         </p>
-        <div class="button-row support-actions">
-          <a class="button-primary" href={site.support} target="_blank" rel="noreferrer">Open GitHub Sponsors <span aria-hidden="true">↗</span></a>
-          <a class="button-secondary" href="/docs/getting-started/">Get started</a>
-        </div>
       </div>
-
-      <aside class="support-hero-note" aria-label="Community funding promise">
-        <span class="support-hero-note-label">The promise</span>
-        <strong>One product. The same functionality for everyone.</strong>
-        <p>Your contribution funds maintenance, infrastructure, security work, documentation, and development time—not access control.</p>
-      </aside>
     </section>
 
-    <p class="hero-note support-paywall-note"><span class="status-dot" aria-hidden="true"></span>No features, integrations, or sync paths are behind a paywall.</p>
-
-    <section class="section" aria-labelledby="tiers-title">
-      <div class="section-header">
-        <div>
-          <span class="section-index">01</span>
-          <h2 id="tiers-title">Choose a level that feels right.</h2>
-        </div>
-        <p>Monthly support makes it easier to plan project costs. One-time contributions are welcome too, and you can remain anonymous.</p>
-      </div>
-
-      <div class="support-tier-grid">
-        {tiers.map((tier) => (
-          <article class:list={["support-tier-card", tier.recommended && "support-tier-card--recommended"]}>
-            {tier.recommended && <span class="support-tier-badge">Most useful</span>}
-            <h3>{tier.name}</h3>
-            <p class="support-tier-amount">{tier.amount}</p>
-            <p>{tier.text}</p>
-            <a class="support-tier-link" href={sponsorshipUrl(tier.checkoutAmount)} target="_blank" rel="noreferrer">Support at {tier.amount} <span aria-hidden="true">↗</span></a>
+    <section class="install-band">
+      <div class="wrap">
+        <div class="soft-grid" style="grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));">
+          <article class="soft-card">
+            <h3>Star on GitHub</h3>
+            <p>Free and genuinely helpful: makes Plekt easier for other self-hosters to discover.</p>
           </article>
-        ))}
-      </div>
-      <p class="support-custom-note">Prefer a different amount or a one-time contribution? GitHub Sponsors supports custom sponsorships too.</p>
-    </section>
-
-    <section class="section support-details" aria-labelledby="funds-title">
-      <div class="section-header">
-        <div>
-          <span class="section-index">02</span>
-          <h2 id="funds-title">What your support keeps running.</h2>
+          <article class="soft-card">
+            <h3>Report bugs clearly</h3>
+            <p>Solid logs and reproduction steps save hours when a media server changes its API.</p>
+          </article>
+          <article class="soft-card">
+            <h3>Share your setup</h3>
+            <p>Mention Plekt in self-hosting communities or help answer questions on Discord and Reddit.</p>
+          </article>
         </div>
-        <p>Plekt does not sell viewing data or fill the app with advertising. Community funding keeps the project aligned with the people who use it.</p>
-      </div>
-
-      <div class="support-detail-grid">
-        <article class="support-detail-item">
-          <h3>Maintenance</h3>
-          <p>Dependency updates, bug fixes, releases, and the work needed to keep integrations dependable.</p>
-        </article>
-        <article class="support-detail-item">
-          <h3>Infrastructure</h3>
-          <p>Public demo hosting, release automation, build infrastructure, domains, and project services.</p>
-        </article>
-        <article class="support-detail-item">
-          <h3>Trust</h3>
-          <p>Security work, documentation, migration guidance, and improvements that make local ownership easier.</p>
-        </article>
       </div>
     </section>
+  </main>
 
-    <section class="section support-policy" aria-labelledby="policy-title">
-      <div class="section-header">
-        <div>
-          <span class="section-index">03</span>
-          <h2 id="policy-title">The funding policy.</h2>
-        </div>
-        <p>Sponsorship is a way to sustain the project, not a way to buy influence over the product.</p>
-      </div>
-
-      <ul class="support-policy-list">
-        <li><strong>No feature paywalls.</strong> All users receive the same Plekt functionality.</li>
-        <li><strong>No priority promises.</strong> Sponsorship does not guarantee roadmap priority, issue resolution, or support response times.</li>
-        <li><strong>Recognition is optional.</strong> Supporters can remain anonymous and can change their recognition preference.</li>
-        <li><strong>Privacy stays central.</strong> Plekt does not sell viewing history or require private telemetry to use the application.</li>
-      </ul>
-    </section>
-  </div>
+  <script is:inline>
+    (function () {
+      const buttons = document.querySelectorAll("#freqTabs .seg-btn");
+      buttons.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const isMonthly = btn.dataset.freq === "recurring";
+          buttons.forEach((b) => b.classList.toggle("active", b === btn));
+          document.querySelectorAll(".tier-price").forEach((el) => {
+            el.textContent = isMonthly ? el.dataset.monthly : el.dataset.onetime;
+          });
+          document.querySelectorAll(".tier-cta").forEach((el) => {
+            el.href = isMonthly ? el.dataset.monthlyHref : el.dataset.onetimeHref;
+          });
+        });
+      });
+    })();
+  </script>
 </SiteLayout>

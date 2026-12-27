@@ -347,10 +347,10 @@ test("a watch that cannot be saved is retried and then shown to the user", async
   browser({ cutoff: 1 }).upload(film("arrival", EVENING));
   db.exec("CREATE TEMP TRIGGER refuse BEFORE INSERT ON watch_history BEGIN SELECT RAISE(ABORT, 'refused'); END");
   try {
-    for (let attempt = 0; attempt < 3; attempt += 1) await record({ clock: () => Date.now() + (attempt + 6) * 2 * MINUTE });
+    for (const minute of [12, 14, 20]) await record({ clock: () => Date.now() + minute * MINUTE });
   } finally { db.exec("DROP TRIGGER refuse"); }
   assert.deepEqual([statuses(), history().length], [["needs_review save"], 0]);
   approveItems([{ id: items()[0].id }]);
-  await record({ clock: () => Date.now() + 20 * MINUTE });
+  await record({ clock: () => Date.now() + 22 * MINUTE });
   assert.deepEqual([statuses(), history().length], [["recorded"], 1]);
 });

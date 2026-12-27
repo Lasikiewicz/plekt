@@ -3,7 +3,7 @@ title: Metadata
 description: Configure metadata providers and refresh cached TMDB and TVDB information.
 category: Settings
 order: 5.5
-sourceVersion: "2.7.1"
+sourceVersion: "2.8.0"
 sourcePaths:
   - public/index.html
   - public/modules/settings-shell.js
@@ -56,7 +56,8 @@ The provider cards cover these responsibilities and key requirements:
   episode numbering, artwork, or watch history.
 
 Add your personal **TMDB** v3 API key and any optional provider keys you want to use, save, and
-reopen a detail page. A missing provider key affects enrichment and artwork; it does not delete
+reopen a detail page. TMDB, OMDb and YouTube keys are
+[checked before they are saved](/docs/settings/media-servers/#connection-checks). A missing provider key affects enrichment and artwork; it does not delete
 the local watch archive.
 
 ### Season and episode structure

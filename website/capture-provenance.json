@@ -1,0 +1,1986 @@
+{
+  "schemaVersion": 1,
+  "policy": "Separate capture provenance ledger. Never wiped by capture-inventory.mjs. Existing captures are seeded as unknown until recaptured or reviewed against a clean pinned candidate commit.",
+  "entries": {
+    "public/assets/app-captures/appearance-dashboard-dark.png": {
+      "imageSha256": "9102187caa73c0cc3180f83f0100af6ff3d37d97aa9019c2c62b1db624208985",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/appearance-dashboard-light.png": {
+      "imageSha256": "50f1c7a4ba03470cdf6992ecc2dbe87adfd164f95ecf96ea2d5cd73f10ac11ff",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/dashboard-dark.png": {
+      "imageSha256": "c7590cf7c55541e00c12a87a601f50a81d5f7451a3e45bd00d23db0b9fc2bcd3",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:59:10.657Z",
+      "framing": "viewport",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/dashboard-history-movies-dark.png": {
+      "imageSha256": "f63e9709479049ba63cb5731094915e2e0d4a2394af2287cf20e466a7e1f4f66",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/dashboard-history-movies-light.png": {
+      "imageSha256": "751d57c92a0993de4d20363ca09a6065240c94b843be45c7ca8330c58ead00b0",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/dashboard-history-tv-dark.png": {
+      "imageSha256": "b8da541363c7f54614f605f2697588010be57fdc1075705464769ed894e10e71",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/dashboard-history-tv-light.png": {
+      "imageSha256": "74f2a6fa6d4a0fcfa94a44e87daded96d4b081139e29e5dc7e2cecde96b2aa1f",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/dashboard-home-dark.png": {
+      "imageSha256": "8f4c9a84ef44643127acf25b5b820475beca4361f93928d0999d269c4ca013e2",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T03:01:57.541Z",
+      "framing": "viewport",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/dashboard-home-light.png": {
+      "imageSha256": "31d4c5fec2056f410682ba376cbc1b2e7bd45733d4138887a997cfc8562ff0ec",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T03:02:39.620Z",
+      "framing": "viewport",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/dashboard-light.png": {
+      "imageSha256": "0d39c94f212c4669a812711fbc38fe727a8574454dcd51f2908b6f2379029ecb",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T03:00:17.393Z",
+      "framing": "viewport",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/dashboard-up-next-dark.png": {
+      "imageSha256": "1a7c3165378f6f75c47ef3cca0f18bf6d4678b0101dfc719a8d05e10ccd5d49a",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/dashboard-up-next-dismissed-dark.png": {
+      "imageSha256": "3c73850e0ffda6e809783e0f2157bdab28e30a01930ac23d0fbc897d6ac608f1",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T01:07:58.684Z",
+      "framing": "viewport",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/dashboard-up-next-dismissed-light.png": {
+      "imageSha256": "5534f502fd8188215b40726ec29d1915b400deff17288600e5e747e1956b8fce",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T01:28:57.969Z",
+      "framing": "viewport",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/dashboard-up-next-light.png": {
+      "imageSha256": "24b5a64680a76ce0dd9cd949c3e04ccc04b999f217664c1c20f5780adfbc1675",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/discover-dark.png": {
+      "imageSha256": "e2845af9daa6f5edab6de4f9f70d6140d30f259054103fbc97845c4924bfd554",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:29.348Z",
+      "framing": "viewport",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/discover-light.png": {
+      "imageSha256": "234d1b819a9d11ff9bd44c592804d68aab01c1c15aaea66729f1dfed6c1d6065",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:29.385Z",
+      "framing": "viewport",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/fix-match-dark.png": {
+      "imageSha256": "1a22da52cc3b614bf75275d5abb499670f40abffcd82e9ef3f17f82a6c1b1983",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:29.428Z",
+      "framing": "viewport",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/fix-match-focus-dark.png": {
+      "imageSha256": "c2fcc3ba93bd9e6fde3f51d85a0dfc961d5ba037bf8845b445cb35d2e74f4207",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:29.510Z",
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/fix-match-focus-light.png": {
+      "imageSha256": "dcd9a2b2dc9004ee6fff1a2249cefcbfe629614b9237c97499f577f996f3cf3f",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:29.550Z",
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/fix-match-light.png": {
+      "imageSha256": "c1df47675f6bed1063b3d7eb63244b184c5e9ea2e6d3aef1165612daad014f95",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:29.470Z",
+      "framing": "viewport",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/global-search-dark.png": {
+      "imageSha256": "34a5f4867b50b6d7d3781cfb6f0b04f094eb8f074f526d5699073170e2951fe6",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T01:09:08.675Z",
+      "framing": "viewport",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/global-search-light.png": {
+      "imageSha256": "28d0ebe200d01cdbcfe31a1601067fcdfa16a02617cd47cbd5e99a2f4fc0c003",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T01:29:58.963Z",
+      "framing": "viewport",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/history-dark.png": {
+      "imageSha256": "003976bcba149b099f9349d8779fedade673103699cfaa358ad1ff78fd1c1ec2",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:59:17.858Z",
+      "framing": "viewport",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/history-days-dark.png": {
+      "imageSha256": "fc804f60bc7f84a9ca24f3cfeb1ab7e3eb3ac6a33d34a2879c0e497297350bde",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/history-days-light.png": {
+      "imageSha256": "9f332def14e09179592f7f4932db18b8a32afdf8957f03d795b4965a8ca0a0bb",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/history-light.png": {
+      "imageSha256": "4c84455b93a4e6a18bff86d528a57b4c0a0d1337b7f14aab11fe56f4b66807de",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T03:00:29.760Z",
+      "framing": "viewport",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/library-poster-menu-dark.png": {
+      "imageSha256": "d60659a1112377aa5a0ae5cd1dd28a6f04335aa7f97bd2a2ce4550175b8931ee",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/library-poster-menu-light.png": {
+      "imageSha256": "86c8dfbe0ff2083d8b0a4cc7b44397fcd21d6c1c7045626336dbbd2806612833",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/media-action-row-dark.png": {
+      "imageSha256": "b6a3c35899e0e769d8974890eb9532f75110ddc3c8e39f5f54e2842c788e6373",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/media-action-row-light.png": {
+      "imageSha256": "5e0e09f793b4b72a0f0c4f1afcdffb3edd0b96000ac22efff8a0deb09f06b641",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/media-appearance-dark.png": {
+      "imageSha256": "76337adc18e41502c3702521664219f08f0d021dd1ad06e372486255680b1606",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T01:10:08.316Z",
+      "framing": "viewport",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/media-appearance-light.png": {
+      "imageSha256": "91d6295392a9c8899daf08522f5eeecb9a5003c33dac0675cae6e35c1d82a5e4",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T01:30:57.065Z",
+      "framing": "viewport",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/media-cast-focus-dark.png": {
+      "imageSha256": "98004e3dc43c2695910c1e3f20e19777de40e370ec1032967f29ab42be7f4c2e",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/media-cast-focus-light.png": {
+      "imageSha256": "8cf53998e301cdbfdb5a3d4b52f3a29b7f9a9ea9a46ab93d88c4433abb5fabd8",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/media-collections-focus-dark.png": {
+      "imageSha256": "c6891ea78cca0ab7d861dc5152683ac1db9ba06aedd85212dadd03ebdfbc392a",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/media-collections-focus-light.png": {
+      "imageSha256": "d206e694869cc4949e8202613867c15108f8b62275d5e4c07d939e68782b0f00",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/media-collections-recommendations-focus-dark.png": {
+      "imageSha256": "6f642b48f122a8d31eca17e4fd62905648a60144112e02d121a6204f9ac3048e",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/media-collections-recommendations-focus-light.png": {
+      "imageSha256": "0f51c633db78ce22834a54698dd6380a3306e957aad0cdddcafb1ee8f5008326",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/media-detail-overview-dark.png": {
+      "imageSha256": "77cb0d1f597fad54d8370ac854ad97a68521605c9d833112944f1971e2aa4076",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/media-detail-overview-light.png": {
+      "imageSha256": "1aa599a67d78d3c8e8e57cb0bf4655813e09f1ea8e2adb80d766cfdf776eb3ea",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/media-edit-images-focus-dark.png": {
+      "imageSha256": "a7a8c961fa29a103d02b02a1a2318b576dc57dbf8b9b6307265c10166071c4bd",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/media-edit-images-focus-light.png": {
+      "imageSha256": "19b02ca49c66c22575af8d18fdf881ebc8fcb2560ca2a8178b802b68ec07a787",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/media-header-dark.png": {
+      "imageSha256": "77cb0d1f597fad54d8370ac854ad97a68521605c9d833112944f1971e2aa4076",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/media-header-light.png": {
+      "imageSha256": "1aa599a67d78d3c8e8e57cb0bf4655813e09f1ea8e2adb80d766cfdf776eb3ea",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/media-images-focus-dark.png": {
+      "imageSha256": "ea916e7f082d15c61f676068e04045d76942a3ff6ed3851eb83bf5ba7b208990",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/media-images-focus-light.png": {
+      "imageSha256": "0e79b67d8872acf2afc54a06e852ce074a8953c0842493ffe772a903ad8f7156",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/media-info-focus-dark.png": {
+      "imageSha256": "a5d39d45ff345690b6d02e33f01aa2c1f8f74bd5600d1bd5e01405745217f3f3",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/media-info-focus-light.png": {
+      "imageSha256": "b6f1397fca972799774b19617cbb7c93afb050089012e59534cd8d66d9504330",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/media-rating-focus-dark.png": {
+      "imageSha256": "a6556bf1f4fd83b90d84a93feb188de7fb6fcfc9622b57bff80944ca21a1603b",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:29.606Z",
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/media-rating-focus-light.png": {
+      "imageSha256": "ab870551de4e6ebd7a6d9a6d2b5cf73ccbe9c9cc0fe819198d54be50cc6d08de",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:29.642Z",
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/media-recommendations-focus-dark.png": {
+      "imageSha256": "f1cb6a2719b92c53be942970b87c628dee6807ce0701b92f3f40b8a27cb3e8e6",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/media-recommendations-focus-light.png": {
+      "imageSha256": "f8baf08998f4d8be8090ae583a8d65df3aa4d85669db843884af96aecb1be912",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/media-sections-dark.png": {
+      "imageSha256": "e6f01d972e937202a517db0f06d9a6d9cc31d7cc3db2be1fa7148f231c66131f",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/media-sections-light.png": {
+      "imageSha256": "973969d42b40ce78fb487af5dce5db6e263389bffea3f20f259c3921d2f6c5aa",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/media-tools-focus-dark.png": {
+      "imageSha256": "6e8c372b91ac273cd00c0941ea3c6147b7cb91e7b6b72e2d7ea9b117f5ee8d4e",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/media-tools-focus-light.png": {
+      "imageSha256": "a8b285a272dc85509da2f3033b37de8effb7e14071548024c2c4973d9923ce9d",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/media-trailers-focus-dark.png": {
+      "imageSha256": "4f6f2fa1096dadf473dd556fcbfb040cf5c7017dd906bba3b1d0f26babbc04cc",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/media-trailers-focus-light.png": {
+      "imageSha256": "be61cf094302447e0df2d9506d11abb9fbf0ec12215f848202b1a46d8ef1ae65",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/media-watch-status-dark.png": {
+      "imageSha256": "b462e0eed6b07e48aa2dbe59936f2282a6db61a56fa9a3eee53669c66540944e",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/media-watch-status-light.png": {
+      "imageSha256": "a64bc67d9482043f8af54c669eb47a2d9d57f05a7f231f66fff3cbb6a33578b9",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/movie-detail-page-dark.png": {
+      "imageSha256": "9f39229b6448ceecb49812862497e39fedfc255771041276674df3d4c7886428",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T01:13:02.741Z",
+      "framing": "scroll-compose",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/movie-detail-page-light.png": {
+      "imageSha256": "7f3a0a420b8a11327aa7230457e51da73262fc7560bf0d05682e862e62ec36a4",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T01:33:47.209Z",
+      "framing": "scroll-compose",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/movies-dark.png": {
+      "imageSha256": "265c5099c370ed8b651e8df197c9b45a3e58eec0009ccbc39e25b592aa513e4b",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T01:13:08.853Z",
+      "framing": "viewport",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/movies-light.png": {
+      "imageSha256": "c91ac2ca637bf50bd2a5dcac8935cd769de5648e47f205ad98139e87417faad0",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T01:33:53.293Z",
+      "framing": "viewport",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/now-playing-dark.png": {
+      "imageSha256": "09242b697419110cd4f02cda53cacaea924c2673f9f6ec220b684952081f5ff9",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:21:13.809Z",
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/now-playing-light.png": {
+      "imageSha256": "5550edf920e4b37802d68f322f0003fc0c1ca01b5cb735443358b1ad56ed01e2",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:21:13.823Z",
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/now-playing-options-dark.png": {
+      "imageSha256": "e28ddbcd08fc64d2ad625657c29498137ea38d5ee1230ad1ab779a47e29e1494",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/now-playing-options-light.png": {
+      "imageSha256": "78d10f651c58ab88fa0fe8167103c789b2a890f2e619387f4e5aaf7e5b0e51ff",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/playlists-cards-dark.png": {
+      "imageSha256": "64deeb6c0af1dd1ab60a9148ab0de4bb1ce92644257ad18992bdd3fe8b170e88",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/playlists-cards-light.png": {
+      "imageSha256": "c5634fa52aa2e575f2b40a3cc4e4ff65609956d493e60c7624da2aade53bbd68",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/playlists-dark.png": {
+      "imageSha256": "48d8e3da744698b25d7da33aaf753bf0cd3be30dc15c440318fb0bf50e7c17e5",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/playlists-light.png": {
+      "imageSha256": "c1cee8942f4a926bc774293d881b23da6545d87509d627ebdf309c9015487a0b",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/ratings-cards-dark.png": {
+      "imageSha256": "89c98fbd1ab777b4555c3cf74691e4399647691b7650396c03ea73c977f864c0",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:29.719Z",
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/ratings-cards-light.png": {
+      "imageSha256": "8b359eb0bf5724f3bd02db5db391a7dee2fac3533a626c56d2aed14d03e0c6fe",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:29.759Z",
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/ratings-dark.png": {
+      "imageSha256": "e4f8135279161314b421ecb47bd73bb3560d705600eab0a14477434f0a04d160",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T01:13:56.581Z",
+      "framing": "viewport",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/ratings-episode-focus-dark.png": {
+      "imageSha256": "1a47ad4118f5c208d81f563c9ce553793113738d6eaba796fa0e1ead35bd4d5c",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:29.802Z",
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/ratings-episode-focus-light.png": {
+      "imageSha256": "09596afdd0e3bded0ef2a006cb5dd00a103aeb69c25bb178b49f0d09acd97a46",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:29.837Z",
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/ratings-light.png": {
+      "imageSha256": "d3012a8676392a1d8bfe0042a25e6202948282228d43245e91d3449e8f0231b4",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T01:34:41.124Z",
+      "framing": "viewport",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-about-dark.png": {
+      "imageSha256": "08eb20a6e35ca232d4f2b86ab8cfdda98273e31a71457c480e982c5b49647a91",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:30.107Z",
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-about-light.png": {
+      "imageSha256": "ca350fc638129cf93ba6500527a0993f79065cf8d742f458b67b377fc60303ab",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:30.147Z",
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-backup-local-dark.png": {
+      "imageSha256": "5a4db187d44d085d2c744e37d22d92044006b939e0780afb1105f7fecbd317ab",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "crop",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-backup-local-light.png": {
+      "imageSha256": "373e95d1e7d843bfc7f1b5af7c58f6441086db70a13c28a0a66716b64deb5b2b",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "crop",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-backup-remote-dark.png": {
+      "imageSha256": "8997e35a829ff2cea22d68604d06074858e39edf0342348ddf7c60b0a3a0fb03",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "crop",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-backup-remote-light.png": {
+      "imageSha256": "c167e2ee4de429c4d44e7b14daaec6fd734030b191ae8a0abfcac7ac18ca300e",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "crop",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-connections-seerr-dark.png": {
+      "imageSha256": "a3e6a60225aff6315d1d2c33ea8d5d0955e7070609d7f2aaaca0aef77942bbaf",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "crop",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-connections-seerr-light.png": {
+      "imageSha256": "c47ed29676b9b760248c3d56e160f0929db32549757ca54b7ff23cfc0c67d6a5",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "crop",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-connections-tautulli-dark.png": {
+      "imageSha256": "cba8a58fcf970f32c587236aae00331bdf02566e1875e36d5522492cd70b7a9a",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "crop",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-connections-tautulli-light.png": {
+      "imageSha256": "9724a5bd18e3577293e45bdfea046aa6bfd94dbb45123c650da45b3bbdcef513",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "crop",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-connections-trakt-dark.png": {
+      "imageSha256": "36ba1366739ce9e8c9200648fe9c53d216ed50c7b816066defad4ecd7e2720fc",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "crop",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-connections-trakt-light.png": {
+      "imageSha256": "5c29481016173843c0239d4fef205295c9fa430541b3d6343be63d47e96b76ea",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "crop",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-general-account-dark.png": {
+      "imageSha256": "7c3dd36498d29cdbf822dc0e06c466219ddeeedaa34acdc64e3261a27100a02d",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:30.185Z",
+      "framing": "crop",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-general-account-light.png": {
+      "imageSha256": "d5ee157c1a98db80d9f654b4276f16516c29c7b542cc0261617928a919926cfd",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:30.219Z",
+      "framing": "crop",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-general-integrity-dark.png": {
+      "imageSha256": "6e91bdedd9c6443e0c38fa4e5139c5086ae62b0bcd207dcee8a710813a73c053",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:30.252Z",
+      "framing": "crop",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-general-integrity-light.png": {
+      "imageSha256": "cc1bd9608028383102eb9035645998b6306d64a5dea6978769bab71285e472eb",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:30.286Z",
+      "framing": "crop",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-general-privacy-dark.png": {
+      "imageSha256": "2f33f028471fa04d421dedcfdd69b6d3aa1887cfba7bc5c59343b55869b55b2e",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "crop",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-general-privacy-light.png": {
+      "imageSha256": "002b8b1d91352cd1c0a42bb290082ab35825bf6df1ee95f92f61f8ee85d2cf74",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "crop",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-general-storage-cache-dark.png": {
+      "imageSha256": "cccf5dc9edc140eb1dab7cc4c420104cac8565b40f9b373a7c6a1ec99176a476",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "crop",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-general-storage-cache-light.png": {
+      "imageSha256": "bd79a278c1688fcfb152f891a17c0e2b2fa8d973e259beda3305311d07663d7f",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "crop",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-index-focused-dark.png": {
+      "imageSha256": "2d6669930768f3936770d9c7794630f1f44352814f86a6797989ef871e15f809",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:30.318Z",
+      "framing": "crop",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-index-focused-light.png": {
+      "imageSha256": "069ca9eaf84edb346decd181e12ead1c4171e6d18600261f377e0a6438951678",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:30.350Z",
+      "framing": "crop",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-logs-controls-dark.png": {
+      "imageSha256": "d4c00be80172264b5d4f4f02cb5d045ab3fb4c2e85507334de3f655f31c78594",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-logs-controls-light.png": {
+      "imageSha256": "4c5e165018342de219a49a9a47bb8e2e3957a6e184e7aab52d714e52588ac889",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-media-servers-emby-dark.png": {
+      "imageSha256": "9b09a66c158050c9b376af820a504bed7b5b77f3404aa9c9472dec3719080904",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-media-servers-emby-light.png": {
+      "imageSha256": "2be87d00c86583ddbf479d6e143a9d5d2cf3cb7dd9fd91fd04fc0dba9a29a4fa",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-media-servers-focused-dark.png": {
+      "imageSha256": "d5ad87b03045097076f40da6787daf3e6b6f859261d94c37a61f653737096511",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:30.386Z",
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-media-servers-focused-light.png": {
+      "imageSha256": "e2965d7a88085601a7c94d7adf1b0e492d4a3e7ccff49d42d20ab83353a19690",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:30.419Z",
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-media-servers-jellyfin-dark.png": {
+      "imageSha256": "b07f14bd51ea05428a71324bc1c35efe224f8ef74acb3586e8c3e341d8f6459e",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-media-servers-jellyfin-light.png": {
+      "imageSha256": "d6b77b22ca938ce12b78c784873df2d86164ed5f7f74249a776fe1c930084ce8",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-media-servers-plex-dark.png": {
+      "imageSha256": "d33cb224ee27582b58e0825ba7cf3cc974511df8555d666b7c68df2cb9e6207e",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-media-servers-plex-light.png": {
+      "imageSha256": "8635d00b02cded8358fbfcf60c4228cded2b26cc408027256b09b480a17ef3ba",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-metadata-providers-dark.png": {
+      "imageSha256": "bd9f7b8cae501169ea0d8784c9679be1e2fa8bc5264d8534cc898a7042fe1424",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "crop",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-metadata-providers-light.png": {
+      "imageSha256": "405d0c5c5435c5c834dd9e0c5e7c56979bb0c7ab5f5c1ff1519d51ede1d131c2",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "crop",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-metadata-refresh-dark.png": {
+      "imageSha256": "fe06a560290a63fc4a208e3e1929087b72a1429dc782676e3f4975aa0aee5763",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "crop",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-metadata-refresh-light.png": {
+      "imageSha256": "37c604f8ed3b79e7759b9d3dd29d74b48fe811380ea8d165d0edc5637d75f6ce",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "crop",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-metadata-refresh-tmdb-dark.png": {
+      "imageSha256": "2680d1a3a2f632de72a86d06d4eebf6648b08a7ebf3584dfe9656dc0797889ed",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "crop",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-metadata-refresh-tmdb-light.png": {
+      "imageSha256": "e31c7c60a2fd5119b9709db91672b31a10c49049fb5fc793be7b2c25470eb5d4",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "crop",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-metadata-refresh-tvdb-dark.png": {
+      "imageSha256": "f7d2cd3a34d9db737069bde2bcdf899cfdb384d92559b1181f4dbc50a089db1d",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "crop",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-metadata-refresh-tvdb-light.png": {
+      "imageSha256": "33b32e33d6738770b5b5c8ef6546abc1432a2424e33f9633e265aab8e23dac40",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "crop",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-restore-focused-dark.png": {
+      "imageSha256": "ee0fff6d30274b91e843ee829f50f05a91898f08449a03503f0a05def317afa6",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-restore-focused-light.png": {
+      "imageSha256": "c57d9ff41d93336760b18c94795bcf6aa8b16f22a7112ce7e9b4405815d096c5",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-restore-merge-replace-dark.png": {
+      "imageSha256": "a3c2cdae8bebedc169d25cbc48d9e59124141007e67dc46ec8f8e34cc7b85f5f",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:30.451Z",
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-restore-merge-replace-light.png": {
+      "imageSha256": "30c06c1a90cc95ab68caf4643269a0710887517a1ab7d5cadc3ee947d293a936",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:30.483Z",
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-restore-watch-history-dark.png": {
+      "imageSha256": "8dbd29639acea9e92ffa6242ad060d9535dc326fd76eb75cb2c1c452294e999c",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:30.516Z",
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-restore-watch-history-light.png": {
+      "imageSha256": "9125bcc9c466f0b025cfec9809eba7beb693238c92519062979d341c8f8ffb5e",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:30.548Z",
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-sync-overview-focused-dark.png": {
+      "imageSha256": "6bbc079ea2989729f0be8d6e3cf65cf3ac4efdffaf4d388dcec8ca5f667523fd",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:30.580Z",
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-sync-overview-focused-light.png": {
+      "imageSha256": "a2a22d4d0e721725f53df5cc6f7c0e6a1be08cd9d77c69db6a2880fab6fbe8ae",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:30.614Z",
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-sync-tools-dark.png": {
+      "imageSha256": "4b5c7e59422bd33f21b0729fbc1113cc81b29f089c652cd7efeece0ad82ebc66",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:30.648Z",
+      "framing": "crop",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-sync-tools-light.png": {
+      "imageSha256": "a24b9a8148ecbc77135d99dc6ffe91c914cf0e96cf9718d65365c5bb350d02ae",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:30.683Z",
+      "framing": "crop",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-sync-tuning-dark.png": {
+      "imageSha256": "bb4ec9a12ce5d6eeb8163ad6f3fce7bf74a7d8cbda2c8a996b4957c5594fc652",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:30.718Z",
+      "framing": "crop",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-sync-tuning-light.png": {
+      "imageSha256": "c4384531359bcd9d96e67061e0257ca985df3a35116b301d3e9e2812e5233af3",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:30.751Z",
+      "framing": "crop",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-tools-dark.png": {
+      "imageSha256": "197a46b8509b6cebb113127c7badba9878c90be2ca53e92e291a842c0cd4dee8",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:30.784Z",
+      "framing": "full-page",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-tools-database-repairs-dark.png": {
+      "imageSha256": "15d998b1d4c3cc9bc7429316770a970504d8eedf2603238fef1c5ed452d625b3",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:30.853Z",
+      "framing": "crop",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-tools-database-repairs-light.png": {
+      "imageSha256": "2a88b33686f3dea80ddd1bc0bbc4208cac2ddee692a52e6a5650f9fc85496584",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:30.885Z",
+      "framing": "crop",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-tools-guided-setup-dark.png": {
+      "imageSha256": "31699fdce0e402ccd5cdacd81a3bee94ba12418a31ffe6a80bc9ad1bd9c86d7f",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:30.942Z",
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-tools-guided-setup-light.png": {
+      "imageSha256": "0560e8fcdefd981dd2f422039de3de68dde9997a3b232670b403ee3481769598",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:30.974Z",
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-tools-library-rebuilds-dark.png": {
+      "imageSha256": "fcbe6e3f560944d4bc604aac2eeee1fcb888f818e6fac1ad534f48149d171850",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:31.079Z",
+      "framing": "crop",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-tools-library-rebuilds-light.png": {
+      "imageSha256": "2e0d643ef08cc44d7519f72392747818f078e360cfadaf5c03c21cc804c03800",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:31.110Z",
+      "framing": "crop",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-tools-light.png": {
+      "imageSha256": "88d483e7f911f30cc2cf2b980ab2ccc399f006865804376c05ec8d832d7ac7cf",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:30.817Z",
+      "framing": "full-page",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-tools-wipe-data-dark.png": {
+      "imageSha256": "fb6f91e563649aac1e8a1fe41d61619c0f17d79804a49e5eaac4c7e6bf978184",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:31.014Z",
+      "framing": "crop",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-tools-wipe-data-light.png": {
+      "imageSha256": "6af51c3de12cf1b61d78fb2decf0b50b92e921354c1c24bf13a923eeb11e6492",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:31.045Z",
+      "framing": "crop",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-users-add-from-server-dark.png": {
+      "imageSha256": "6e420f8664575cc2984ced223e7e11ea10626c8248d83ef9bd61f6ae120aafb2",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-users-add-from-server-light.png": {
+      "imageSha256": "dadd0b4002ab33733d31e4843abcc7a7035ff5d8fa1a6b9644062d81e64f69dd",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-users-card-links-dark.png": {
+      "imageSha256": "e05fe255ce8904cae86ba68e488e68c68d8590fd6e82d151839b0abe01ab9371",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-users-card-links-light.png": {
+      "imageSha256": "f9e23883226998ba17184b0eea13316695279b23a367494bd379e36c97a39089",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/stats-dark.png": {
+      "imageSha256": "557a55ddc1f88054bc00c0d0afc7e85724e87342a519876ff1e9a4a3ccb2e9f5",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:29.876Z",
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/stats-light.png": {
+      "imageSha256": "c278151cf38d7bafe73db504a876204790f7f3ca28541f5b36ab0e4cf5aeb3a3",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:29.912Z",
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/sync-activity-focused-dark.png": {
+      "imageSha256": "1f4f5dbe43d6a9e2ce36944595aef538552b87dbf7e81045e23539e04427009a",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:30.034Z",
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/sync-activity-focused-light.png": {
+      "imageSha256": "108abe1fe821a2dbbfdd68e926e6738b328d431b097cc2300c652d6abc7d19f8",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:30.071Z",
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/sync-activity-issues-focused-dark.png": {
+      "imageSha256": "008ed9ffa551399a46753f133cce154beafc089457bc3c8fe87a5e08ad20020e",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/sync-activity-issues-focused-light.png": {
+      "imageSha256": "e87303da7873d1567423a1b2d2cbf5deb8d360e564a5d32100450ab2aecf8f77",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/tv-cast-focus-dark.png": {
+      "imageSha256": "263d2276149b2e55cc4fe1e93d09cbbf7e0ffc0c4c563aa24c1c631cfe44afa7",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/tv-cast-focus-light.png": {
+      "imageSha256": "9553c668af980e66530bdd0d6dd6282ea36ecf582c62bf97ef2285e4edfeb309",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/tv-detail-page-dark.png": {
+      "imageSha256": "cd43c7e2d7eafcd519966d913944a3281688f280c224c061679931e4a1c0c18c",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T01:24:25.036Z",
+      "framing": "scroll-compose",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/tv-detail-page-light.png": {
+      "imageSha256": "d519c5cae17c8974617463b7c49ec5488b01339848134fc2d7c971ad199ff0fd",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T01:45:13.350Z",
+      "framing": "scroll-compose",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/tv-episode-order-dialog-dark.png": {
+      "imageSha256": "d5251c0c9007b663c473e47b329c85e5277de3ad49649272fbac51208762485a",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/tv-episode-order-dialog-light.png": {
+      "imageSha256": "e2b5cb125cf34a3a5bb1a4dd5ab6873e3fe9234c6098ede6302c54cf60b13345",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/tv-images-focus-dark.png": {
+      "imageSha256": "f5d97f822d21851e0454a6058c6c09ecc4a3681efa862064fa07ca83af9741b1",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/tv-images-focus-light.png": {
+      "imageSha256": "8bfc0934c82ee800e8bef6f1ff7574636175a1dacad631580f4613bd900f8613",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/tv-media-info-focus-dark.png": {
+      "imageSha256": "083311ddfaa2a7b3881224750da9a568b7cd467631ec20b7c74fc5ca94773104",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/tv-media-info-focus-light.png": {
+      "imageSha256": "f551659d89025e8dbaf3a27f248acf72f512905dfe48cc950a4e84efb56425ae",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/tv-related-focus-dark.png": {
+      "imageSha256": "e33472c5c49a3c62b598b33db42fd875bde7378554abf40b6ed80ee597fef7dc",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/tv-related-focus-light.png": {
+      "imageSha256": "e825ef7558574d9726d1e0928f31c9631ff79b2101ffb89b08a462edf2f3f443",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/tv-seasons-episodes-focus-dark.png": {
+      "imageSha256": "19099567d970741456d961e9c731c5c7de1af16c667998bddb87a5a250c57ea2",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/tv-seasons-episodes-focus-light.png": {
+      "imageSha256": "0e5d1c729ad8dbb1cd99b36d8a1522f7fbadf700c2b094f484dc54bb902a0468",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/tv-spoilers-off-dark.png": {
+      "imageSha256": "493cb63182c170f0091de2011536f66aa63a6bb46bed5a90a6660c49cb43ea68",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/tv-spoilers-off-light.png": {
+      "imageSha256": "31b9bd771198b8cb64ada89b2fa58752ef67521419e27ae2cb263405d232db07",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/tv-spoilers-on-dark.png": {
+      "imageSha256": "d21ef4c039fded039e1fcee89d57fc43bb902c41954b3a9cebc28a1f63d73d1f",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/tv-spoilers-on-light.png": {
+      "imageSha256": "d3e9bc71ef9844ca70e01f1caaa2334d8ee110bf439f04fef6380f1019c90165",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/tv-trailers-focus-dark.png": {
+      "imageSha256": "c120aa83caff963d25722d1789337e85d022c46aecba11a46c18caace3c8954f",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/tv-trailers-focus-light.png": {
+      "imageSha256": "c1d11a4ef0e89d6b0c2bba1198425425a9d697b3efe34dd59d2a5dd36fb26be3",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/tvshows-dark.png": {
+      "imageSha256": "c7384eece15bf2ccd7b0177fd40be8944116078f443d5847a15fc776012b8454",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T01:26:34.298Z",
+      "framing": "viewport",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/tvshows-light.png": {
+      "imageSha256": "0b3b9affeea2c8bdf144bef48c1adb0f79ff5c795bd246f96482233bd53c17ae",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T01:47:25.573Z",
+      "framing": "viewport",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/upcoming-dark.png": {
+      "imageSha256": "34d08e617e4692e98fb5bbe0769be0fc314002301e8ab01b3bef4c476dcf4556",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:29.949Z",
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/upcoming-light.png": {
+      "imageSha256": "b9011d4cd94e35f5225e499e243759ccdf75eb889c0ef12cedc587b4f7a1bea7",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:01:29.998Z",
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/watchlist-card-dark.png": {
+      "imageSha256": "ae8092632e3bb91277614381c71de3d391965ca83218a95f32411a40318aa9c1",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/watchlist-card-light.png": {
+      "imageSha256": "b59e8ce06414945dbb099c7dae39526ed76a2496f723fd9b82cd402567e8b1d1",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/watchlist-dark.png": {
+      "imageSha256": "6fe6e4760bffd50bcb168b1cc300e84cdd1b6e1c226b4261f6bef2b7e61ba40d",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T01:26:46.945Z",
+      "framing": "viewport",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/watchlist-light.png": {
+      "imageSha256": "dd2b67bc29a731d895194d2de4849aac9fb086c64e1930293a0f76c29179d976",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T01:47:37.975Z",
+      "framing": "viewport",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/show-rewatch-dark.png": {
+      "imageSha256": "33de3c0166221af40f5f6a08b6f16348fa9bba9f04994ef55baa79b0a57a0ce9",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:10:46.620Z",
+      "framing": "element",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/show-rewatch-light.png": {
+      "imageSha256": "05f9b6a7afe09a49330203af3aadfcd60018b8a9e349d9b1b8946fe405612e29",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:10:46.630Z",
+      "framing": "element",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/dropped-titles-dark.png": {
+      "imageSha256": "ed31ef9c1bd1106fa519ecc2e79908163a3458e99f3f31de7746efd996fec7d0",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:10:46.638Z",
+      "framing": "viewport",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/dropped-titles-light.png": {
+      "imageSha256": "b6c11b6cd5ba5fe30980d2bf25fe2752a47befc4dfd06da417b372f240519446",
+      "sourceHash": null,
+      "appVersion": "2.8.0",
+      "gitSha": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
+      "capturedAt": "2026-12-27T02:10:46.646Z",
+      "framing": "viewport",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-index-dark.png": {
+      "imageSha256": "c1ab564203377b3ee3134df30b829ea5d6338b1453744410c8457549fa5fac35",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "full-page",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-index-light.png": {
+      "imageSha256": "a648934294bad77004fc6b51b547871dcbb571398a550dc900fbfa3a8e88351b",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "full-page",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-media-servers-dark.png": {
+      "imageSha256": "7827888ebf55587c3f47c9a8062e470b78db952029fae93a3cd4224a28281898",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "full-page",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-media-servers-light.png": {
+      "imageSha256": "9490c66f145cebe94c1c0720660098e9b38838e2c10f24909fc341f64f5cf2ca",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "full-page",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-connections-dark.png": {
+      "imageSha256": "a1f98ce737552cc10c39421ed4e00d7c2ea88be1ac0a3178021da5c64ef38e47",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "full-page",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-connections-light.png": {
+      "imageSha256": "2bbea2323fed86e8fe00e749ed54e2418311e0fea887a369a608605a743723c1",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "full-page",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-metadata-dark.png": {
+      "imageSha256": "14e56dc82332500b997a2e5b56a55e1087912f585de2093f74dbdc093e0c5f40",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "full-page",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-metadata-light.png": {
+      "imageSha256": "e179d46639af82bd8ff49ff1129ceb37cc822f2e6076cdf75adb6c67b3f029b6",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "full-page",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-backup-dark.png": {
+      "imageSha256": "c75da3c2bf478ce757965a14e633bde748850dd60c991813bff7a9ffc02f31a1",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "full-page",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-backup-light.png": {
+      "imageSha256": "6e7a19fa8766e5344b528d7d1c8c570d97cfc2466049686ea9552ce1e354c898",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "full-page",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-restore-dark.png": {
+      "imageSha256": "61fb3767c912f3a1edb461c7ffca7881703afab8775bf4560b799b15fd1c9036",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "full-page",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-restore-light.png": {
+      "imageSha256": "f7debba072e6d09814e5d5525048eeaab5a854cfc6b054edbf97ab8834db23a9",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "full-page",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-general-dark.png": {
+      "imageSha256": "aee8461327717664bf32c6e0777f3bf612e73a8b084346004593af43258848b4",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "full-page",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-general-light.png": {
+      "imageSha256": "3773db75dec157fbed6381d24b4fed6995b6c44d1ea0978b7bad3fd4fa3ddb75",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "full-page",
+      "variant": "light",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-sync-dark.png": {
+      "imageSha256": "f2b79d7b6bc5c352645ed907d9f51a6c28c9dfcb4548ed2e831d1b784f6f30f0",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "full-page",
+      "variant": "dark",
+      "status": "unknown"
+    },
+    "public/assets/app-captures/settings-sync-light.png": {
+      "imageSha256": "58c0b956a8a6a77533888e5461069a2377df90f776465ce6173da82af4dd00c3",
+      "sourceHash": null,
+      "appVersion": "unknown",
+      "gitSha": null,
+      "capturedAt": null,
+      "framing": "full-page",
+      "variant": "light",
+      "status": "unknown"
+    }
+  }
+}

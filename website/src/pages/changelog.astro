@@ -1,240 +1,233 @@
 ---
 import SiteLayout from "../layouts/SiteLayout.astro";
-import release from "../generated/release.json";
 import ChangelogText from "../components/ChangelogText.astro";
+import release from "../generated/release.json";
 
-type ChangelogGroup = { title: string; bullets: string[] };
+type ChangelogGroup = { title?: string; bullets: string[] };
 type ChangelogSection = { title: string; groups: ChangelogGroup[] };
+type FeatureItem = { title: string; summary: string };
 type ChangelogEntry = {
   version: string;
   date: string;
-  title: string;
-  summary: string;
-  bullets: string[];
-  websiteUrl?: string;
+  title?: string;
+  summary?: string;
+  bullets?: string[];
   sections?: ChangelogSection[];
-  releaseSummary?: { features: { title: string; summary: string }[]; alsoNew: string[]; worthKnowing?: string };
-  highlights?: { title: string; summary: string }[];
-};
-type ReleaseData = {
-  entries: ChangelogEntry[];
-  alpha?: { entries?: ChangelogEntry[] } | null;
+  highlights?: FeatureItem[];
+  releaseSummary?: { features: FeatureItem[]; alsoNew: string[]; worthKnowing?: string };
 };
 
-const releaseData = release as unknown as ReleaseData;
-const alphaEntries = releaseData.alpha?.entries ?? [];
-const sectionsOf = (entry: ChangelogEntry) => entry.sections ?? [];
+const data = release as { entries: ChangelogEntry[]; alpha?: { entries?: ChangelogEntry[] } | null };
+const stable = data.entries || [];
+const alpha = data.alpha?.entries || [];
 ---
 
-<SiteLayout title="Changelog" description="Release history and current changes in Plekt.">
-  <div class="changelog-shell">
-    <header class="changelog-header">
-      <h1>Changelog</h1>
-      <div class="changelog-switcher" role="group" aria-label="Changelog channel">
-        <button class="changelog-channel-button" type="button" data-changelog-channel="stable" aria-pressed="true">Stable releases</button>
-        <button class="changelog-channel-button" type="button" data-changelog-channel="alpha" aria-pressed="false">Alpha builds</button>
-      </div>
-    </header>
-    <section class="changelog-panel" data-changelog-panel="stable" aria-label="Stable releases">
-      <div class="changelog-list">
-        {releaseData.entries.map((entry) => (
-          <article class="changelog-entry">
-            <div class="changelog-entry-meta"><strong>v{entry.version}</strong><span>{entry.date}</span></div>
-            <div class="changelog-entry-content">
-              <h2>{entry.title}</h2>
-              <p><ChangelogText text={entry.summary} /></p>
-              {entry.releaseSummary && (
-                <div class="changelog-sections">
-                  {entry.releaseSummary.features.map(({ title, summary }) => (
-                    <section class="changelog-section">
-                      <h3>{title}</h3>
-                      <p><ChangelogText text={summary} /></p>
-                    </section>
-                  ))}
-                  {entry.releaseSummary.alsoNew.length > 0 && (
-                    <section class="changelog-section">
-                      <h3>Also new</h3>
-                      <ul>{entry.releaseSummary.alsoNew.map((item) => <li><ChangelogText text={item} /></li>)}</ul>
-                    </section>
-                  )}
-                  {entry.releaseSummary.worthKnowing && (
-                    <section class="changelog-section">
-                      <h3>Worth knowing</h3>
-                      <p><ChangelogText text={entry.releaseSummary.worthKnowing} /></p>
-                    </section>
-                  )}
-                  <h3 class="changelog-full-heading">Full changelog</h3>
-                </div>
-              )}
-              {!entry.releaseSummary && entry.websiteUrl && <p class="changelog-entry-website"><a href={entry.websiteUrl} target="_blank" rel="noopener noreferrer">Visit the Plekt website</a></p>}
-              {sectionsOf(entry).length > 0 ? (
-                <div class="changelog-sections">
-                  {entry.highlights && entry.highlights.length > 0 && (
-                    <section class="changelog-section changelog-highlights">
-                      <h3>New Features</h3>
-                      <div class="changelog-subgroups">
-                        {entry.highlights.map((item) => (
-                          <div class="changelog-subgroup">
-                            <h4>{item.title}</h4>
-                            <p><ChangelogText text={item.summary} /></p>
-                          </div>
-                        ))}
-                      </div>
-                      <h3 class="changelog-full-heading">Full changelog</h3>
-                    </section>
-                  )}
-                  {sectionsOf(entry).map((section) => (
-                    <section class="changelog-section">
-                      {entry.releaseSummary ? <h4>{section.title}</h4> : <h3>{section.title}</h3>}
-                      <div class="changelog-subgroups">
-                        {section.groups.map((group) => (
-                          <div class="changelog-subgroup">
-                            {group.title && (entry.releaseSummary ? <h5>{group.title}</h5> : <h4>{group.title}</h4>)}
-                            <ul>{group.bullets.map((bullet) => <li><ChangelogText text={bullet} /></li>)}</ul>
-                          </div>
-                        ))}
-                      </div>
-                    </section>
-                  ))}
-                </div>
-              ) : entry.bullets?.length > 0 ? <ul>{entry.bullets.map((bullet) => <li><ChangelogText text={bullet} /></li>)}</ul> : null}
-            </div>
-          </article>
-        ))}
+<SiteLayout title="Changelog | Plekt" description="Release history and recent improvements across Plekt.">
+  <main>
+    <section class="features-hero cl-hero">
+      <div class="wrap">
+        <div class="install-top" style="margin-bottom:0;">
+          <div>
+            <h1>Changelog</h1>
+            <p class="hero-lead" style="margin-bottom:0;">
+              Release history and recent improvements across Plekt.
+              <a href="https://github.com/Lasikiewicz/plekt/blob/main/CHANGELOG.md" target="_blank" rel="noreferrer" style="color:var(--teal);font-weight:500;margin-left:6px;white-space:nowrap;">Full CHANGELOG.md ↗</a>
+            </p>
+          </div>
+          <div class="shot-controls" id="channelTabs" style="margin:0;">
+            <button class="seg-btn active" data-channel="stable" type="button" aria-pressed="true">Stable releases</button>
+            <button class="seg-btn" data-channel="alpha" type="button" aria-pressed="false">Alpha builds</button>
+          </div>
+        </div>
       </div>
     </section>
-    <section class="changelog-panel" data-changelog-panel="alpha" aria-label="Alpha builds" hidden>
-      <div class="changelog-list">
-        {alphaEntries.length ? alphaEntries.map((entry) => (
-          <article class="changelog-entry">
-            <div class="changelog-entry-meta"><strong>v{entry.version}</strong><span>{entry.date}</span></div>
-            <div class="changelog-entry-content">
-              <h2>{entry.title}</h2>
-              <p>{entry.summary}</p>
-              {entry.bullets?.length > 0 && <ul>{entry.bullets.map((bullet) => <li>{bullet}</li>)}</ul>}
-            </div>
-          </article>
-        )) : <p class="changelog-empty" data-alpha-placeholder>No alpha build changelog is available yet.</p>}
+
+    <section class="grid-section" style="padding-top:40px;">
+      <div class="wrap">
+        <div data-panel="stable" data-changelog-panel="stable">
+          {stable.map((entry) => {
+            const highlights = entry.releaseSummary?.features || entry.highlights || [];
+            const alsoNew = entry.releaseSummary?.alsoNew || [];
+            const worthKnowing = entry.releaseSummary?.worthKnowing;
+            const sections = entry.sections || [];
+            const allBullets = entry.bullets || [];
+            const fallback = !highlights.length && !alsoNew.length && !sections.length ? allBullets : [];
+            return (
+              <article class="cl-entry changelog-entry" id={`v${entry.version}`}>
+                <h2 class="changelog-entry-meta">
+                  <strong>v{entry.version}</strong>
+                  <a class="cl-date" href={`#v${entry.version}`} style="text-decoration:none;">{entry.date}</a>
+                </h2>
+                <div class="cl-body changelog-entry-content">
+                  {entry.title && entry.title !== `v${entry.version}` && <h3 class="cl-title">{entry.title}</h3>}
+                  {entry.summary && <p class="cl-summary"><ChangelogText text={entry.summary} /></p>}
+                  {highlights.length > 0 && (
+                    <div class="cl-highlights">
+                      {highlights.map((h) => (
+                        <div class="cl-hi">
+                          <strong>{h.title}</strong>
+                          <span><ChangelogText text={h.summary} /></span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {alsoNew.length > 0 && (
+                    <ul class="cl-bullets">{alsoNew.map((b) => <li><ChangelogText text={b} /></li>)}</ul>
+                  )}
+                  {worthKnowing && (
+                    <p class="cl-summary" style="margin-top:10px;"><strong>Worth knowing:</strong> <ChangelogText text={worthKnowing} /></p>
+                  )}
+                  {fallback.length > 0 && (
+                    <ul class="cl-bullets">{fallback.map((b) => <li><ChangelogText text={b} /></li>)}</ul>
+                  )}
+                  {sections.length > 0 && (
+                    <details class="cl-full-details">
+                      <summary>Full changelog ({allBullets.length} {allBullets.length === 1 ? "change" : "changes"})</summary>
+                      <div class="cl-full-sections">
+                        {sections.map((section) => (
+                          <section class="cl-full-section">
+                            <h3>{section.title}</h3>
+                            {section.groups.map((group) => (
+                              <div class="cl-full-group">
+                                {group.title && <h4>{group.title}</h4>}
+                                <ul class="cl-bullets">{group.bullets.map((b) => <li><ChangelogText text={b} /></li>)}</ul>
+                              </div>
+                            ))}
+                          </section>
+                        ))}
+                      </div>
+                    </details>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+
+        <div data-panel="alpha" data-changelog-panel="alpha" style="display:none;">
+          <div class="alpha-list">
+            {alpha.length === 0 ? (
+              <p style="color:var(--ink-muted);" data-alpha-placeholder>No alpha build changelog is available yet.</p>
+            ) : (
+              alpha.map((entry) => (
+                <article class="cl-entry changelog-entry">
+                  <h2 class="changelog-entry-meta">
+                    <strong>v{entry.version}</strong>
+                    <span class="cl-date">{entry.date}</span>
+                  </h2>
+                  <div class="cl-body changelog-entry-content">
+                    {entry.title && entry.title !== `v${entry.version}` && <h3 class="cl-title">{entry.title}</h3>}
+                    {entry.summary && <p class="cl-summary">{entry.summary}</p>}
+                    {(entry.bullets || []).length > 0 && (
+                      <ul class="cl-bullets">{(entry.bullets || []).slice(0, 12).map((b) => <li>{b}</li>)}</ul>
+                    )}
+                  </div>
+                </article>
+              ))
+            )}
+          </div>
+        </div>
       </div>
     </section>
-  </div>
-</SiteLayout>
+  </main>
 
-<script>
-  const channelButtons = [...document.querySelectorAll<HTMLButtonElement>("[data-changelog-channel]")];
-  const channelPanels = [...document.querySelectorAll<HTMLElement>("[data-changelog-panel]")];
+  <script is:inline>
+    (function () {
+      const buttons = document.querySelectorAll("#channelTabs .seg-btn");
+      const panels = document.querySelectorAll("[data-panel]");
+      const alphaList = document.querySelector(".alpha-list");
+      const ALPHA_MANIFEST = "https://raw.githubusercontent.com/Lasikiewicz/plekt/alpha/changelog.alpha.json";
+      let alphaLoaded = false;
 
-  channelButtons.forEach((button) => {
-    button.addEventListener("click", () => {
-      const channel = button.getAttribute("data-changelog-channel");
-      channelButtons.forEach((item) => item.setAttribute("aria-pressed", item === button ? "true" : "false"));
-      channelPanels.forEach((panel) => {
-        panel.hidden = panel.getAttribute("data-changelog-panel") !== channel;
-      });
-      if (channel === "alpha") loadAlphaBuilds();
-    });
-  });
-
-  // The Alpha tab is the one thing on this site a build can never know.
-  //
-  // "Force to main" writes a reset changelog.alpha.json into the release commit,
-  // so `main` always carries an empty alpha list, and Cloudflare builds this site
-  // from `main`. Every production deploy therefore rendered "No alpha build
-  // changelog is available yet" forever, because alpha builds never reach main.
-  // Alpha builds also happen between website deploys, so no build-time read could
-  // be current for them either. So this one panel is fetched live from the branch.
-  //
-  // Stable is deliberately NOT fetched: a main deploy already carries that
-  // release's own CHANGELOG.md, and raw.githubusercontent.com is CDN-cached for
-  // roughly five minutes, so fetching it would only risk showing a changelog that
-  // disagrees with the version prose on the same page.
-  const ALPHA_MANIFEST = "https://raw.githubusercontent.com/Lasikiewicz/plekt/alpha/changelog.alpha.json";
-  const alphaPanel = document.querySelector<HTMLElement>('[data-changelog-panel="alpha"]');
-  let alphaLoaded = false;
-
-  // Trailing zeros only, never below three segments: a release reads 1.1.0, an
-  // alpha build 1.1.0.1, a develop build keeps its 1.1.0.0.2.
-  function formatBuildVersion(value: unknown): string {
-    const text = String(value ?? "").trim().replace(/^v/i, "");
-    if (!text) return "";
-    const parts = text.split(".");
-    if (parts.length > 5 || !parts.every((part) => /^\d+$/.test(part))) return text;
-    const segments = parts.map(Number);
-    while (segments.length < 5) segments.push(0);
-    while (segments.length > 3 && segments[segments.length - 1] === 0) segments.pop();
-    return segments.join(".");
-  }
-
-  function bulletsOf(entry: any): string[] {
-    if (Array.isArray(entry?.details) && entry.details.length) return entry.details.filter(Boolean);
-    const sections = entry?.sections && typeof entry.sections === "object" ? entry.sections : {};
-    return Object.values(sections).flatMap((value) => (Array.isArray(value) ? value : [])).filter(Boolean);
-  }
-
-  async function loadAlphaBuilds() {
-    if (alphaLoaded || !alphaPanel) return;
-    alphaLoaded = true;
-
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000);
-    let entries: any[] = [];
-    try {
-      const response = await fetch(`${ALPHA_MANIFEST}?_t=${Date.now()}`, {
-        signal: controller.signal,
-        headers: { Accept: "application/json" },
-      });
-      if (!response.ok) throw new Error(`GitHub responded ${response.status}`);
-      const manifest = await response.json();
-      entries = Array.isArray(manifest?.entries) ? manifest.entries : [];
-    } catch {
-      // Unreachable, rate limited, or timed out: leave whatever the build
-      // rendered in place rather than replacing it with an error.
-      alphaLoaded = false;
-      return;
-    } finally {
-      clearTimeout(timeout);
-    }
-
-    if (!entries.length) return;
-
-    const list = alphaPanel.querySelector(".changelog-list");
-    if (!list) return;
-    list.replaceChildren(...entries.map((entry) => {
-      const article = document.createElement("article");
-      article.className = "changelog-entry";
-
-      const meta = document.createElement("div");
-      meta.className = "changelog-entry-meta";
-      const version = document.createElement("strong");
-      version.textContent = `v${formatBuildVersion(entry.version) || entry.build || ""}`;
-      const date = document.createElement("span");
-      date.textContent = String(entry.date || "").slice(0, 10);
-      meta.append(version, date);
-
-      const content = document.createElement("div");
-      content.className = "changelog-entry-content";
-      const heading = document.createElement("h2");
-      heading.textContent = `Alpha build ${entry.build ?? ""}`.trim();
-      const summary = document.createElement("p");
-      summary.textContent = String(entry.message || "Alpha build update");
-      content.append(heading, summary);
-
-      const bullets = bulletsOf(entry);
-      if (bullets.length) {
-        const ul = document.createElement("ul");
-        for (const bullet of bullets) {
-          const li = document.createElement("li");
-          li.textContent = String(bullet);
-          ul.append(li);
-        }
-        content.append(ul);
+      function formatBuildVersion(value) {
+        const text = String(value ?? "").trim().replace(/^v/i, "");
+        if (!text) return "";
+        const parts = text.split(".");
+        if (parts.length > 5 || !parts.every((part) => /^\d+$/.test(part))) return text;
+        const segments = parts.map(Number);
+        while (segments.length < 5) segments.push(0);
+        while (segments.length > 3 && segments[segments.length - 1] === 0) segments.pop();
+        return segments.join(".");
       }
 
-      article.append(meta, content);
-      return article;
-    }));
-  }
+      function bulletsOf(entry) {
+        if (Array.isArray(entry?.details) && entry.details.length) return entry.details.filter(Boolean);
+        const sections = entry?.sections && typeof entry.sections === "object" ? entry.sections : {};
+        return Object.values(sections).flatMap((v) => (Array.isArray(v) ? v : [])).filter(Boolean);
+      }
 
-  // Warm it immediately so switching tabs does not wait on the network.
-  loadAlphaBuilds();
-</script>
+      async function loadAlphaBuilds() {
+        if (alphaLoaded || !alphaList) return;
+        alphaLoaded = true;
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 8000);
+        let entries = [];
+        try {
+          const response = await fetch(`${ALPHA_MANIFEST}?_t=${Date.now()}`, {
+            signal: controller.signal,
+            headers: { Accept: "application/json" },
+          });
+          if (!response.ok) throw new Error(`GitHub responded ${response.status}`);
+          const manifest = await response.json();
+          entries = Array.isArray(manifest?.entries) ? manifest.entries : [];
+        } catch {
+          alphaLoaded = false;
+          return;
+        } finally {
+          clearTimeout(timeout);
+        }
+        if (!entries.length) return;
+        alphaList.replaceChildren(...entries.map((entry) => {
+          const article = document.createElement("article");
+          article.className = "cl-entry changelog-entry";
+          const meta = document.createElement("h2");
+          meta.className = "changelog-entry-meta";
+          const ver = document.createElement("strong");
+          ver.textContent = `v${formatBuildVersion(entry.version) || entry.build || ""}`;
+          const date = document.createElement("span");
+          date.className = "cl-date";
+          date.textContent = String(entry.date || "").slice(0, 10);
+          meta.append(ver, date);
+
+          const body = document.createElement("div");
+          body.className = "cl-body changelog-entry-content";
+          const title = document.createElement("h3");
+          title.className = "cl-title";
+          title.textContent = `Alpha build ${entry.build ?? ""}`.trim();
+          const sum = document.createElement("p");
+          sum.className = "cl-summary";
+          sum.textContent = String(entry.message || "Alpha build update");
+          body.append(title, sum);
+
+          const bullets = bulletsOf(entry);
+          if (bullets.length) {
+            const ul = document.createElement("ul");
+            ul.className = "cl-bullets";
+            for (const b of bullets) {
+              const li = document.createElement("li");
+              li.textContent = String(b);
+              ul.append(li);
+            }
+            body.append(ul);
+          }
+          article.append(meta, body);
+          return article;
+        }));
+      }
+
+      buttons.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const ch = btn.dataset.channel;
+          buttons.forEach((b) => {
+            b.classList.toggle("active", b === btn);
+            b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+          });
+          panels.forEach((p) => { p.style.display = p.dataset.panel === ch ? "" : "none"; });
+          if (ch === "alpha") loadAlphaBuilds();
+        });
+      });
+
+      loadAlphaBuilds();
+    })();
+  </script>
+</SiteLayout>
