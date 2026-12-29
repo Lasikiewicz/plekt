@@ -25,7 +25,7 @@ const watchActionFromButton = ifLoaded("watch-action", "watchActionFromButton", 
 const renderExplorer = ifLoaded("explorer", "renderExplorer"), renderHistoryView = ifLoaded("explorer", "renderHistoryView"), refreshMovieExplorerInPlace = ifLoaded("explorer", "refreshMovieExplorerInPlace"), refreshHistoryViewInPlace = ifLoaded("explorer", "refreshHistoryViewInPlace");
 const openShowInlineDetail = lazyExport("media-detail", "openShowInlineDetail"), ensureAllShowEpisodeDetailsForWatch = lazyExport("media-detail", "ensureAllShowEpisodeDetailsForWatch"), openHistoryDebugModal = lazyExport("media-detail", "openHistoryDebugModal"), openMediaInfoModal = lazyExport("media-detail", "openMediaInfoModal");
 const openAppLinkServerPicker = lazyExport("media-detail-shared", "openAppLinkServerPicker");
-const closeMediaDetail = ifLoaded("media-detail", "closeMediaDetail"), renderImmersiveShowModal = ifLoaded("media-detail", "renderImmersiveShowModal"), renderShowModalContent = ifLoaded("media-detail", "renderShowModalContent"), patchShowModalEpisodeFromLive = ifLoaded("media-detail", "patchShowModalEpisodeFromLive"), scrollSeasonAccordionIntoView = ifLoaded("media-detail", "scrollSeasonAccordionIntoView"), renderMovieImmersiveModalContent = ifLoaded("media-detail", "renderMovieImmersiveModalContent"), patchMovieWatchedState = ifLoaded("media-detail", "patchMovieWatchedState");
+const closeMediaDetail = ifLoaded("media-detail", "closeMediaDetail"), renderImmersiveShowModal = ifLoaded("media-detail", "renderImmersiveShowModal"), openShowImmersiveModalByTmdbId = ifLoaded("media-detail", "openShowImmersiveModalByTmdbId"), openShowImmersiveModalByTvdbId = ifLoaded("media-detail", "openShowImmersiveModalByTvdbId"), renderShowModalContent = ifLoaded("media-detail", "renderShowModalContent"), patchShowModalEpisodeFromLive = ifLoaded("media-detail", "patchShowModalEpisodeFromLive"), scrollSeasonAccordionIntoView = ifLoaded("media-detail", "scrollSeasonAccordionIntoView"), renderMovieImmersiveModalContent = ifLoaded("media-detail", "renderMovieImmersiveModalContent"), patchMovieWatchedState = ifLoaded("media-detail", "patchMovieWatchedState");
 const fetchWatchedMovieByTmdb = lazyExport("media-detail-movie", "fetchWatchedMovieByTmdb"), syncRewatchHistoryToggle = ifLoaded("media-detail-movie", "syncRewatchHistoryToggle");
 const lazyPersonal = (name) => lazyExport("personal-media", name);
 const addToWatchlist = lazyPersonal("addToWatchlist"), removeFromWatchlist = lazyPersonal("removeFromWatchlist"), openAddToListDialog = lazyPersonal("openAddToListDialog"), loadPersonalMedia = lazyPersonal("loadPersonalMedia");
@@ -761,7 +761,21 @@ function mergeForceSyncRecords(records = []) {
 async function refreshMediaAfterForceSync(payload, body) {
   const records =Array.isArray(body.records) ? body.records : [];
   if (payload.type === "show") {
-    if (state.activeShowModalKey) {
+    const hasActiveShow = Boolean(
+      state.activeShowTmdbId || state.activeShowTvdbId || state.activeShowModalKey || state.activeShowRenderContext?.show,
+    );
+    if (!hasActiveShow) return;
+    const tmdbId = state.activeShowTmdbId || payload.tmdb_id || "";
+    const tvdbId = state.activeShowTvdbId || payload.tvdb_id || "";
+    if (state.activeShowTmdbId && payload.tmdb_id && String(state.activeShowTmdbId) !== String(payload.tmdb_id)) return;
+    if (state.activeShowTvdbId && payload.tvdb_id && String(state.activeShowTvdbId) !== String(payload.tvdb_id)) return;
+    if (state.activeShowTvdbId && !state.activeShowTmdbId) {
+      await openShowImmersiveModalByTvdbId(state.activeShowTvdbId);
+    } else if (tmdbId) {
+      await openShowImmersiveModalByTmdbId(tmdbId);
+    } else if (tvdbId) {
+      await openShowImmersiveModalByTvdbId(tvdbId);
+    } else if (state.activeShowModalKey) {
       await renderImmersiveShowModal(state.activeShowModalKey, state.activeShowModalSeason, state.activeShowModalEpisode);
     } else if (state.activeShowRenderContext?.show) {
       renderShowModalContent(state.activeShowRenderContext.show, {

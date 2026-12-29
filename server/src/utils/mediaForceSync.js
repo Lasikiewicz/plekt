@@ -252,6 +252,17 @@ function mediaMatchesRequest(media, requested) {
   const requestedIds = idSet(requested.ids);
   const mediaIds = idSet(media.ids);
   if (requestedIds.size && [...requestedIds].some((id) => mediaIds.has(id))) return true;
+  // Do not fall through to title matching when both sides carry provider IDs
+  // for the same scope and disagree (e.g. Doctor Who 1963 tmdb:121 vs 2023
+  // tmdb:239770). For episodes, only tmdb/tvdb are show-scoped; imdb may be
+  // the episode's own ID on some servers.
+  const conflictKeys = requested.type === "movie" ? ["imdb", "tmdb", "tvdb"] : ["tmdb", "tvdb"];
+  const hasSharedIdConflict = conflictKeys.some((key) => {
+    const reqVal = clean(requested.ids?.[key]).toLowerCase();
+    const medVal = clean(media.ids?.[key]).toLowerCase();
+    return Boolean(reqVal && medVal && reqVal !== medVal);
+  });
+  if (hasSharedIdConflict) return false;
 
   if (requested.type === "movie") return titleKey(media.title) === titleKey(requested.title);
   const requestedShow = titleKey(requested.title);
@@ -341,7 +352,12 @@ export function canonicalStateForShowHistoryRow(row = {}) {
 async function collectLocalCanonicalItems(requested, { logger = () => {} } = {}) {
   if (requested.type === "show") {
     logger(`[push] Plekt:loading canonical episode states for "${requested.title}".`);
-    const show = await queryShowDetail({ title: requested.title });
+    const show = await queryShowDetail({
+      title: requested.title,
+      tmdbId: requested.ids?.tmdb || "",
+      tvdbId: requested.ids?.tvdb || "",
+      imdbId: requested.ids?.imdb || "",
+    });
     const items = (show?.episodes || [])
       .map((row) => ({
         ...watchRowToMedia(row, "manual"),
@@ -559,7 +575,12 @@ export async function forceSyncMediaState(input, { config = null, now = Date.now
   // the page actually renders.
   let currentEpisodeStateByCoordinate = null;
   if (requested.mode === "pull" && requested.type === "show") {
-    const currentShow = await queryShowDetail({ title: requested.title }).catch(() => null);
+    const currentShow = await queryShowDetail({
+      title: requested.title,
+      tmdbId: requested.ids?.tmdb || "",
+      tvdbId: requested.ids?.tvdb || "",
+      imdbId: requested.ids?.imdb || "",
+    }).catch(() => null);
     if (currentShow) {
       currentEpisodeStateByCoordinate = new Map(
         (currentShow.episodes || []).map((row) => [`${row.season}:${row.episode}`, row.sync_action || "watched"]),

@@ -582,3 +582,108 @@ test("Silo-only watches preserve silo source across dedupeHistory, preview, stat
   assert.equal(unwatchWinner.id, "silo-new-unwatch");
   assert.equal(unwatchWinner.sync_action, "unwatched");
 });
+
+test("same-title show push scopes strictly by provider id and never touches a reboot", async () => {
+  const database = repo.requireDb();
+  const insert = database.prepare(`INSERT INTO watch_history
+    (id, title, title_lower, media_type, watched_at, source, tmdb_id, tvdb_id, imdb_id, season, episode,
+     sync_action, media_key, show_title, show_title_lower, created_at, updated_at)
+    VALUES (@id, @title, @title_lower, 'episode', @watched_at, 'manual', @tmdb_id, @tvdb_id, @imdb_id, @season, @episode,
+            @sync_action, @media_key, 'Doctor Who', 'doctor who', @created_at, @updated_at)`);
+
+  // Only Doctor Who (2023) exists locally at first.
+  insert.run({
+    id: "dw-2023-s01e01",
+    title: "Doctor Who - S01E01",
+    title_lower: "doctor who - s01e01",
+    watched_at: "2026-12-28T20:00:00.000Z",
+    tmdb_id: "239770",
+    tvdb_id: "449991",
+    imdb_id: "tt31433814",
+    season: 1,
+    episode: 1,
+    sync_action: "unwatched",
+    media_key: "episode:1:1:tmdb:239770",
+    created_at: 20_000,
+    updated_at: 20_000,
+  });
+  await repo.invalidateHistoryDerivedCaches();
+
+  const originalFetch = globalThis.fetch;
+  const pushedSeriesIds = [];
+  globalThis.fetch = async (url, options = {}) => {
+    const requestUrl = new URL(String(url));
+    if (requestUrl.pathname === "/Users/test-user/Items" && requestUrl.searchParams.get("IncludeItemTypes") === "Series") {
+      return Response.json({
+        Items: [
+          { Id: "dw-2023-series", Name: "Doctor Who", ProviderIds: { Tmdb: "239770", Tvdb: "449991" } },
+          { Id: "dw-1963-series", Name: "Doctor Who", ProviderIds: { Tmdb: "121", Tvdb: "76107" } },
+        ],
+      });
+    }
+    if (requestUrl.pathname === "/Users/test-user/Items" && requestUrl.searchParams.get("IncludeItemTypes") === "Episode") {
+      pushedSeriesIds.push(requestUrl.searchParams.get("ParentId"));
+      return Response.json({
+        Items: [{ Id: `${requestUrl.searchParams.get("ParentId")}-s01e01`, ParentIndexNumber: 1, IndexNumber: 1 }],
+      });
+    }
+    if (requestUrl.pathname.startsWith("/Users/test-user/PlayedItems/") && options.method === "DELETE") {
+      return new Response(null, { status: 200 });
+    }
+    throw new Error(`Unexpected Emby request: ${options.method || "GET"} ${requestUrl}`);
+  };
+
+  try {
+    const embyConfig = {
+      plex: { disabled: true },
+      emby: { disabled: false, baseUrl: "https://emby.example.test", apiKey: "test-key", userId: "test-user" },
+      jellyfin: { disabled: true },
+    };
+
+    // Case 1: Doctor Who (1963) has no local rows -> must find 0 states and push nothing.
+    const emptyResult = await forceSyncMediaState({
+      type: "show",
+      title: "Doctor Who",
+      tmdb_id: "121",
+      mode: "push",
+      push_to: "emby",
+      seasons: [1],
+    }, { config: embyConfig });
+    assert.equal(emptyResult.found, 0);
+    assert.equal(emptyResult.synced, 0);
+    assert.deepEqual(pushedSeriesIds, []);
+
+    // Case 2: Both series exist locally -> push for 1963 must only target 1963.
+    insert.run({
+      id: "dw-1963-s01e01",
+      title: "Doctor Who - S01E01",
+      title_lower: "doctor who - s01e01",
+      watched_at: "2026-12-20T20:00:00.000Z",
+      tmdb_id: "121",
+      tvdb_id: "76107",
+      imdb_id: "tt0056751",
+      season: 1,
+      episode: 1,
+      sync_action: "unwatched",
+      media_key: "episode:1:1:tmdb:121",
+      created_at: 10_000,
+      updated_at: 10_000,
+    });
+    await repo.invalidateHistoryDerivedCaches();
+
+    const scopedResult = await forceSyncMediaState({
+      type: "show",
+      title: "Doctor Who",
+      tmdb_id: "121",
+      mode: "push",
+      push_to: "emby",
+      seasons: [1],
+    }, { config: embyConfig });
+    assert.equal(scopedResult.found, 1);
+    assert.equal(scopedResult.synced, 1);
+    assert.equal(scopedResult.results[0].id, "dw-1963-s01e01");
+    assert.deepEqual(pushedSeriesIds, ["dw-1963-series"]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

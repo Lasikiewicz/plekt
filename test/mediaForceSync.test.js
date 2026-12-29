@@ -309,3 +309,16 @@ test("a failed series lookup leaves the Force Sync item unchanged", async () => 
   const [result] = await withLibrarySeriesIds([item], {}, async () => { throw new Error("timeout"); });
   assert.equal(result.tmdb, "3729699");
 });
+
+test("mediaForceSync refuses to fall through to title matching when provider ids conflict", async () => {
+  const source = await readFile(new URL("../server/src/utils/mediaForceSync.js", import.meta.url), "utf8");
+  assert.match(source, /const hasSharedIdConflict = conflictKeys\.some\(/);
+  assert.match(source, /if \(hasSharedIdConflict\) return false;/);
+  assert.match(source, /queryShowDetail\(\{\s*title: requested\.title,\s*tmdbId: requested\.ids\?\.tmdb \|\| "",/);
+});
+
+test("client Force Sync refresh prefers provider id over title slug for shows", async () => {
+  const source = await readFile(new URL("../public/modules/media-detail-events.js", import.meta.url), "utf8");
+  assert.match(source, /openShowImmersiveModalByTmdbId\(tmdbId\)/);
+  assert.match(source, /openShowImmersiveModalByTvdbId\(tvdbId\)/);
+});
