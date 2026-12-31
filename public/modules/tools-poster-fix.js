@@ -2,9 +2,9 @@
 // jobs: recent history rows (which also fills in missing media types), then
 // imported Trakt watches. Each part reports its own result, and a failure in
 // one never stops or hides the other.
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.4";
-import { state, elements } from "./state.js?v=2.8.0.0.4";
-import { formatNumber } from "./utils.js?v=2.8.0.0.4";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.5";
+import { state, elements } from "./state.js?v=2.8.0.0.5";
+import { formatNumber } from "./utils.js?v=2.8.0.0.5";
 
 const MAX_HISTORY_PASSES = 20;
 // The most rows /api/admin-backfill-trakt accepts per request.

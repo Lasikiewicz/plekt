@@ -7,27 +7,27 @@
 // card's plugin status, webhook URL, shared secret, and setup guide live in its
 // "Plugin & webhook" section (server-plugin-webhook.js).
 
-import { state } from "./state.js?v=2.8.0.0.4";
-import { loadRouteModule } from "./route-modules.js?v=2.8.0.0.4";
-import { buildAuthHeaders, isUserRoleSession } from "./auth.js?v=2.8.0.0.4";
-import { escapeAttribute, escapeHtml, openConfirmDialog, platformIconMarkup, serviceIconMarkup, trapDialogKey } from "./utils.js?v=2.8.0.0.4";
-import { notWorking, testConnectionById, testPlexNotificationsById } from "./connection-check.js?v=2.8.0.0.4";
-import { setupWatchlistChecked } from "./onboarding-watchlist.js?v=2.8.0.0.4";
-import { openSettingsEditModal, openSettingsPickerModal } from "./settings-ui.js?v=2.8.0.0.4";
-import { linkedConnectionCardNote } from "./user-role-settings.js?v=2.8.0.0.4";
-import { discardLibraryDraft, formatLibraryDisambiguator, monitoringStateForTarget, renderLibraryMonitoringForConnection, savePendingLibrarySelection } from "./library-monitoring.js?v=2.8.0.0.4";
-import { plexAccountGuide, plexCredentialGuide, plexLibraryPickerGuide, embyAccountGuide, embyCredentialGuide, embyLikeLibraryPickerGuide, jellyfinCredentialGuide, jellyfinQuickConnectGuide, siloCredentialGuide, siloFieldCopy, SILO_MAPPING_NOTICE, savedCredentialNote } from "./help-content.js?v=2.8.0.0.4";
-import { serverPluginLabel } from "./plugin-update-notice.js?v=2.8.0.0.4";
-import { mountServerPluginSection, renderServerPluginSection, serverPluginSectionVisible } from "./server-plugin-webhook.js?v=2.8.0.0.4";
-import { PLEX_HISTORICAL_SYNC_HELP_HTML, PROVIDER_DATE_NOTE_HTML, plexHistoricalSyncEnabled } from "./plex-history-policy.js?v=2.8.0.0.4";
+import { state } from "./state.js?v=2.8.0.0.5";
+import { loadRouteModule } from "./route-modules.js?v=2.8.0.0.5";
+import { buildAuthHeaders, isUserRoleSession } from "./auth.js?v=2.8.0.0.5";
+import { escapeAttribute, escapeHtml, openConfirmDialog, platformIconMarkup, serviceIconMarkup, trapDialogKey } from "./utils.js?v=2.8.0.0.5";
+import { notWorking, testConnectionById, testPlexNotificationsById } from "./connection-check.js?v=2.8.0.0.5";
+import { setupWatchlistChecked } from "./onboarding-watchlist.js?v=2.8.0.0.5";
+import { openSettingsEditModal, openSettingsPickerModal } from "./settings-ui.js?v=2.8.0.0.5";
+import { linkedConnectionCardNote } from "./user-role-settings.js?v=2.8.0.0.5";
+import { discardLibraryDraft, formatLibraryDisambiguator, monitoringStateForTarget, renderLibraryMonitoringForConnection, savePendingLibrarySelection } from "./library-monitoring.js?v=2.8.0.0.5";
+import { plexAccountGuide, plexCredentialGuide, plexLibraryPickerGuide, embyAccountGuide, embyCredentialGuide, embyLikeLibraryPickerGuide, jellyfinCredentialGuide, jellyfinQuickConnectGuide, siloCredentialGuide, siloFieldCopy, SILO_MAPPING_NOTICE, savedCredentialNote } from "./help-content.js?v=2.8.0.0.5";
+import { serverPluginLabel } from "./plugin-update-notice.js?v=2.8.0.0.5";
+import { mountServerPluginSection, renderServerPluginSection, serverPluginSectionVisible } from "./server-plugin-webhook.js?v=2.8.0.0.5";
+import { PLEX_HISTORICAL_SYNC_HELP_HTML, PROVIDER_DATE_NOTE_HTML, plexHistoricalSyncEnabled } from "./plex-history-policy.js?v=2.8.0.0.5";
 import {
   connectionOwnershipTag, findConnection,
   formatServerLabel,
   formatServerTooltip,
   listConfiguredConnections,
   providerDisplayName,
-} from "./server-disambiguation.js?v=2.8.0.0.4";
-import { bindMirrorPreview, fastLocalOn, fastLocalPatch, mirrorSavePatch, renderMirrorSwitch } from "./server-sync-switches.js?v=2.8.0.0.4";
+} from "./server-disambiguation.js?v=2.8.0.0.5";
+import { bindMirrorPreview, fastLocalOn, fastLocalPatch, mirrorSavePatch, renderMirrorSwitch } from "./server-sync-switches.js?v=2.8.0.0.5";
 import {
   collectShareConnectionPatches,
   isPlexMainConnection,
@@ -42,7 +42,7 @@ import {
   monitoredLibraryNames,
   plexSharesLines,
   renderPlexSharesSection,
-} from "./plex-shares.js?v=2.8.0.0.4";
+} from "./plex-shares.js?v=2.8.0.0.5";
 
 const SYNC_ROLE_OPTIONS = [
   { value: "bidirectional", label: "Two-way" },

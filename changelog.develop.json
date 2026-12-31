@@ -1,14 +1,14 @@
 {
-  "version": "2.8.0.0.4",
-  "build": 4,
+  "version": "2.8.0.0.5",
+  "build": 5,
   "resetCommit": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
-  "updatedAt": "2026-12-31T03:39:27.039Z",
+  "updatedAt": "2026-12-31T17:12:18.602Z",
   "entries": [
     {
-      "build": 4,
-      "date": "2026-12-31T03:39:27.039Z",
-      "commit": "c61057636fe73bdfd08e172d96c218f0e688aa05",
-      "message": "This update includes scope show Force Sync and detail refresh by provider ID, yield to the event loop in Silo reconcile loops, expand Seerr requests, redesign mobile detail pages, add Import only trackers, and improve sync and scalability, and fix mobile episode release dates, bio topbar, restored mobile styles, and TVDB duplicate episodes.",
+      "build": 5,
+      "date": "2026-12-31T17:12:18.602Z",
+      "commit": "ee3dc1a221452b5f85b5bd95acd8c64b0dff5c41",
+      "message": "This update includes scope show Force Sync and detail refresh by provider ID, yield to the event loop in Silo reconcile loops, expand Seerr requests, redesign mobile detail pages, add Import only trackers, and improve sync and scalability, fix mobile episode release dates, bio topbar, restored mobile styles, and TVDB duplicate episodes, and read every episode of a multi-episode file from Silo.",
       "author": "Lasikiewicz",
       "details": [
         "Pass show provider IDs (TMDB, TVDB, IMDB) when loading local canonical episode states for Force Sync so same-title shows like Doctor Who (1963) and Doctor Who (2023) cannot cross-sync.",
@@ -27,13 +27,18 @@
         "Show episode release dates on watched and highlighted episode cards on mobile instead of hiding the meta row, keeping watch history tucked directly below the date.",
         "Fix the mobile person bio topbar in light mode with a light surface, visible back chevron, centered person name (hiding any carried-over brand logo), and top clearance above the portrait photo.",
         "Restore missing mobile styling into the source `styles/*.css` files so `npm run styles:build` keeps them: borderless hero rating and rewatch text, compact borderless server icons, season badge positioning, three-dot menu only on the selected/open episode, light-mode logo filter fix, visible Up Next sync row between top dashboard sections, and Upcoming mobile Today button with sticky month headings.",
-        "Deduplicate TVDB episode records sharing the same season and episode number, preferring the richer entry (image, overview, real title, air date) and falling back to the lower TVDB episode ID."
+        "Deduplicate TVDB episode records sharing the same season and episode number, preferring the richer entry (image, overview, real title, air date) and falling back to the lower TVDB episode ID.",
+        "Full Sync no longer leaves out Silo when a watched file holds several episodes, such as S01E01-E02.",
+        "Full Sync and Force Sync now include the later episodes of a multi-episode file on Silo, each with its own watched state.",
+        "Plekt can now find and update a later episode of a multi-episode file on Silo.",
+        "When Silo's watched count really does not match its episodes, the Full Sync error names the show and season."
       ],
       "messageFragments": [
         "Fix - Scope show Force Sync and detail refresh by provider ID",
         "Fix - Yield to the event loop in Silo reconcile loops",
         "Feature - Expand Seerr requests, redesign mobile detail pages, add Import only trackers, and improve sync and scalability",
-        "Fix - Fix mobile episode release dates, bio topbar, restored mobile styles, and TVDB duplicate episodes"
+        "Fix - Fix mobile episode release dates, bio topbar, restored mobile styles, and TVDB duplicate episodes",
+        "Fix - Read every episode of a multi-episode file from Silo"
       ]
     }
   ]

@@ -2,9 +2,9 @@
 // their own Plex account through /api/managed-profile-moves/. The server keeps every stage, so the panel can be closed and
 // opened again part way. The HTML of each stage is in managed-move-view.js.
 
-import { questionsOf, renderStage, stageOf, unanswered } from "./managed-move-view.js?v=2.8.0.0.4";
-import { isInstallAdminView } from "./user-setup-panel.js?v=2.8.0.0.4";
-import { storageGet, storageSet } from "./utils.js?v=2.8.0.0.4";
+import { questionsOf, renderStage, stageOf, unanswered } from "./managed-move-view.js?v=2.8.0.0.5";
+import { isInstallAdminView } from "./user-setup-panel.js?v=2.8.0.0.5";
+import { storageGet, storageSet } from "./utils.js?v=2.8.0.0.5";
 
 const POLL_MS = 2500;
 const CLOSED_KEY = "plekt:managed-move-closed";
