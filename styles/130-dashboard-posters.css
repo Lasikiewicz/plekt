@@ -967,14 +967,14 @@ html:not(.light-mode) .episode-progress-fill {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.5rem;
+    gap: 0.4rem;
     min-height: 2rem;
-    padding: 0.35rem 0.55rem;
-    border: 1px solid var(--line);
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--panel-3), transparent 12%);
+    padding: 0.25rem 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
     color: var(--soft);
-    font-size: 0.72rem;
+    font-size: 0.78rem;
     font-weight: 800;
     list-style: none;
     cursor: pointer;
@@ -986,14 +986,16 @@ html:not(.light-mode) .episode-progress-fill {
 
   .season-mobile-action-trigger::after {
     content: "⌄";
+    display: inline-block;
     color: var(--muted);
     font-size: 0.9rem;
     line-height: 1;
+    transform: translateY(-0.18em);
     transition: transform 160ms ease-out;
   }
 
   .season-mobile-action-menu[open] > .season-mobile-action-trigger::after {
-    transform: rotate(180deg);
+    transform: rotate(180deg) translateY(0.18em);
   }
 
   .season-mobile-action-controls {
@@ -1036,10 +1038,6 @@ html:not(.light-mode) .episode-progress-fill {
     gap: var(--space-3);
   }
 
-  .season-accordion-panel .immersive-episode-row.is-highlighted .immersive-episode-meta-row {
-    display: none;
-  }
-
   .season-accordion-panel .immersive-episode-row.is-highlighted .immersive-episode-copy p {
     display: -webkit-box !important;
     overflow: hidden;
@@ -1056,12 +1054,8 @@ html:not(.light-mode) .episode-progress-fill {
     width: 100%;
   }
 
-  .season-accordion-panel .immersive-episode-row.is-watched .immersive-episode-meta-row {
-    display: none;
-  }
-
   .season-accordion-panel .immersive-episode-row.is-watched .episode-watch-history {
-    margin-top: auto;
+    margin-top: 0;
     padding-top: var(--space-2);
     border-top: 1px solid color-mix(in srgb, var(--line), transparent 12%);
   }

@@ -751,9 +751,63 @@ export async function getTvdbSeasonArtworks(seasonId, { lane = "enrichment" } = 
   return Array.isArray(details?.artwork) ? details.artwork : [];
 }
 
+// TVDB occasionally contains duplicate episode records sharing the same season
+// and episode number (e.g. a user-submitted stub alongside the real episode).
+// Keep one record per slot, preferring the richer entry and falling back to the
+// lower TVDB episode ID (the original record).
+function tvdbEpisodeRichness(episode) {
+  let score = 0;
+  if (String(episode?.image || "").trim()) score += 4;
+  if (String(episode?.overview || "").trim()) score += 2;
+  const name = String(episode?.name || "").trim();
+  if (name && !/^(?:tba|tbd|episode\s*\d+)$/i.test(name)) score += 2;
+  if (String(episode?.aired || "").trim()) score += 1;
+  return score;
+}
+
+function isBetterTvdbEpisode(candidate, current) {
+  const candidateScore = tvdbEpisodeRichness(candidate);
+  const currentScore = tvdbEpisodeRichness(current);
+  if (candidateScore !== currentScore) return candidateScore > currentScore;
+  const candidateOverview = String(candidate?.overview || "").trim().length;
+  const currentOverview = String(current?.overview || "").trim().length;
+  if (candidateOverview !== currentOverview) return candidateOverview > currentOverview;
+  const candidateId = Number(candidate?.id);
+  const currentId = Number(current?.id);
+  if (Number.isFinite(candidateId) && Number.isFinite(currentId) && candidateId !== currentId) {
+    return candidateId < currentId;
+  }
+  return false;
+}
+
+function dedupeTvdbEpisodes(episodes, { includeSeason = false } = {}) {
+  const list = Array.isArray(episodes) ? episodes : [];
+  const out = [];
+  const indexByKey = new Map();
+  for (const episode of list) {
+    const number = Number(episode?.number);
+    const season = includeSeason ? Number(episode?.seasonNumber) : 0;
+    if (!Number.isInteger(number) || number < 0 || (includeSeason && (!Number.isInteger(season) || season < 0))) {
+      out.push(episode);
+      continue;
+    }
+    const key = includeSeason ? `${season}:${number}` : String(number);
+    if (!indexByKey.has(key)) {
+      indexByKey.set(key, out.length);
+      out.push(episode);
+      continue;
+    }
+    const existingIndex = indexByKey.get(key);
+    if (isBetterTvdbEpisode(episode, out[existingIndex])) {
+      out[existingIndex] = episode;
+    }
+  }
+  return out;
+}
+
 export function tvdbSeasonListsFromExtended(extended) {
   const bySeason = new Map();
-  for (const episode of Array.isArray(extended?.episodes) ? extended.episodes : []) {
+  for (const episode of dedupeTvdbEpisodes(extended?.episodes, { includeSeason: true })) {
     const season = Number(episode.seasonNumber);
     if (!Number.isInteger(season) || season < 0) continue;
     if (!bySeason.has(season)) bySeason.set(season, []);
@@ -763,7 +817,7 @@ export function tvdbSeasonListsFromExtended(extended) {
 }
 
 function shapeEpisodes(seasonDetails) {
-  const episodes = Array.isArray(seasonDetails?.episodes) ? seasonDetails.episodes : [];
+  const episodes = dedupeTvdbEpisodes(seasonDetails?.episodes);
   return {
     episodes: episodes.map((episode) => ({
       ...(episode.seriesId && episode.id ? { tvdb_series_id: String(episode.seriesId), tvdb_episode_id: String(episode.id) } : {}),
@@ -788,7 +842,7 @@ function bestRemoteId(remoteIds, sourceNames) {
 export function shapeTvdbSeriesAsTmdb(extended, { englishOverview = "" } = {}) {
   if (!extended) return null;
   const episodeCounts = new Map();
-  for (const episode of Array.isArray(extended.episodes) ? extended.episodes : []) {
+  for (const episode of dedupeTvdbEpisodes(extended.episodes, { includeSeason: true })) {
     const seasonNumber = Number(episode.seasonNumber);
     if (!Number.isFinite(seasonNumber)) continue;
     episodeCounts.set(seasonNumber, (episodeCounts.get(seasonNumber) || 0) + 1);

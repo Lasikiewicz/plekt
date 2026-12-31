@@ -21123,14 +21123,14 @@ html:not(.light-mode) .episode-progress-fill {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.5rem;
+    gap: 0.4rem;
     min-height: 2rem;
-    padding: 0.35rem 0.55rem;
-    border: 1px solid var(--line);
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--panel-3), transparent 12%);
+    padding: 0.25rem 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
     color: var(--soft);
-    font-size: 0.72rem;
+    font-size: 0.78rem;
     font-weight: 800;
     list-style: none;
     cursor: pointer;
@@ -21142,14 +21142,16 @@ html:not(.light-mode) .episode-progress-fill {
 
   .season-mobile-action-trigger::after {
     content: "⌄";
+    display: inline-block;
     color: var(--muted);
     font-size: 0.9rem;
     line-height: 1;
+    transform: translateY(-0.18em);
     transition: transform 160ms ease-out;
   }
 
   .season-mobile-action-menu[open] > .season-mobile-action-trigger::after {
-    transform: rotate(180deg);
+    transform: rotate(180deg) translateY(0.18em);
   }
 
   .season-mobile-action-controls {
@@ -21192,10 +21194,6 @@ html:not(.light-mode) .episode-progress-fill {
     gap: var(--space-3);
   }
 
-  .season-accordion-panel .immersive-episode-row.is-highlighted .immersive-episode-meta-row {
-    display: none;
-  }
-
   .season-accordion-panel .immersive-episode-row.is-highlighted .immersive-episode-copy p {
     display: -webkit-box !important;
     overflow: hidden;
@@ -21212,12 +21210,8 @@ html:not(.light-mode) .episode-progress-fill {
     width: 100%;
   }
 
-  .season-accordion-panel .immersive-episode-row.is-watched .immersive-episode-meta-row {
-    display: none;
-  }
-
   .season-accordion-panel .immersive-episode-row.is-watched .episode-watch-history {
-    margin-top: auto;
+    margin-top: 0;
     padding-top: var(--space-2);
     border-top: 1px solid color-mix(in srgb, var(--line), transparent 12%);
   }
@@ -36483,7 +36477,30 @@ html.light-mode .silo-history-import-modal .settings-choice-option {
 /* Upcoming mobile header final cascade ----------------------------------
    This follows the older shared page-control rules above, so the Upcoming
    layout keeps its search, month, Today and Subscribe actions in one touch row. */
+/* Mobile quick Today button sits between the Upcoming title and the options icon,
+   and appears only when scrolled away from today. */
+.upcoming-mobile-today-button {
+  display: none;
+}
+
 @media (max-width: 760px) {
+  .upcoming-mobile-today-button:not(.hidden) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin-left: 0.5rem !important;
+    margin-right: auto !important;
+    width: auto !important;
+    min-width: 0 !important;
+    min-height: 2rem;
+    padding: 0.25rem 0.6rem !important;
+    font-size: 0.78rem;
+    font-weight: 700;
+    white-space: nowrap;
+    flex: 0 0 auto;
+    position: relative;
+    z-index: 2;
+  }
   body #upcomingTopbarControls:not(.hidden) {
     display: flex !important;
     width: 100% !important;
@@ -36531,13 +36548,7 @@ html.light-mode .silo-history-import-modal .settings-choice-option {
   }
 
   body #upcomingTopbarControls #upcomingTodayButton {
-    grid-area: today !important;
-    grid-column: 3 !important;
-    grid-row: 1 !important;
-    justify-self: stretch !important;
-    width: 100% !important;
-    min-width: 2.75rem !important;
-    padding-inline: 0 !important;
+    display: none !important;
   }
 
   body #upcomingTopbarControls #upcomingCalendarFeedButton {
@@ -36546,13 +36557,16 @@ html.light-mode .silo-history-import-modal .settings-choice-option {
     min-width: 2.75rem !important;
     min-height: 2.75rem !important;
     justify-content: center !important;
-    padding-inline: 0 !important;
+    gap: 0.4rem !important;
+    padding-inline: 0.75rem !important;
   }
 
   body #upcomingTopbarControls .upcoming-search-trigger .upcoming-search-label,
   body #upcomingTopbarControls #upcomingTodayButton .upcoming-today-label,
   body #upcomingTopbarControls #upcomingCalendarFeedButton .upcoming-feed-label {
-    display: none !important;
+    display: inline !important;
+    font-size: 0.85rem !important;
+    font-weight: 700 !important;
   }
 
   body #upcomingTopbarControls .upcoming-month-controls {
@@ -36985,15 +36999,15 @@ body #statsTopbarControls .stats-filter-field .field {
     display: inline-flex !important;
     align-items: center !important;
     gap: 0.35rem !important;
-    padding: 0.28rem 0.62rem !important;
-    border: 1px solid rgba(255, 255, 255, 0.14) !important;
-    border-radius: 999px !important;
-    background: rgba(255, 255, 255, 0.05) !important;
+    padding: 0.15rem 0.35rem 0.15rem 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
     color: var(--text) !important;
     font-size: 0.78rem !important;
     font-weight: 600 !important;
     text-decoration: none !important;
-    min-height: 1.75rem !important;
+    min-height: 1.5rem !important;
   }
 
   .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .mobile-hero-ratings img {
@@ -37037,7 +37051,28 @@ body #statsTopbarControls .stats-filter-field .field {
     display: flex;
     align-items: center;
     justify-content: flex-start;
-    gap: 0.55rem;
+    gap: 0.45rem;
+  }
+
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .mobile-progress-servers .media-app-links :is(a, button) {
+    width: 1.85rem !important;
+    min-width: 1.85rem !important;
+    height: 1.85rem !important;
+    min-height: 1.85rem !important;
+    padding: 0.25rem !important;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    border-radius: 8px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .mobile-progress-servers .media-app-links :is(img, svg) {
+    width: 1.2rem !important;
+    height: 1.2rem !important;
+    object-fit: contain !important;
   }
 
   .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .progress-label-row {
@@ -37129,10 +37164,10 @@ body #statsTopbarControls .stats-filter-field .field {
   .media-detail-page.media-detail-show-page .rewatch-progress-text {
     display: inline-flex;
     align-items: center;
-    padding: 0.2rem 0.55rem !important;
-    border: 1px solid rgba(245, 158, 11, 0.45) !important;
-    border-radius: 999px !important;
-    background: rgba(245, 158, 11, 0.14) !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
     color: #fbbf24 !important;
     font-size: 0.72rem !important;
     font-weight: 700 !important;
@@ -37403,8 +37438,8 @@ body #statsTopbarControls .stats-filter-field .field {
   /* Option B: corner check / count pill on mobile season posters */
   .media-detail-page.media-detail-show-page .season-accordion-trigger > .mobile-season-watch-badge {
     position: absolute !important;
-    top: 5px !important;
-    right: 5px !important;
+    top: 8px !important;
+    right: 8px !important;
     left: auto !important;
     bottom: auto !important;
     z-index: 3 !important;
@@ -37501,6 +37536,10 @@ body #statsTopbarControls .stats-filter-field .field {
     display: block !important;
     -webkit-line-clamp: unset !important;
     overflow: visible !important;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-panel .immersive-episode-row:not(.is-highlighted):not(:has(.episode-card-menu[open])) .episode-card-menu {
+    display: none !important;
   }
 
   /* Cast, Images, Trailers, Reviews, and Related Shows all use the exact same
@@ -37616,6 +37655,11 @@ body #statsTopbarControls .stats-filter-field .field {
   }
 
   /* Light theme: the colours above are written for the dark surface. */
+  html.light-mode body.media-detail-active:not(:where(.stacked-detail-off)) #pageTopbar {
+    background: rgba(248, 250, 252, 0.96) !important;
+    border-bottom-color: var(--line) !important;
+  }
+
   html.light-mode body.media-detail-active:not(:where(.stacked-detail-off)) #explorerBackButton,
   html.light-mode body.media-detail-active:not(:where(.stacked-detail-off)) #explorerBackButton::before,
   html.light-mode body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions summary,
@@ -37623,9 +37667,48 @@ body #statsTopbarControls .stats-filter-field .field {
     color: var(--text) !important;
   }
 
+  /* Person bio pages have no logo injected or backdrop hero: show the person's
+     name in the fixed topbar and clear the bar height above their portrait. */
+  body.person-detail-active:not(:where(.stacked-detail-off)) #pageTopbar > .page-topbar-title > .mobile-detail-brand-logo {
+    display: none !important;
+  }
+
+  body.person-detail-active:not(:where(.stacked-detail-off)) #pageTopbar > .page-topbar-title > .page-topbar-copy {
+    display: flex !important;
+    grid-column: 2 !important;
+    grid-row: 1 !important;
+    align-items: center !important;
+    justify-content: center !important;
+    min-width: 0 !important;
+    overflow: hidden !important;
+    text-align: center !important;
+  }
+
+  body.person-detail-active:not(:where(.stacked-detail-off)) #pageTopbar #explorerTitle {
+    margin: 0 !important;
+    font-size: 0.95rem !important;
+    font-weight: 650 !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    color: #f8fafc !important;
+  }
+
+  html.light-mode body.person-detail-active:not(:where(.stacked-detail-off)) #pageTopbar #explorerTitle {
+    color: var(--text) !important;
+  }
+
+  body.person-detail-active:not(:where(.stacked-detail-off)) #explorerPanel {
+    padding-top: 2.75rem;
+  }
+
   /* The topbar logo is created with the dark-theme asset. */
   html.light-mode body.media-detail-active:not(:where(.stacked-detail-off)) .mobile-detail-brand-logo img {
     content: url("/plekt_header_logo_light.png?v=2.8.0.0.3");
+  }
+
+  html.light-mode .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .immersive-logo {
+    filter: none;
   }
 
   html.light-mode .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .immersive-title {
@@ -37642,8 +37725,8 @@ body #statsTopbarControls .stats-filter-field .field {
   }
 
   html.light-mode .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .mobile-hero-ratings :is(a, button, .rating-pill) {
-    border-color: var(--line) !important;
-    background: var(--panel) !important;
+    border-color: transparent !important;
+    background: transparent !important;
   }
 
   html.light-mode .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .progress-section {
@@ -38794,7 +38877,6 @@ html:root #timeline-view .live-panel {
   padding: 0.75rem 0 0;
 }
 
-#timeline-view:not(:has(#nowPlayingGrid > [data-now-playing-card-id])):has(.modern-idle-feature) #upNextDashboardSection > .up-next-section-heading,
 #timeline-view:not(:has(#nowPlayingGrid > [data-now-playing-card-id])):has(.modern-idle-feature) #upNextDashboardSection .up-next-heading-copy > h2 {
   display: none;
 }
@@ -41671,11 +41753,15 @@ html:root .page-shell .page-topbar-actions .explorer-view-btn.active {
   }
 
   .page-shell[data-active-view="upcoming"] .upcoming-month-heading {
-    margin: 0.25rem 0 -0.15rem !important;
-    padding: 0 0.15rem !important;
+    position: sticky !important;
+    top: 0 !important;
+    margin: 0 !important;
+    padding: 0.35rem 0.6rem !important;
     font-size: 0.92rem !important;
     font-weight: 800 !important;
     color: var(--text) !important;
+    border-radius: 6px !important;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
   }
 
   .page-shell[data-active-view="upcoming"] .upcoming-week-day {
@@ -47921,13 +48007,30 @@ body:has(#sync-activity-view:not(.hidden)) .confirm-dialog .tracker-preview-item
     gap: 0.35rem !important;
   }
 
-  html body .page-topbar-title button,
+  html body .page-topbar-title button:not(#upcomingMobileTodayButton),
   html body .page-topbar-title .icon-button,
-  html body.page-controls-options-active .page-topbar-title button {
+  html body.page-controls-options-active .page-topbar-title button:not(#upcomingMobileTodayButton) {
     width: 1.9rem !important;
     height: 1.9rem !important;
     min-height: 1.9rem !important;
     padding: 0.2rem !important;
+  }
+
+  html body .page-topbar-title button#upcomingMobileTodayButton:not(.hidden) {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 0.3rem !important;
+    width: auto !important;
+    min-width: 0 !important;
+    height: 1.9rem !important;
+    min-height: 1.9rem !important;
+    padding: 0.2rem 0.55rem !important;
+    margin-left: auto !important;
+    margin-right: 0 !important;
+    flex: 0 0 auto !important;
+    font-size: 0.78rem !important;
+    font-weight: 700 !important;
+    white-space: nowrap !important;
   }
 
   html body .page-topbar-title,

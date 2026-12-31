@@ -9,7 +9,7 @@ const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "plembfin-tvdb-season-test
 process.env.DATA_DIR = dataDir;
 
 const { db, toJson, parseJson } = await import("../server/src/db.js");
-const { getCachedTvdbSeasonEpisodes, getTvdbSeasonEpisodes } = await import("../server/src/utils/tvdbGateway.js");
+const { getCachedTvdbSeasonEpisodes, getTvdbSeasonEpisodes, shapeTvdbSeriesAsTmdb, tvdbSeasonListsFromExtended } = await import("../server/src/utils/tvdbGateway.js");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const seedSeries = db.prepare(
@@ -120,6 +120,49 @@ test("a series row older than the season TTL is refetched once and then serves e
     assert.deepEqual(seasons.map((season) => season.episodes[0].name), ["New Name S1E1", "New Name S2E1", "New Name S3E1"]);
     assert.equal(paths.filter((pathname) => pathname === "/v4/series/7002/extended").length, 1);
     assert.equal(paths.filter((pathname) => pathname.startsWith("/v4/seasons/")).length, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("duplicate TVDB episode numbers collapse to the richest entry in season lists and counts", async () => {
+  const payload = {
+    id: 464494,
+    name: "Frisco King",
+    status: { name: "Continuing" },
+    seasons: [{ id: 220001, number: 1, type: { type: "official" } }],
+    episodes: [
+      { id: 12169053, seriesId: 464494, seasonNumber: 1, number: 1, name: "frisco king", overview: "short stub", aired: "2026-12-18", image: "", runtime: 44 },
+      { id: 11179646, seriesId: 464494, seasonNumber: 1, number: 1, name: "Life's a Bitch. And That Bitch Has Teeth", overview: "Full official episode overview.", aired: "2026-12-18", image: "https://artworks.thetvdb.com/banners/v4/episode/11179646/screencap/ep1.jpg", runtime: 43 },
+      { id: 12052125, seriesId: 464494, seasonNumber: 1, number: 2, name: "You Gotta Give a Little to Get a Little", overview: "Full episode 2 overview.", aired: "2026-12-18", image: "https://artworks.thetvdb.com/banners/v4/episode/12052125/screencap/ep2.jpg", runtime: 37 },
+      { id: 12169054, seriesId: 464494, seasonNumber: 1, number: 2, name: "frisco king", overview: "stub 2", aired: "2026-12-18", image: "", runtime: 38 },
+      { id: 12052126, seriesId: 464494, seasonNumber: 1, number: 3, name: "Slow Ride", overview: "Same richness tie.", aired: "2026-12-25", image: "", runtime: 42 },
+      { id: 12169055, seriesId: 464494, seasonNumber: 1, number: 3, name: "frisco king", overview: "Same richness tie.", aired: "2026-12-25", image: "", runtime: 42 },
+      { id: 12052127, seriesId: 464494, seasonNumber: 1, number: 4, name: "Pigs on the Horizon", overview: "", aired: "2027-01-01", image: "", runtime: null },
+    ],
+  };
+  seedSeries.run("series_464494", "464494", "Frisco King", toJson(payload), Date.now());
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => {
+    throw new Error("unexpected TVDB request");
+  };
+  try {
+    const season = await getTvdbSeasonEpisodes({ tvdbId: "464494", seasonNumber: 1 });
+    assert.deepEqual(
+      season.episodes.map((ep) => ({ n: ep.episode_number, id: ep.tvdb_episode_id, name: ep.name })),
+      [
+        { n: 1, id: "11179646", name: "Life's a Bitch. And That Bitch Has Teeth" },
+        { n: 2, id: "12052125", name: "You Gotta Give a Little to Get a Little" },
+        { n: 3, id: "12052126", name: "Slow Ride" },
+        { n: 4, id: "12052127", name: "Pigs on the Horizon" },
+      ],
+    );
+    const shapedSeries = shapeTvdbSeriesAsTmdb(payload);
+    assert.equal(shapedSeries.number_of_episodes, 4);
+    assert.equal(shapedSeries.seasons[0].episode_count, 4);
+    const lists = tvdbSeasonListsFromExtended(payload);
+    assert.equal(lists.length, 1);
+    assert.deepEqual(lists[0].episodes.map((ep) => ep.episode_number), [1, 2, 3, 4]);
   } finally {
     globalThis.fetch = originalFetch;
   }

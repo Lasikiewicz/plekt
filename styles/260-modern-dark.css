@@ -284,7 +284,6 @@ html:root #timeline-view .live-panel {
   padding: 0.75rem 0 0;
 }
 
-#timeline-view:not(:has(#nowPlayingGrid > [data-now-playing-card-id])):has(.modern-idle-feature) #upNextDashboardSection > .up-next-section-heading,
 #timeline-view:not(:has(#nowPlayingGrid > [data-now-playing-card-id])):has(.modern-idle-feature) #upNextDashboardSection .up-next-heading-copy > h2 {
   display: none;
 }

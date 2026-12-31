@@ -387,9 +387,9 @@ test("mobile TV show summaries sit below the logo without moving progress", () =
 test("mobile show detail episodes use a compact title, availability, summary, and watched hierarchy", () => {
   assert.match(showDetailSource, /immersive-episode-availability/);
   assert.match(showDetailSource, /episodeAvailabilityPillsHtml/);
-  assert.match(
+  assert.doesNotMatch(
     stylesSource,
-    /\.season-accordion-panel \.immersive-episode-row\.is-watched \.immersive-episode-meta-row \{\s+display: none;/,
+    /\.season-accordion-panel \.immersive-episode-row\.(?:is-watched|is-highlighted) \.immersive-episode-meta-row \{\s+display: none;/,
   );
   assert.match(
     stylesSource,
