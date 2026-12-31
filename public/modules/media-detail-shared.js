@@ -1,12 +1,12 @@
-import { nativeAttribute, nativeAppEnabled } from "./media-app-launch.js?v=2.8.0.0.3";
-import { state } from "./state.js?v=2.8.0.0.3";
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.3";
-import { escapeHtml, escapeAttribute, safeHttpUrl, slug, movieSlug, formatTmdbDate, tvShowTmdbHref, movieTmdbHref, platformIconUrl, isDemoMode, registerConfirmDialog, releaseConfirmDialog, trapDialogKey, isStackedDetail } from "./utils.js?v=2.8.0.0.3";
-import { tmdbImage, tmdbPoster } from "./images.js?v=2.8.0.0.3";
-import { fetchTmdbDetails } from "./tmdb.js?v=2.8.0.0.3";
-import { movieById, movieBySlugOrId, nowPlayingHref } from "./media-routing.js?v=2.8.0.0.3";
-import { CAST_STEP, renderCastActor } from "./cast-disclosure.js?v=2.8.0.0.3";
-import { listConfiguredConnections, normalizeAppLinksList, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.8.0.0.3";
+import { nativeAttribute, nativeAppEnabled } from "./media-app-launch.js?v=2.8.0.0.4";
+import { state } from "./state.js?v=2.8.0.0.4";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.4";
+import { escapeHtml, escapeAttribute, safeHttpUrl, slug, movieSlug, formatTmdbDate, tvShowTmdbHref, movieTmdbHref, platformIconUrl, isDemoMode, registerConfirmDialog, releaseConfirmDialog, trapDialogKey, isStackedDetail } from "./utils.js?v=2.8.0.0.4";
+import { tmdbImage, tmdbPoster } from "./images.js?v=2.8.0.0.4";
+import { fetchTmdbDetails } from "./tmdb.js?v=2.8.0.0.4";
+import { movieById, movieBySlugOrId, nowPlayingHref } from "./media-routing.js?v=2.8.0.0.4";
+import { CAST_STEP, renderCastActor } from "./cast-disclosure.js?v=2.8.0.0.4";
+import { listConfiguredConnections, normalizeAppLinksList, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.8.0.0.4";
 
 export { movieById, movieBySlugOrId, nowPlayingHref };
 
@@ -130,7 +130,7 @@ export function applyMobileHeroLayout(root) {
     logoLink.href = "/";
     logoLink.setAttribute("aria-label", "Plekt home");
     const img = document.createElement("img");
-    img.src = "/plekt_header_logo_dark.png?v=2.8.0.0.3";
+    img.src = "/plekt_header_logo_dark.png?v=2.8.0.0.4";
     img.alt = "Plekt";
     logoLink.appendChild(img);
     const actionsEl = topbarTitle.querySelector("#mediaDetailActions");
@@ -1089,7 +1089,7 @@ export function tvdbSeriesUrl(tvdbId) {
   return `https://thetvdb.com/dereferrer/series/${encodeURIComponent(id)}`;
 }
 
-const RATING_SOURCE_ICONS = { TMDB: "/icons/tmdb.svg?v=2.8.0.0.3", TVDB: "/icons/tvdb.svg?v=2.8.0.0.3", IMDb: "/icons/imdb.svg?v=2.8.0.0.3" };
+const RATING_SOURCE_ICONS = { TMDB: "/icons/tmdb.svg?v=2.8.0.0.4", TVDB: "/icons/tvdb.svg?v=2.8.0.0.4", IMDb: "/icons/imdb.svg?v=2.8.0.0.4" };
 
 export function ratingPillHtml({ label, value = "View", href = "", title = "" } = {}) {
   if (!label || !href) return "";

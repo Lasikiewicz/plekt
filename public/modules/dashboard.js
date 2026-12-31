@@ -1,12 +1,12 @@
-import { initDashboardAppBadges, resumeAppBadges } from "./dashboard-app-badges.js?v=2.8.0.0.3";
-import { state, elements } from "./state.js?v=2.8.0.0.3";
-import { escapeHtml, escapeAttribute, slug, showTitleFrom, showName, movieHref, movieTmdbHref, tvShowBaseHrefFromEpisode, sourceBadgeHtml, formatDate, resolveEpisodeTitle, episodeTitle, episodeCode, platformSourceValues, computeProgress, formatRemainingDuration, isDemoMode } from "./utils.js?v=2.8.0.0.3";
-import { posterMarkup, posterOverflowMenu, hydratePosters, lookupPosterUrl, bindPosterImageErrorHandler, safePosterElementUrl, isLocalArtworkUrl } from "./images.js?v=2.8.0.0.3";
-import { dedupeMediaRecords } from "./media-records.js?v=2.8.0.0.3";
-import { bindDashboardRuns, dashboardTvRowUnits, renderDashboardTvRowUnit, createDashboardHistoryLiveRefresh } from "./dashboard-modern.js?v=2.8.0.0.3";
-import { cardArtAttribute } from "./card-art.js?v=2.8.0.0.3";
-import { droppedTitleActionHtml } from "./dropped-titles.js?v=2.8.0.0.3";
-import { upNextCardBannerHtml, upNextCardCuesHtml, withoutLiveNowItems } from "./up-next-shared.js?v=2.8.0.0.3";
+import { initDashboardAppBadges, resumeAppBadges } from "./dashboard-app-badges.js?v=2.8.0.0.4";
+import { state, elements } from "./state.js?v=2.8.0.0.4";
+import { escapeHtml, escapeAttribute, slug, showTitleFrom, showName, movieHref, movieTmdbHref, tvShowBaseHrefFromEpisode, sourceBadgeHtml, formatDate, resolveEpisodeTitle, episodeTitle, episodeCode, platformSourceValues, computeProgress, formatRemainingDuration, isDemoMode } from "./utils.js?v=2.8.0.0.4";
+import { posterMarkup, posterOverflowMenu, hydratePosters, lookupPosterUrl, bindPosterImageErrorHandler, safePosterElementUrl, isLocalArtworkUrl } from "./images.js?v=2.8.0.0.4";
+import { dedupeMediaRecords } from "./media-records.js?v=2.8.0.0.4";
+import { bindDashboardRuns, dashboardTvRowUnits, renderDashboardTvRowUnit, createDashboardHistoryLiveRefresh } from "./dashboard-modern.js?v=2.8.0.0.4";
+import { cardArtAttribute } from "./card-art.js?v=2.8.0.0.4";
+import { droppedTitleActionHtml } from "./dropped-titles.js?v=2.8.0.0.4";
+import { upNextCardBannerHtml, upNextCardCuesHtml, withoutLiveNowItems } from "./up-next-shared.js?v=2.8.0.0.4";
 
 let _cb = {};
 const dashboardEpisodeTitleCache = new Map();

@@ -1,7 +1,7 @@
 // Settings > Users: which Seerr account each user requests as (server/src/routes/userSeerrMatches.js).
 // Only the install administrator sees it, and only when Seerr is set up.
-import { escapeAttribute, escapeHtml } from "./utils.js?v=2.8.0.0.3";
-import { isInstallAdminView } from "./user-setup-panel.js?v=2.8.0.0.3";
+import { escapeAttribute, escapeHtml } from "./utils.js?v=2.8.0.0.4";
+import { isInstallAdminView } from "./user-setup-panel.js?v=2.8.0.0.4";
 
 const STATES = {
   none: ["Not matched", "status-muted"],

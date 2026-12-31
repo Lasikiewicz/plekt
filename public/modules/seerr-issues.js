@@ -1,8 +1,8 @@
 // The "Report an issue" dialog, for a movie, a show, a season or an episode. Which record of Seerr it belongs to, and
 // whose name is on it, is worked out by the server.
-import { escapeHtml } from "./utils.js?v=2.8.0.0.3";
-import { openRequestDialog } from "./seerr-request-options.js?v=2.8.0.0.3";
-import { forWhom, loadSeerrStatus, postToSeerr, sayMessage } from "./seerr-requests.js?v=2.8.0.0.3";
+import { escapeHtml } from "./utils.js?v=2.8.0.0.4";
+import { openRequestDialog } from "./seerr-request-options.js?v=2.8.0.0.4";
+import { forWhom, loadSeerrStatus, postToSeerr, sayMessage } from "./seerr-requests.js?v=2.8.0.0.4";
 
 const TYPES = { video: "Video", audio: "Audio", subtitles: "Subtitles", other: "Other" };
 // As in server/src/routes/seerrIssues.js.

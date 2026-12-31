@@ -1,14 +1,14 @@
 // The Requests page: what the open account has asked for on Seerr and, for a request manager,
 // everybody's requests with approve, decline and retry.
-import { state } from "./state.js?v=2.8.0.0.3";
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.3";
-import { escapeAttribute, escapeHtml, movieTmdbHref, openConfirmDialog, tvShowTmdbHref } from "./utils.js?v=2.8.0.0.3";
-import { hydratePosters, posterMarkup, proxiedArtworkUrl, tmdbPoster } from "./images.js?v=2.8.0.0.3";
-import { fetchTmdbDetails } from "./tmdb.js?v=2.8.0.0.3";
-import { tvSeasonAvailability } from "./media-detail-shared.js?v=2.8.0.0.3";
-import { applySeerrAccess, seerrPageAccount } from "./seerr-capabilities.js?v=2.8.0.0.3";
-import { currentSeerrStatus, knownSeerrStatus, loadSeerrStatus, postToSeerr, seasonNames, STATE_LABELS } from "./seerr-requests.js?v=2.8.0.0.3";
-import { startNextSeasons, stopNextSeasons } from "./next-season-offers.js?v=2.8.0.0.3";
+import { state } from "./state.js?v=2.8.0.0.4";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.4";
+import { escapeAttribute, escapeHtml, movieTmdbHref, openConfirmDialog, tvShowTmdbHref } from "./utils.js?v=2.8.0.0.4";
+import { hydratePosters, posterMarkup, proxiedArtworkUrl, tmdbPoster } from "./images.js?v=2.8.0.0.4";
+import { fetchTmdbDetails } from "./tmdb.js?v=2.8.0.0.4";
+import { tvSeasonAvailability } from "./media-detail-shared.js?v=2.8.0.0.4";
+import { applySeerrAccess, seerrPageAccount } from "./seerr-capabilities.js?v=2.8.0.0.4";
+import { currentSeerrStatus, knownSeerrStatus, loadSeerrStatus, postToSeerr, seasonNames, STATE_LABELS } from "./seerr-requests.js?v=2.8.0.0.4";
+import { startNextSeasons, stopNextSeasons } from "./next-season-offers.js?v=2.8.0.0.4";
 
 const byId = (id) => document.getElementById(id);
 // Titles and availability are looked up a few rows at a time.
