@@ -1,13 +1,13 @@
-import { state, elements } from "./state.js?v=2.8.0.0.2";
-import { escapeHtml, escapeAttribute, formatDate, toDateTimeInputValue, episodeCode, seasonLabel, formatTmdbDate, showEpisodeKey } from "./utils.js?v=2.8.0.0.2";
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.2";
-import { mergeShowDetail } from "./explorer.js?v=2.8.0.0.2";
-import { dedupeMediaRecords } from "./media-records.js?v=2.8.0.0.2"; import { preflightEpisodeOrderAction } from "./episode-order.js?v=2.8.0.0.2";
-import { calendarStateFromIso, mountCalendarPicker } from "./calendar-picker.js?v=2.8.0.0.2";
-import { fetchTmdbDetails, fetchTmdbSeasonDetails } from "./tmdb.js?v=2.8.0.0.2";
-import { episodeStillUrl } from "./images.js?v=2.8.0.0.2";
-import { mergeProviderOutcomes, providerOutcomeNotice } from "./plex-history-policy.js?v=2.8.0.0.2";
-import { loadMoviePartWatchedAt, partWatchedAt, partWatchedPickHtml } from "./part-watched-time.js?v=2.8.0.0.2";
+import { state, elements } from "./state.js?v=2.8.0.0.3";
+import { escapeHtml, escapeAttribute, formatDate, toDateTimeInputValue, episodeCode, seasonLabel, formatTmdbDate, showEpisodeKey } from "./utils.js?v=2.8.0.0.3";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.3";
+import { mergeShowDetail } from "./explorer.js?v=2.8.0.0.3";
+import { dedupeMediaRecords } from "./media-records.js?v=2.8.0.0.3"; import { preflightEpisodeOrderAction } from "./episode-order.js?v=2.8.0.0.3";
+import { calendarStateFromIso, mountCalendarPicker } from "./calendar-picker.js?v=2.8.0.0.3";
+import { fetchTmdbDetails, fetchTmdbSeasonDetails } from "./tmdb.js?v=2.8.0.0.3";
+import { episodeStillUrl } from "./images.js?v=2.8.0.0.3";
+import { mergeProviderOutcomes, providerOutcomeNotice } from "./plex-history-policy.js?v=2.8.0.0.3";
+import { loadMoviePartWatchedAt, partWatchedAt, partWatchedPickHtml } from "./part-watched-time.js?v=2.8.0.0.3";
 
 
 // Callbacks injected by app.js at startup to break circular-import chains.

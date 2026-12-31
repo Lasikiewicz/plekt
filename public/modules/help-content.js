@@ -1,7 +1,7 @@
-import { getWebhookPath, getWebhookToken } from "./auth.js?v=2.8.0.0.2";
-import { escapeHtml, escapeAttribute, serviceIconMarkup } from "./utils.js?v=2.8.0.0.2";
-import { webhookTestButton } from "./webhook-test.js?v=2.8.0.0.2";
-import { loopbackWebhookWarning } from "./webhook-address.js?v=2.8.0.0.2";
+import { getWebhookPath, getWebhookToken } from "./auth.js?v=2.8.0.0.3";
+import { escapeHtml, escapeAttribute, serviceIconMarkup } from "./utils.js?v=2.8.0.0.3";
+import { webhookTestButton } from "./webhook-test.js?v=2.8.0.0.3";
+import { loopbackWebhookWarning } from "./webhook-address.js?v=2.8.0.0.3";
 
 function webhookAckMethod(ack) {
   const method = String(ack?.method || "").trim();

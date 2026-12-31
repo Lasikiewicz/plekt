@@ -1,6 +1,6 @@
 // The switch for next-season offers, in Settings > General, where every user has their own.
-import { state } from "./state.js?v=2.8.0.0.2";
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.2";
+import { state } from "./state.js?v=2.8.0.0.3";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.3";
 
 const byId = (id) => document.getElementById(id);
 

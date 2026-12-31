@@ -2,8 +2,8 @@
 // watched date preference and the optional compare-then-confirm full sync.
 // Rendered from the connection the server returns, so a reload or another tab
 // shows the same durable state.
-import { saveTrackerDirection, trackerDirectionMarkup } from "./tracker-direction.js?v=2.8.0.0.2";
-import { escapeHtml, escapeAttribute } from "./utils.js?v=2.8.0.0.2";
+import { saveTrackerDirection, trackerDirectionMarkup } from "./tracker-direction.js?v=2.8.0.0.3";
+import { escapeHtml, escapeAttribute } from "./utils.js?v=2.8.0.0.3";
 
 let request = async () => ({});
 const timers = new Map();

@@ -356,9 +356,9 @@ function iconSource(value) {
 
 export function platformIconUrl(value) {
   const normalized = iconSource(value);
-  if (normalized === "plembfin") return "/icons/plekt.png?v=2.8.0.0.2";
+  if (normalized === "plembfin") return "/icons/plekt.png?v=2.8.0.0.3";
   if (!SERVICE_ICONS.has(normalized)) return "";
-  return `/icons/${normalized}.svg?v=2.8.0.0.2`;
+  return `/icons/${normalized}.svg?v=2.8.0.0.3`;
 }
 
 export function platformIconMarkup(value, className = "source-badge-icon", wrapperClass = "source-badge-icon-set") {
@@ -371,8 +371,8 @@ export function platformIconMarkup(value, className = "source-badge-icon", wrapp
   }
 
   return `<span class="${escapeAttribute(wrapperClass)} theme-aware-icon-set" aria-hidden="true">
-    <img class="${safeClassName} theme-aware-icon--light" src="/icons/plekt-light.png?v=2.8.0.0.2" alt="" loading="eager" decoding="async" />
-    <img class="${safeClassName} theme-aware-icon--dark" src="/icons/plekt.png?v=2.8.0.0.2" alt="" loading="eager" decoding="async" />
+    <img class="${safeClassName} theme-aware-icon--light" src="/icons/plekt-light.png?v=2.8.0.0.3" alt="" loading="eager" decoding="async" />
+    <img class="${safeClassName} theme-aware-icon--dark" src="/icons/plekt.png?v=2.8.0.0.3" alt="" loading="eager" decoding="async" />
   </span>`;
 }
 
@@ -386,7 +386,7 @@ export function serviceIconMarkup(service) {
   const id = String(service || "").trim().toLowerCase();
   if (!SERVICE_ICONS.has(id)) return "";
   const file = SERVICE_ICON_FILES[id] || id;
-  return `<img class="settings-service-icon" src="/icons/${file}.svg?v=2.8.0.0.2" alt="" />`;
+  return `<img class="settings-service-icon" src="/icons/${file}.svg?v=2.8.0.0.3" alt="" />`;
 }
 
 export function sourceBadgeHtml(value, { iconOnly = false, title = "", label = "" } = {}) {

@@ -2,10 +2,10 @@
 // main server only). Mirror can hide titles, so switching it on shows a preview first. A Mirror saved as on
 // that was never previewed does nothing and waits for that preview.
 
-import { state } from "./state.js?v=2.8.0.0.2";
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.2";
-import { escapeHtml, openConfirmDialog } from "./utils.js?v=2.8.0.0.2";
-import { formatServerLabel, providerDisplayName } from "./server-disambiguation.js?v=2.8.0.0.2";
+import { state } from "./state.js?v=2.8.0.0.3";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.3";
+import { escapeHtml, openConfirmDialog } from "./utils.js?v=2.8.0.0.3";
+import { formatServerLabel, providerDisplayName } from "./server-disambiguation.js?v=2.8.0.0.3";
 
 export function fastLocalOn(conn, config = {}) {
   if (typeof conn.pacing?.fastLocal === "boolean") return conn.pacing.fastLocal;
