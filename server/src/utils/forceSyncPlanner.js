@@ -39,7 +39,7 @@ import {
   listJellyfinLibraries,
 } from "./jellyfinClient.js";
 import { fetchSiloPaged, fetchSiloProfileExport, fetchSiloUserLibraries } from "./siloClient.js";
-import { fetchSiloSeasonEpisodes, fetchSiloSeriesSeasons } from "./siloSyncClient.js";
+import { fetchSiloCatalogItemDetail, fetchSiloSeasonEpisodes, fetchSiloSeriesSeasons } from "./siloSyncClient.js"; import { expandSharedEpisodesWithState } from "./siloSharedEpisodes.js";
 import { canReceiveState, syncRolesRevision } from "./syncRoles.js";
 import { listEffectiveServerConnections, providerSupportsWatchedSync } from "./connectionConfig.js";
 import { getProviderLibrarySelection } from "./librarySelection.js";
@@ -395,7 +395,7 @@ async function fetchSiloWatchedItems(connConfig = {}, { libraryIds = null, isCan
           const seasonNum = toNonNegInt(season?.season_number ?? season?.seasonNumber ?? season?.number) ?? ((season?.is_specials || season?.isSpecials) ? 0 : null);
           if (seasonNum === null) continue;
           const episodesRes = await fetchSiloSeasonEpisodes({ baseUrl, apiKey, profileId, seriesId, seasonNumber: seasonNum, libraryId: libId });
-          for (const ep of episodesRes.items || []) {
+          for (const ep of await expandSharedEpisodesWithState(episodesRes.items, (contentId) => fetchSiloCatalogItemDetail({ baseUrl, apiKey, profileId, contentId }))) {
             const { state: epState, data: epData } = siloState(ep);
             const epNum = toNonNegInt(ep?.episode_number ?? ep?.episodeNumber ?? ep?.episode);
             if (!Boolean(epState.played ?? epData.played ?? ep?.played ?? false) || epNum === null) continue;

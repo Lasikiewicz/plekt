@@ -4,6 +4,7 @@ import { fetchSiloCatalogItemDetail } from "./siloSyncClient.js";
 import { runWithConcurrency } from "./concurrency.js";
 import { fetchWithTimeout } from "./outbound.js";
 import { createSiloScanPacer } from "./siloScanPacer.js";
+import { expandSharedEpisodes } from "./siloSharedEpisodes.js";
 
 const number = (value) => value !== null && value !== undefined && value !== "" && Number.isInteger(Number(value)) && Number(value) >= 0 ? Number(value) : null;
 const idOf = (item) => String(item?.content_id ?? item?.contentId ?? item?.id ?? "").trim();
@@ -14,6 +15,7 @@ function idsFromContentId(item) {
   const match = /^(?:movie|series|episode)-(imdb|tmdb|tvdb)-([A-Za-z0-9]+)/i.exec(idOf(item));
   return match ? { [match[1].toLowerCase()]: match[2] } : {};
 }
+const showName = (item) => String(item?.title || item?.name || idOf(item)).slice(0, 120);
 const idsOf = (item) => {
   const ids = item?.provider_ids || item?.providerIds || {};
   const values = { imdb: item?.imdb_id || item?.imdbId || ids.imdb || ids.Imdb, tmdb: item?.tmdb_id || item?.tmdbId || ids.tmdb || ids.Tmdb, tvdb: item?.tvdb_id || item?.tvdbId || ids.tvdb || ids.Tvdb };
@@ -124,7 +126,7 @@ export function createSiloReconciliationAdapter({ fetchPaged = fetchSiloPaged, f
         for (const season of seasons) {
           const seasonNumber = number(season?.season_number ?? season?.seasonNumber ?? season?.number) ?? ((season?.is_specials || season?.isSpecials) ? 0 : null);
           if (seasonNumber === null) throw new Error("Silo season is missing its number");
-          const episodes = await read(`/api/v2/catalog/series/${encodeURIComponent(seriesId)}/seasons/${seasonNumber}/episodes`, libraryId);
+          const episodes = expandSharedEpisodes(await read(`/api/v2/catalog/series/${encodeURIComponent(seriesId)}/seasons/${seasonNumber}/episodes`, libraryId));
           const details = new Array(episodes.length);
           const proven = seasonListIsProven(season, episodes);
           await runWithConcurrency(episodes, async (episode, index) => {
@@ -146,13 +148,13 @@ export function createSiloReconciliationAdapter({ fetchPaged = fetchSiloPaged, f
           const seasonWatched = number(seasonCounts?.watched_count ?? seasonCounts?.watchedCount);
           const playedCount = items.slice(seasonStart).filter((entry) => entry.played).length;
           if (seasonWatched !== null) {
-            if (seasonWatched !== playedCount) throw new Error("Silo episode states disagree with the season watched count");
+            if (seasonWatched !== playedCount) throw new Error(`Silo episode states disagree with the season watched count: ${showName(item)}, season ${seasonNumber} (Silo counts ${seasonWatched} watched, its episodes show ${playedCount})`);
           }
           seriesWatched += playedCount;
         }
         const seriesCounts = item?.user_state ?? item?.userState;
         const expectedSeries = number(seriesCounts?.watched_count ?? seriesCounts?.watchedCount);
-        if (expectedSeries !== null && expectedSeries !== seriesWatched) throw new Error("Silo episode states disagree with the series watched count");
+        if (expectedSeries !== null && expectedSeries !== seriesWatched) throw new Error(`Silo episode states disagree with the series watched count: ${showName(item)} (Silo counts ${expectedSeries} watched, its episodes show ${seriesWatched})`);
       }
       // Silo v2 can return only a played flag in user_state. The profile feed
       // carries both seconds and the update clock. Never infer a clear from absence.

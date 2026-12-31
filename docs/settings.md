@@ -717,6 +717,12 @@ large libraries take longer than on other servers. Every film needs its own requ
 from Silo's season list when its watched and unwatched totals match the listed episodes exactly;
 otherwise each episode without a watched flag is read on its own.
 
+When one file holds several episodes, such as S01E01-E02, Silo lists it as one row. Full Sync and
+Force Sync read every episode in that row with its own watched state. If a season's or show's watched
+count still does not match its episodes, Full Sync leaves Silo out of the run and names the show and
+season. Ongoing sync from Silo's season lists reads only the row's first episode, because Silo marks
+the whole row when any app marks that episode.
+
 Full Sync allows 30 seconds per Silo item detail and retries a transient failure once
 before retrying the library. A persistent detail error identifies the library and item.
 The scan matches timestamped in-progress positions to the same profile, library and item.

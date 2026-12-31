@@ -7,6 +7,7 @@ import { retryAfterMs } from "./retryAfter.js";
 import { fetchSiloCatalogItems, fetchSiloUserLibraries, mapSiloLibraryType, normalizeSiloBaseUrl } from "./siloClient.js";
 import { runWithConcurrency } from "./concurrency.js";
 import { nativeProviderItemIds } from "./providerItemIds.js";
+import { expandSharedEpisodes } from "./siloSharedEpisodes.js";
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 const DEFAULT_WEBHOOK_TIMEOUT_MS = 15_000;
@@ -416,7 +417,7 @@ export async function fetchSiloHistoryCatalogItems(baseUrl, apiKey, options = {}
       baseUrl, apiKey, profileId: options.profileId, seriesId: series.content_id,
       libraryId: series.libraryId, seasonNumber, fetchImpl: options.fetchImpl || fetchWithTimeout,
     });
-    for (const episode of items) {
+    for (const episode of expandSharedEpisodes(items)) {
       if (!requested.has(episode.content_id)) continue;
       catalogItems.push({
         ...episode, type: "episode", library_id: series.libraryId,
@@ -1158,7 +1159,7 @@ export async function resolveSiloCatalogTarget({
 
   const episodes = await getOrLoadCache(cache, scopeKey(`episodes:${matchedLibId}:${seriesId}:${seasonNumber}`), async () => {
     const res = await fetchSiloSeasonEpisodes({ baseUrl: normalizedBase, apiKey: key, profileId, seriesId, seasonNumber, libraryId: matchedLibId, fetchImpl, timeoutMs });
-    return res.notFound ? null : res.items;
+    return res.notFound ? null : expandSharedEpisodes(res.items);
   });
   if (!episodes) return null;
   const matchedEpisode = episodes.find((ep) => (
@@ -1312,7 +1313,7 @@ export async function findSiloItem(config = {}, media = {}, {
   const episodesRes = await fetchSiloSeasonEpisodes({
     baseUrl, apiKey, profileId, seriesId: contentId, seasonNumber, libraryId: matchedLibId, fetchImpl, timeoutMs,
   });
-  const matchedEpisode = (episodesRes.items || []).find((ep) => (
+  const matchedEpisode = expandSharedEpisodes(episodesRes.items).find((ep) => (
     toNonNegativeInt(ep?.season_number ?? ep?.seasonNumber ?? ep?.season) === seasonNumber
     && toNonNegativeInt(ep?.episode_number ?? ep?.episodeNumber ?? ep?.episode) === episodeNumber
   ));

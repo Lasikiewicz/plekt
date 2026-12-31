@@ -367,6 +367,7 @@ Exported names per source file, sorted. Rows with more than 4 exports list the f
 - `siloReconciliationInventory.js`: createSiloReconciliationAdapter
 - `siloScanPacer.js`: createSiloScanPacer
 - `siloSetupImport.js`: cancelSiloSetupImport, clearSiloSetupImportsForTest, startSiloSetupImport
+- `siloSharedEpisodes.js`: expandSharedEpisodes, expandSharedEpisodesWithState
 - `siloStateReconciler.js`: buildSiloMediaFromItem, extractSiloUserState, handleSiloUserStateEvent, reconcileSiloState and 3 more
 - `siloSyncClient.js`: buildSiloWebhookPayload, clearSiloResumePosition, extractSiloItemLibraryMembership, fetchAllSiloProgress and 22 more
 - `siloSyncRepo.js`: clearSiloPlaybackCheckpointCursor, createSiloWritebackDelivery, deleteSiloSyncDataForConnection, deleteSiloWritebackConfig and 18 more

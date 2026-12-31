@@ -240,6 +240,7 @@ Part of the file map (with [file-map-public.md](file-map-public.md) and [file-ma
 | `initialSyncTrackerPush.js` | Onboarding tracker push: builds the wizard tracker preview (`planTrackerDiff`, prefer-earliest dates) and sends batches through `createTrackerHandlers` recheck, write and readback; held items become review rows. |
 | `serverInitialSync.js` | Preflights and executes the initial watch-state operation selected for newly added connections. |
 | `siloAdminKeys.js` | Creates and deletes the per-profile Silo API keys Plekt makes when linking someone, with the administrator's own Full access key. |
+| `siloSharedEpisodes.js` | Expands a Silo season row whose file holds several episodes into one entry per episode, with each one's own watched state. |
 | `siloSyncClient.js` | Silo API v2 client for scoped catalog and progress reads, playback history, live sessions, event tickets, and Watch Sync receivers. |
 | `siloPlaybackSync.js` | Imports finalized Silo playback with source timestamps, profile and library filtering, and durable session deduplication. |
 | `siloRealtimeListener.js` | Maintains Silo event socket connections and schedules scoped playback and watch-state reconciliation. |
