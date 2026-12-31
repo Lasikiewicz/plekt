@@ -2,18 +2,23 @@
   "version": "2.8.0.0.1",
   "build": 1,
   "resetCommit": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
-  "updatedAt": "2026-12-29T03:08:04.201Z",
+  "updatedAt": "2026-12-31T01:32:21.426Z",
   "entries": [
     {
       "build": 1,
-      "date": "2026-12-29T03:08:04.201Z",
-      "commit": "6f8debc5c1f53a2d1e3124350d9eb97b0609ea7b",
-      "message": "Fix - Scope show Force Sync and detail refresh by provider ID",
+      "date": "2026-12-31T01:32:21.426Z",
+      "commit": "e9f6b0894b0572afaeeb2a28a0239b6026c3b50c",
+      "message": "This update includes scope show Force Sync and detail refresh by provider ID and yield to the event loop in Silo reconcile loops.",
       "author": "Lasikiewicz",
       "details": [
         "Pass show provider IDs (TMDB, TVDB, IMDB) when loading local canonical episode states for Force Sync so same-title shows like Doctor Who (1963) and Doctor Who (2023) cannot cross-sync.",
         "Reject conflicting show or movie provider IDs during Force Sync item matching instead of falling through to title matching.",
-        "Refresh show detail pages by provider ID after Force Sync completes so the background view stays on the synced series rather than jumping to another series with the same title."
+        "Refresh show detail pages by provider ID after Force Sync completes so the background view stays on the synced series rather than jumping to another series with the same title.",
+        "Silo sync: reconcile work now pauses between titles, so Silo connections are less likely to drop during long syncs."
+      ],
+      "messageFragments": [
+        "Fix - Scope show Force Sync and detail refresh by provider ID",
+        "Fix - Yield to the event loop in Silo reconcile loops"
       ]
     }
   ]
