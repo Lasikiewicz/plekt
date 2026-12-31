@@ -14,6 +14,7 @@ import { providerHeldStoredResume } from "./plexWatchstate.js";
 import { attachNativeProviderItemId } from "./providerItemIds.js";
 import { libraryHistoryDecision, recentUnwatchBlocksLibraryImport } from "./recentWatchImport.js";
 import { runWithConcurrency } from "./concurrency.js";
+import { createLoopPause } from "./eventLoop.js";
 import {
   resumePositionUnchanged,
   resumeProgressAuthorityTimestamp,
@@ -766,6 +767,7 @@ async function reconcileSiloSeries(ctx, seriesItem, { libraryId = "", isExplicit
 
   stats.seriesExpanded += 1;
   const seenSeasons = new Set();
+  const pause = createLoopPause();
   let watchedCount = 0, unplayedCount = 0;
   for (const season of Array.isArray(seasonsRes?.items) ? seasonsRes.items : []) {
     const seasonNumber = seasonNumberFromSeasonItem(season);
@@ -774,6 +776,7 @@ async function reconcileSiloSeries(ctx, seriesItem, { libraryId = "", isExplicit
     const epRes = await deps.fetchSiloSeasonEpisodes(siloApiOpts(ctx, { seriesId, seasonNumber, libraryId }));
     if (epRes?.notFound) continue;
     for (const rawEp of Array.isArray(epRes?.items) ? epRes.items : []) {
+      await pause();
       const ep = { ...rawEp, type: rawEp?.type || "episode", series_id: rawEp?.series_id || seriesId, season_number: rawEp?.season_number ?? rawEp?.seasonNumber ?? seasonNumber, ...(seasonNumber === 0 ? { is_specials: true } : {}) };
       const parsed = buildSiloMediaFromItem(ep, { scope, libraryId, series: seriesItem });
       if (!parsed.contentId) continue;
@@ -962,6 +965,8 @@ export async function reconcileSiloStateForConnection(connection, config = {}, l
     const catalogCompleteLibraryIds = new Set();
     const deferredProgressItems = [];
     const deferProgressUpdate = Boolean(snapshotRecorder);
+    // Local database work resolves without giving the event loop a turn.
+    const pause = createLoopPause();
     for (const libId of libScope.scopedIds) {
       const page = await deps.fetchSiloPaged(scope.baseUrl, scope.apiKey, {
         path: "/api/v2/catalog", query: { library_id: libId, limit: options.catalogLimit || DEFAULT_CATALOG_LIMIT },
@@ -969,6 +974,7 @@ export async function reconcileSiloStateForConnection(connection, config = {}, l
       });
       if (page && Object.hasOwn(page, "nextCursor") && !page.nextCursor) catalogCompleteLibraryIds.add(libId);
       for (const rawItem of Array.isArray(page?.items) ? page.items : []) {
+        await pause();
         const item = { ...rawItem, library_id: libId };
         const contentId = cleanString(item.content_id ?? item.contentId ?? item.id);
         const itemType = normalizeItemType(item.type ?? item.media_type ?? item.kind);
@@ -994,6 +1000,7 @@ export async function reconcileSiloStateForConnection(connection, config = {}, l
     const resolvedLibraryIds = new Map();
     const pendingProgressEntries = [];
     for (const rawEntry of rawProgressItems) {
+      await pause();
       let entryItem = rawEntry?.item && typeof rawEntry.item === "object" ? { ...rawEntry.item, ...rawEntry } : rawEntry;
       const cid = cleanString(entryItem?.content_id ?? entryItem?.contentId ?? entryItem?.media_item_id ?? entryItem?.id);
       if (!cid) continue;
@@ -1084,6 +1091,7 @@ export async function reconcileSiloStateForConnection(connection, config = {}, l
         context: { inProgressById, catalogByContentId, resolvedLibraryIds, scopedLibraryIds: libScope.scopedIds },
       }).catch(() => ({ confirmed: [] }));
       for (const confirmedItem of confirmed) {
+        await pause();
         await deps.applyConfirmedContinueWatchingRemoval({
           ...confirmedItem,
           config: effectiveConfig,
@@ -1095,14 +1103,17 @@ export async function reconcileSiloStateForConnection(connection, config = {}, l
     }
 
     for (const { parsed, priorObservation } of deferredProgressItems) {
+      await pause();
       await reconcileObservedProgress(ctx, parsed, priorObservation, await deps.getPlaystateForMedia(parsed.media).catch(() => null));
     }
     for (const { parsed, existingObs } of pendingProgressEntries) {
+      await pause();
       await reconcileObservedProgress(ctx, parsed, existingObs, await deps.getPlaystateForMedia(parsed.media).catch(() => null));
     }
 
     if (!progressRes?.truncated) {
       for (const priorObs of deps.listSiloInProgressObservations(scopeKey(scope), repoOpts(deps))) {
+        await pause();
         if (inProgressContentIds.has(priorObs.contentId)) continue;
         if (priorObs.libraryId && !libScope.scopedIdSet.has(priorObs.libraryId)) continue;
         let parsed = observedContentIds.get(priorObs.contentId) || null;
