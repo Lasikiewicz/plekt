@@ -73,26 +73,29 @@
     justify-self: center !important;
     min-width: 7rem !important;
   }
+}
+
+@media (max-width: 1023px) {
 
   /* Detail actions remain a single compact, horizontally scrollable row. */
-  body #mediaDetailActions {
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions {
     min-height: 3.5rem !important;
     align-items: center !important;
     overflow-x: auto !important;
     overflow-y: hidden !important;
   }
 
-  body #mediaDetailActions > * {
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions > * {
     flex: 0 0 auto !important;
   }
 
-  body #mediaDetailActions > *:not(.media-toggle-all-seasons-btn) {
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions > *:not(.media-toggle-all-seasons-btn) {
     flex: 1 1 0% !important;
     min-width: 0 !important;
     width: auto !important;
   }
 
-  body #mediaDetailActions .media-toggle-all-seasons-btn {
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .media-toggle-all-seasons-btn {
     flex: 0 0 4.25rem !important;
     width: 4.25rem !important;
     min-width: 4.25rem !important;
@@ -100,9 +103,9 @@
     margin-left: 0 !important;
   }
 
-  body #mediaDetailActions .action-pill span,
-  body #mediaDetailActions .seerr-request-btn span,
-  body #mediaDetailActions .rating-pill span {
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .action-pill span,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .seerr-request-btn span,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .rating-pill span {
     min-height: 0 !important;
     max-width: 100% !important;
     overflow: hidden !important;

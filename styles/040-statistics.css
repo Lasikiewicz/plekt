@@ -765,6 +765,20 @@ details[open] .tool-accordion-chevron::before {
   white-space: nowrap;
 }
 
+@media (max-width: 760px) {
+  .backup-passphrase-row .backup-passphrase-label {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    flex-wrap: wrap !important;
+  }
+
+  .backup-passphrase-caption {
+    flex: 0 1 auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 /* Local Plekt Restore: keep passphrase field and action buttons on one row like the other backup/restore boxes. */
 @media (min-width: 861px) {
   #plembfinRestoreForm {
@@ -1161,6 +1175,23 @@ details[open] .tool-accordion-chevron::before {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .watch-backup-copy > span {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.35rem;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+
+  .watch-backup-copy .status-pill {
+    margin-left: 0 !important;
+    white-space: nowrap;
+  }
 }
 
 .watch-backup-copy span {

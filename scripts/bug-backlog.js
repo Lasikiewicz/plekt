@@ -1,10 +1,15 @@
 const checkbox = /^\s*-\s*\[([\sxX-])\]\s*(.*)$/;
+const topLevelCompleted = /^-\s*\[[xX]\]\s*(.*)$/;
 const awaitingTest = /<!--\s*push-awaiting-test:\s*[^\s>][^>]*-->\s*$/;
 const reportHeading = /^\[[^\]]+\]\(bugs\/[^\s)]+\.md\)(?: \((?:Hotfix|Next release|Future release)(?:, v[\d.]+)?\))?$/i;
 const isOpen = state => typeof state === 'string' && /^[\s-]$/.test(state);
 
 export function hasOpenBugBacklogItems(content) {
   return content.split(/\r?\n/).some(line => isOpen(line.match(checkbox)?.[1]));
+}
+
+export function completedTopLevelBugItems(content) {
+  return content.split(/\r?\n/).filter(line => topLevelCompleted.test(line));
 }
 
 export function blockingBugBacklogItems(content) {

@@ -110,7 +110,8 @@ test("every registered module that app.js binds has an initializer", () => {
   // poster-menu, settings-events and install-check are wired by app-events; media-detail-movie only serves lazyExport;
   // full-sync-wizard, add-missing-watches and get-watched initialize themselves on import.
   // Playlist dialogs take their helpers directly from playlists.js when opened.
-  const withoutInitializer = new Set(["playlist-rule-editor", "playlist-import", "playlist-episode-picker", "poster-menu", "settings-events", "install-check", "media-detail-movie", "onboarding-sections", "onboarding-backups", "onboarding-trackers", "setup-migration", "silo-history-import", "setup-manual-watch-review", "silo-writeback-settings", "server-initial-sync", "full-sync-wizard", "add-missing-watches", "get-watched"]);
+  // personal-media.js hands the watchlist panel to watchlist-requests. seerr-requests opens the dialog of seerr-issues.
+  const withoutInitializer = new Set(["playlist-rule-editor", "playlist-import", "playlist-episode-picker", "poster-menu", "settings-events", "install-check", "media-detail-movie", "onboarding-sections", "onboarding-backups", "onboarding-trackers", "setup-migration", "silo-history-import", "setup-manual-watch-review", "silo-writeback-settings", "server-initial-sync", "full-sync-wizard", "add-missing-watches", "get-watched", "watchlist-requests", "seerr-issues"]);
   for (const key of keys) {
     if (withoutInitializer.has(key)) continue;
     const pattern = /^[a-z]+$/.test(key) ? new RegExp(`^  ${key}\\(module\\)`, "m") : new RegExp(`^  "${key}"\\(module\\)`, "m");

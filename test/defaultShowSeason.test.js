@@ -69,7 +69,7 @@ test("handles no seasons and specials-only shows", () => {
 });
 
 const scrollStart = source.indexOf('  if (!loading && !watchHistoryLoading && state.pendingSeasonScrollTarget');
-const scrollEnd = source.indexOf('  // Refresh when', scrollStart);
+const scrollEnd = source.indexOf('  void refreshSeerrStatus(', scrollStart);
 const scrollStage = source.slice(scrollStart, scrollEnd);
 function navigateSeason(season, { loading = false, watchHistoryLoading = false } = {}) {
   const state = { pendingSeasonScrollTarget: season };

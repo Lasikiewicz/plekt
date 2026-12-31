@@ -148,7 +148,7 @@ export const trackerFullSyncFingerprint=state=>hash({connection:state.connection
 
 export function storeTrackerFullSyncPlan(provider,state,{pushSupported=true,outboundOnly=false}={}) {
   const items=buildTrackerFullSyncItems(provider,state.local,state.remote,{pushSupported,review:state.review,lan:state.lan,lanTargets:state.lanTargets,syncEnabled:state.syncEnabled,writeHolds:state.writeHolds})
-    .filter(row => !state.activityGroupKey || row.side === 'tracker');
+    .filter(row => !(state.activityGroupKey || state.period) || row.side === 'tracker');
   const id=crypto.randomUUID(),createdAt=Date.now(),expiresAt=createdAt+TRACKER_PREVIEW_TTL_MS;
   const publicItems=items.map(({media,...row})=>row);
   const counts={add:items.filter(r=>r.operation==='add').length,update:0,remove:0,dateDifferences:items.filter(r=>r.operation==='date_difference').length,skip:items.filter(r=>r.operation!=='add').length};
@@ -156,7 +156,7 @@ export function storeTrackerFullSyncPlan(provider,state,{pushSupported=true,outb
   const preview={id,createdAt,expiresAt,items:publicItems,counts,requestEstimate:{batchRequests:provider==='simkl'?4*Math.ceil(sends/100):null,verificationMaxRequests:provider==='simkl'?18:null,remainingQuota:state.quotaRemaining??null,
     // Unknown allowance stays unknown in the estimate; it is never assumed.
     ...(provider==='simkl'?{pacing:estimateSimklFullSync(sends,{quotaLimit:state.quotaLimit,quotaRemaining:state.quotaRemaining,policy:SIMKL_FULL_SYNC_NORMAL_POLICY})}:{})}};
-  const plan={id,provider,createdAt,expiresAt,status:'ready',fingerprint:trackerFullSyncFingerprint(state),connection:state.connection,items,preview,outboundOnly,activityGroupKey:state.activityGroupKey};
+  const plan={id,provider,createdAt,expiresAt,status:'ready',fingerprint:trackerFullSyncFingerprint(state),connection:state.connection,items,preview,outboundOnly,activityGroupKey:state.activityGroupKey,period:state.period||null};
   db.prepare('INSERT INTO settings(id,data,updated_at) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data,updated_at=excluded.updated_at')
     .run(`tracker-full-sync-plan:${provider}`,toCompressedJson(plan),createdAt);
   return plan;

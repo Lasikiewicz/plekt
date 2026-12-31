@@ -1,5 +1,5 @@
-import { escapeAttribute, escapeHtml } from "./utils.js?v=2.8.0.0.1";
-import { tmdbPoster, proxiedArtworkUrl } from "./images.js?v=2.8.0.0.1";
+import { escapeAttribute, escapeHtml, setQuietStatus } from "./utils.js?v=2.8.0.0.2";
+import { tmdbPoster, proxiedArtworkUrl } from "./images.js?v=2.8.0.0.2";
 
 // Season Posters tab for the Edit Images dialog. The first view lists the
 // show's seasons with their current posters. Choosing a season shows the same
@@ -95,7 +95,7 @@ export function createSeasonPostersPanel({ gridEl, status, getIdentity, seasons 
     selectedSeason = null;
     setPickedUrl("");
     ensureBackBar().hidden = true;
-    status.textContent = "Loading seasons…";
+    setQuietStatus(status, "Loading seasons…");
     gridEl.innerHTML = "";
     gridEl.classList.remove("edit-image-grid--logo", "edit-image-grid--backdrop");
     const loaded = await loadSeasonList();
@@ -135,7 +135,7 @@ export function createSeasonPostersPanel({ gridEl, status, getIdentity, seasons 
     selectedSeason = number;
     ensureBackBar().hidden = false;
     setPickedUrl("");
-    status.textContent = `Loading ${seasonLabel(number)} posters…`;
+    setQuietStatus(status, `Loading ${seasonLabel(number)} posters…`);
     const items = await fetchOptions(number);
     if (selectedSeason !== number) return;
     const saved = savedPosters.get(number);

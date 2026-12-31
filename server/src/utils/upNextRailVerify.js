@@ -16,6 +16,7 @@ import {
   withUpNextFeedSeriesIdentity,
 } from "./upNextRepository.js";
 import { normalizeUpNextCandidate, upNextIdentityAliases } from "./upNextIdentity.js";
+import { airedObservation } from "./episodeOrderUpNext.js";
 
 const RESUME_POSITION_MATCH_TOLERANCE_MS = 2_000;
 
@@ -111,7 +112,7 @@ export async function readNativeRailSnapshot(provider, config = {}, {
       : rawItems;
     const items = providerCandidates(provider, feedKind, enriched);
     if (generation) {
-      const completion = completeUpNextProviderFeed(provider, feedKind, generation, rawItems, {
+      const completion = completeUpNextProviderFeed(provider, feedKind, generation, enriched, {
         triggerAutoSync: false,
         triggerOnRecovery: false,
       });
@@ -236,10 +237,12 @@ function verifyProgressTargets(provider, progress = [], feed, fallbackUnverified
       continue;
     }
     const expectedPos = Number(entry.position_ms ?? entry.positionMs ?? 0);
-    const aliases = new Set(upNextIdentityAliases(entry));
+    const aliases = new Set(entry.identity_aliases || upNextIdentityAliases(entry));
+    // The item the server says it wrote, or else the same episode by its identity.
+    const writtenIds = new Set([state.itemId, ...(state.itemIds || [])].map(text).filter(Boolean));
     const matched = items.find((candidate) => (
-      (entry.provider_item_ids?.includes(candidate.provider_item_id))
-      || upNextIdentityAliases(candidate).some((alias) => aliases.has(alias))
+      writtenIds.has(text(candidate.provider_item_id))
+      || upNextIdentityAliases(airedObservation(candidate)).some((alias) => aliases.has(alias))
     ));
     if (!matched) {
       const reason = `${provider} accepted resume progress, but the item did not appear on the resume feed.`;

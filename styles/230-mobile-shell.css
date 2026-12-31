@@ -6,11 +6,9 @@
  * of the mobile topbar, then let the active groups use the full content
  * column. These rules are intentionally mobile-only so desktop sizing stays
  * unchanged. */
-@media (max-width: 760px) {
-  body .page-topbar-actions > .hidden {
-    display: none !important;
-  }
-
+/* Side menu below 1024px (phones and tablets): collapsed behind the menu
+   button and opened as a drawer. app-events.js uses the same width. */
+@media (max-width: 1023px) {
   body .topnav.nav-open {
     position: fixed !important;
     inset: 0 auto 0 0 !important;
@@ -46,6 +44,86 @@
   body .topnav.nav-open .sidebar-footer {
     padding-top: 0.45rem;
     padding-bottom: max(0.55rem, env(safe-area-inset-bottom));
+  }
+}
+
+/* Between the phone layout and a full desktop the closed menu is a slim top
+   bar, so the page keeps the whole width. */
+@media (min-width: 761px) and (max-width: 1023px) {
+  body .app-chassis {
+    flex-direction: column;
+  }
+
+  body .media-info-panel {
+    width: calc(100vw - 2rem);
+  }
+
+  body .page-shell {
+    flex: 1 1 0;
+    width: 100%;
+    min-height: 0;
+  }
+
+  body .topnav.nav-closed {
+    flex: 0 0 auto;
+    width: 100%;
+    min-width: 0;
+    height: auto;
+    gap: 0;
+    padding: 0;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  body .topnav.nav-open .brand-search {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  body .topnav.nav-open .hamburger-button {
+    order: -1;
+    margin: 0;
+  }
+
+  body .topnav.nav-open .global-search {
+    flex-basis: 100%;
+  }
+
+  body .topnav.nav-closed .brand-search {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.25rem 0.75rem;
+  }
+
+  body .topnav.nav-closed .hamburger-button {
+    order: -1;
+    margin: 0;
+  }
+
+  body .topnav.nav-closed .brand-block {
+    margin: 0;
+    padding: 0;
+  }
+
+  body .topnav.nav-closed .brand-logo {
+    height: 1.55rem;
+    width: auto;
+  }
+
+  body .topnav.nav-closed .global-search,
+  body .topnav.nav-closed .sidebar-scrollable,
+  body .topnav.nav-closed .sidebar-footer {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  body .page-topbar-actions > .hidden {
+    display: none !important;
   }
 
   /* Phone drawer Sign out (signed-in only); the desktop Settings copy stays where it is. */
@@ -328,9 +406,12 @@
 @media (max-width: 760px) {
   .page-shell[data-active-view="discover"],
   .page-shell[data-active-view="watchlist"],
-  .page-shell[data-active-view="ratings"],
-  .page-shell[data-active-view="playlists"],
   .page-shell[data-active-view="history"] {
+    --mobile-dashboard-card-width: clamp(102px, 28vw, 118px);
+  }
+
+  .page-shell[data-active-view="ratings"],
+  .page-shell[data-active-view="playlists"] {
     --mobile-dashboard-card-width: clamp(128px, 40vw, 176px);
   }
 
@@ -494,12 +575,48 @@
     flex-direction: column;
     align-items: stretch;
     gap: var(--space-1);
-    padding: var(--space-2) var(--control-inline-padding);
+    padding: 0.25rem var(--control-inline-padding);
   }
 
   body .page-topbar-title {
     width: 100%;
     justify-content: flex-start;
+    padding: 0 var(--control-inline-padding) !important;
+    min-height: 2.5rem !important;
+    height: 2.5rem !important;
+  }
+
+  body .topnav.nav-closed:not(.mobile-search-open) {
+    height: 2.5rem !important;
+    min-height: 2.5rem !important;
+    max-height: 2.5rem !important;
+  }
+
+  body .topnav.nav-closed .brand-search {
+    padding: 0 0.65rem !important;
+    min-height: 0 !important;
+  }
+
+  body .topnav.nav-closed .brand-block,
+  body .topnav.nav-closed .brand-heading {
+    height: 2.25rem !important;
+    min-height: 2.25rem !important;
+  }
+
+  body .topnav.nav-closed .brand-link {
+    height: 2.25rem !important;
+    min-height: 2.25rem !important;
+  }
+
+  body .topnav.nav-closed .brand-logo {
+    height: 1.55rem !important;
+  }
+
+  body .topnav.nav-closed .hamburger-button {
+    width: 2.25rem !important;
+    height: 2.25rem !important;
+    min-height: 2.25rem !important;
+    padding: 0.35rem !important;
   }
 
   body .page-topbar-actions {
@@ -520,6 +637,23 @@
 
   body .page-topbar-actions::-webkit-scrollbar {
     display: none;
+  }
+}
+
+@media (max-width: 1023px) {
+
+  body.media-detail-active:not(:where(.stacked-detail-off)) .page-topbar-title {
+    padding: 0 var(--control-inline-padding) !important;
+    min-height: 2.5rem !important;
+    height: 2.5rem !important;
+  }
+
+  body.media-detail-active:not(:where(.stacked-detail-off)) .page-topbar-title > #mediaDetailActions summary,
+  body.media-detail-active:not(:where(.stacked-detail-off)) .page-topbar-title > #mediaDetailActions .actions-tools-trigger {
+    width: 2.25rem !important;
+    min-width: 2.25rem !important;
+    height: 2.25rem !important;
+    min-height: 2.25rem !important;
   }
 }
 /* Manual Watch review page */
@@ -1796,4 +1930,41 @@ html.light-mode .manual-watch-review-season {
 /* The phone drawer Sign out button is only shown inside the mobile media query above. */
 .mobile-drawer-signout {
   display: none;
+}
+
+/* Mobile landscape lock: web apps in a regular browser tab cannot force the
+   OS to lock rotation (only installed PWAs respect manifest orientation), so
+   hide the layout and show a clean rotate-to-portrait prompt on phones in
+   landscape. */
+@media (max-width: 960px) and (max-height: 500px) and (orientation: landscape) {
+  html,
+  body {
+    overflow: hidden !important;
+    height: 100dvh !important;
+    background: var(--bg, #0b1016) !important;
+  }
+
+  body > * {
+    visibility: hidden !important;
+    pointer-events: none !important;
+  }
+
+  body::before {
+    content: "Please rotate your device to portrait to continue using Plekt.";
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 2147483647 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 2rem !important;
+    background: var(--bg, #0b1016) !important;
+    color: var(--text, #f8fafc) !important;
+    font-size: 1rem !important;
+    font-weight: 600 !important;
+    line-height: 1.45 !important;
+    text-align: center !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+  }
 }

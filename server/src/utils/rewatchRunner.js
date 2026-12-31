@@ -247,10 +247,11 @@ async function readConnection(run, rows, choice, episodes, d) {
       recordTargetBaseline(row.id, reason
         ? { generation: row.generation, error: reason }
         : { generation: row.generation, watched: state.watched, watchedAt: state.watchedAt, resumeMs: state.resumeMs, itemId: state.itemId, observedAt: d.now() });
-    } else if (reason || (row.item_id && state.itemId && row.item_id !== state.itemId)) {
+    } else if (reason || (row.item_id && state.itemId && !(state.itemIds || [state.itemId]).includes(row.item_id))) {
       noteRewatchTargetError(row.id, { generation: row.generation, error: reason || "The server item changed; Stop the rewatch." });
     } else {
-      reconcileTarget(row.id, { generation: row.generation, watched: state.watched, observedAt: d.now() });
+      const watched = row.operation === "restore" ? state.watchedInAll ?? state.watched : state.watched;
+      reconcileTarget(row.id, { generation: row.generation, watched, observedAt: d.now() });
     }
   }
 }

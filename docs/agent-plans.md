@@ -127,6 +127,11 @@ and history links, so fix violations instead of bypassing the check.
   `plan/active/<name>/` to `plan/archive/<name>/`, move the summary in as `summary.md`, and fix
   relative links crossing the archive boundary. Never archive plans with unverified or deferred
   checks; incomplete, deferred, blocked, and merely implemented plans stay outside the archive.
+- **Keep `plan/bugs.md` open-only**: `plan/bugs.md` holds open (`[ ]`) and in-progress (`[-]`)
+  bugs only. As soon as a bug is fixed or closed, remove it from `plan/bugs.md` immediately and
+  move its record to `plan/bugs/history.md` (with detailed write-ups under `plan/bugs/fixed/`).
+  When no open bugs remain, `## Steps` reads `No open bugs.`. `npm run todo:check` fails if any
+  top-level `[x]` bug remains in `plan/bugs.md`.
 - **List what is NOT verified explicitly, with the failure mode**, in the owning step file.
   "Emby `DatePlayed` unconfirmed - a wrong format degrades silently to watched-dated-today while
   still reporting success" is useful; "some testing remains" is not. The summary's sub-box says

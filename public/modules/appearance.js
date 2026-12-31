@@ -1,5 +1,6 @@
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.1";
-import { state, elements } from "./state.js?v=2.8.0.0.1";
+import { bindNativeApp } from "./media-app-launch.js?v=2.8.0.0.2";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.2";
+import { state, elements } from "./state.js?v=2.8.0.0.2";
 
 export const APPEARANCE_DEFAULTS = {
   showLogoArt: true,
@@ -173,6 +174,9 @@ export function setArtEnabled(kind, enabled) {
 }
 
 function bindArtToggles() {
+  bindNativeApp("plex", document.querySelector("#appearNativePlex"));
+  bindNativeApp("emby", document.querySelector("#appearNativeEmby"));
+  bindNativeApp("silo", document.querySelector("#appearNativeSilo"));
   for (const kind of Object.keys(ART_TOGGLES)) {
     const input = document.querySelector(ART_TOGGLES[kind].input);
     if (!input) continue;

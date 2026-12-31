@@ -103,9 +103,10 @@ test("Emby progress clear for a skipped app writes nothing at the aired numbers"
   assert.deepEqual(requests, []);
 });
 
-test("Emby adapter still refuses when the series episode list is empty or partly unread", async () => {
-  const { error, requests } = await invokeAdapter("watched", []);
-  assert.match(error?.message || "", /^DVD order mapping warning:.*no episode with an exact matching TVDB episode id/);
+test("Emby adapter skips a show it does not have", async () => {
+  const { result, requests } = await invokeAdapter("watched", []);
+  assert.equal(result?.status, "not_found");
+  assert.match(result.detail, /^No matching episode was found: Emby does not have this show/);
   assert.deepEqual(requests, []);
 });
 
@@ -115,9 +116,10 @@ test("Emby adapter distinguishes duplicate and multi-episode TVDB mismatches", a
     [[{ ...episode, IndexNumberEnd: 11 }], /spans multiple episodes/i],
   ];
   for (const [rows, pattern] of cases) {
-    const { error, requests } = await invokeAdapter("watched", rows);
-    assert.match(error?.message || "", /^DVD order mapping warning:/);
-    assert.match(error?.message || "", pattern);
+    const { result, requests } = await invokeAdapter("watched", rows);
+    assert.equal(result?.status, "not_found");
+    assert.match(result.detail, /^DVD order mapping warning:/);
+    assert.match(result.detail, pattern);
     assert.deepEqual(requests, []);
   }
 });
@@ -146,7 +148,7 @@ test("Emby adapter refuses, not skips, when one of the series episode lists coul
       type: "episode", media_type: "episode", title: "Example Show - S02E01", tvdb_id: tvdbId,
       season: aired.season, episode: aired.episode,
       watch_provenance: { episode_order: { tvdbId, dvdId: dvd.id, airedId: aired.id } },
-    }), /^Error: DVD order mapping warning: emby .*no episode with an exact matching TVDB episode id/);
+    }), /^Error: Emby was not changed, because .*could not be read.*Retry it later/);
     assert.deepEqual(requests, []);
   } finally {
     globalThis.fetch = originalFetch;

@@ -322,6 +322,13 @@ export function isInstallAdminPrincipal(principal) {
   return normalizeUserName(principal.loginUsername || principal.username) === normalizeUserName(getRootAdminUsername());
 }
 
+// Whether the data on screen is this person's own, not an account an administrator has opened.
+export function viewsOwnAccount(principal) {
+  if (!principal) return false;
+  if (!isNonAdminTenantContext(DATA_DIR)) return isInstallAdminPrincipal(principal);
+  return normalizeUserName(principal.loginUsername || principal.username) === normalizeUserName(getActiveUserName());
+}
+
 // --- Auth routes -----------------------------------------------------------
 export async function handleLogin(req, res) {
   if (req.method !== "POST") return sendJson(res, { error: "Method not allowed" }, 405);
@@ -460,7 +467,12 @@ export async function handleAuthClaim(req, res) {
 
 export async function handleAuthApiKey(req, res) {
   if (req.method !== "GET") return sendJson(res, { error: "Method not allowed" }, 405);
-  if (!(await requireAdmin(req, res))) return;
+  const principal = await requireAdmin(req, res);
+  if (!principal) return;
+  // The install's own key acts as the original administrator, so a user given "Make admin" never gets it.
+  if (!isNonAdminTenantContext(DATA_DIR) && !isInstallAdminPrincipal(principal)) {
+    return sendJson(res, { error: "Only the original administrator can read this API key.", code: "INSTALL_ADMIN_ONLY" }, 403);
+  }
   return sendJson(res, { apiKey: AUTH.apiKey });
 }
 

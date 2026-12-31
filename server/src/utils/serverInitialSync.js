@@ -37,6 +37,7 @@ import {
   groupWatchedItems,
   SYNC_SERVERS,
 } from "./forceSyncPlanner.js";
+import { OTHER_ORDER_REASON, isOtherOrderEpisode } from "./episodeOrder.js";
 import { getProviderLibrarySelection } from "./librarySelection.js";
 import { routeImplausibleDatesToReview } from "./forceSyncDateReview.js";
 import { listCanonicalWatchedItems, plannerMediaToSyncMedia, withLibrarySeriesIds } from "./libraryForceSync.js";
@@ -134,7 +135,7 @@ export function preflightServerInitialSync(input, config = {}) {
     }
     if (!canReceiveWatched && !(mode === "plekt_source_of_truth" && canReceiveUnwatched)) {
       throw makeError(
-        `${serverLabel}'s sync role does not allow receiving watch states from Plekt. Set its Sync role to Two-way or Receive only first.`,
+        `${serverLabel}'s sync role does not allow receiving watch states from Plekt. Set its Sync role to Two-way or Plekt writes to this server only first.`,
         400,
         "SYNC_ROLE_READ_ONLY",
       );
@@ -303,6 +304,7 @@ async function scanSingleConnectionItems({ config, connectionId, provider, logge
   for (const item of resolved) {
     const media = plannerMediaToSyncMedia(item, Date.now(), provider);
     if (!media || !media.isValid) continue;
+    if (isOtherOrderEpisode(media)) { logger(`Skipping "${media.title}": ${OTHER_ORDER_REASON}`); continue; }
     if (media.needsDateReview) {
       routeImplausibleDatesToReview([media], { logger, enqueue: deps.enqueueManualWatchReview || undefined });
       continue;
@@ -438,7 +440,7 @@ async function runCombineSync({ preflight, config, logger, isCancelled, deps }) 
   const toPush = [];
   for (const row of canonicalRows) {
     const media = rowToComparableMedia(row, "manual");
-    if (!media.isValid) continue;
+    if (!media.isValid || isOtherOrderEpisode(media)) continue;
     if (matchesRemoteIndex(media, remoteIndex)) continue;
     toPush.push(media);
   }
@@ -509,7 +511,7 @@ async function runServerSourceOfTruth({ preflight, config, logger, isCancelled, 
   for (const row of canonicalRows) {
     if (await isCancelled() || isAuthoritativeRestoreActive()) break;
     const media = rowToComparableMedia(row, "force_sync");
-    if (!media.isValid) continue;
+    if (!media.isValid || isOtherOrderEpisode(media)) continue;
     if (matchesRemoteIndex(media, remoteIndex)) continue;
     const unwatchRecord = mediaToWatchRecord({
       ...media,

@@ -610,6 +610,7 @@ export function enqueueManualWatchReview(media = {}, {
   reason = "",
   allowWhenUnwatched = false,
   reopenApproved = false,
+  reopenDeleted = false, // the approved watch was deleted and the title marked again since
   connectionId = null,
   serverId = null,
 } = {}) {
@@ -658,7 +659,7 @@ export function enqueueManualWatchReview(media = {}, {
 
   // A dismissed flag should not come back every minute while the provider's
   // snapshot is unchanged. A changed provider fingerprint is a new decision.
-  if (existing?.status === "approved" && !repeatMarkReopens(existing, normalizedMedia, reopenApproved)) return { queued: false, status: "approved", review: rowToReview(existing) };
+  if (existing?.status === "approved" && !reopenDeleted && !repeatMarkReopens(existing, normalizedMedia, reopenApproved)) return { queued: false, status: "approved", review: rowToReview(existing) };
   // Emby and Jellyfin repeat the same evidence for every mark, so the event itself says the person marked it again.
   if (existing?.status === "dismissed" && reopenApproved !== true
     && (existing.source_fingerprint === fingerprint || dismissedEvidence(existing, source, observedWatchedAt))) {

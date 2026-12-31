@@ -7,7 +7,7 @@
   font-style: normal;
   font-display: swap;
   font-weight: 100 900;
-  src: url("/fonts/outfit-latin-ext-wght-normal.woff2?v=2.8.0.0.1") format("woff2");
+  src: url("/fonts/outfit-latin-ext-wght-normal.woff2?v=2.8.0.0.2") format("woff2");
   unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
 }
 
@@ -16,7 +16,7 @@
   font-style: normal;
   font-display: swap;
   font-weight: 100 900;
-  src: url("/fonts/outfit-latin-wght-normal.woff2?v=2.8.0.0.1") format("woff2");
+  src: url("/fonts/outfit-latin-wght-normal.woff2?v=2.8.0.0.2") format("woff2");
   unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
 }
 
@@ -25,7 +25,7 @@
   font-style: normal;
   font-display: swap;
   font-weight: 100 800;
-  src: url("/fonts/jetbrains-mono-latin-ext-wght-normal.woff2?v=2.8.0.0.1") format("woff2");
+  src: url("/fonts/jetbrains-mono-latin-ext-wght-normal.woff2?v=2.8.0.0.2") format("woff2");
   unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
 }
 
@@ -34,7 +34,7 @@
   font-style: normal;
   font-display: swap;
   font-weight: 100 800;
-  src: url("/fonts/jetbrains-mono-latin-wght-normal.woff2?v=2.8.0.0.1") format("woff2");
+  src: url("/fonts/jetbrains-mono-latin-wght-normal.woff2?v=2.8.0.0.2") format("woff2");
   unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
 }
 
@@ -115,6 +115,15 @@
   --fs-fact-label: calc(0.68rem * var(--text-scale));
   --fs-field-label: calc(0.7rem * var(--text-scale));
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+}
+
+@media (max-width: 760px) {
+  :root {
+    --top-control-padding: 0.35rem;
+    --sidebar-logo-height: 1.85rem;
+    --right-topbar-height: 2.6rem;
+    --right-topbar-content-offset: 0.3rem;
+  }
 }
 
 .media-detail-sync-notice {
@@ -372,7 +381,7 @@
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 1023px) {
   .media-detail-page .immersive-poster-frame {
     width: 130px;
     max-width: 130px;
@@ -688,6 +697,13 @@ html {
   font-size: clamp(15px, calc(24px - 0.3125vw), 18px);
 }
 
+/* On mobile, respect the user's system/browser font size instead of capping at 18px. */
+@media (max-width: 760px) {
+  html {
+    font-size: 100%;
+  }
+}
+
 body {
   height: 100%;
   margin: 0;
@@ -849,16 +865,17 @@ h2 {
   }
 }
 
-.sync-preview-warning { color: var(--warning); margin: 0; }
-.sync-preview-state.error { color: var(--danger); }
+.sync-preview-warning { color: var(--yellow); margin: 0; }
+html.light-mode .sync-preview-warning { color: #b45309; }
+.sync-preview-state.error { color: var(--red); }
 .sync-health-panel { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
 .sync-health-panel:empty { display: none; margin-top: 0; }
 #cacheStatsPanel:empty { display: none; }
 .sync-health-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-2); }
-.sync-health-metric { display: grid; gap: 3px; padding: 10px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); }
-.sync-health-metric span, .sync-health-metric small, .sync-health-destinations span { color: var(--text-muted); font-size: .78rem; }
+.sync-health-metric { display: grid; gap: 3px; padding: 10px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); }
+.sync-health-metric span, .sync-health-metric small, .sync-health-destinations span { color: var(--muted); font-size: .78rem; }
 .sync-health-destinations { display: grid; gap: 6px; }
-.sync-health-destinations div { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--border-color) 60%, transparent); }
+.sync-health-destinations div { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--line-strong) 60%, transparent); }
 /* Card status text: plain coloured text where a card used to show a status pill. No box, border or fill;
    the words carry the meaning and the colour only reinforces it. */
 .card-status-text { display: inline; font-size: 0.8rem; font-weight: 600; line-height: 1.35; color: var(--soft); white-space: normal; overflow-wrap: anywhere; }
@@ -914,7 +931,7 @@ h2 {
 .full-sync-tiles-stack { grid-template-columns: minmax(0, 1fr); }
 .full-sync-tile { display: grid; gap: var(--space-2); min-width: 0; margin: 0; padding: var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--panel-3); }
 fieldset.full-sync-tile { padding-top: var(--space-2); }
-.full-sync-order { border-color: var(--warning, var(--line-strong)); }
+.full-sync-order { border-color: var(--yellow); }
 .full-sync-lines { margin: 0; padding-left: 1.1rem; display: grid; gap: var(--space-1); color: var(--muted); font-size: .85rem; line-height: 1.45; }
 .full-sync-recommend { display: grid; gap: var(--space-1); }
 .full-sync-recommend > strong { font-size: .9rem; }
@@ -1221,7 +1238,7 @@ a.media-fact-chip:hover {
   justify-content: space-between;
 }
 
-@media (min-width: 761px) {
+@media (min-width: 1024px) {
   .immersive-sidebar .media-facts-details {
     display: contents !important;
   }
@@ -1563,7 +1580,7 @@ a.media-fact-chip:hover {
   gap: 0.5rem;
   min-height: 2.6rem;
   padding: 0.35rem 0.9rem 0.35rem 0.55rem;
-  border: 1px solid color-mix(in srgb, var(--border), transparent 20%);
+  border: 1px solid color-mix(in srgb, var(--line-strong), transparent 20%);
   border-radius: 999px;
   background: transparent;
   color: var(--text);
@@ -1728,6 +1745,9 @@ a.media-fact-chip:hover {
     align-self: center !important;
     padding: 0 !important;
   }
+}
+
+@media (max-width: 1023px) {
 
   .media-detail-page .immersive-header,
   .media-detail-page .immersive-header:has(.media-facts-rail--sidebar) {
@@ -1761,7 +1781,7 @@ a.media-fact-chip:hover {
   border: 1px solid rgba(59, 130, 246, 0.35);
   border-radius: 0.75rem;
   background: rgba(59, 130, 246, 0.1);
-  color: var(--text-muted, #64748b);
+  color: var(--muted);
   font-size: 0.68rem;
   line-height: 1.4;
 }
@@ -1777,7 +1797,7 @@ a.media-fact-chip:hover {
   border: 1px solid rgba(59, 130, 246, 0.35);
   border-radius: var(--radius);
   background: rgba(59, 130, 246, 0.1);
-  color: var(--text-muted, #64748b);
+  color: var(--muted);
   font-size: 0.82rem;
   line-height: 1.45;
 }
@@ -1796,6 +1816,14 @@ body.demo-mode #manualWatchReviewButton {
 }
 
 @media (max-width: 640px) {
+
+  .rating-pill {
+    min-height: 2.25rem;
+    padding: 0.35rem 0.6rem;
+  }
+}
+
+@media (max-width: 1023px) {
   .media-detail-page {
     padding: var(--space-3);
   }
@@ -1921,11 +1949,6 @@ body.demo-mode #manualWatchReviewButton {
     justify-content: center;
   }
 
-  .rating-pill {
-    min-height: 2.25rem;
-    padding: 0.35rem 0.6rem;
-  }
-
   .media-facts-rail--sidebar {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     width: 100%;
@@ -1969,9 +1992,16 @@ body.demo-mode #manualWatchReviewButton {
   }
 }
 
-@media (min-width: 761px) and (max-width: 1180px) {
+@media (min-width: 1024px) and (max-width: 1180px) {
   .media-detail-page .immersive-header:has(.immersive-sidebar) {
     grid-template-columns: auto minmax(0, 3fr) minmax(0, 2fr);
+  }
+}
+
+/* The facts column is too narrow here for a label beside its value. */
+@media (min-width: 1024px) and (max-width: 1280px) {
+  .media-detail-page .immersive-sidebar .media-fact-table-row {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -1986,8 +2016,7 @@ body.demo-mode #manualWatchReviewButton {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
-
-@media (max-width: 760px) {
+@media (max-width: 1023px) {
   .media-detail-page .show-episode-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -2211,6 +2240,14 @@ body.demo-mode #manualWatchReviewButton {
   background: transparent;
   color: var(--muted);
   cursor: pointer;
+}
+
+@media (max-width: 760px) {
+  .up-next-sync-status {
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+    justify-content: center;
+  }
 }
 
 .up-next-sync-status.hidden {
@@ -2575,7 +2612,7 @@ body.auth-locked .topnav {
    avoid a reload shift, but the login itself is a viewport-level surface. The
    page shell would otherwise center it in the remaining right-hand column,
    leaving the logo and form half a sidebar width off-centre. */
-@media (min-width: 761px) {
+@media (min-width: 1024px) {
   body.auth-locked .auth-view {
     position: relative;
     left: calc(var(--sidebar-width) / -2);
@@ -2723,7 +2760,7 @@ body.auth-locked .topnav {
   border: none !important;
   border-radius: 0 !important;
   background: transparent !important;
-  color: var(--text-muted, var(--text)) !important;
+  color: var(--text) !important;
   padding: 0.2rem 0.4rem !important;
   font-size: 0.85rem;
   font-weight: 700;
@@ -2733,7 +2770,7 @@ body.auth-locked .topnav {
 
 .page-topbar .immersive-back-button:hover {
   background: transparent !important;
-  color: var(--primary) !important;
+  color: var(--accent) !important;
 }
 
 .mobile-settings-nav {
@@ -3802,6 +3839,27 @@ html #settings-view .settings-pane details.library-check-result:not([open]):is(:
   border-color: rgba(0, 168, 225, 0.55);
 }
 
+.source-trakt {
+  border-color: rgba(237, 28, 36, 0.5);
+}
+
+.source-simkl {
+  border-color: rgba(20, 184, 166, 0.5);
+}
+
+.source-tautulli {
+  border-color: rgba(219, 120, 40, 0.5);
+}
+
+.source-seerr {
+  border-color: rgba(99, 102, 241, 0.5);
+}
+
+.source-plektvr,
+.source-other {
+  border-color: rgba(139, 149, 165, 0.5);
+}
+
 .source-companion,
 .source-plembfin {
   border-color: rgba(59, 130, 246, 0.55);
@@ -3842,6 +3900,33 @@ html #settings-view .settings-pane details.library-check-result:not([open]):is(:
 .timeline-event.source-companion::before,
 .timeline-event.source-plembfin::before {
   background: #3b82f6;
+}
+
+.source-meter .source-trakt,
+.timeline-event.source-trakt::before {
+  background: #ed1c24;
+}
+
+.source-meter .source-simkl,
+.timeline-event.source-simkl::before {
+  background: #14b8a6;
+}
+
+.source-meter .source-tautulli,
+.timeline-event.source-tautulli::before {
+  background: #db7828;
+}
+
+.source-meter .source-seerr,
+.timeline-event.source-seerr::before {
+  background: #6366f1;
+}
+
+.source-meter .source-plektvr,
+.timeline-event.source-plektvr::before,
+.source-meter .source-other,
+.timeline-event.source-other::before {
+  background: #8b95a5;
 }
 
 .now-playing-grid {
@@ -5342,6 +5427,20 @@ details[open] .tool-accordion-chevron::before {
   white-space: nowrap;
 }
 
+@media (max-width: 760px) {
+  .backup-passphrase-row .backup-passphrase-label {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    flex-wrap: wrap !important;
+  }
+
+  .backup-passphrase-caption {
+    flex: 0 1 auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 /* Local Plekt Restore: keep passphrase field and action buttons on one row like the other backup/restore boxes. */
 @media (min-width: 861px) {
   #plembfinRestoreForm {
@@ -5738,6 +5837,23 @@ details[open] .tool-accordion-chevron::before {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .watch-backup-copy > span {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.35rem;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+
+  .watch-backup-copy .status-pill {
+    margin-left: 0 !important;
+    white-space: nowrap;
+  }
 }
 
 .watch-backup-copy span {
@@ -6784,7 +6900,7 @@ details.sync-tool-details[open] > summary {
   border-radius: 6px;
   background: var(--panel-3);
   padding: 0.4rem 0.75rem;
-  font-family: var(--font-mono, monospace);
+  font-family: monospace;
   font-size: 0.82rem;
   color: #60a5fa;
   word-break: break-all;
@@ -9794,6 +9910,16 @@ html.light-mode .changelog-entry {
   padding: var(--space-3);
 }
 
+.guide-callout .guide-callout-warning {
+  display: block;
+  color: var(--yellow);
+  font-size: 0.85rem;
+}
+
+html.light-mode .guide-callout .guide-callout-warning {
+  color: #b45309;
+}
+
 .credential-guide h3 {
   margin: var(--space-2) 0 0;
   color: var(--text);
@@ -9976,7 +10102,7 @@ html.light-mode .copy-button:hover {
 .fix-match-dialog > .fix-match-yt-rule {
   width: 100%;
   border: 0;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--line-strong);
   margin: 0.15rem 0 0;
 }
 
@@ -10299,7 +10425,7 @@ html.light-mode .copy-button:hover {
 
 .edit-dialog-status {
   font-size: 0.78rem;
-  color: var(--danger);
+  color: var(--red);
   min-height: 1em;
   margin: 0;
 }
@@ -10505,15 +10631,22 @@ html.light-mode :is(.poster-overflow-btn, .episode-card-menu > summary) {
   pointer-events: auto;
 }
 
-/* Touch devices have no hover state - keep the button reachable and give it
-   a larger tap target. */
+/* On touch devices, hide the poster overflow circle so it does not clutter
+   artwork across Dashboard, History, Watchlist, and library grids. Tapping a
+   poster opens its detail page with the full Options menu. Keep episode card
+   menus reachable since episodes do not have a separate detail page. */
 @media (hover: none) {
-  :is(.poster-overflow-btn, .episode-card-menu > summary) {
+  .poster-overflow-btn:not(.is-open):not(:focus-visible) {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .episode-card-menu > summary {
     opacity: 1;
     pointer-events: auto;
-    width: 2rem;
-    height: 2rem;
-    font-size: 1.2rem;
+    width: 1.85rem;
+    height: 1.85rem;
+    font-size: 1.1rem;
   }
 }
 
@@ -10523,6 +10656,10 @@ html.light-mode :is(.poster-overflow-btn, .episode-card-menu > summary) {
   flex-direction: column;
   gap: 0.1rem;
   min-width: 170px;
+  max-width: calc(100vw - 16px);
+  max-height: min(70dvh, 26rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 0.3rem;
   background: var(--panel-3);
   border: 1px solid var(--line-strong);
@@ -10635,6 +10772,24 @@ html.light-mode :is(.poster-overflow-btn, .episode-card-menu > summary) {
   margin-top: var(--space-1);
   padding-top: 0.55rem;
   border-top: 1px solid var(--line);
+}
+
+.poster-overflow-item-back {
+  margin-bottom: var(--space-1);
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--line);
+  font-weight: 700;
+}
+
+.poster-overflow-submenu--inline {
+  position: static !important;
+  min-width: 0;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 /* Poster-card unwatch feedback (watch-action.js confirmAndMarkUnwatched):
@@ -10791,7 +10946,7 @@ html.light-mode :is(.poster-overflow-btn, .episode-card-menu > summary) {
 /* Fix Match: per-show TVDB/TMDB season and episode numbers (show-season-source.js). */
 .fix-match-dialog .season-source-rule {
   border: 0;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--line-strong);
   margin: 0;
 }
 
@@ -10825,7 +10980,7 @@ html.light-mode :is(.poster-overflow-btn, .episode-card-menu > summary) {
 .fix-match-dialog .season-source-confirm {
   margin: 0.1rem 0 0;
   padding: 0.6rem 0.75rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line-strong);
   border-radius: 10px;
 }
 
@@ -11070,11 +11225,13 @@ html.light-mode :is(.poster-overflow-btn, .episode-card-menu > summary) {
   }
 }
 
-.edit-dialog-status.is-success {
+.edit-dialog-status.is-success,
+.edit-dialog-status > .is-success {
   color: var(--green, #22c55e);
 }
 
-.edit-dialog-status.is-muted {
+.edit-dialog-status.is-muted,
+.edit-dialog-status > .is-muted {
   color: var(--muted);
 }
 
@@ -11140,7 +11297,7 @@ html.light-mode :is(.poster-overflow-btn, .episode-card-menu > summary) {
 
 .activity-log-copy small {
   font-size: 0.78rem;
-  color: var(--text-muted);
+  color: var(--muted);
 }
 
 .activity-log-state {
@@ -11149,7 +11306,7 @@ html.light-mode :is(.poster-overflow-btn, .episode-card-menu > summary) {
   gap: 0.4rem;
   font-size: 0.78rem;
   font-weight: 600;
-  color: var(--text-muted);
+  color: var(--muted);
   background: rgba(16, 185, 129, 0.1);
   border: 1px solid rgba(16, 185, 129, 0.25);
   padding: 0.2rem 0.6rem;
@@ -11369,7 +11526,7 @@ html.light-mode .logs-cat-btn.active {
   border-radius: var(--radius);
   color: var(--text);
   padding: var(--space-3);
-  font-family: var(--font-mono, monospace);
+  font-family: monospace;
   font-size: 0.78rem;
   line-height: 1.6;
   white-space: normal;
@@ -11418,7 +11575,7 @@ html.light-mode .log-row {
   color: var(--muted);
   font-size: 0.78rem;
   flex-shrink: 0;
-  font-family: var(--font-mono, monospace);
+  font-family: monospace;
 }
 
 .log-badge {
@@ -11679,7 +11836,8 @@ html.light-mode .log-msg {
   }
 
   body .history-grid-view {
-    grid-template-columns: repeat(auto-fill, minmax(max(110px, var(--history-poster-width, 86px)), 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
   }
 
   .compact-endpoint {
@@ -11818,22 +11976,6 @@ html.light-mode .log-msg {
     width: auto !important;
   }
 
-  body #mediaDetailActions {
-    display: flex !important;
-    flex-wrap: nowrap !important;
-    overflow-x: auto !important;
-    justify-content: flex-start !important;
-    gap: 0.35rem;
-    width: 100%;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-    padding-bottom: 2px;
-  }
-
-  body #mediaDetailActions::-webkit-scrollbar {
-    display: none;
-  }
-
   body .topbar-controls-menu:not(.hidden) {
     display: block;
     width: 100%;
@@ -11890,6 +12032,25 @@ html.light-mode .log-msg {
   body .topbar-controls-panel > .sidebar-sub-menu .settings-tab,
   body .topbar-controls-panel > .sidebar-sub-menu .help-menu-item {
     width: 100%;
+  }
+}
+
+@media (max-width: 1023px) {
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    justify-content: flex-start !important;
+    gap: 0.35rem;
+    width: 100%;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions::-webkit-scrollbar {
+    display: none;
   }
 }
 
@@ -11995,7 +12156,7 @@ html.light-mode .log-msg {
   align-items: start;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 1023px) {
   .immersive-header {
     grid-template-columns: 1fr;
     justify-items: center;
@@ -12024,7 +12185,7 @@ html.light-mode .log-msg {
   align-items: flex-start;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 1023px) {
   .immersive-meta {
     align-items: center;
   }
@@ -12267,8 +12428,8 @@ body #mediaDetailActions.actions-collapsed .actions-tools-panel .rating-pill {
 body #mediaDetailActions.actions-collapsed .actions-tools-panel .action-pill:hover,
 body #mediaDetailActions.actions-collapsed .actions-tools-panel .seerr-request-btn:hover,
 body #mediaDetailActions.actions-collapsed .actions-tools-panel .rating-pill:hover {
-  background: var(--bg-hover);
-  color: var(--primary);
+  background: var(--surface-hover);
+  color: var(--accent);
 }
 
 body:has(#mediaDetailActions.actions-collapsed .actions-tools-dropdown[open]) .page-topbar-actions {
@@ -13227,6 +13388,13 @@ html.light-mode .progress-bar-fill {
   transition: background 150ms ease, border-color 150ms ease;
 }
 
+@media (max-width: 760px) {
+  .wd-nav {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+}
+
 .wd-nav:hover:not(:disabled) {
   border-color: var(--line-strong);
   color: var(--blue);
@@ -13426,29 +13594,41 @@ html.light-mode .progress-bar-fill {
   cursor: not-allowed;
 }
 
-.seerr-request-icon,
-.seerr-request-fallback {
+.seerr-request-icon {
   width: 1rem;
   height: 1rem;
   flex: 0 0 auto;
-  border-radius: 3px;
-}
-
-.seerr-request-icon {
   object-fit: contain;
 }
 
-.seerr-request-fallback {
-  display: inline-grid;
-  place-items: center;
-  background: #5865f2;
-  color: #ffffff;
-  font-size: 0.68rem;
-  font-weight: 900;
+/* What Seerr or the media servers said, where there is nothing to press */
+.seerr-note-pill,
+.seerr-open-link {
+  min-height: 2rem;
+  border-color: var(--line-strong);
+  color: var(--soft);
 }
 
-.seerr-request-icon + .seerr-request-fallback {
+.seerr-open-link {
+  text-decoration: none;
+}
+
+/* A sentence, so it may take more than one line */
+.seerr-match-note {
+  white-space: normal;
+  border-radius: var(--radius-lg, 0.75rem);
+}
+
+.user-seerr-status:empty {
   display: none;
+}
+
+@media (max-width: 760px) {
+  .user-seerr-match .user-option-actions > .field {
+    flex: 1 1 100%;
+    width: 100%;
+    max-width: none;
+  }
 }
 
 .seerr-owned-pill {
@@ -13517,7 +13697,157 @@ html.light-mode .progress-bar-fill {
   color: var(--soft);
 }
 
-.season-seerr-request-btn {
+.seerr-season-dialog:focus {
+  outline: none;
+}
+
+.seerr-season-dialog .edit-dialog-status:empty,
+.seerr-advanced-holder:empty {
+  display: none;
+}
+
+.seerr-quota-line {
+  margin: 0;
+}
+
+/* The list of seasons gives way, so the choices and the buttons stay in reach */
+.seerr-season-list:has(~ .seerr-advanced-holder > .seerr-advanced[open]) {
+  max-height: 32vh;
+  flex: 0 0 auto;
+}
+
+.seerr-advanced > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: fit-content;
+  padding: 0.25rem 0;
+  color: var(--text);
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+
+.seerr-advanced > summary::-webkit-details-marker {
+  display: none;
+}
+
+.seerr-advanced > summary::after {
+  content: "";
+  width: 0.45rem;
+  height: 0.45rem;
+  border: solid var(--soft);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-0.12rem) rotate(45deg);
+}
+
+.seerr-advanced[open] > summary::after {
+  transform: translateY(0.12rem) rotate(225deg);
+}
+
+.seerr-advanced-body,
+.seerr-advanced-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.seerr-advanced-body {
+  padding-top: 0.5rem;
+}
+
+.seerr-advanced-choices,
+.seerr-advanced-choices > p,
+.seerr-advanced-tags {
+  grid-column: 1 / -1;
+}
+
+.seerr-advanced-field {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  color: var(--soft);
+  font-size: 0.78rem;
+}
+
+.seerr-advanced-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  max-height: 9rem;
+  overflow-y: auto;
+}
+
+.seerr-advanced-tags > legend {
+  padding: 0 0 0.25rem;
+  color: var(--soft);
+  font-size: 0.78rem;
+}
+
+.seerr-advanced-tags > p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.seerr-advanced-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 1.75rem;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+/* What Seerr knows about a title on the watchlist */
+.watchlist-request:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: auto;
+}
+
+.watchlist-request .rating-pill {
+  max-width: 100%;
+  min-height: 1.7rem;
+  gap: 0.35rem;
+  padding: 0.25rem 0.45rem;
+  font-size: 0.74rem;
+  white-space: normal;
+}
+
+.watchlist-request-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0 0 var(--space-3);
+  color: var(--soft);
+}
+
+@media (max-width: 760px) {
+  .seerr-advanced-body,
+  .seerr-advanced-choices {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Easier to hit with a finger */
+  .seerr-advanced > summary {
+    padding: 0.6rem 0;
+  }
+
+  .seerr-advanced-tag,
+  .watchlist-request .seerr-request-btn {
+    min-height: 2.25rem;
+  }
+}
+
+.season-seerr-request-btn,
+.season-seerr-note-pill {
   min-height: 1.7rem;
   padding: 0.25rem 0.55rem;
   font-size: 0.74rem;
@@ -13875,6 +14205,9 @@ html.light-mode .app-link-picker-option:focus-visible {
   .backup-transfer-grid {
     grid-template-columns: 1fr;
   }
+}
+
+@media (max-width: 1023px) {
 
   .immersive-episode-row {
     grid-template-columns: 1fr;
@@ -14376,7 +14709,7 @@ html.light-mode .global-search input {
   outline-offset: 2px;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 1023px) {
   .media-facts-rail {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -15703,13 +16036,27 @@ body:has(#sidebarAppearanceMediaGroup:not(.hidden)) .sidebar-appearance-list-ite
   min-width: 0;
 }
 
-/* Phones keep the same sideways fold with a smaller poster and open card.
-   8.5rem is exact 2:3 for the 12.75rem-tall mobile cards. */
+/* Phones show three compact posters in view with a peek of the fourth.
+   6.6rem × 9.9rem keeps the exact 2:3 poster aspect ratio. */
 @media (max-width: 640px) {
   :is(#timeline-view, [data-view-panel="search"]) .dashboard-row-compact,
   #timeline-view[data-dash-state] .dashboard-row-compact {
-    --compact-poster-width: 8.5rem;
+    --compact-poster-width: 6.6rem;
     --compact-open-width: min(21rem, calc(100vw - 3rem));
+  }
+
+  :is(#timeline-view, [data-view-panel="search"]) .dashboard-row-compact :is(#tvHistoryRow, #movieHistoryRow, #upNextPanel, .dashboard-history-row) {
+    gap: 0.5rem;
+  }
+
+  :is(#timeline-view, [data-view-panel="search"]) .dashboard-row-compact :is(#tvHistoryRow, #movieHistoryRow, #upNextPanel, .dashboard-history-row) > .dashboard-history-page-card:not(.is-open):not(.is-expanded) {
+    height: 9.9rem;
+    min-height: 9.9rem;
+  }
+
+  :is(#timeline-view, [data-view-panel="search"]) .dashboard-row-compact :is(#tvHistoryRow, #movieHistoryRow, #upNextPanel, .dashboard-history-row) > .dashboard-history-page-card:not(.is-open):not(.is-expanded) > .history-card-poster-wrapper {
+    flex: 0 0 6.6rem;
+    width: 6.6rem;
   }
 }
 
@@ -15924,6 +16271,55 @@ html.light-mode #timeline-view .source-badge--icon-only {
   background: transparent;
   gap: 0;
   padding: 0.1rem;
+}
+
+/* Open-in-app buttons on part watched cards: the icon keeps its size inside a
+   larger click and touch target that does not make the footer taller. */
+#timeline-view .source-badge.dashboard-app-badge {
+  box-sizing: border-box;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+  margin-block: -5px;
+  position: relative;
+  z-index: 1;
+}
+
+#timeline-view .source-badge.dashboard-app-badge:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+@media (max-width: 760px) {
+  #timeline-view .source-badge.dashboard-app-badge {
+    min-width: 32px;
+    min-height: 32px;
+    margin-block: -8px;
+  }
+}
+
+/* The featured part watched card is short below full desktop widths. One line
+   per row keeps the open-in-app buttons inside it. */
+@media (min-width: 761px) and (max-width: 1023px) {
+  .page-shell[data-active-view="dashboard"] #timeline-view:has(#nowPlayingGrid [data-up-next-queue-kind="resume"]) {
+    grid-template-rows: minmax(12.5rem, 1fr) repeat(3, minmax(0, 1fr));
+  }
+
+  #timeline-view #nowPlayingGrid .modern-idle-feature [data-up-next-queue-kind="resume"] :is(.history-card-title, .history-card-episode) {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  #timeline-view #nowPlayingGrid .modern-idle-feature [data-up-next-queue-kind="resume"] :is(.history-card-meta-row, .history-card-footer) {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: var(--space-1);
+    white-space: nowrap;
+  }
 }
 
 /* Keep inline progress cards horizontally scrollable in the alternate poster
@@ -16531,6 +16927,66 @@ html.light-mode #timeline-view .source-badge--icon-only {
 
 }
 
+/* The menu button, wherever the side menu is collapsed (see 230-mobile-shell). */
+@media (max-width: 1023px) {
+  .hamburger-button {
+    display: flex !important;
+    flex-direction: column;
+    gap: 0.3rem;
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: 0.4rem;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    cursor: pointer;
+    justify-content: center;
+    align-items: center;
+    color: var(--soft);
+    flex-shrink: 0;
+    margin-left: 0;
+    order: 1;
+    position: relative;
+    z-index: 2;
+  }
+
+  .hamburger-button span {
+    width: 1.2rem;
+    height: 0.15rem;
+    background: currentColor;
+    border-radius: 1px;
+    transition: all 200ms ease;
+  }
+
+  .hamburger-button:hover {
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  .hamburger-button.active span:nth-child(1) {
+    transform: rotate(45deg) translateY(0.4rem);
+  }
+
+  .hamburger-button.active span:nth-child(2) {
+    opacity: 0;
+  }
+
+  .hamburger-button.active span:nth-child(3) {
+    transform: rotate(-45deg) translateY(-0.4rem);
+  }
+
+  .hamburger-button.active::after {
+    content: "✕";
+    position: absolute;
+    font-size: 1.5rem;
+    font-weight: 300;
+    color: currentColor;
+  }
+
+  .hamburger-button.active span {
+    display: none;
+  }
+}
+
 @media (max-width: 760px) {
   .app-chassis {
     display: flex;
@@ -16599,14 +17055,14 @@ html.light-mode #timeline-view .source-badge--icon-only {
     align-items: center;
     position: relative;
     gap: 0.5rem;
-    padding: 0.65rem 0.75rem;
+    padding: 0.375rem 0.75rem;
     width: 100%;
     flex-wrap: wrap;
   }
 
   .brand-block {
     position: absolute;
-    top: 0.65rem;
+    top: 0.375rem;
     left: 50%;
     z-index: 1;
     min-width: auto;
@@ -16638,63 +17094,6 @@ html.light-mode #timeline-view .source-badge--icon-only {
     flex-basis: 100%;
     min-width: 0;
     margin-top: 0.5rem;
-  }
-
-  .hamburger-button {
-    display: flex !important;
-    flex-direction: column;
-    gap: 0.35rem;
-    width: 2.75rem;
-    height: 2.75rem;
-    padding: 0.60rem;
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: 4px;
-    cursor: pointer;
-    justify-content: center;
-    align-items: center;
-    color: var(--soft);
-    flex-shrink: 0;
-    margin-left: 0;
-    order: 1;
-    position: relative;
-    z-index: 2;
-  }
-
-  .hamburger-button span {
-    width: 1.2rem;
-    height: 0.15rem;
-    background: currentColor;
-    border-radius: 1px;
-    transition: all 200ms ease;
-  }
-
-  .hamburger-button:hover {
-    background: rgba(255, 255, 255, 0.05);
-  }
-
-  .hamburger-button.active span:nth-child(1) {
-    transform: rotate(45deg) translateY(0.4rem);
-  }
-
-  .hamburger-button.active span:nth-child(2) {
-    opacity: 0;
-  }
-
-  .hamburger-button.active span:nth-child(3) {
-    transform: rotate(-45deg) translateY(-0.4rem);
-  }
-
-  .hamburger-button.active::after {
-    content: "✕";
-    position: absolute;
-    font-size: 1.5rem;
-    font-weight: 300;
-    color: currentColor;
-  }
-
-  .hamburger-button.active span {
-    display: none;
   }
 
   .sidebar-primary,
@@ -16860,17 +17259,6 @@ html.light-mode #timeline-view .source-badge--icon-only {
     width: 4.8rem;
   }
 
-  .immersive-header {
-    grid-template-columns: 1fr;
-    min-height: auto;
-    justify-items: center;
-    text-align: center;
-  }
-
-  .immersive-poster-img {
-    width: min(13rem, 54vw);
-  }
-
   .modal-backdrop-image {
     left: 0;
     top: 0;
@@ -16999,13 +17387,13 @@ html.light-mode #timeline-view .source-badge--icon-only {
 
   body .mobile-controls-row .mobile-control-tab.active {
     opacity: 1 !important;
-    color: var(--primary, #0088cc) !important;
+    color: var(--accent) !important;
   }
 
   body .mobile-controls-row .mobile-control-tab:hover {
     opacity: 1;
-    color: var(--primary, #0088cc) !important;
-    background: var(--bg-hover, rgba(128, 128, 128, 0.08)) !important;
+    color: var(--accent) !important;
+    background: var(--surface-hover) !important;
   }
 
   body .mobile-controls-row .mobile-control-tab svg {
@@ -17084,76 +17472,15 @@ html.light-mode #timeline-view .source-badge--icon-only {
     text-align: center !important;
   }
 
-  /* Cast members - optimize for mobile */
-  .cast-compact-row {
-    display: grid !important;
-    grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)) !important;
-    gap: 0.75rem 0.5rem !important;
-  }
-
-  .cast-member-card {
-    display: flex !important;
-    flex-direction: column !important;
-    gap: 0.3rem !important;
-  }
-
-  .cast-avatar-img {
-    width: 100% !important;
-    height: auto !important;
-    aspect-ratio: 2 / 3 !important;
-    object-fit: cover !important;
-    border-radius: 6px !important;
-  }
-
-  .cast-avatar-missing {
-    width: 100% !important;
-    aspect-ratio: 2 / 3 !important;
-    border-radius: 6px !important;
-  }
-
-  .cast-actor-name,
-  .cast-compact-row b,
-  .cast-compact-row strong {
-    font-size: 0.81rem !important;
-    line-height: 1.2 !important;
-    white-space: normal !important;
-  }
-
-  .cast-character-name {
-    font-size: 0.71rem !important;
-    line-height: 1.2 !important;
-    color: var(--muted) !important;
-  }
-
   /* Fix accordion scroll */
   details summary {
     scroll-margin-top: 0;
     padding: 0.5rem 0;
   }
 
-  .explorer-heading-sticky.is-media-detail {
-    position: relative !important;
-  }
-
-  /* Detail page spacing */
-  .media-detail-page {
-    padding: 0.5rem 0.5rem 1rem !important;
-  }
-
   .section-heading {
     gap: 0.3rem;
     padding: 0.5rem 0;
-  }
-
-  /* Immersive header optimization */
-  .immersive-header {
-    gap: 0.75rem;
-    padding: 0;
-  }
-
-  .immersive-meta {
-    gap: 0.5rem;
-    align-items: center;
   }
 
   /* Button layout */
@@ -17172,8 +17499,6 @@ html.light-mode #timeline-view .source-badge--icon-only {
     font-size: 0.81rem !important;
   }
 
-  /* Text overflow fix */
-  .immersive-meta p,
   .section-heading p,
   .section-heading h2 {
     white-space: normal;
@@ -17322,6 +17647,87 @@ html.light-mode #timeline-view .source-badge--icon-only {
   }
 }
 
+@media (max-width: 1023px) {
+
+  .immersive-header {
+    grid-template-columns: 1fr;
+    min-height: auto;
+    justify-items: center;
+    text-align: center;
+  }
+
+  .immersive-poster-img {
+    width: min(13rem, 54vw);
+  }
+
+  /* Cast members - optimize for mobile */
+  .cast-compact-row {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)) !important;
+    gap: 0.75rem 0.5rem !important;
+  }
+
+  .cast-member-card {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 0.3rem !important;
+  }
+
+  .cast-avatar-img {
+    width: 100% !important;
+    height: auto !important;
+    aspect-ratio: 2 / 3 !important;
+    object-fit: cover !important;
+    border-radius: 6px !important;
+  }
+
+  .cast-avatar-missing {
+    width: 100% !important;
+    aspect-ratio: 2 / 3 !important;
+    border-radius: 6px !important;
+  }
+
+  .cast-actor-name,
+  .cast-compact-row b,
+  .cast-compact-row strong {
+    font-size: 0.81rem !important;
+    line-height: 1.2 !important;
+    white-space: normal !important;
+  }
+
+  .cast-character-name {
+    font-size: 0.71rem !important;
+    line-height: 1.2 !important;
+    color: var(--muted) !important;
+  }
+
+  .explorer-heading-sticky.is-media-detail {
+    position: relative !important;
+  }
+
+  /* Detail page spacing */
+  .media-detail-page {
+    padding: 0.5rem 0.5rem 1rem !important;
+  }
+
+  /* Immersive header optimization */
+  .immersive-header {
+    gap: 0.75rem;
+    padding: 0;
+  }
+
+  .immersive-meta {
+    gap: 0.5rem;
+    align-items: center;
+  }
+
+  /* Text overflow fix */
+  .immersive-meta p {
+    white-space: normal;
+    word-wrap: break-word;
+  }
+}
+
 @media (max-width: 640px) {
   body .topnav {
     position: sticky !important;
@@ -17329,40 +17735,18 @@ html.light-mode #timeline-view .source-badge--icon-only {
     z-index: 100 !important;
   }
 
-  /* Only the Back/title row stays pinned below the navbar; the controls row
-     (mediaDetailActions) stays in normal flow and scrolls away with the page.
-     #appShell is `display: grid`, and Chromium/Blink silently fails to keep
-     `position: sticky` working for an element nested two levels inside a grid
-     container (verified: a sticky child of a plain <div> that is itself a
-     grid item never clamps; the same sticky child promoted via
-     `display: contents` on the wrapper works correctly). So .page-topbar is
-     flattened here to promote .page-topbar-title/.page-topbar-actions to
-     direct grid items of #appShell, which is what makes the title's sticky
-     positioning actually take effect. */
-  body.media-detail-active .page-topbar,
   body:has(.page-shell[data-active-view="explorer"]) .page-topbar,
   body:has(.page-shell[data-active-view="history"]) .page-topbar {
     display: contents !important;
   }
 
-  /* #appShell (display: grid) puts a var(--space-3) gap between EVERY row -
-     title/actions, and also actions/content. Canceling just the title-actions
-     gap with a negative margin left the second gap in place: once the
-     (non-sticky) actions row scrolls past, that gap is exposed as a bare
-     white strip directly under the sticky title, because it belongs to the
-     content row, not to anything that scrolls away with the actions row.
-     Simplest correct fix: kill the grid gap entirely here and re-add
-     breathing room only where it can scroll away with its owning row
-     (padding-bottom on the actions row, not a gap belonging to the next row). */
-  body.media-detail-active #appShell,
   body:has(.page-shell[data-active-view="explorer"]) #appShell,
   body:has(.page-shell[data-active-view="history"]) #appShell {
     gap: 0 !important;
   }
 
-  body.media-detail-active .page-topbar-title,
-  body:has(.page-shell[data-active-view="explorer"]) .page-topbar-title,
-  body:has(.page-shell[data-active-view="history"]) .page-topbar-title {
+  body:not(.media-detail-active):has(.page-shell[data-active-view="explorer"]) .page-topbar-title,
+  body:not(.media-detail-active):has(.page-shell[data-active-view="history"]) .page-topbar-title {
     position: sticky !important;
     top: 0 !important;
     z-index: 90 !important;
@@ -17374,22 +17758,11 @@ html.light-mode #timeline-view .source-badge--icon-only {
     box-sizing: border-box !important;
   }
 
-  body.media-detail-active .page-topbar-actions,
   body:has(.page-shell[data-active-view="explorer"]) .page-topbar-actions,
-  body:has(.page-shell[data-active-view="history"]) .page-topbar-actions,
-  body.media-detail-active #mediaDetailActions {
+  body:has(.page-shell[data-active-view="history"]) .page-topbar-actions {
     overflow: visible !important;
   }
 
-  /* Controls row matches the navbar/title background and sits flush against
-     the title row (no more grid gap to cancel now that #appShell's gap is 0).
-     It also needs its own stacking position: .modal-backdrop-image is
-     `position: fixed` with z-index: 0, and a non-positioned (position:
-     static) element always paints *below* any positioned element in the
-     same context regardless of DOM order - so without this, the fixed
-     backdrop art was painting over the controls row instead of the other
-     way around. */
-  body.media-detail-active .page-topbar-actions,
   body:has(.page-shell[data-active-view="explorer"]) .page-topbar-actions,
   body:has(.page-shell[data-active-view="history"]) .page-topbar-actions {
     position: relative !important;
@@ -17403,244 +17776,8 @@ html.light-mode #timeline-view .source-badge--icon-only {
     box-sizing: border-box !important;
   }
 
-  body.media-detail-active #mediaDetailActions {
-    display: flex !important;
-    align-items: center !important;
-    flex-direction: row !important;
-    width: 100% !important;
-    margin: 0.25rem 0 0 0 !important;
-    padding: 0.25rem 0 0.4rem 0 !important;
-    background: transparent !important;
-    border: none !important;
-    box-shadow: none !important;
-    gap: 0.15rem !important;
-    flex-shrink: 0 !important;
-  }
-
-  body.media-detail-active #mediaDetailActions .actions-tools-dropdown {
-    display: flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    min-width: 0 !important;
-  }
-
-  body.media-detail-active #mediaDetailActions .actions-tools-trigger {
-    width: 100% !important;
-    max-width: 100% !important;
-    justify-content: center !important;
-  }
-
   body:not(.media-detail-active) #mediaDetailActions {
     display: none !important;
-  }
-
-  body #mediaDetailActions::-webkit-scrollbar {
-    display: none !important;
-  }
-
-  body #mediaDetailActions .action-pill,
-  body #mediaDetailActions .seerr-request-btn,
-  body #mediaDetailActions .rating-pill {
-    display: inline-flex !important;
-    flex-direction: column !important;
-    align-items: center !important;
-    justify-content: center !important;
-    gap: 0.15rem !important;
-    background: transparent !important;
-    border: none !important;
-    box-shadow: none !important;
-    color: var(--text) !important;
-    padding: 0.2rem 0.25rem !important;
-    min-width: 3.2rem !important;
-    max-width: 4.8rem !important;
-    width: auto !important;
-    height: auto !important;
-    font-size: 0.55rem !important;
-    font-weight: 700 !important;
-    text-transform: uppercase !important;
-    letter-spacing: 0.01em !important;
-    text-align: center !important;
-    white-space: normal !important;
-    flex-shrink: 0 !important;
-    cursor: pointer;
-    opacity: 0.85;
-    transition: color 0.15s ease, opacity 0.15s ease, background-color 0.15s ease;
-    border-radius: 4px !important;
-    outline: none !important;
-  }
-
-  body #mediaDetailActions .action-pill:hover,
-  body #mediaDetailActions .seerr-request-btn:hover,
-  body #mediaDetailActions .rating-pill:hover {
-    opacity: 1;
-    color: var(--primary, #0088cc) !important;
-    background: var(--bg-hover, rgba(128, 128, 128, 0.08)) !important;
-  }
-
-  body #mediaDetailActions .action-pill:disabled,
-  body #mediaDetailActions .seerr-request-btn:disabled,
-  body #mediaDetailActions .rating-pill:disabled {
-    opacity: 0.3 !important;
-    color: var(--text) !important;
-    cursor: not-allowed !important;
-    background: transparent !important;
-  }
-
-  body #mediaDetailActions .personal-media-detail-action.has-personal-state {
-    color: var(--accent) !important;
-    opacity: 1;
-  }
-
-  body #mediaDetailActions .media-up-next-show-btn.is-added {
-    color: var(--green) !important;
-  }
-
-  body #mediaDetailActions .action-pill svg,
-  body #mediaDetailActions .seerr-request-btn svg,
-  body #mediaDetailActions .seerr-request-btn img,
-  body #mediaDetailActions .rating-pill svg {
-    width: 1.2rem !important;
-    height: 1.2rem !important;
-    margin: 0 !important;
-    flex-shrink: 0 !important;
-    color: inherit !important;
-    fill: currentColor !important;
-  }
-
-  body #mediaDetailActions .action-pill span,
-  body #mediaDetailActions .seerr-request-btn span,
-  body #mediaDetailActions .rating-pill span {
-    display: block !important;
-    color: inherit !important;
-    line-height: 1.2 !important;
-    margin-top: 0.15rem !important;
-    text-align: center !important;
-    overflow-wrap: break-word !important;
-    word-break: break-word !important;
-    font-size: 0.55rem !important;
-    min-height: 2.4em !important;
-  }
-
-  /* "Expand All"/"Collapse All" seasons stays reachable without scrolling
-     the (potentially collapsed/overflowing) actions row - pin it to the
-     right edge of the row's own scroll area, like Sonarr's season toolbar. */
-  body #mediaDetailActions .media-toggle-all-seasons-btn {
-    position: sticky !important;
-    right: 0 !important;
-    z-index: 2 !important;
-    background: var(--panel-3) !important;
-    flex-shrink: 0 !important;
-    margin-left: auto !important;
-  }
-
-  body #mediaDetailActions.actions-collapsed .actions-tools-dropdown {
-    position: relative !important;
-    display: flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-  }
-
-  body #mediaDetailActions > *:not(.media-toggle-all-seasons-btn) {
-    flex: 1 1 0% !important;
-    min-width: 0 !important;
-    max-width: none !important;
-  }
-
-  body #mediaDetailActions .action-pill,
-  body #mediaDetailActions .seerr-request-btn,
-  body #mediaDetailActions .rating-pill {
-    min-width: 0 !important;
-    max-width: none !important;
-    width: 100% !important;
-  }
-
-  body #mediaDetailActions.actions-collapsed .actions-tools-dropdown[open] {
-    z-index: 99 !important;
-  }
-
-  body #mediaDetailActions summary::-webkit-details-marker {
-    display: none !important;
-  }
-
-  body #mediaDetailActions summary,
-  body #mediaDetailActions .actions-tools-trigger {
-    outline: none !important;
-    border: none !important;
-    box-shadow: none !important;
-    list-style: none !important;
-  }
-
-  body #mediaDetailActions summary:focus,
-  body #mediaDetailActions summary:active,
-  body #mediaDetailActions .actions-tools-trigger:focus,
-  body #mediaDetailActions .actions-tools-trigger:active {
-    outline: none !important;
-    border: none !important;
-    box-shadow: none !important;
-  }
-
-  /* Sonarr-style dropdown card, shown whenever Tools is opened */
-  body #mediaDetailActions.actions-collapsed .actions-tools-panel {
-    display: none;
-    position: absolute !important;
-    right: 0 !important;
-    top: calc(100% + 4px) !important;
-    background: var(--brand-menu) !important;
-    border: 1px solid var(--line) !important;
-    box-shadow: var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.25)) !important;
-    border-radius: 6px !important;
-    z-index: 999 !important;
-    flex-direction: column !important;
-    overflow: hidden !important;
-    padding: 0.25rem 0 !important;
-    width: max-content !important;
-    min-width: min(12rem, calc(100vw - 1rem)) !important;
-    max-width: calc(100vw - 1rem) !important;
-  }
-
-  body #mediaDetailActions.actions-collapsed .actions-tools-dropdown[open] .actions-tools-panel {
-    display: flex !important;
-  }
-
-  /* Tools actions stay in a readable stacked list inside the grouped menu. */
-  body #mediaDetailActions.actions-collapsed .actions-tools-panel .action-pill,
-  body #mediaDetailActions.actions-collapsed .actions-tools-panel .seerr-request-btn,
-  body #mediaDetailActions.actions-collapsed .actions-tools-panel .rating-pill {
-    flex-direction: row !important;
-    align-items: center !important;
-    justify-content: flex-start !important;
-    gap: 0.6rem !important;
-    width: 100% !important;
-    min-width: 9.5rem !important;
-    max-width: none !important;
-    padding: 0.5rem 0.8rem !important;
-    font-size: 0.81rem !important;
-    text-transform: none !important;
-    border-radius: 0 !important;
-    opacity: 0.95 !important;
-    text-align: left !important;
-    letter-spacing: normal !important;
-  }
-
-  body #mediaDetailActions.actions-collapsed .actions-tools-panel .action-pill:hover,
-  body #mediaDetailActions.actions-collapsed .actions-tools-panel .seerr-request-btn:hover,
-  body #mediaDetailActions.actions-collapsed .actions-tools-panel .rating-pill:hover {
-    color: var(--primary) !important;
-    background: var(--bg-hover) !important;
-  }
-
-  body #mediaDetailActions.actions-collapsed .actions-tools-panel .action-pill svg,
-  body #mediaDetailActions.actions-collapsed .actions-tools-panel .seerr-request-btn svg,
-  body #mediaDetailActions.actions-collapsed .actions-tools-panel .rating-pill svg {
-    width: 1rem !important;
-    height: 1rem !important;
-  }
-
-  body #mediaDetailActions.actions-collapsed .actions-tools-panel .action-pill span,
-  body #mediaDetailActions.actions-collapsed .actions-tools-panel .seerr-request-btn span,
-  body #mediaDetailActions.actions-collapsed .actions-tools-panel .rating-pill span {
-    margin: 0 !important;
-    font-size: 0.81rem !important;
   }
 
   /* Stats: collapse toolbar to stacked column on narrow screens */
@@ -17691,6 +17828,309 @@ html.light-mode #timeline-view .source-badge--icon-only {
   /* Stats podium: single column on small screens */
   .stats-lb-podium {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 1023px) {
+
+  /* Only the Back/title row stays pinned below the navbar; the controls row
+     (mediaDetailActions) stays in normal flow and scrolls away with the page.
+     #appShell is `display: grid`, and Chromium/Blink silently fails to keep
+     `position: sticky` working for an element nested two levels inside a grid
+     container (verified: a sticky child of a plain <div> that is itself a
+     grid item never clamps; the same sticky child promoted via
+     `display: contents` on the wrapper works correctly). So .page-topbar is
+     flattened here to promote .page-topbar-title/.page-topbar-actions to
+     direct grid items of #appShell, which is what makes the title's sticky
+     positioning actually take effect. */
+  body.media-detail-active:not(:where(.stacked-detail-off)) .page-topbar {
+    display: contents !important;
+  }
+
+  /* #appShell (display: grid) puts a var(--space-3) gap between EVERY row -
+     title/actions, and also actions/content. Canceling just the title-actions
+     gap with a negative margin left the second gap in place: once the
+     (non-sticky) actions row scrolls past, that gap is exposed as a bare
+     white strip directly under the sticky title, because it belongs to the
+     content row, not to anything that scrolls away with the actions row.
+     Simplest correct fix: kill the grid gap entirely here and re-add
+     breathing room only where it can scroll away with its owning row
+     (padding-bottom on the actions row, not a gap belonging to the next row). */
+  body.media-detail-active:not(:where(.stacked-detail-off)) #appShell {
+    gap: 0 !important;
+  }
+
+  body.media-detail-active:not(:where(.stacked-detail-off)) .page-topbar-actions,
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions {
+    overflow: visible !important;
+  }
+
+  /* Controls row matches the navbar/title background and sits flush against
+     the title row (no more grid gap to cancel now that #appShell's gap is 0).
+     It also needs its own stacking position: .modal-backdrop-image is
+     `position: fixed` with z-index: 0, and a non-positioned (position:
+     static) element always paints *below* any positioned element in the
+     same context regardless of DOM order - so without this, the fixed
+     backdrop art was painting over the controls row instead of the other
+     way around. */
+  body.media-detail-active:not(:where(.stacked-detail-off)) .page-topbar-actions {
+    position: relative !important;
+    z-index: 10 !important;
+    background: var(--brand-menu) !important;
+    margin-inline: calc(var(--control-inline-padding) * -1) !important;
+    width: calc(100% + (var(--control-inline-padding) * 2)) !important;
+    max-width: calc(100% + (var(--control-inline-padding) * 2)) !important;
+    padding-inline: var(--control-inline-padding) !important;
+    padding-bottom: var(--space-3) !important;
+    box-sizing: border-box !important;
+  }
+
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions {
+    display: flex !important;
+    align-items: center !important;
+    flex-direction: row !important;
+    width: 100% !important;
+    margin: 0.25rem 0 0 0 !important;
+    padding: 0.25rem 0 0.4rem 0 !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    gap: 0.15rem !important;
+    flex-shrink: 0 !important;
+  }
+
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions .actions-tools-dropdown {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    min-width: 0 !important;
+  }
+
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions .actions-tools-trigger {
+    width: 100% !important;
+    max-width: 100% !important;
+    justify-content: center !important;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions::-webkit-scrollbar {
+    display: none !important;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .action-pill,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .seerr-request-btn,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .rating-pill {
+    display: inline-flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 0.15rem !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    color: var(--text) !important;
+    padding: 0.2rem 0.25rem !important;
+    min-width: 3.2rem !important;
+    max-width: 4.8rem !important;
+    width: auto !important;
+    height: auto !important;
+    font-size: 0.55rem !important;
+    font-weight: 700 !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.01em !important;
+    text-align: center !important;
+    white-space: normal !important;
+    flex-shrink: 0 !important;
+    cursor: pointer;
+    opacity: 0.85;
+    transition: color 0.15s ease, opacity 0.15s ease, background-color 0.15s ease;
+    border-radius: 4px !important;
+    outline: none !important;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .action-pill:hover,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .seerr-request-btn:hover,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .rating-pill:hover {
+    opacity: 1;
+    color: var(--accent) !important;
+    background: var(--surface-hover) !important;
+  }
+
+  html.light-mode body:not(:where(.stacked-detail-off)) #mediaDetailActions .action-pill:hover,
+  html.light-mode body:not(:where(.stacked-detail-off)) #mediaDetailActions .seerr-request-btn:hover,
+  html.light-mode body:not(:where(.stacked-detail-off)) #mediaDetailActions .rating-pill:hover {
+    color: #1d4ed8 !important;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .action-pill:disabled,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .seerr-request-btn:disabled,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .rating-pill:disabled {
+    opacity: 0.3 !important;
+    color: var(--text) !important;
+    cursor: not-allowed !important;
+    background: transparent !important;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .personal-media-detail-action.has-personal-state {
+    color: var(--accent) !important;
+    opacity: 1;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .media-up-next-show-btn.is-added {
+    color: var(--green) !important;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .action-pill svg,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .seerr-request-btn svg,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .seerr-request-btn img,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .rating-pill svg {
+    width: 1.2rem !important;
+    height: 1.2rem !important;
+    margin: 0 !important;
+    flex-shrink: 0 !important;
+    color: inherit !important;
+    fill: currentColor !important;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .action-pill span,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .seerr-request-btn span,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .rating-pill span {
+    display: block !important;
+    color: inherit !important;
+    line-height: 1.2 !important;
+    margin-top: 0.15rem !important;
+    text-align: center !important;
+    overflow-wrap: break-word !important;
+    word-break: break-word !important;
+    font-size: 0.55rem !important;
+    min-height: 2.4em !important;
+  }
+
+  /* "Expand All"/"Collapse All" seasons stays reachable without scrolling
+     the (potentially collapsed/overflowing) actions row - pin it to the
+     right edge of the row's own scroll area, like Sonarr's season toolbar. */
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .media-toggle-all-seasons-btn {
+    position: sticky !important;
+    right: 0 !important;
+    z-index: 2 !important;
+    background: var(--panel-3) !important;
+    flex-shrink: 0 !important;
+    margin-left: auto !important;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-dropdown {
+    position: relative !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions > *:not(.media-toggle-all-seasons-btn) {
+    flex: 1 1 0% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .action-pill,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .seerr-request-btn,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .rating-pill {
+    min-width: 0 !important;
+    max-width: none !important;
+    width: 100% !important;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-dropdown[open] {
+    z-index: 99 !important;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions summary::-webkit-details-marker {
+    display: none !important;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions summary,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .actions-tools-trigger {
+    outline: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    list-style: none !important;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions summary:focus,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions summary:active,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .actions-tools-trigger:focus,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .actions-tools-trigger:active {
+    outline: none !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+
+  /* Sonarr-style dropdown card, shown whenever Tools is opened */
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel {
+    display: none;
+    position: absolute !important;
+    right: 0 !important;
+    top: calc(100% + 4px) !important;
+    background: var(--brand-menu) !important;
+    border: 1px solid var(--line) !important;
+    box-shadow: var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.25)) !important;
+    border-radius: 6px !important;
+    z-index: 999 !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+    padding: 0.25rem 0 !important;
+    width: max-content !important;
+    min-width: min(12rem, calc(100vw - 1rem)) !important;
+    max-width: calc(100vw - 1rem) !important;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-dropdown[open] .actions-tools-panel {
+    display: flex !important;
+  }
+
+  /* Tools actions stay in a readable stacked list inside the grouped menu. */
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .action-pill,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .seerr-request-btn,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .rating-pill {
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 0.6rem !important;
+    width: 100% !important;
+    min-width: 9.5rem !important;
+    max-width: none !important;
+    padding: 0.5rem 0.8rem !important;
+    font-size: 0.81rem !important;
+    text-transform: none !important;
+    border-radius: 0 !important;
+    opacity: 0.95 !important;
+    text-align: left !important;
+    letter-spacing: normal !important;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .action-pill:hover,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .seerr-request-btn:hover,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .rating-pill:hover {
+    color: var(--accent) !important;
+    background: var(--surface-hover) !important;
+  }
+
+  html.light-mode body:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .action-pill:hover,
+  html.light-mode body:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .seerr-request-btn:hover,
+  html.light-mode body:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .rating-pill:hover {
+    color: #1d4ed8 !important;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .action-pill svg,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .seerr-request-btn svg,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .rating-pill svg {
+    width: 1rem !important;
+    height: 1rem !important;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .action-pill span,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .seerr-request-btn span,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .rating-pill span {
+    margin: 0 !important;
+    font-size: 0.81rem !important;
   }
 }
 
@@ -18518,6 +18958,14 @@ img[data-rail-src] {
   gap: 0.35rem;
 }
 
+@media (max-width: 760px) {
+  .trailer-card {
+    flex: 0 0 min(82vw, 320px) !important;
+    width: min(82vw, 320px) !important;
+    min-width: 0 !important;
+  }
+}
+
 .trailer-thumb-container {
   position: relative;
   width: 100% !important;
@@ -18658,7 +19106,7 @@ img[data-rail-src] {
 .review-rating {
   font-size: 0.81rem;
   font-weight: 800;
-  color: #f59e0b;
+  color: color-mix(in srgb, var(--yellow) 65%, var(--text));
   background: rgba(245, 158, 11, 0.1);
   padding: 0.15rem 0.45rem;
   border-radius: 4px;
@@ -18927,7 +19375,7 @@ img[data-rail-src] {
   padding: 0.35rem;
   border-radius: 999px;
   background: transparent;
-  border: 1px solid color-mix(in srgb, var(--border), transparent 20%);
+  border: 1px solid color-mix(in srgb, var(--line-strong), transparent 20%);
   color: var(--text);
   text-decoration: none;
   transition: border-color 120ms ease, color 120ms ease;
@@ -19959,9 +20407,24 @@ html.light-mode .history-mini-card-title {
   white-space: nowrap;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 1023px) {
   .season-section-title {
-    gap: 0.4rem;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem 0.6rem;
+  }
+
+  .season-section-title #seerrRequestContainer,
+  .season-section-title #seerrRequestContainer:has(.tv-availability-summary) {
+    flex: 1 1 100%;
+    flex-wrap: wrap !important;
+    margin-left: 0;
+    justify-content: flex-start;
+    white-space: normal;
+  }
+
+  .season-section-title .seerr-report-btn {
+    white-space: nowrap;
   }
 
   .season-section-heading {
@@ -20015,7 +20478,7 @@ html.light-mode .history-mini-card-title {
 
 img.season-poster-contain[data-season-poster-fit] {
   object-fit: contain;
-  background: var(--line-subtle);
+  background: var(--line);
 }
 
 .season-row-poster {
@@ -20183,7 +20646,7 @@ img.season-poster-contain[data-season-poster-fit] {
   overflow: hidden;
 }
 
-@media (min-width: 761px) {
+@media (min-width: 1024px) {
   .season-accordion-list {
     grid-template-columns: minmax(20rem, 25rem) minmax(0, 1fr);
     align-items: start;
@@ -20433,6 +20896,20 @@ img.season-poster-contain[data-season-poster-fit] {
   line-height: 1.25;
 }
 
+@media (max-width: 1023px) {
+  .episode-card-menu-panel {
+    min-width: min(190px, calc(100vw - 24px));
+    max-width: calc(100vw - 24px);
+    max-height: min(60dvh, 18rem);
+  }
+
+  .episode-card-menu-panel button {
+    min-height: 2.5rem;
+    display: flex;
+    align-items: center;
+  }
+}
+
 html:root .episode-watch-history-row .source-badge--icon-only {
   background: transparent;
   padding: 0.1rem;
@@ -20592,7 +21069,7 @@ html:not(.light-mode) .episode-progress-fill {
   }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 1023px) {
   .season-accordion-trigger {
     display: flex;
     flex-wrap: wrap;
@@ -20764,9 +21241,11 @@ html:not(.light-mode) .episode-progress-fill {
 
   .season-accordion-panel .immersive-episode-row.is-watched .episode-watch-history-date {
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    font-size: 0.75rem;
+    line-height: 1.25;
   }
 
   .season-accordion-panel .immersive-episode-row.is-watched .episode-edit-date-btn {
@@ -21643,7 +22122,7 @@ html.light-mode {
   --skeleton-sheen: rgba(255, 255, 255, 0.85);
   --text: #0f172a;     /* Slate 900 - dark slate for high legibility */
   --soft: #334155;     /* Slate 700 - medium dark text */
-  --muted: #64748b;    /* Slate 500 - muted text with high contrast */
+  --muted: #5a697f;    /* Muted text, at least 4.5:1 on every light surface up to --surface-hover */
   --blue: #2563eb;
   --green: #059669;
   --yellow: #d97706;
@@ -21985,13 +22464,13 @@ html.light-mode .field-label {
 html.light-mode .page-topbar .immersive-back-button {
   background: transparent !important;
   border-color: transparent !important;
-  color: var(--text-muted, var(--text)) !important;
+  color: var(--text) !important;
   box-shadow: none !important;
 }
 
 html.light-mode .page-topbar .immersive-back-button:hover {
   background: transparent !important;
-  color: var(--primary) !important;
+  color: var(--accent) !important;
 }
 
 html.light-mode .rating-pill {
@@ -22359,7 +22838,7 @@ html.light-mode .action-pill {
 html.light-mode .action-pill:hover {
   background: transparent;
   border-color: rgba(37, 99, 235, 0.55);
-  color: #2563eb;
+  color: #1d4ed8;
 }
 
 html.light-mode .action-pill-ghost {
@@ -24414,7 +24893,7 @@ html.light-mode .personal-media-dialog-head .icon-button:hover {
 }
 
 .playlist-import-note.is-error {
-  color: var(--danger);
+  color: var(--red);
 }
 
 .playlist-import-options {
@@ -24514,8 +24993,10 @@ html.light-mode .personal-media-dialog-head .icon-button:hover {
 }
 
 .personal-media-dialog {
+  display: flex;
+  flex-direction: column;
   width: min(100%, 30rem);
-  max-height: min(90vh, 42rem);
+  max-height: min(90dvh, calc(100dvh - 2rem), 42rem);
   overflow: auto;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
@@ -24552,7 +25033,7 @@ html.light-mode .personal-media-dialog-head .icon-button:hover {
 
 .personal-media-dialog-error {
   margin: 0;
-  color: var(--danger);
+  color: var(--red);
   line-height: 1.4;
 }
 
@@ -25489,6 +25970,10 @@ html.light-mode .settings-segmented-control .sidebar-segmented-btn:hover {
 .activity-log-state {
   flex: 0 0 auto;
   font-variant-numeric: tabular-nums;
+}
+
+html.light-mode .activity-log-state {
+  color: #475569;
 }
 
 .sync-progress {
@@ -27056,7 +27541,7 @@ details.sync-match-report > summary {
   gap: var(--space-2);
   padding-top: var(--space-2);
   margin-top: var(--space-2);
-  border-top: 1px solid var(--line-subtle);
+  border-top: 1px solid var(--line);
   min-width: 0;
 }
 .setup-step-body .setup-destination-list {
@@ -27363,8 +27848,8 @@ html .setup-step-body .setup-server-row > .setup-server-row-actions { margin-top
   .setup-service-summary { align-items: flex-start; }
   .setup-service-summary-end { flex-wrap: wrap; justify-content: flex-end; }
 }
-.setup-webhook-accordion-body { display: grid; gap: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line-subtle); }
-.setup-webhook-confirmation { display: flex; flex-direction: row; align-items: center; justify-content: flex-end; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--line-subtle); font-size: 0.95rem; font-weight: 600; }
+.setup-webhook-accordion-body { display: grid; gap: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line); }
+.setup-webhook-confirmation { display: flex; flex-direction: row; align-items: center; justify-content: flex-end; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--line); font-size: 0.95rem; font-weight: 600; }
 /* In the setup row both controls sit on the right: the Test button, then the confirmation styled as a toggle button (the radio stays in the DOM, visually hidden). */
 .setup-webhook-confirmation-row { justify-content: flex-end !important; }
 .setup-webhook-confirmation-row .setup-webhook-confirmation { position: relative; min-height: 2.05rem; padding: 0.45rem 0.9rem; border: 1px solid var(--line-strong); border-radius: 4px; background: #111820; color: var(--soft); cursor: pointer; user-select: none; font-size: 0.78rem !important; font-weight: 800 !important; letter-spacing: 0.5px !important; text-transform: none !important; transition: border-color 0.15s, background 0.15s, color 0.15s; }
@@ -27382,6 +27867,7 @@ html.light-mode .setup-webhook-confirmation-row .setup-webhook-confirmation:hove
 html.light-mode .setup-webhook-confirmation-row .setup-webhook-confirmation:has(input:checked) { background: color-mix(in srgb, var(--accent) 14%, #fff); }
 /* Mobile: 44 px minimum tap targets for the setup-step Test button, the confirmation toggle and the pop-up close button. */
 @media (max-width: 760px) {
+  .setup-webhook-row-heading { flex-wrap: wrap; }
   /* The settings pane forces min-height 2.05rem on ghost buttons with !important, so restate it here. */
   html .settings-pane .setup-webhook-confirmation-row button[data-webhook-test-open],
   .setup-webhook-confirmation-row [data-webhook-test-open],
@@ -27419,7 +27905,7 @@ html.light-mode .webhook-test-modal .status-pill.status-error { color: #b91c1c; 
 .webhook-test-callout p { margin: 0; font-size: 0.98rem; line-height: 1.5; color: var(--text); }
 .webhook-test-callout-title { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
 .webhook-test-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
-.webhook-test-steps li { display: grid; row-gap: 2px; padding: var(--space-3); border: 1px solid var(--line-subtle); border-radius: 10px; background: color-mix(in srgb, var(--text) 3%, transparent); }
+.webhook-test-steps li { display: grid; row-gap: 2px; padding: var(--space-3); border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--text) 3%, transparent); }
 .webhook-test-step-title { font-weight: 600; font-size: 1rem; }
 .webhook-test-step-text { color: var(--muted); font-size: 0.92rem; line-height: 1.45; }
 .webhook-test-step-text b { color: var(--text); font-weight: 600; }
@@ -27436,12 +27922,12 @@ html.light-mode .webhook-test-modal .status-pill.status-error { color: #b91c1c; 
 html.light-mode .webhook-test-success-icon { color: #fff; }
 .webhook-test-item .webhook-test-note { color: var(--soft); }
 .webhook-test-success-icon { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: #04130d; font-weight: 700; font-size: 1.1rem; }
-.webhook-test-item { display: flex; gap: var(--space-3); align-items: center; padding: var(--space-3); border: 1px solid var(--line-subtle); border-radius: 10px; background: color-mix(in srgb, var(--text) 3%, transparent); }
+.webhook-test-item { display: flex; gap: var(--space-3); align-items: center; padding: var(--space-3); border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--text) 3%, transparent); }
 .webhook-test-item > div { display: grid; gap: 3px; min-width: 0; }
-.webhook-test-poster { flex: none; width: 76px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 6px; background: var(--line-subtle); }
+.webhook-test-poster { flex: none; width: 76px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 6px; background: var(--line); }
 .webhook-test-item-kind { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
 .webhook-test-item-title { font-size: 1.1rem; overflow-wrap: anywhere; }
-.webhook-test-question { display: grid; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--line-subtle); }
+.webhook-test-question { display: grid; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--line); }
 .webhook-test-question p { margin: 0; font-size: 1.02rem; }
 .webhook-test-question .webhook-test-note { font-size: 0.85rem; }
 .webhook-test-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
@@ -27579,7 +28065,13 @@ html .setup-shell .settings-choice-option:has(input:checked) {
 .setup-tracker-options .tracker-initial-sync { margin: 0; font-size: 0.88rem; }
 .tracker-date-preference { display: flex; align-items: flex-start; gap: var(--space-2); margin: 0 0 var(--space-3); }
 .tracker-date-preference > span { min-width: 0; }
-.setup-trakt-card .tracker-full-sync { grid-column: 1 / -1; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--line-subtle); }
+.tracker-direction { display: grid; gap: var(--space-2); min-width: 0; margin: 0 0 var(--space-3); padding: 0; border: 0; }
+.setup-tracker-choice-box .tracker-direction { margin: 0; }
+.tracker-direction legend { margin-bottom: var(--space-2); padding: 0; font-weight: 600; }
+.tracker-direction .checkbox-label { display: flex; align-items: flex-start; gap: var(--space-2); margin: 0; }
+.tracker-direction .checkbox-label > span { min-width: 0; }
+.tracker-direction small { display: block; font-size: 0.74rem; font-weight: 400; line-height: 1.45; }
+.setup-trakt-card .tracker-full-sync { grid-column: 1 / -1; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--line); }
 .setup-trakt-card .tracker-full-sync > p { max-width: 72rem; line-height: 1.5; }
 .setup-trakt-card .tracker-full-sync .settings-actions { justify-content: flex-end; margin-top: var(--space-1); }
 .setup-trakt-card .tracker-full-sync .tracker-completion-status { margin-right: auto; }
@@ -27692,7 +28184,7 @@ html .setup-shell .setup-one-time-imports-host .sync-tool-details > summary.acco
   text-align: left;
 }
 html .setup-shell .setup-one-time-imports-host .sync-tool-details[open] > summary.accordion-header {
-  border-bottom: 1px solid var(--line-subtle) !important;
+  border-bottom: 1px solid var(--line) !important;
 }
 html .setup-shell .setup-one-time-imports-host .sync-tool-details .tool-item-row,
 html .setup-shell .setup-one-time-imports-host .sync-tool-details .tautulli-import-panel {
@@ -27746,9 +28238,9 @@ html .setup-shell .setup-step-body .setup-backup-remote > summary { min-height: 
 .setup-backup-remote > summary::-webkit-details-marker { display: none; }
 .setup-backup-remote-body { display: grid; gap: var(--space-3); padding-top: 0; margin-top: var(--space-3); }
 .setup-backblaze-signup { margin: 0; font-size: 0.88rem; }
-.setup-backblaze-workflow { display: grid; border-block: 1px solid var(--line-subtle); }
+.setup-backblaze-workflow { display: grid; border-block: 1px solid var(--line); }
 .setup-backblaze-stage { display: grid; grid-template-columns: minmax(16rem, 1.2fr) minmax(18rem, 1fr); gap: clamp(var(--space-4), 4vw, var(--space-6)); padding: var(--space-4) 0; align-items: start; }
-.setup-backblaze-stage + .setup-backblaze-stage { border-top: 1px solid var(--line-subtle); }
+.setup-backblaze-stage + .setup-backblaze-stage { border-top: 1px solid var(--line); }
 .setup-backblaze-guide { display: grid; gap: var(--space-2); }
 .setup-backblaze-guide h3 { margin: 0; font-size: 0.95rem; }
 .setup-backblaze-steps { margin: 0; padding-left: 1.25rem; display: grid; gap: 0.35em; font-size: 0.85rem; }
@@ -27766,16 +28258,16 @@ html .setup-shell .setup-step-body .setup-backup-remote > summary { min-height: 
 .setup-review-lead p { margin: var(--space-1) 0 0; color: var(--muted); font-size: 0.9rem; }
 .setup-review-list { overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); }
 .setup-review-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-height: 4rem; padding: var(--space-3) var(--space-4); }
-.setup-review-row + .setup-review-row { border-top: 1px solid var(--line-subtle); }
+.setup-review-row + .setup-review-row { border-top: 1px solid var(--line); }
 .setup-review-copy { display: grid; grid-template-columns: minmax(8.5rem, 0.55fr) minmax(0, 2fr); align-items: baseline; gap: var(--space-3); min-width: 0; }
 .setup-review-copy b { font-size: 0.95rem !important; }
 .setup-review-copy span { color: var(--muted); font-size: 0.88rem; line-height: 1.45; }
 .setup-review-row > .badge { flex-shrink: 0; }
-.setup-actions { display: flex; justify-content: space-between; gap: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--line-subtle, var(--line)); }
+.setup-actions { display: flex; justify-content: space-between; gap: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--line); }
 .setup-continue-group { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-3); min-width: 0; }
 .setup-import-continue-note { margin: 0; font-size: 0.85rem; text-align: right; }
 .setup-actions button { font-size: 0.92rem; }
-.badge { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: 0.85rem; border: 1px solid var(--line-subtle, var(--line)); color: var(--muted); }
+.badge { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: 0.85rem; border: 1px solid var(--line); color: var(--muted); }
 .badge-success { color: var(--green); border-color: color-mix(in srgb, var(--green), transparent 45%); }
 .badge-warning { color: var(--yellow); border-color: color-mix(in srgb, var(--yellow), transparent 45%); }
 .badge-error { color: var(--red); border-color: color-mix(in srgb, var(--red), transparent 45%); }
@@ -27851,7 +28343,7 @@ html .setup-shell .setup-step-body .setup-backup-remote > summary { min-height: 
 
 .settings-service-subsection + .settings-service-subsection {
   padding-top: var(--space-4);
-  border-top: 1px solid var(--line-subtle);
+  border-top: 1px solid var(--line);
 }
 
 .settings-service-subsection > h3 {
@@ -28327,6 +28819,14 @@ html.light-mode .settings-modal-head {
   gap: var(--space-2);
 }
 
+@media (max-width: 760px) {
+  .settings-inline-buttons {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    max-width: 100%;
+  }
+}
+
 @media (max-width: 480px) {
   .settings-inline-footer {
     flex-wrap: wrap !important;
@@ -28440,11 +28940,11 @@ html.light-mode .settings-modal-foot {
   flex-direction: column;
   gap: var(--space-1);
   padding-top: var(--space-2);
-  border-top: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+  border-top: 1px solid var(--line-strong);
 }
 
 .tracker-full-sync small {
-  color: var(--text-muted, var(--muted));
+  color: var(--muted);
   overflow-wrap: anywhere;
 }
 
@@ -28536,7 +29036,7 @@ html.light-mode .settings-modal-foot {
 
 .jellyfin-quick-connect-code b {
   color: var(--accent);
-  font-family: var(--font-mono);
+  font-family: monospace;
   font-size: 1.75rem;
   letter-spacing: 0.16em;
 }
@@ -28800,6 +29300,8 @@ html.light-mode .settings-modal-help {
   font-family: 'JetBrains Mono', monospace;
   font-size: 0.78rem;
   font-weight: 600;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 html.light-mode .settings-modal-help code,
@@ -28974,26 +29476,29 @@ html.light-mode .settings-help-body code {
     justify-self: center !important;
     min-width: 7rem !important;
   }
+}
+
+@media (max-width: 1023px) {
 
   /* Detail actions remain a single compact, horizontally scrollable row. */
-  body #mediaDetailActions {
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions {
     min-height: 3.5rem !important;
     align-items: center !important;
     overflow-x: auto !important;
     overflow-y: hidden !important;
   }
 
-  body #mediaDetailActions > * {
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions > * {
     flex: 0 0 auto !important;
   }
 
-  body #mediaDetailActions > *:not(.media-toggle-all-seasons-btn) {
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions > *:not(.media-toggle-all-seasons-btn) {
     flex: 1 1 0% !important;
     min-width: 0 !important;
     width: auto !important;
   }
 
-  body #mediaDetailActions .media-toggle-all-seasons-btn {
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .media-toggle-all-seasons-btn {
     flex: 0 0 4.25rem !important;
     width: 4.25rem !important;
     min-width: 4.25rem !important;
@@ -29001,9 +29506,9 @@ html.light-mode .settings-help-body code {
     margin-left: 0 !important;
   }
 
-  body #mediaDetailActions .action-pill span,
-  body #mediaDetailActions .seerr-request-btn span,
-  body #mediaDetailActions .rating-pill span {
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .action-pill span,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .seerr-request-btn span,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .rating-pill span {
     min-height: 0 !important;
     max-width: 100% !important;
     overflow: hidden !important;
@@ -32168,11 +32673,9 @@ html:not(.light-mode) .personal-media-dialog {
  * of the mobile topbar, then let the active groups use the full content
  * column. These rules are intentionally mobile-only so desktop sizing stays
  * unchanged. */
-@media (max-width: 760px) {
-  body .page-topbar-actions > .hidden {
-    display: none !important;
-  }
-
+/* Side menu below 1024px (phones and tablets): collapsed behind the menu
+   button and opened as a drawer. app-events.js uses the same width. */
+@media (max-width: 1023px) {
   body .topnav.nav-open {
     position: fixed !important;
     inset: 0 auto 0 0 !important;
@@ -32208,6 +32711,86 @@ html:not(.light-mode) .personal-media-dialog {
   body .topnav.nav-open .sidebar-footer {
     padding-top: 0.45rem;
     padding-bottom: max(0.55rem, env(safe-area-inset-bottom));
+  }
+}
+
+/* Between the phone layout and a full desktop the closed menu is a slim top
+   bar, so the page keeps the whole width. */
+@media (min-width: 761px) and (max-width: 1023px) {
+  body .app-chassis {
+    flex-direction: column;
+  }
+
+  body .media-info-panel {
+    width: calc(100vw - 2rem);
+  }
+
+  body .page-shell {
+    flex: 1 1 0;
+    width: 100%;
+    min-height: 0;
+  }
+
+  body .topnav.nav-closed {
+    flex: 0 0 auto;
+    width: 100%;
+    min-width: 0;
+    height: auto;
+    gap: 0;
+    padding: 0;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  body .topnav.nav-open .brand-search {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  body .topnav.nav-open .hamburger-button {
+    order: -1;
+    margin: 0;
+  }
+
+  body .topnav.nav-open .global-search {
+    flex-basis: 100%;
+  }
+
+  body .topnav.nav-closed .brand-search {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.25rem 0.75rem;
+  }
+
+  body .topnav.nav-closed .hamburger-button {
+    order: -1;
+    margin: 0;
+  }
+
+  body .topnav.nav-closed .brand-block {
+    margin: 0;
+    padding: 0;
+  }
+
+  body .topnav.nav-closed .brand-logo {
+    height: 1.55rem;
+    width: auto;
+  }
+
+  body .topnav.nav-closed .global-search,
+  body .topnav.nav-closed .sidebar-scrollable,
+  body .topnav.nav-closed .sidebar-footer {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  body .page-topbar-actions > .hidden {
+    display: none !important;
   }
 
   /* Phone drawer Sign out (signed-in only); the desktop Settings copy stays where it is. */
@@ -32490,9 +33073,12 @@ html:not(.light-mode) .personal-media-dialog {
 @media (max-width: 760px) {
   .page-shell[data-active-view="discover"],
   .page-shell[data-active-view="watchlist"],
-  .page-shell[data-active-view="ratings"],
-  .page-shell[data-active-view="playlists"],
   .page-shell[data-active-view="history"] {
+    --mobile-dashboard-card-width: clamp(102px, 28vw, 118px);
+  }
+
+  .page-shell[data-active-view="ratings"],
+  .page-shell[data-active-view="playlists"] {
     --mobile-dashboard-card-width: clamp(128px, 40vw, 176px);
   }
 
@@ -32656,12 +33242,48 @@ html:not(.light-mode) .personal-media-dialog {
     flex-direction: column;
     align-items: stretch;
     gap: var(--space-1);
-    padding: var(--space-2) var(--control-inline-padding);
+    padding: 0.25rem var(--control-inline-padding);
   }
 
   body .page-topbar-title {
     width: 100%;
     justify-content: flex-start;
+    padding: 0 var(--control-inline-padding) !important;
+    min-height: 2.5rem !important;
+    height: 2.5rem !important;
+  }
+
+  body .topnav.nav-closed:not(.mobile-search-open) {
+    height: 2.5rem !important;
+    min-height: 2.5rem !important;
+    max-height: 2.5rem !important;
+  }
+
+  body .topnav.nav-closed .brand-search {
+    padding: 0 0.65rem !important;
+    min-height: 0 !important;
+  }
+
+  body .topnav.nav-closed .brand-block,
+  body .topnav.nav-closed .brand-heading {
+    height: 2.25rem !important;
+    min-height: 2.25rem !important;
+  }
+
+  body .topnav.nav-closed .brand-link {
+    height: 2.25rem !important;
+    min-height: 2.25rem !important;
+  }
+
+  body .topnav.nav-closed .brand-logo {
+    height: 1.55rem !important;
+  }
+
+  body .topnav.nav-closed .hamburger-button {
+    width: 2.25rem !important;
+    height: 2.25rem !important;
+    min-height: 2.25rem !important;
+    padding: 0.35rem !important;
   }
 
   body .page-topbar-actions {
@@ -32682,6 +33304,23 @@ html:not(.light-mode) .personal-media-dialog {
 
   body .page-topbar-actions::-webkit-scrollbar {
     display: none;
+  }
+}
+
+@media (max-width: 1023px) {
+
+  body.media-detail-active:not(:where(.stacked-detail-off)) .page-topbar-title {
+    padding: 0 var(--control-inline-padding) !important;
+    min-height: 2.5rem !important;
+    height: 2.5rem !important;
+  }
+
+  body.media-detail-active:not(:where(.stacked-detail-off)) .page-topbar-title > #mediaDetailActions summary,
+  body.media-detail-active:not(:where(.stacked-detail-off)) .page-topbar-title > #mediaDetailActions .actions-tools-trigger {
+    width: 2.25rem !important;
+    min-width: 2.25rem !important;
+    height: 2.25rem !important;
+    min-height: 2.25rem !important;
   }
 }
 /* Manual Watch review page */
@@ -33960,6 +34599,43 @@ html.light-mode .manual-watch-review-season {
   display: none;
 }
 
+/* Mobile landscape lock: web apps in a regular browser tab cannot force the
+   OS to lock rotation (only installed PWAs respect manifest orientation), so
+   hide the layout and show a clean rotate-to-portrait prompt on phones in
+   landscape. */
+@media (max-width: 960px) and (max-height: 500px) and (orientation: landscape) {
+  html,
+  body {
+    overflow: hidden !important;
+    height: 100dvh !important;
+    background: var(--bg, #0b1016) !important;
+  }
+
+  body > * {
+    visibility: hidden !important;
+    pointer-events: none !important;
+  }
+
+  body::before {
+    content: "Please rotate your device to portrait to continue using Plekt.";
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 2147483647 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 2rem !important;
+    background: var(--bg, #0b1016) !important;
+    color: var(--text, #f8fafc) !important;
+    font-size: 1rem !important;
+    font-weight: 600 !important;
+    line-height: 1.45 !important;
+    text-align: center !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+  }
+}
+
 /* Mobile control bar final corrections ----------------------------------
    The controls menu is retired while the active control group is mounted
    inline. Its legacy ID rule above otherwise outranks the shared .hidden
@@ -35113,8 +35789,8 @@ html.light-mode .about-share-option.button-primary {
 
 .page-tools-panel .page-tool-action:hover,
 .page-tools-panel .action-pill:hover {
-  background: var(--bg-hover);
-  color: var(--primary);
+  background: var(--surface-hover);
+  color: var(--accent);
 }
 
 .page-tools-panel .page-tool-action svg,
@@ -35254,8 +35930,13 @@ body .page-topbar-actions #upcomingTopbarControls .action-pill,
 
   body .page-topbar-actions .page-action-bar .page-action-pill:hover,
   body .page-topbar-actions .page-action-bar .page-tools-trigger:hover {
-    background: var(--bg-hover) !important;
-    color: var(--primary) !important;
+    background: var(--surface-hover) !important;
+    color: var(--accent) !important;
+  }
+
+  html.light-mode body .page-topbar-actions .page-action-bar .page-action-pill:hover,
+  html.light-mode body .page-topbar-actions .page-action-bar .page-tools-trigger:hover {
+    color: #1d4ed8 !important;
   }
 
   body .page-topbar-actions .page-action-bar .page-action-pill svg,
@@ -36063,19 +36744,830 @@ body #statsTopbarControls .stats-filter-field .field {
   }
 }
 
-/* On narrow show detail pages the logo and synopsis share the right side of
-   the artwork hero. The progress section remains the full-width row below it
-   so watch state keeps its existing visual position. */
-@media (max-width: 640px) {
-  .media-detail-page.media-detail-show-page .immersive-overview {
-    grid-column: 2;
-    grid-row: 2 / 6;
+.mobile-season-poster-wrap {
+  display: contents;
+}
+
+.mobile-season-avail-strip {
+  display: none;
+}
+
+/* Tile for a season with no listed episodes; only the phone layout shows it. */
+.mobile-season-empty-tile {
+  display: none;
+}
+
+/* Brand logo in the banner; only the phone layout shows it. */
+.mobile-detail-brand-logo {
+  display: none;
+}
+
+@media (max-width: 1023px) {
+  /* Concept B: single floating Back / Options chrome directly over the banner */
+  body.media-detail-active:not(:where(.stacked-detail-off)) .topnav.nav-closed:not(.mobile-search-open) {
+    display: none !important;
+  }
+
+  body.media-detail-active:not(:where(.stacked-detail-off)) #pageTopbar {
+    display: flex !important;
+    align-items: center !important;
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    height: 2.75rem !important;
+    min-height: 2.75rem !important;
+    margin: 0 !important;
+    padding: 0 0.65rem !important;
+    background: rgba(13, 18, 24, 0.96) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border: 0 !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+    pointer-events: auto !important;
+    z-index: 90 !important;
+  }
+
+  body.media-detail-active:not(:where(.stacked-detail-off)) .page-topbar-title {
+    position: static !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 0.5rem !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    background: transparent !important;
+    border-bottom: 0 !important;
+    box-sizing: border-box !important;
+    pointer-events: auto !important;
+  }
+
+  body.media-detail-active:not(:where(.stacked-detail-off)) .page-topbar-copy {
+    display: none !important;
+  }
+
+  body.media-detail-active:not(:where(.stacked-detail-off)) .mobile-detail-brand-logo {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    height: 100% !important;
+    text-decoration: none !important;
+  }
+
+  body.media-detail-active:not(:where(.stacked-detail-off)) .mobile-detail-brand-logo img {
+    display: block !important;
+    height: 1.45rem !important;
+    width: auto !important;
+    object-fit: contain !important;
+  }
+
+  body.media-detail-active:not(:where(.stacked-detail-off)) #explorerBackButton {
+    pointer-events: auto !important;
+    width: 2.25rem !important;
+    min-width: 2.25rem !important;
+    height: 2.25rem !important;
+    min-height: 2.25rem !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    color: #f8fafc !important;
+    font-size: 0 !important;
+    line-height: 1 !important;
+  }
+
+  body.media-detail-active:not(:where(.stacked-detail-off)) #explorerBackButton::before {
+    content: "‹";
+    display: block;
+    font-size: 1.85rem;
+    font-weight: 400;
+    line-height: 1;
+    color: #f8fafc;
+    transform: translateY(-1px);
+  }
+
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions summary,
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions .actions-tools-trigger {
+    pointer-events: auto !important;
+    width: 2.25rem !important;
+    min-width: 2.25rem !important;
+    height: 2.25rem !important;
+    min-height: 2.25rem !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    border: 0 !important;
+    color: #f8fafc !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: none !important;
+  }
+
+  body.media-detail-active:not(:where(.stacked-detail-off)) .page-shell {
+    padding-top: 0 !important;
+  }
+
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) {
+    position: relative;
+  }
+
+  /* Concept B: atmospheric 16:9 backdrop banner fading smoothly into dark slate */
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .modal-backdrop-image,
+  body.media-detail-active:not(:where(.stacked-detail-off)) .modal-backdrop-image,
+  body.media-detail-active:not(:where(.stacked-detail-off)) #explorerPanel .modal-backdrop-image {
+    position: absolute !important;
+    top: 2.75rem !important;
+    left: -0.75rem !important;
+    right: -0.75rem !important;
+    width: calc(100% + 1.5rem) !important;
+    height: 15.5rem !important;
+    background-size: cover !important;
+    background-position: center 20% !important;
+    opacity: 0.72 !important;
+    filter: none !important;
+    -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.88) 55%, transparent 100%);
+    mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.88) 55%, transparent 100%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .immersive-header {
+    position: relative;
+    z-index: 1;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 0.65rem !important;
+    padding-top: 10.5rem !important;
+  }
+
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .immersive-poster-frame,
+  .media-detail-page.media-detail-movie-page .immersive-poster-img,
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .mobile-relocated {
+    display: none !important;
+  }
+
+  .media-detail-page.media-detail-movie-page .media-detail-bottom-stack > #seerrRequestContainer {
+    display: none !important;
+  }
+
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .immersive-meta,
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .media-detail-bottom-stack,
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .immersive-sidebar {
+    display: contents !important;
+  }
+
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .immersive-logo {
+    order: 1;
+    display: block !important;
+    max-width: 72% !important;
+    max-height: 2.9rem !important;
+    width: auto !important;
+    height: auto !important;
+    margin: 0 !important;
+    align-self: flex-start !important;
+    filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.78));
+  }
+
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .immersive-title {
+    order: 1;
+    margin: 0 !important;
+    text-align: left !important;
+    text-shadow: 0 4px 16px rgba(0, 0, 0, 0.75);
+  }
+
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .mobile-hero-meta-line {
+    order: 2;
+    margin: -0.25rem 0 0;
+    color: rgba(203, 213, 225, 0.85);
+    font-size: 0.84rem;
+    font-weight: 500;
+    line-height: 1.3;
+    text-align: left;
+  }
+
+  /* Ratings, Rate & Seerr pills left-aligned right below the meta line */
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .mobile-hero-ratings {
+    order: 3;
+    display: flex;
+    justify-content: flex-start;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin-top: -0.1rem;
+  }
+
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .mobile-hero-ratings .media-fact-table-value--rich,
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .mobile-hero-ratings .media-ratings-row {
+    display: contents;
+  }
+
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .mobile-hero-ratings :is(a, button, .rating-pill) {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 0.35rem !important;
+    padding: 0.28rem 0.62rem !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    border-radius: 999px !important;
+    background: rgba(255, 255, 255, 0.05) !important;
+    color: var(--text) !important;
+    font-size: 0.78rem !important;
+    font-weight: 600 !important;
+    text-decoration: none !important;
+    min-height: 1.75rem !important;
+  }
+
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .mobile-hero-ratings img {
+    height: 13px !important;
+    width: auto !important;
+  }
+
+  /* Unified elevated Progress & Servers card */
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .progress-section {
+    order: 4;
+    flex: 0 0 auto;
+    margin-top: 0.2rem !important;
+    padding: 0.85rem 0.95rem !important;
+    border: 1px solid rgba(255, 255, 255, 0.09) !important;
+    border-radius: 14px !important;
+    background: rgba(18, 24, 34, 0.86) !important;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.34);
+  }
+
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .mobile-progress-servers {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 0.65rem;
+    margin-top: 0.65rem;
+    padding-top: 0.6rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+  }
+
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .mobile-progress-servers-label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .mobile-progress-servers .media-app-links {
+    margin: 0 !important;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 0.55rem;
+  }
+
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .progress-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    text-align: left;
+  }
+
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .progress-bar-track {
+    height: 6px !important;
+    border-radius: 999px !important;
+    margin-top: 0.2rem;
+  }
+
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .progress-bar-fill {
+    border-radius: 999px !important;
+    background: linear-gradient(90deg, #10b981 0%, #f59e0b 100%) !important;
+  }
+
+  /* Clean 3-line clamped synopsis below the Progress card */
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .immersive-overview {
+    order: 5;
+    flex: 0 0 auto;
     width: 100%;
-    max-width: 34ch;
-    align-self: start;
-    justify-self: stretch;
-    margin-inline: auto;
-    text-align: center;
+    max-width: none;
+    margin-inline: 0;
+    margin-top: 0.15rem;
+    text-align: left;
+    font-size: 0.85rem;
+    line-height: 1.45;
+    color: rgba(226, 232, 240, 0.88);
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    max-height: none !important;
+    overflow: hidden;
+    cursor: pointer;
+  }
+
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .immersive-overview.is-expanded {
+    display: block;
+    -webkit-line-clamp: unset;
+    overflow: visible;
+  }
+
+  /* Hide the tall facts table completely on mobile unless the user opens Details */
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .immersive-sidebar .media-facts-details {
+    order: 6;
+    display: none !important;
+  }
+
+  .media-detail-page.media-detail-movie-page .collection-section .horizontal-scroll-row,
+  .media-detail-page.media-detail-movie-page .recommendation-section .horizontal-scroll-row {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    -webkit-overflow-scrolling: touch !important;
+    scroll-snap-type: none !important;
+    touch-action: pan-x pan-y !important;
+    gap: 0.75rem !important;
+    padding: 0.25rem 0 0.8rem !important;
+  }
+
+  .media-detail-page.media-detail-show-page .mobile-progress-left {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    min-width: 0;
+  }
+
+  .media-detail-page.media-detail-show-page .mobile-progress-left [data-show-watch-total] {
+    color: var(--text);
+    font-size: 0.82rem;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+
+  .media-detail-page.media-detail-show-page .rewatch-slot {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+  }
+
+  .media-detail-page.media-detail-show-page .rewatch-progress-text {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.2rem 0.55rem !important;
+    border: 1px solid rgba(245, 158, 11, 0.45) !important;
+    border-radius: 999px !important;
+    background: rgba(245, 158, 11, 0.14) !important;
+    color: #fbbf24 !important;
+    font-size: 0.72rem !important;
+    font-weight: 700 !important;
+    line-height: 1.2 !important;
+    white-space: nowrap;
+    text-decoration: none !important;
+  }
+
+  .media-detail-page.media-detail-show-page [data-show-watch-completion] {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    color: var(--accent, #10b981);
+    font-size: 0.78rem;
+    font-weight: 800;
+  }
+
+  .media-detail-page.media-detail-show-page .progress-bar-track {
+    height: 6px !important;
+    border-radius: 999px !important;
+    margin-top: 0.2rem;
+  }
+
+  .media-detail-page.media-detail-show-page .progress-bar-fill {
+    border-radius: 999px !important;
+    background: linear-gradient(90deg, #10b981 0%, #f59e0b 100%) !important;
+  }
+
+  /* Clean 3-line clamped synopsis below the Progress card */
+  .media-detail-page.media-detail-show-page .immersive-overview {
+    order: 5;
+    flex: 0 0 auto;
+    width: 100%;
+    max-width: none;
+    margin-inline: 0;
+    margin-top: 0.15rem;
+    text-align: left;
+    font-size: 0.85rem;
+    line-height: 1.45;
+    color: rgba(226, 232, 240, 0.88);
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    max-height: none !important;
+    overflow: hidden;
+    cursor: pointer;
+  }
+
+  .media-detail-page.media-detail-show-page .immersive-overview.is-expanded {
+    display: block;
+    -webkit-line-clamp: unset;
+    overflow: visible;
+  }
+
+  /* Hide the tall facts table completely on mobile unless the user opens Details */
+  .media-detail-page.media-detail-show-page .immersive-sidebar .media-facts-details {
+    order: 6;
+    display: none !important;
+  }
+
+  /* Concept B + Seasons Option 2 (Poster Strip) + Option 1 (Episode Carousel) */
+  .media-detail-page.media-detail-show-page .season-section-title #seerrRequestContainer {
+    display: none !important;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-list {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 0.75rem !important;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-cards {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: none !important;
+    touch-action: pan-x pan-y;
+    gap: 0.65rem !important;
+    padding: 0.25rem 0 0.6rem !important;
+    margin-inline: 0 !important;
+    padding-inline: 0 !important;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-cards::-webkit-scrollbar {
+    display: none;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-cards > .season-accordion,
+  .media-detail-page.media-detail-show-page .season-accordion-cards > article {
+    flex: 0 0 6.2rem !important;
+    width: 6.2rem !important;
+    min-width: 6.2rem !important;
+    order: 0 !important;
+    scroll-snap-align: start;
+    border-radius: 10px !important;
+    overflow: hidden !important;
+    background: transparent !important;
+    border: 0 !important;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-trigger {
+    position: relative !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 0.3rem !important;
+    width: 100% !important;
+    min-height: 0 !important;
+    height: auto !important;
+    padding: 0 !important;
+    background: transparent !important;
+    border: 0 !important;
+    text-align: center !important;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-trigger .mobile-season-poster-wrap {
+    position: relative !important;
+    display: flex !important;
+    flex-direction: column !important;
+    width: 100% !important;
+    border-radius: 9px !important;
+    overflow: hidden !important;
+    border: 2px solid rgba(255, 255, 255, 0.1) !important;
+    background: #0d1218 !important;
+    box-sizing: border-box !important;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-trigger[aria-expanded="true"] .mobile-season-poster-wrap {
+    border: 2.5px solid transparent !important;
+    background:
+      linear-gradient(#0d1218, #0d1218) padding-box,
+      linear-gradient(135deg, #10b981 0%, #2dd4bf 45%, #3b82f6 100%) border-box !important;
+    box-shadow:
+      0 0 0 1px rgba(16, 185, 129, 0.35),
+      0 6px 18px rgba(59, 130, 246, 0.24) !important;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-trigger img,
+  .media-detail-page.media-detail-show-page .season-accordion-trigger .season-row-poster,
+  .media-detail-page.media-detail-show-page .season-accordion-trigger .season-accordion-poster {
+    position: static !important;
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    aspect-ratio: 2 / 3 !important;
+    object-fit: cover !important;
+    border-radius: 0 !important;
+    border: 0 !important;
+    opacity: 1 !important;
+    mask-image: none !important;
+    -webkit-mask-image: none !important;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-trigger[aria-expanded="true"] img,
+  .media-detail-page.media-detail-show-page .season-accordion-trigger[aria-expanded="true"] .season-row-poster,
+  .media-detail-page.media-detail-show-page .season-accordion-trigger[aria-expanded="true"] .season-accordion-poster {
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  /* Option C: crisp solid footer strip docked directly below the season poster */
+  .media-detail-page.media-detail-show-page .season-accordion-trigger .mobile-season-avail-strip {
+    position: static !important;
+    width: 100% !important;
+    height: 22px !important;
+    padding: 0 7px !important;
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    background: #101620 !important;
+    border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+    font-size: 9.5px !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.01em !important;
+    line-height: 1 !important;
+    pointer-events: none !important;
+    box-sizing: border-box !important;
+    flex-shrink: 0 !important;
+  }
+
+  .media-detail-page.media-detail-show-page .mobile-season-avail-res.is-ok {
+    color: #6ee7b7 !important;
+  }
+
+  .media-detail-page.media-detail-show-page .mobile-season-avail-res.is-4k {
+    color: #93c5fd !important;
+  }
+
+  .media-detail-page.media-detail-show-page .mobile-season-avail-res.is-part {
+    color: #fcd34d !important;
+  }
+
+  .media-detail-page.media-detail-show-page .mobile-season-avail-res.is-missing {
+    color: #94a3b8 !important;
+  }
+
+  .media-detail-page.media-detail-show-page .mobile-season-avail-cnt {
+    color: #cbd5e1 !important;
+    font-weight: 600 !important;
+  }
+
+  /* The fixed 2:3 frame keeps its shape without a poster or when it fails. */
+  .media-detail-page.media-detail-show-page .mobile-season-empty-art {
+    display: block;
+    width: 100%;
+    aspect-ratio: 2 / 3;
+    overflow: hidden;
+    background: #0d1218;
+  }
+
+  .media-detail-page.media-detail-show-page .mobile-season-empty-art picture {
+    display: block;
+  }
+
+  .media-detail-page.media-detail-show-page .mobile-season-empty-art img {
+    filter: brightness(0.45);
+  }
+
+  .media-detail-page.media-detail-show-page .mobile-season-empty-tile .mobile-season-avail-strip {
+    justify-content: center !important;
+    color: #cbd5e1;
+    white-space: nowrap;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-trigger > span:not(.season-row-poster):not(.season-accordion-poster):not(.mobile-season-watch-badge):not(.mobile-season-avail-strip),
+  .media-detail-page.media-detail-show-page .season-accordion-trigger .season-accordion-copy {
+    position: static !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    gap: 0.08rem !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-trigger strong {
+    font-size: 0.72rem !important;
+    font-weight: 700 !important;
+    line-height: 1.2 !important;
+    white-space: nowrap !important;
+    text-align: center !important;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-trigger[aria-expanded="true"] strong {
+    color: #6ee7b7 !important;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-trigger small,
+  .media-detail-page.media-detail-show-page .season-accordion-trigger .season-accordion-meta,
+  .media-detail-page.media-detail-show-page .season-accordion-trigger .season-accordion-copy > :not(strong),
+  .media-detail-page.media-detail-show-page .season-accordion-trigger .season-row-text > :not(strong),
+  .media-detail-page.media-detail-show-page .season-accordion-trigger .season-accordion-chevron,
+  .media-detail-page.media-detail-show-page .season-accordion-trigger svg {
+    display: none !important;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-trigger .now-rewatch-banner {
+    display: none !important;
+  }
+
+  /* Option B: corner check / count pill on mobile season posters */
+  .media-detail-page.media-detail-show-page .season-accordion-trigger > .mobile-season-watch-badge {
+    position: absolute !important;
+    top: 5px !important;
+    right: 5px !important;
+    left: auto !important;
+    bottom: auto !important;
+    z-index: 3 !important;
+    margin: 0 !important;
+    pointer-events: none !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    flex-direction: row !important;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5) !important;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-trigger > .mobile-season-watch-badge--done {
+    width: 19px !important;
+    min-width: 19px !important;
+    height: 19px !important;
+    padding: 0 !important;
+    border-radius: 999px !important;
+    background: rgba(16, 185, 129, 0.94) !important;
+    color: #052e16 !important;
+    font-size: 11px !important;
+    font-weight: 900 !important;
+    line-height: 1 !important;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-trigger > .mobile-season-watch-badge--partial {
+    width: auto !important;
+    min-width: 0 !important;
+    height: auto !important;
+    padding: 2px 6px !important;
+    border-radius: 999px !important;
+    background: rgba(10, 14, 20, 0.82) !important;
+    border: 1px solid rgba(255, 255, 255, 0.24) !important;
+    color: #f8fafc !important;
+    font-size: 9.5px !important;
+    font-weight: 700 !important;
+    line-height: 1.2 !important;
+    backdrop-filter: blur(6px) !important;
+    -webkit-backdrop-filter: blur(6px) !important;
+  }
+
+  /* Remove outer box wrapper around the season episode carousel */
+  .media-detail-page.media-detail-show-page .season-accordion-detail,
+  .media-detail-page.media-detail-show-page .season-accordion-panel,
+  .media-detail-page.media-detail-show-page .season-accordion-panel .show-season-block {
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+
+  /* Horizontal Episode Carousel (Option 1) */
+  .media-detail-page.media-detail-show-page .season-accordion-panel .show-episode-list {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: none !important;
+    touch-action: pan-x pan-y;
+    gap: 0.6rem !important;
+    padding: 0.2rem 0 0.6rem !important;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-panel .show-episode-list::-webkit-scrollbar {
+    display: none;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-panel .immersive-episode-row {
+    flex: 0 0 min(60%, 24rem) !important;
+    width: min(60%, 24rem) !important;
+    min-width: min(60%, 24rem) !important;
+    max-width: min(60%, 24rem) !important;
+    scroll-snap-align: start;
+    border-radius: 10px !important;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-panel .immersive-episode-copy {
+    padding: 0.55rem 0.65rem !important;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-panel .immersive-episode-copy p {
+    display: -webkit-box !important;
+    -webkit-line-clamp: 2 !important;
+    -webkit-box-orient: vertical !important;
+    overflow: hidden !important;
+    font-size: 0.74rem !important;
+    line-height: 1.3 !important;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-panel .immersive-episode-row.is-highlighted .immersive-episode-copy p {
+    display: block !important;
+    -webkit-line-clamp: unset !important;
+    overflow: visible !important;
+  }
+
+  /* Cast, Images, Trailers, Reviews, and Related Shows all use the exact same
+     smooth native horizontal scrolling as .media-images-scroll-row */
+  .media-detail-page .cast-scroll-row,
+  .media-detail-page .cast-compact-row,
+  .media-detail-page .media-images-scroll-row,
+  .media-detail-page .trailer-scroll-row,
+  .media-detail-page .reviews-section .horizontal-scroll-row,
+  .media-detail-page .reviews-section .review-list,
+  .media-detail-page .related-section .horizontal-scroll-row {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    -webkit-overflow-scrolling: touch !important;
+    scroll-snap-type: none !important;
+    touch-action: pan-x pan-y !important;
+    gap: 0.75rem !important;
+    padding: 0.25rem 0 0.8rem !important;
+    scrollbar-width: thin !important;
+    scrollbar-color: var(--line-strong) transparent !important;
+  }
+
+  .media-detail-page .cast-scroll-row::-webkit-scrollbar,
+  .media-detail-page .cast-compact-row::-webkit-scrollbar,
+  .media-detail-page .media-images-scroll-row::-webkit-scrollbar,
+  .media-detail-page .trailer-scroll-row::-webkit-scrollbar,
+  .media-detail-page .reviews-section .horizontal-scroll-row::-webkit-scrollbar,
+  .media-detail-page .reviews-section .review-list::-webkit-scrollbar,
+  .media-detail-page .related-section .horizontal-scroll-row::-webkit-scrollbar {
+    height: 6px !important;
+  }
+
+  .media-detail-page .reviews-section .review-list > .review-card {
+    flex: 0 0 82% !important;
+    width: 82% !important;
+    min-width: 82% !important;
+    max-width: 82% !important;
+    display: flex !important;
+    flex-direction: column !important;
+  }
+
+  .media-detail-page .cast-scroll-row > *,
+  .media-detail-page .cast-compact-row > * {
+    flex: 0 0 5.6rem !important;
+    width: 5.6rem !important;
+    min-width: 5.6rem !important;
+  }
+
+  .media-detail-page .related-section .horizontal-scroll-row > * {
+    flex: 0 0 6.5rem !important;
+    width: 6.5rem !important;
+    min-width: 6.5rem !important;
+  }
+
+  .media-detail-page.media-detail-show-page .media-fact-table {
+    border: 0 !important;
+    border-radius: 14px !important;
+    background: rgba(18, 24, 34, 0.62) !important;
+    overflow: hidden;
+  }
+
+  .media-detail-page.media-detail-show-page .media-fact-table-row {
+    border-color: rgba(255, 255, 255, 0.06) !important;
+    padding: 0.45rem 0.75rem !important;
   }
 
   .media-detail-page.media-detail-show-page .immersive-sidebar .media-facts-details {
@@ -36121,6 +37613,63 @@ body #statsTopbarControls .stats-filter-field .field {
   .media-detail-page.media-detail-show-page .media-fact-table-row--ratings .rating-pill {
     font-size: 0.76rem;
     padding-block: 0;
+  }
+
+  /* Light theme: the colours above are written for the dark surface. */
+  html.light-mode body.media-detail-active:not(:where(.stacked-detail-off)) #explorerBackButton,
+  html.light-mode body.media-detail-active:not(:where(.stacked-detail-off)) #explorerBackButton::before,
+  html.light-mode body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions summary,
+  html.light-mode body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions .actions-tools-trigger {
+    color: var(--text) !important;
+  }
+
+  /* The topbar logo is created with the dark-theme asset. */
+  html.light-mode body.media-detail-active:not(:where(.stacked-detail-off)) .mobile-detail-brand-logo img {
+    content: url("/plekt_header_logo_light.png?v=2.8.0.0.2");
+  }
+
+  html.light-mode .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .immersive-title {
+    text-shadow: none;
+  }
+
+  html.light-mode .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .mobile-hero-meta-line {
+    color: var(--text);
+    text-shadow: 0 0 6px #fff, 0 0 3px #fff;
+  }
+
+  html.light-mode .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .immersive-overview {
+    color: var(--text);
+  }
+
+  html.light-mode .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .mobile-hero-ratings :is(a, button, .rating-pill) {
+    border-color: var(--line) !important;
+    background: var(--panel) !important;
+  }
+
+  html.light-mode .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .progress-section {
+    border-color: var(--line) !important;
+    background: var(--panel) !important;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.1);
+  }
+
+  html.light-mode .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .mobile-progress-servers {
+    border-top-color: var(--line);
+  }
+
+  html.light-mode .media-detail-page.media-detail-show-page .rewatch-progress-text {
+    color: #92400e !important;
+  }
+
+  html.light-mode .media-detail-page.media-detail-show-page .season-accordion-trigger[aria-expanded="true"] strong {
+    color: #047857 !important;
+  }
+
+  html.light-mode .media-detail-page.media-detail-show-page .media-fact-table {
+    background: var(--panel) !important;
+  }
+
+  html.light-mode .media-detail-page.media-detail-show-page .media-fact-table-row {
+    border-color: var(--line) !important;
   }
 }
 
@@ -36289,8 +37838,9 @@ body #statsTopbarControls .stats-filter-field .field {
   .page-shell [data-view-panel="personal-media"].page-card-mode-compact .personal-media-card-grid,
   .page-shell [data-view-panel="history"].page-card-mode-compact .history-list {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(10rem, 100%), min(10rem, 100%)));
-    justify-content: space-between;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+    justify-content: stretch;
     overflow: visible;
   }
 
@@ -36304,18 +37854,25 @@ body #statsTopbarControls .stats-filter-field .field {
 
 
   .page-shell [data-view-panel="personal-media"].page-card-mode-compact .personal-media-card-grid {
-    grid-template-columns: repeat(auto-fill, minmax(min(10rem, 100%), min(10rem, 100%)));
-    justify-content: space-between;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+    justify-content: stretch;
   }
 
   .page-shell[data-active-view="discover"] [data-view-panel="discover"].page-card-mode-compact .discover-feed-row > .shared-media-card--discover:not(.page-card-open),
-  .page-shell[data-active-view="watchlist"] [data-view-panel="personal-media"].page-card-mode-compact .personal-media-card-grid > .shared-media-card--personal:not(.page-card-open),
   .page-shell[data-active-view="ratings"] [data-view-panel="personal-media"].page-card-mode-compact .personal-media-card-grid > .shared-media-card--personal:not(.page-card-open),
   .page-shell[data-active-view="playlists"] [data-view-panel="personal-media"].page-card-mode-compact .personal-media-list-row > .shared-media-card--personal:not(.page-card-open) {
     width: 10rem;
     min-width: 10rem;
     max-width: 10rem;
     flex: 0 0 10rem;
+  }
+
+  .page-shell[data-active-view="watchlist"] [data-view-panel="personal-media"].page-card-mode-compact .personal-media-card-grid > .shared-media-card--personal:not(.page-card-open) {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    flex: initial;
   }
 
 
@@ -36515,6 +38072,22 @@ body #statsTopbarControls .stats-filter-field .field {
 .page-shell[data-active-view="history"] [data-view-panel="history"].page-card-mode-compact .history-table-view .history-list-row:not(.page-card-open) {
   width: 100%;
   aspect-ratio: 2 / 3;
+}
+
+@media (max-width: 760px) {
+  .page-shell[data-active-view="watchlist"] [data-view-panel="personal-media"].page-card-mode-compact .personal-media-card-grid,
+  .page-shell[data-active-view="history"] [data-view-panel="history"].page-card-mode-compact :is(.history-list, .history-grid-view, .history-table-view, .history-day-posters) {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 0.5rem !important;
+    justify-content: stretch !important;
+  }
+
+  .page-shell[data-active-view="watchlist"] [data-view-panel="personal-media"].page-card-mode-compact .personal-media-card-grid > .shared-media-card--personal:not(.page-card-open) {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    flex: initial !important;
+  }
 }
 
 .page-shell [data-view-panel="explorer"].page-card-mode-compact .movie-grid:not(.explorer-list-view, .explorer-overview-view) {
@@ -37045,6 +38618,27 @@ html:root .source-primevideo {
   --modern-provider: #00a8e1;
 }
 
+html:root .source-trakt {
+  --modern-provider: #ed1c24;
+}
+
+html:root .source-simkl {
+  --modern-provider: #14b8a6;
+}
+
+html:root .source-tautulli {
+  --modern-provider: #db7828;
+}
+
+html:root .source-seerr {
+  --modern-provider: #6366f1;
+}
+
+html:root .source-plektvr,
+html:root .source-other {
+  --modern-provider: #8b95a5;
+}
+
 html:root .source-plembfin,
 html:root .source-companion,
 html:root .media-app-link--plembfin {
@@ -37200,8 +38794,14 @@ html:root #timeline-view .live-panel {
   padding: 0.75rem 0 0;
 }
 
+#timeline-view:not(:has(#nowPlayingGrid > [data-now-playing-card-id])):has(.modern-idle-feature) #upNextDashboardSection > .up-next-section-heading,
 #timeline-view:not(:has(#nowPlayingGrid > [data-now-playing-card-id])):has(.modern-idle-feature) #upNextDashboardSection .up-next-heading-copy > h2 {
   display: none;
+}
+
+#timeline-view .now-playing-section-heading .up-next-heading-copy,
+#timeline-view #upNextDashboardSection .up-next-section-heading .up-next-heading-copy {
+  width: 100%;
 }
 
 html:root #nowPlayingGrid {
@@ -37340,6 +38940,23 @@ html #timeline-view :is(#upNextPanel, #nowPlayingGrid) [data-up-next-card-id] .h
   flex: 0 1 auto;
   width: auto;
   max-width: 24rem;
+}
+
+/* Featured copies keep a readable width on desktop widths. When the chosen
+   number of them does not fit, the panel scrolls sideways like the rails. */
+@media (min-width: 761px) {
+  #timeline-view #nowPlayingGrid .modern-idle-feature {
+    min-width: min(17rem, 100%);
+  }
+
+  #timeline-view #nowPlayingGrid:has(> .modern-idle-feature) {
+    scrollbar-width: thin;
+  }
+
+  #timeline-view #nowPlayingGrid:has(> .modern-idle-feature)::-webkit-scrollbar {
+    display: block;
+    height: 0.5rem;
+  }
 }
 
 html:root #nowPlayingGrid .live-now-card {
@@ -37641,27 +39258,29 @@ html:root #nowPlayingGrid .live-now-card .stream-indicator:not(.is-paused)::afte
    cards take the features' wider poster and height so both look the same. */
 @media (max-width: 640px) {
   html:root #nowPlayingGrid .live-now-card {
-    min-width: min(24rem, calc(100% - 1.75rem));
-    min-height: 14rem;
+    min-width: min(21rem, calc(100vw - 3rem));
+    min-height: 12.75rem;
   }
 
   html:root #nowPlayingGrid .live-now-card .now-poster-large-wrapper {
-    flex: 0 0 clamp(7.5rem, 34vw, 9rem);
-    width: clamp(7.5rem, 34vw, 9rem);
+    flex: 0 0 8.5rem;
+    width: 8.5rem;
   }
 
   #timeline-view #nowPlayingGrid .modern-idle-feature {
-    min-width: min(24rem, calc(100% - 1.75rem));
-    min-height: 14rem;
+    min-width: min(21rem, calc(100vw - 3rem));
+    height: 12.75rem;
+    min-height: 12.75rem;
   }
 
   #timeline-view #nowPlayingGrid .modern-idle-feature > .dashboard-history-page-card {
-    min-height: 14rem;
+    height: 12.75rem;
+    min-height: 12.75rem;
   }
 
   #timeline-view #nowPlayingGrid .modern-idle-feature > .dashboard-history-page-card > .history-card-poster-wrapper {
-    flex-basis: clamp(7.5rem, 34vw, 9rem);
-    width: clamp(7.5rem, 34vw, 9rem);
+    flex: 0 0 8.5rem;
+    width: 8.5rem;
   }
 
   /* Bring the featured card closer to its title on phones. */
@@ -37670,12 +39289,13 @@ html:root #nowPlayingGrid .live-now-card .stream-indicator:not(.is-paused)::afte
   }
 
   #timeline-view:not(:has(#nowPlayingGrid > [data-now-playing-card-id])):has(.modern-idle-feature) .live-panel > .section-heading {
-    min-height: 2.75rem;
-    margin-bottom: 0;
-    padding-block: 0;
+    min-height: 1.85rem;
+    margin-bottom: 0.1rem;
+    padding: 0.2rem 0.2rem 0;
   }
 
   #timeline-view #nowPlayingGrid {
+    padding: 0 0.2rem 0.15rem;
     scrollbar-width: thin;
   }
 
@@ -37696,18 +39316,23 @@ html:root #nowPlayingGrid .live-now-card .stream-indicator:not(.is-paused)::afte
   /* The lower title repeats the featured rail's "Up Next" label, so keep its
      actions as a compact, left-aligned toolbar instead of a blank title band. */
   #timeline-view:not(:has(#nowPlayingGrid > [data-now-playing-card-id])):has(.modern-idle-feature) #upNextDashboardSection > .up-next-section-heading {
-    min-height: 2.75rem;
+    min-height: 2rem;
     margin-bottom: 0;
     padding-block: 0;
   }
 
   #timeline-view:not(:has(#nowPlayingGrid > [data-now-playing-card-id])):has(.modern-idle-feature) #upNextDashboardSection .up-next-heading-copy {
+    width: 100%;
     justify-content: flex-start;
     margin-left: 0;
   }
 
   #timeline-view:not(:has(#nowPlayingGrid > [data-now-playing-card-id])):has(.modern-idle-feature) #upNextSyncButton {
-    min-width: 2.75rem;
+    width: 1.85rem;
+    min-width: 1.85rem;
+    height: 1.85rem;
+    min-height: 1.85rem;
+    padding: 0;
   }
 }
 
@@ -38472,7 +40097,7 @@ html:root:not(.light-mode) .settings-pane .field-label:not(.checkbox-label):not(
 }
 
 html:root.light-mode .settings-pane .field-label:not(.checkbox-label):not(.backup-enable-row):not(.backup-passphrase-label) {
-  color: #64748b;
+  color: var(--muted);
 }
 
 /* Match the queue card hover treatment to the Recently watched cards. */
@@ -38594,18 +40219,18 @@ html:root #timeline-view #nowPlayingGrid .modern-idle-feature {
    The full-width title row keeps the same centered alignment as phones, and
    the action row can scroll when its controls need more room. */
 @media (min-width: 761px) and (max-width: 980px) {
-  body.media-detail-active .page-topbar {
+  body.media-detail-active:where(.stacked-detail-off) .page-topbar {
     flex-direction: column;
     align-items: stretch;
     gap: var(--space-1);
   }
 
-  body.media-detail-active .page-topbar-title {
+  body.media-detail-active:where(.stacked-detail-off) .page-topbar-title {
     width: 100%;
     flex: 0 0 auto;
   }
 
-  body.media-detail-active .page-topbar-actions {
+  body.media-detail-active:where(.stacked-detail-off) .page-topbar-actions {
     width: 100%;
     max-width: 100%;
     margin-left: 0;
@@ -38614,19 +40239,19 @@ html:root #timeline-view #nowPlayingGrid .modern-idle-feature {
     scrollbar-width: none;
   }
 
-  body.media-detail-active .page-topbar-actions::-webkit-scrollbar {
+  body.media-detail-active:where(.stacked-detail-off) .page-topbar-actions::-webkit-scrollbar {
     display: none;
   }
 }
 
 /* On phones, keep the title and Options trigger on one line. The actions
    container is promoted into the title by syncMediaActionsMenuState(). */
-@media (max-width: 640px) {
-  body.media-detail-active #pageTopbarActions.media-actions-inline-source {
+@media (max-width: 1023px) {
+  body.media-detail-active:not(:where(.stacked-detail-off)) #pageTopbarActions.media-actions-inline-source {
     display: none !important;
   }
 
-  body.media-detail-active .page-topbar-title > #mediaDetailActions {
+  body.media-detail-active:not(:where(.stacked-detail-off)) .page-topbar-title > #mediaDetailActions {
     grid-column: 3;
     grid-row: 1;
     align-self: center !important;
@@ -38640,13 +40265,13 @@ html:root #timeline-view #nowPlayingGrid .modern-idle-feature {
     overflow: visible !important;
   }
 
-  body.media-detail-active #mediaDetailActions > .actions-tools-dropdown {
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions > .actions-tools-dropdown {
     flex: 0 0 auto !important;
     width: auto !important;
     min-width: 0 !important;
   }
 
-  body.media-detail-active #mediaDetailActions .actions-tools-trigger {
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions .actions-tools-trigger {
     flex-direction: row !important;
     align-items: center !important;
     justify-content: center !important;
@@ -38661,51 +40286,124 @@ html:root #timeline-view #nowPlayingGrid .modern-idle-feature {
     white-space: nowrap !important;
   }
 
-  body.media-detail-active #mediaDetailActions .actions-tools-trigger svg {
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions .actions-tools-trigger svg {
     width: 1.3rem !important;
     height: 1.3rem !important;
   }
 
-  body.media-detail-active #mediaDetailActions .actions-tools-trigger span {
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions .actions-tools-trigger span {
     display: none !important;
   }
 
-  body.media-detail-active #mediaDetailActions.actions-collapsed .actions-tools-panel {
-    width: min(15rem, calc(100vw - 1rem)) !important;
-    min-width: min(14rem, calc(100vw - 1rem)) !important;
-    max-width: calc(100vw - 1rem) !important;
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel {
+    position: fixed !important;
+    top: 3rem !important;
+    right: 0.65rem !important;
+    left: auto !important;
+    bottom: auto !important;
+    width: min(15.5rem, calc(100vw - 1.3rem)) !important;
+    min-width: min(14.5rem, calc(100vw - 1.3rem)) !important;
+    max-width: calc(100vw - 1.3rem) !important;
     height: auto !important;
-    max-height: min(68vh, 28rem) !important;
-    max-height: min(68dvh, 28rem) !important;
+    max-height: min(72dvh, 30rem) !important;
+    margin: 0 !important;
+    padding: 0.35rem 0 !important;
+    border: 1px solid rgba(255, 255, 255, 0.12) !important;
+    border-radius: 12px !important;
+    background: rgba(18, 24, 34, 0.98) !important;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.52) !important;
     overflow-x: hidden !important;
     overflow-y: auto !important;
     overscroll-behavior: contain;
+    z-index: 600 !important;
     white-space: nowrap !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 0 !important;
   }
 
-  body.media-detail-active #mediaDetailActions.actions-collapsed .actions-tools-dropdown[open] > .actions-tools-panel {
-    animation: mobile-actions-options-enter 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-dropdown[open] > .actions-tools-panel {
+    animation: mobile-actions-options-enter 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
   }
 
-  body.media-detail-active #mediaDetailActions.actions-collapsed .actions-tools-panel br {
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel br {
     display: none !important;
   }
 
-  body.media-detail-active #mediaDetailActions.actions-collapsed .actions-tools-panel .action-pill,
-  body.media-detail-active #mediaDetailActions.actions-collapsed .actions-tools-panel .seerr-request-btn,
-  body.media-detail-active #mediaDetailActions.actions-collapsed .actions-tools-panel .rating-pill {
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel :is(.action-pill, .seerr-request-btn, .rating-pill, .media-spoiler-toggle, button, a) {
+    width: 100% !important;
+    min-height: 2.45rem !important;
+    margin: 0 !important;
+    padding: 0.45rem 0.95rem !important;
+    border: 0 !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05) !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 0.7rem !important;
+    font-size: 0.86rem !important;
+    font-weight: 600 !important;
+    line-height: 1.2 !important;
+    text-align: left !important;
     flex-wrap: nowrap !important;
     white-space: nowrap !important;
+    box-sizing: border-box !important;
   }
 
-  body.media-detail-active #mediaDetailActions.actions-collapsed .actions-tools-panel .action-pill span,
-  body.media-detail-active #mediaDetailActions.actions-collapsed .actions-tools-panel .seerr-request-btn span,
-  body.media-detail-active #mediaDetailActions.actions-collapsed .actions-tools-panel .rating-pill span {
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel [data-dropped-icon] {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 1rem !important;
+    height: 1rem !important;
+    flex: 0 0 1rem !important;
+  }
+
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel :is(svg, img, input[type="checkbox"]) {
+    width: 1rem !important;
+    min-width: 1rem !important;
+    max-width: 1rem !important;
+    height: 1rem !important;
+    min-height: 1rem !important;
+    max-height: 1rem !important;
+    flex: 0 0 1rem !important;
+    margin: 0 !important;
+    object-fit: contain !important;
+  }
+
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel :is(.action-pill, button, a, label):last-child {
+    border-bottom: 0 !important;
+  }
+
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .action-pill-danger {
+    color: #f87171 !important;
+  }
+
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .action-pill span,
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .seerr-request-btn span,
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .rating-pill span {
     white-space: nowrap !important;
     word-break: normal !important;
     overflow-wrap: normal !important;
   }
 
+  /* Light theme: the Options popup above is painted for the dark theme. */
+  html.light-mode body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel {
+    border-color: var(--line) !important;
+    background: var(--panel) !important;
+    box-shadow: 0 16px 40px rgba(15, 23, 42, 0.18) !important;
+  }
+
+  html.light-mode body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel :is(.action-pill, .seerr-request-btn, .rating-pill, .media-spoiler-toggle, button, a) {
+    border-bottom-color: var(--line) !important;
+  }
+
+  html.light-mode body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .action-pill-danger {
+    color: #b91c1c !important;
+  }
 }
 
 /* Next Airing is a show-first list: give each series its own card and surface
@@ -39020,9 +40718,9 @@ html:root .page-shell .page-topbar-actions .explorer-view-btn.active {
   body.page-controls-options-active #topbarControlsMenu:not(.hidden) {
     position: relative !important;
     display: block !important;
-    flex: 0 0 2.75rem !important;
-    width: 2.75rem !important;
-    min-width: 2.75rem !important;
+    flex: 0 0 2.25rem !important;
+    width: 2.25rem !important;
+    min-width: 2.25rem !important;
     margin: 0 !important;
     padding: 0 !important;
     border: 0 !important;
@@ -39032,16 +40730,16 @@ html:root .page-shell .page-topbar-actions .explorer-view-btn.active {
 
   body.page-controls-options-active #topbarControlsMenu > .topbar-controls-trigger {
     display: inline-flex !important;
-    width: 2.75rem !important;
-    min-width: 2.75rem !important;
-    height: 2.75rem !important;
-    min-height: 2.75rem !important;
+    width: 2.25rem !important;
+    min-width: 2.25rem !important;
+    height: 2.25rem !important;
+    min-height: 2.25rem !important;
     align-items: center !important;
     justify-content: center !important;
     padding: 0 !important;
     border: 1px solid var(--line) !important;
     border-radius: 6px !important;
-    background: var(--bg-hover) !important;
+    background: var(--surface-hover) !important;
     color: var(--text) !important;
     cursor: pointer !important;
     list-style: none !important;
@@ -39818,10 +41516,10 @@ html:root .page-shell .page-topbar-actions .explorer-view-btn.active {
 @media (max-width: 760px) {
   .page-shell:is([data-active-view="watchlist"], [data-active-view="ratings"]) [data-view-panel="personal-media"].page-card-mode-compact .personal-media-card-grid {
     display: grid !important;
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
     justify-content: stretch !important;
     align-items: start !important;
-    gap: 0.75rem !important;
+    gap: 0.5rem !important;
   }
 
   .page-shell:is([data-active-view="watchlist"], [data-active-view="ratings"]) [data-view-panel="personal-media"].page-card-mode-compact .personal-media-card-grid > .shared-media-card--personal:not(.page-card-open) {
@@ -39832,16 +41530,30 @@ html:root .page-shell .page-topbar-actions .explorer-view-btn.active {
   }
 }
 
-/* Watch History poster mode uses the same balanced two-column gallery on phones. */
+/* Watch History poster mode uses the same balanced three-column gallery on phones. */
 @media (max-width: 760px) {
+  .page-shell[data-active-view="history"] [data-view-panel="history"] {
+    padding-top: 0.65rem !important;
+  }
+
   .page-shell[data-active-view="history"] [data-view-panel="history"].page-card-mode-compact :is(.history-list, .history-grid-view, .history-table-view) {
     display: grid !important;
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
     justify-content: stretch !important;
     align-items: start !important;
-    gap: 0.75rem !important;
+    gap: 0.5rem !important;
     width: 100% !important;
     overflow: visible !important;
+  }
+
+  .page-shell[data-active-view="history"] [data-view-panel="history"].page-card-mode-compact .history-poster-overlay {
+    padding: 0.35rem 0.4rem !important;
+    gap: 0.1rem !important;
+  }
+
+  .page-shell[data-active-view="history"] [data-view-panel="history"].page-card-mode-compact .history-poster-overlay :is(.history-poster-title, strong, b) {
+    font-size: 0.68rem !important;
+    line-height: 1.15 !important;
   }
 
   .page-shell[data-active-view="history"] [data-view-panel="history"].page-card-mode-compact :is(.history-list > .history-page-card, .history-grid-view > .history-grid-card, .history-table-view > .history-list-row):not(.page-card-open) {
@@ -39915,13 +41627,13 @@ html:root .page-shell .page-topbar-actions .explorer-view-btn.active {
   }
 }
 
-/* Watch History full cards use a two-column page-scrolling grid on phones. */
+/* Watch History full cards use a three-column page-scrolling grid on phones. */
 @media (max-width: 760px) {
   .page-shell[data-active-view="history"] [data-view-panel="history"]:not(.page-card-mode-compact) .history-list {
     display: grid !important;
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
     align-items: stretch !important;
-    gap: 0.75rem !important;
+    gap: 0.5rem !important;
     overflow: visible !important;
     scroll-snap-type: none !important;
   }
@@ -39936,12 +41648,187 @@ html:root .page-shell .page-topbar-actions .explorer-view-btn.active {
   }
 }
 
+/* Mobile Upcoming: mirror Watch History day boxes with a 3-column poster grid */
 @media (max-width: 760px) {
-  .page-shell[data-active-view="dashboard"] .dashboard-history-heading {
+  .page-shell[data-active-view="upcoming"] [data-view-panel="upcoming"] {
+    padding-top: 0.65rem !important;
+  }
+
+  .page-shell[data-active-view="upcoming"] .upcoming-calendar,
+  .page-shell[data-active-view="upcoming"] .upcoming-month-grid,
+  .page-shell[data-active-view="upcoming"] .upcoming-week-row {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 0.75rem !important;
+    border: 0 !important;
+    background: transparent !important;
+    padding: 0 !important;
+  }
+
+  .page-shell[data-active-view="upcoming"] .upcoming-week-day.is-outside,
+  .page-shell[data-active-view="upcoming"] .upcoming-week-day:not(:has(.upcoming-entry-group)) {
+    display: none !important;
+  }
+
+  .page-shell[data-active-view="upcoming"] .upcoming-month-heading {
+    margin: 0.25rem 0 -0.15rem !important;
+    padding: 0 0.15rem !important;
+    font-size: 0.92rem !important;
+    font-weight: 800 !important;
+    color: var(--text) !important;
+  }
+
+  .page-shell[data-active-view="upcoming"] .upcoming-week-day {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 0.6rem !important;
+    padding: 0.7rem !important;
+    border: 1px solid var(--line) !important;
+    border-radius: 12px !important;
+    background: var(--brand-menu) !important;
+    min-height: 0 !important;
+  }
+
+  .page-shell[data-active-view="upcoming"] .upcoming-week-day.is-today {
+    border-color: color-mix(in srgb, var(--accent, #10b981) 60%, var(--line)) !important;
+  }
+
+  .page-shell[data-active-view="upcoming"] .upcoming-week-day-head {
+    display: flex !important;
+    align-items: baseline !important;
+    justify-content: space-between !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: 0 !important;
+  }
+
+  .page-shell[data-active-view="upcoming"] .upcoming-week-day-weekday {
+    font-size: 0.88rem !important;
+    font-weight: 800 !important;
+    color: var(--text) !important;
+  }
+
+  .page-shell[data-active-view="upcoming"] .upcoming-week-day-number {
+    font-size: 0.78rem !important;
+    font-weight: 700 !important;
+    color: var(--muted) !important;
+  }
+
+  .page-shell[data-active-view="upcoming"] .upcoming-week-day-entries {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 0.5rem !important;
+    width: 100% !important;
+  }
+
+  .page-shell[data-active-view="upcoming"] .upcoming-entry-group {
+    display: contents !important;
+  }
+
+  .page-shell[data-active-view="upcoming"] .upcoming-entry {
+    position: relative !important;
+    display: block !important;
+    width: 100% !important;
+    aspect-ratio: 2 / 3 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: 1px solid rgba(255, 255, 255, 0.08) !important;
+    border-radius: 8px !important;
+    overflow: hidden !important;
+    background: #0d1218 !important;
+    text-align: left !important;
+  }
+
+  .page-shell[data-active-view="upcoming"] .upcoming-entry-poster-wrap {
+    position: absolute !important;
+    inset: 0 !important;
+    display: block !important;
+    width: 100% !important;
+    height: 100% !important;
+    border-radius: 0 !important;
+  }
+
+  .page-shell[data-active-view="upcoming"] .upcoming-entry-poster {
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: cover !important;
+    display: block !important;
+  }
+
+  .page-shell[data-active-view="upcoming"] .upcoming-entry-text {
+    position: absolute !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    z-index: 2 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 0.1rem !important;
+    padding: 1.4rem 0.4rem 0.35rem !important;
+    background: linear-gradient(to top, rgba(5, 8, 12, 0.94) 0%, rgba(5, 8, 12, 0.72) 55%, transparent 100%) !important;
+  }
+
+  .page-shell[data-active-view="upcoming"] .upcoming-entry-title {
+    font-size: 0.68rem !important;
+    font-weight: 700 !important;
+    line-height: 1.15 !important;
+    color: #f8fafc !important;
+    display: -webkit-box !important;
+    -webkit-line-clamp: 2 !important;
+    -webkit-box-orient: vertical !important;
+    overflow: hidden !important;
+  }
+
+  .page-shell[data-active-view="upcoming"] .upcoming-entry-meta {
+    display: flex !important;
+    align-items: center !important;
+    gap: 0.25rem !important;
+    font-size: 0.62rem !important;
+    color: #94a3b8 !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+
+  .page-shell[data-active-view="upcoming"] .upcoming-entry-code {
+    color: #6ee7b7 !important;
+    font-weight: 700 !important;
+    flex: 0 0 auto !important;
+  }
+
+  .page-shell[data-active-view="upcoming"] .upcoming-entry-episode {
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+}
+
+@media (max-width: 760px) {
+  .page-shell[data-active-view="dashboard"] #timeline-view {
+    gap: 0.25rem;
+  }
+
+  .page-shell[data-active-view="dashboard"] .section-heading {
+    min-height: 1.85rem;
+    margin-bottom: 0.1rem;
+    padding: 0.2rem 0.2rem 0;
+  }
+
+  .page-shell[data-active-view="dashboard"] .dashboard-history-heading,
+  .page-shell[data-active-view="dashboard"] .up-next-heading-copy {
+    width: 100%;
     align-items: center !important;
   }
 
-  .page-shell[data-active-view="dashboard"] .dashboard-history-heading > .dashboard-compact-toggle {
+  .page-shell[data-active-view="dashboard"] #nowPlayingOptionsButton {
+    width: 1.85rem !important;
+    min-width: 1.85rem !important;
+    height: 1.85rem !important;
+    min-height: 1.85rem !important;
+    padding: 0 !important;
+  }
+
+  .page-shell[data-active-view="dashboard"] .dashboard-history-heading > .dashboard-compact-toggle,
+  .page-shell[data-active-view="dashboard"] .up-next-heading-copy > .dashboard-compact-toggle {
     box-sizing: border-box !important;
     width: 1.85rem !important;
     min-width: 1.85rem !important;
@@ -39949,7 +41836,39 @@ html:root .page-shell .page-topbar-actions .explorer-view-btn.active {
     min-height: 1.85rem !important;
     flex: 0 0 1.85rem !important;
     align-self: center !important;
+    margin-left: auto;
     padding: 0 !important;
+    border-color: transparent !important;
+    background: transparent !important;
+  }
+
+  .page-shell[data-active-view="dashboard"] .up-next-heading-copy > .up-next-dismissed-button {
+    min-height: 1.85rem !important;
+    height: 1.85rem !important;
+    padding: 0 0.25rem !important;
+    border-color: transparent !important;
+    border-radius: 6px !important;
+    background: transparent !important;
+  }
+
+  .page-shell[data-active-view="dashboard"] #upNextSyncButton {
+    width: 1.85rem !important;
+    min-width: 1.85rem !important;
+    height: 1.85rem !important;
+    min-height: 1.85rem !important;
+    padding: 0 !important;
+  }
+
+  .page-shell[data-active-view="dashboard"] #upNextSyncStatusButton {
+    min-height: 1.85rem !important;
+    height: 1.85rem !important;
+    padding: 0 0.25rem !important;
+  }
+
+  #timeline-view #upNextPanel.dashboard-history-card-row,
+  #timeline-view :is(#tvHistoryRow, #movieHistoryRow).horizontal-scroll-row {
+    padding: 0.2rem 0.2rem 0.3rem;
+    scroll-padding: 0.2rem;
   }
 }
 
@@ -40460,7 +42379,7 @@ body.person-detail-active #pageTopbarActions {
   display: grid;
   gap: 8px;
   padding: 12px;
-  border: 1px solid var(--border-color, rgba(148, 163, 184, .24));
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius);
 }
 
@@ -41523,8 +43442,8 @@ dialog.episode-order-dialog:not([open]) {
 }
 
 .episode-order-badge.is-warning {
-  border-color: var(--danger);
-  color: var(--danger);
+  border-color: var(--red);
+  color: var(--red);
 }
 
 .episode-order-pick {
@@ -41604,6 +43523,9 @@ dialog.episode-order-dialog:not([open]) {
     flex: 1 1 100%;
   }
 
+  .up-next-sync-status[data-sync-status="succeeded"]:not([aria-busy="true"]) .up-next-sync-label,
+  .up-next-sync-status[data-sync-status="partial"]:not([aria-busy="true"]) .up-next-sync-label,
+  .up-next-sync-status[data-sync-status="failed"]:not([aria-busy="true"]) .up-next-sync-label,
   .up-next-sync-status:not([aria-busy="true"]) .up-next-sync-label {
     display: none;
   }
@@ -41759,7 +43681,7 @@ html.light-mode .backup-oauth-panel {
 }
 
 .backup-oauth-code {
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 1.35rem;
   letter-spacing: 0.12em;
   color: var(--text);
@@ -41855,7 +43777,7 @@ html.light-mode .backup-dest-field {
   gap: var(--space-2);
   margin-top: var(--space-3);
   padding-top: var(--space-3);
-  border-top: 1px solid var(--line-subtle);
+  border-top: 1px solid var(--line);
 }
 
 .backup-help-guides-heading {
@@ -41879,6 +43801,40 @@ html.light-mode .backup-dest-field {
   .backup-dest-fields,
   .backup-dest-types {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .backup-dest-field {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.35rem;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .backup-dest-field-label {
+    white-space: normal;
+  }
+
+  .settings-help-content,
+  .backup-help-guides,
+  .backup-help-guides-list,
+  .backup-dest-guide-body,
+  .tautulli-backup-step {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  .settings-help-content li,
+  .settings-help-content span,
+  .settings-help-content p,
+  .settings-help-content b,
+  .settings-help-content code {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
 }
 
@@ -41932,7 +43888,7 @@ html.light-mode .backup-dest-type-card {
   gap: var(--space-2);
   flex-wrap: wrap;
   padding-top: var(--space-2);
-  border-top: 1px solid var(--line-subtle);
+  border-top: 1px solid var(--line);
 }
 
 .backup-dest-type-meta {
@@ -41966,7 +43922,7 @@ html.light-mode .backup-dest-type-card {
 
 .backup-remote-schedule-section + .backup-remote-schedule-section {
   padding-top: var(--space-4);
-  border-top: 1px solid var(--line-subtle);
+  border-top: 1px solid var(--line);
 }
 
 .backup-remote-schedule-head {
@@ -42011,7 +43967,7 @@ html.light-mode .remote-restore-group {
   gap: var(--space-2);
   flex-wrap: wrap;
   padding-bottom: var(--space-2);
-  border-bottom: 1px solid var(--line-subtle);
+  border-bottom: 1px solid var(--line);
 }
 
 .remote-restore-group-title {
@@ -43972,6 +45928,19 @@ html.light-mode .plex-server-option {
   font-size: 0.78rem;
   font-weight: 800;
 }
+/* The app-wide .button-primary is a muted outline, which reads as disabled on the way through setup. */
+.setup-shell .button-primary:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent), transparent 30%);
+  background: color-mix(in srgb, var(--accent), transparent 88%);
+  color: var(--accent);
+}
+
+.setup-shell .button-primary:not(:disabled):hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent), transparent 80%);
+  color: var(--accent);
+}
+
 .setup-shell .setup-progress-step {
   font-size: 0.74rem;
   font-weight: 700;
@@ -44328,7 +46297,7 @@ html:root #setup-view details.setup-backup-remote > summary.setup-backup-heading
   gap: var(--space-2);
   padding: var(--space-3);
   border-radius: var(--radius-md, 10px);
-  border: 1px solid var(--border);
+  border: 1px solid var(--line-strong);
   background: var(--panel-subtle, rgba(255, 255, 255, 0.03));
 }
 
@@ -44371,7 +46340,7 @@ html:root #setup-view details.setup-backup-remote > summary.setup-backup-heading
   font-weight: 600;
   padding: 0.12rem 0.45rem;
   border-radius: 999px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line-strong);
   color: var(--soft);
   white-space: nowrap;
 }
@@ -44379,6 +46348,10 @@ html:root #setup-view details.setup-backup-remote > summary.setup-backup-heading
 .initial-sync-badge.is-danger {
   border-color: rgba(239, 68, 68, 0.45);
   color: #f87171;
+}
+
+html.light-mode .initial-sync-badge.is-danger {
+  color: #b91c1c;
 }
 
 .initial-sync-disabled-reason {
@@ -44662,6 +46635,36 @@ html.light-mode .initial-sync-active-banner .initial-sync-terminal {
   margin: 0;
   height: auto;
   align-self: center;
+}
+
+/* A card with no artwork shows its title, so it can be told apart. Too small a box keeps the plain placeholder. */
+.poster-fallback.poster-titled {
+  container-type: inline-size;
+  overflow: hidden;
+}
+
+.poster-fallback.poster-titled::before {
+  display: none;
+}
+
+.poster-titled-text {
+  display: -webkit-box;
+  margin: 0 auto;
+  padding: 40% 0.4rem 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.3;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+@container (max-width: 69px) {
+  .poster-titled-text {
+    display: none;
+  }
 }
 
 /* Any open search card (collection or film) clamps its overview to six lines,
@@ -45738,8 +47741,9 @@ body:has(#sync-activity-view:not(.hidden)) .confirm-dialog .tracker-preview-item
   #searchViewResults .search-collection-divider {
     display: block;
     grid-column: 1 / -1;
+    width: auto;
     height: 1px;
-    background: var(--border, rgba(255, 255, 255, 0.12));
+    background: var(--line-strong);
     margin: 0.35rem 0 0.65rem;
   }
 
@@ -45767,7 +47771,7 @@ body:has(#sync-activity-view:not(.hidden)) .confirm-dialog .tracker-preview-item
     padding: 0 !important;
     overflow: hidden;
     background: var(--surface) !important;
-    border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+    border: 1px solid var(--line-strong);
     border-radius: var(--poster-radius, 8px);
     box-sizing: border-box;
   }
@@ -45911,8 +47915,7 @@ body:has(#sync-activity-view:not(.hidden)) .confirm-dialog .tracker-preview-item
   }
 
   html body .page-topbar-title,
-  html body.page-controls-options-active .page-topbar-title,
-  html body.media-detail-active .page-topbar-title {
+  html body.page-controls-options-active .page-topbar-title {
     min-height: 0 !important;
     padding: 0.2rem 0.65rem !important;
     gap: 0.35rem !important;
@@ -45969,6 +47972,69 @@ body:has(#sync-activity-view:not(.hidden)) .confirm-dialog .tracker-preview-item
     width: 8.5rem !important;
     min-width: 8.5rem !important;
     max-width: 8.5rem !important;
+  }
+}
+
+@media (max-width: 1023px) {
+
+  /* Media detail topbar: exact vertical centering with borderless back chevron */
+  html body.media-detail-active:not(:where(.stacked-detail-off)) #pageTopbar {
+    display: flex !important;
+    align-items: center !important;
+    height: 2.75rem !important;
+    min-height: 2.75rem !important;
+    padding: 0 0.65rem !important;
+    margin: 0 !important;
+  }
+
+  html body.media-detail-active:not(:where(.stacked-detail-off)) #pageTopbar > .page-topbar-title {
+    position: static !important;
+    display: grid !important;
+    grid-template-columns: 2.25rem minmax(0, 1fr) 2.25rem !important;
+    align-items: center !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    gap: 0.5rem !important;
+    background: transparent !important;
+    border: 0 !important;
+  }
+
+  html body.media-detail-active:not(:where(.stacked-detail-off)) #pageTopbar > .page-topbar-title > #explorerBackButton {
+    grid-column: 1 !important;
+    grid-row: 1 !important;
+    place-self: center !important;
+    width: 2.25rem !important;
+    height: 2.25rem !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+
+  html body.media-detail-active:not(:where(.stacked-detail-off)) #pageTopbar > .page-topbar-title > .mobile-detail-brand-logo {
+    grid-column: 2 !important;
+    grid-row: 1 !important;
+    place-self: center !important;
+    height: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  html body.media-detail-active:not(:where(.stacked-detail-off)) #pageTopbar > .page-topbar-title > #mediaDetailActions {
+    grid-column: 3 !important;
+    grid-row: 1 !important;
+    place-self: center !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 2.25rem !important;
+    height: 2.25rem !important;
+    margin: 0 !important;
+    padding: 0 !important;
   }
 }
 
@@ -46918,5 +48984,257 @@ body:has(#sync-activity-view:not(.hidden)) .confirm-dialog .tracker-preview-item
   .companion-match-search,
   .companion-match-controls {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Requests page: a list of requests on Seerr */
+.requests-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.requests-controls.hidden {
+  display: none;
+}
+
+.requests-scopes .explorer-view-btn {
+  width: auto;
+  padding: 0 0.9rem;
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+
+#requestsRefresh {
+  margin-left: auto;
+}
+
+.requests-notice {
+  margin: 0 0 var(--space-3);
+}
+
+.requests-notice:empty {
+  display: none;
+}
+
+.requests-error {
+  margin-top: var(--space-3);
+  color: var(--red);
+}
+
+.requests-rows {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.requests-rows:not(:empty) ~ #requestsMore {
+  margin-top: var(--space-3);
+}
+
+.request-row {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+
+.request-row-poster {
+  display: block;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border-radius: var(--poster-radius);
+}
+
+.request-row-poster-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.request-row-poster .poster-fallback::before {
+  margin-top: 75%;
+}
+
+.request-row-body {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+}
+
+.request-row-title {
+  color: var(--text);
+  font-weight: 800;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+a.request-row-title:hover,
+a.request-row-title:focus-visible {
+  color: var(--accent);
+}
+
+.request-row-meta {
+  color: var(--muted);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.request-row-side {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2) var(--space-3);
+}
+
+.request-row-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+/* The app-wide .button-primary is a muted outline, which reads as disabled next to Decline. */
+.request-row-actions .button-primary:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent), transparent 30%);
+  background: color-mix(in srgb, var(--accent), transparent 88%);
+  color: var(--accent);
+}
+
+.request-row-actions .button-primary:not(:disabled):hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent), transparent 80%);
+  color: var(--accent);
+}
+
+@media (max-width: 760px) {
+  .request-row {
+    grid-template-columns: 3.5rem minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    align-items: start;
+    row-gap: var(--space-2);
+  }
+
+  .request-row-poster {
+    grid-row: span 2;
+  }
+
+  .request-row-side {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 480px) {
+  .requests-scopes {
+    flex: 1 1 100%;
+  }
+
+  .requests-scopes .explorer-view-btn {
+    flex: 1 1 0;
+  }
+
+  .request-row-actions .button-small {
+    min-height: 2.5rem;
+  }
+}
+
+/* Offers for the next season: a list on the Requests page, and a slim line above the seasons of a show */
+.next-seasons {
+  margin-bottom: var(--space-4);
+}
+
+.next-seasons h2 {
+  margin: 0 0 var(--space-3);
+  font-size: 1rem;
+}
+
+.next-season-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+
+.next-season-line p {
+  flex: 1 1 16rem;
+  margin: 0;
+  color: var(--soft);
+  font-size: 0.88rem;
+}
+
+.next-season-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Reporting a problem to Seerr */
+.seerr-report-btn {
+  min-height: 2rem;
+  border-color: var(--line-strong);
+  color: var(--soft);
+  cursor: pointer;
+}
+
+.seerr-report-btn:hover,
+.seerr-report-btn:focus-visible {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.seerr-issue-message {
+  min-height: 6rem;
+  resize: vertical;
+}
+
+@media (max-width: 760px) {
+  .next-season-actions .button-small,
+  .next-season-actions .seerr-request-btn {
+    min-height: 2.5rem;
+  }
+
+  .next-season-actions > button {
+    flex: 0 1 auto;
+    width: auto;
+    font-size: 0.85rem;
+    white-space: nowrap;
+  }
+
+  .rating-pills-row {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+
+  .seerr-report-btn {
+    max-width: 100%;
+    white-space: normal;
+  }
+}
+
+@media (max-width: 1023px) {
+
+  .media-detail-ratings,
+  .media-detail-rating-pills,
+  .immersive-rating-row {
+    flex-wrap: wrap;
+    max-width: 100%;
   }
 }

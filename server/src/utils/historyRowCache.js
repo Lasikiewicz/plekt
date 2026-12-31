@@ -11,6 +11,7 @@
 import { db, dataVersionTrigger, getDataVersion } from "../db.js";
 import { recordCacheRebuild, timeCacheRebuildAsync } from "./cacheTelemetry.js";
 import { runInSlices, runToEnd } from "./eventLoop.js";
+import { historyChangesSince, latestHistoryCursor } from "./historyChangeLog.js";
 import { historyCaches } from "./historyCacheState.js";
 
 const PAGE_ROWS = 400;
@@ -18,13 +19,26 @@ const PAGE_ROWS = 400;
 const MAX_CHANGED_ROWS = 5_000;
 const MAX_PAGED_ATTEMPTS = 2;
 
+// Columns with few different values. SQLite gives every row its own copy of each
+// one, so the cache keeps one string per value instead.
+const SHARED_FIELDS = [
+  "media_type", "source", "imdb_id", "tmdb_id", "tvdb_id", "poster_url", "logo_url", "backdrop_url", "sync_action",
+  "source_connection_id", "source_server_id", "show_title", "episode_title", "episode_title_status",
+];
+const SHARED_PROVENANCE_FIELDS = ["source", "ingest_path", "event", "phase", "user", "device", "device_id", "client", "client_version", "confidence", "note"];
+
+function shareValues(target, fields, values) {
+  for (const field of fields) {
+    const value = target[field];
+    if (!value || typeof value !== "string") continue;
+    const kept = values.get(value);
+    if (kept === undefined) values.set(value, value);
+    else target[field] = kept;
+  }
+}
+
 const selectPageStmt = db.prepare("SELECT rowid AS history_rowid, * FROM watch_history WHERE rowid > ? ORDER BY rowid LIMIT ?");
 const selectRowStmt = db.prepare("SELECT rowid AS history_rowid, * FROM watch_history WHERE id = ?");
-const selectChangeBoundsStmt = db.prepare("SELECT (SELECT MIN(id) FROM live_change_events) AS first, (SELECT MAX(id) FROM live_change_events) AS last");
-const selectChangedIdsStmt = db.prepare(`
-  SELECT DISTINCT record_id FROM live_change_events
-  WHERE id > ? AND source_table = 'watch_history' LIMIT ?
-`);
 
 // `ORDER BY watched_at DESC` as SQLite walks idx_watch_history_watched_at: equal
 // dates come back in rowid order.
@@ -39,6 +53,8 @@ export function createHistoryRowCache({ rowToWatch, titleProgressKey, titleProgr
   function mapRow(row, cache) {
     const { history_rowid: rowid, ...stored } = row;
     const watch = rowToWatch(stored);
+    shareValues(watch, SHARED_FIELDS, cache.values);
+    if (watch.watch_provenance) shareValues(watch.watch_provenance, SHARED_PROVENANCE_FIELDS, cache.values);
     cache.rowids.set(watch, rowid);
     // A row without ids of its own borrows its show's TMDB id from the progress
     // cache, which can change without the row changing.
@@ -55,18 +71,9 @@ export function createHistoryRowCache({ rowToWatch, titleProgressKey, titleProgr
   // null when the log no longer reaches back far enough to prove what changed.
   function refresh(cache) {
     const version = getDataVersion({ fresh: true });
-    const { first, last } = selectChangeBoundsStmt.get();
-    const cursor = Number(last || 0);
-    if (cursor < cache.cursor || (cursor > cache.cursor && Number(first) > cache.cursor + 1)) return null;
-    const changed = new Set();
-    if (cursor > cache.cursor) {
-      const ids = selectChangedIdsStmt.all(cache.cursor, MAX_CHANGED_ROWS + 1);
-      if (ids.length > MAX_CHANGED_ROWS) return null;
-      for (const { record_id: id } of ids) {
-        if (id == null) return null;
-        changed.add(id);
-      }
-    }
+    const changes = historyChangesSince(cache.cursor, MAX_CHANGED_ROWS);
+    if (!changes) return null;
+    const { cursor, ids: changed } = changes;
     for (const [titleKey, borrowed] of cache.borrowed) {
       const tmdbId = titleProgressTmdbId(titleKey);
       if (tmdbId === borrowed.tmdbId) continue;
@@ -97,7 +104,7 @@ export function createHistoryRowCache({ rowToWatch, titleProgressKey, titleProgr
     const schemaVersion = () => db.pragma("schema_version", { simple: true });
     const startedAtSchema = schemaVersion();
     const cache = {
-      version: null, cursor: Number(selectChangeBoundsStmt.get().last || 0), rows: [], rowids: new WeakMap(), borrowed: new Map(),
+      version: null, cursor: latestHistoryCursor(), rows: [], rowids: new WeakMap(), borrowed: new Map(), values: new Map(),
     };
     let after = 0;
     for (;;) {

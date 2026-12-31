@@ -1,8 +1,10 @@
 import { db } from "../db.js";
+import { isUpNextMirrorOn } from "./connectionConfig.js";
 import { createDroppedTitleFilter } from "./droppedTitles.js";
 import { getPlaystateForMediaSync } from "./dataRepo.js";
 import { createUpNextDismissalFilter } from "./upNextDismissals.js";
 import { normalizeUpNextCandidate, upNextIdentityAliases } from "./upNextIdentity.js";
+import { upNextMirrorInactiveReason } from "./upNextMirror.js";
 import { isPlektPrimaryUpNextFeed } from "./upNextRepository.js";
 
 export const UP_NEXT_RAIL_OUTCOMES = Object.freeze([
@@ -649,7 +651,7 @@ function classifyExclusion({
   candidate,
   mirrorHide = null,
   desiredItems = [],
-  mirrorEnabled = false,
+  mirrorEnabled = false, mirrorWaiting = false,
   dismissalFilter = null,
   droppedFilter = null,
   lookupPlaystate = getPlaystateForMediaSync,
@@ -693,7 +695,7 @@ function classifyExclusion({
           ? (candidate.position_ms > 0
             ? "Genuine playback progress protected this dismissed item from hiding."
             : "Item remained on the rail inside the Mirror protection grace period or without Mirror hide eligibility.")
-          : `Mirror hides are turned off for ${provider}.`);
+          : upNextMirrorInactiveReason(provider, mirrorWaiting));
     const outcome = provider !== "jellyfin" && provider !== "silo" && mirrorEnabled && candidate.position_ms > 0
       ? "protected"
       : "unsupported";
@@ -710,7 +712,7 @@ function classifyExclusion({
       ? "Jellyfin Next Up does not support independent hides."
       : provider === "silo"
         ? "Silo calculates its own Continue Watching rail."
-        : (mirrorEnabled ? "Mirror did not hide this dropped item." : `Mirror hides are turned off for ${provider}.`);
+        : (mirrorEnabled ? "Mirror did not hide this dropped item." : upNextMirrorInactiveReason(provider, mirrorWaiting));
     return {
       outcome: "unsupported",
       action: "none",
@@ -792,7 +794,7 @@ function classifyExclusion({
         outcome: "unsupported",
         action: "none",
         exclusionReason: "finished_show",
-        reason: `Show is completed in Plekt; ${mirrorEnabled && provider !== "jellyfin" && provider !== "silo" ? "item did not qualify for Mirror hide yet." : `Mirror hides are ${provider === "jellyfin" || provider === "silo" ? "unsupported" : "turned off"} for ${provider}.`}`,
+        reason: `Show is completed in Plekt; ${mirrorEnabled && provider !== "jellyfin" && provider !== "silo" ? "item did not qualify for Mirror hide yet." : provider === "jellyfin" || provider === "silo" ? `Mirror hides are unsupported for ${provider}.` : upNextMirrorInactiveReason(provider, mirrorWaiting)}`,
       };
     }
   }
@@ -824,7 +826,7 @@ function buildOrderReport({
   feedFailureReason = "",
   rail = null,
   mirror = null,
-  mirrorEnabled = false,
+  mirrorEnabled = false, mirrorWaiting = false,
 }) {
   const shared = [];
   for (let i = 0; i < desiredItems.length; i += 1) {
@@ -988,7 +990,7 @@ function buildOrderReport({
       affected_copies: affectedCopies,
       differences,
       out_of_order_count: relativeBrokenCount,
-      reason: `Display order differs (${relativeBrokenCount} out of relative order); episode membership is unaffected. Mirror ordering is turned off for ${provider}.`,
+      reason: `Display order differs (${relativeBrokenCount} out of relative order); episode membership is unaffected. ${upNextMirrorInactiveReason(provider, mirrorWaiting, "ordering is")}`,
     };
   }
 
@@ -1041,7 +1043,7 @@ export function buildProviderRailReport({
   mirrorHides = [],
   progress = [],
   targetsResult = null,
-  mirrorEnabled = false,
+  mirrorEnabled = false, mirrorWaiting = false,
   configured = true,
   feedFailureReason = "",
   dismissalFilter = null,
@@ -1129,7 +1131,7 @@ export function buildProviderRailReport({
       candidate,
       mirrorHide,
       desiredItems: safeDesired,
-      mirrorEnabled,
+      mirrorEnabled, mirrorWaiting,
       dismissalFilter: activeDismissals,
       droppedFilter: activeDropped,
       lookupPlaystate,
@@ -1214,7 +1216,7 @@ export function buildProviderRailReport({
     feedFailureReason: configured ? feedFailureReason : `${provider} is not configured.`,
     rail,
     mirror,
-    mirrorEnabled,
+    mirrorEnabled, mirrorWaiting,
   });
 
   const membershipOutcome = outcomeCounts.failed > 0
@@ -1277,15 +1279,12 @@ export function buildUpNextRailReport({
   readbackFeeds = [],
   providerRails = [],
   mirrorPlans = new Map(),
-  mirrorHides = [],
+  mirrorHides = [], mirrorWaiting = [],
   progress = [],
   targetsByProvider = {},
-  unreachableProviders = new Set(),
-  incompleteMirrorFeeds = new Set(),
-  isStale = null,
-  config = {},
-  dismissalFilter = null,
-  droppedFilter = null,
+  unreachableProviders = new Set(), incompleteMirrorFeeds = new Set(),
+  isStale = null, config = {},
+  dismissalFilter = null, droppedFilter = null,
   lookupPlaystate = getPlaystateForMediaSync,
   cachedShows = null,
 } = {}) {
@@ -1319,7 +1318,8 @@ export function buildUpNextRailReport({
       : (providerReadbacks.find((f) => isPlektPrimaryUpNextFeed(provider, f.feed_kind)) || null);
     const rail = (Array.isArray(providerRails) ? providerRails : []).find((r) => r?.provider === provider) || null;
     const mirror = mirrorPlans instanceof Map ? (mirrorPlans.get(provider) || null) : (mirrorPlans?.[provider] || null);
-    const mirrorEnabled = provider !== "silo" && config?.upNextSync?.mirror?.[provider] === true;
+    const waits = mirrorWaiting.includes(provider) && (config[provider]?.linkedViaAdmin ? "linked" : true);
+    const mirrorEnabled = isUpNextMirrorOn(config, provider) && !waits;
     const targetsResult = targetsByProvider?.[provider] || null;
     const feedFailureReason = staleNow
       ? "Queue or canonical state changed before verification completed."
@@ -1345,7 +1345,7 @@ export function buildUpNextRailReport({
       mirrorHides,
       progress,
       targetsResult,
-      mirrorEnabled,
+      mirrorEnabled, mirrorWaiting: waits,
       configured: baselineFeed?.status !== "not_configured" && baselineFeed?.status !== "disabled",
       feedFailureReason,
       dismissalFilter,

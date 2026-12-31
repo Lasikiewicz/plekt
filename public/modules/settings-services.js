@@ -2,15 +2,17 @@
 // settings backed by /api/config. Multi-server cards, the add-server picker,
 // multi-select Plex OAuth picker, and per-server editor live in
 // settings-servers.js.
-import { state } from "./state.js?v=2.8.0.0.1";
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.1";
-import { notWorking, saveCheckedConfig, testConnectionById } from "./connection-check.js?v=2.8.0.0.1";
-import { openSettingsEditModal, renderFieldRow, collectFieldValues, renderInlineServicePanel } from "./settings-ui.js?v=2.8.0.0.1";
-import { prepareHelpReadMore } from "./settings-shell.js?v=2.8.0.0.1";
-import { applyAdvancedVisibility } from "./settings-advanced.js?v=2.8.0.0.1";
-import { escapeAttribute, escapeHtml, serviceIconMarkup } from "./utils.js?v=2.8.0.0.1";
-import { renderAnidbSettings } from "./anidb-settings.js?v=2.8.0.0.1";
-import { renderLibrarySelectionBanner } from "./library-monitoring.js?v=2.8.0.0.1";
+import { refreshSeerrCapabilities } from "./seerr-capabilities.js?v=2.8.0.0.2";
+import { renderNextSeasonSetting } from "./next-season-setting.js?v=2.8.0.0.2";
+import { state } from "./state.js?v=2.8.0.0.2";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.2";
+import { notWorking, saveCheckedConfig, testConnectionById } from "./connection-check.js?v=2.8.0.0.2";
+import { openSettingsEditModal, renderFieldRow, collectFieldValues, renderInlineServicePanel } from "./settings-ui.js?v=2.8.0.0.2";
+import { prepareHelpReadMore } from "./settings-shell.js?v=2.8.0.0.2";
+import { applyAdvancedVisibility } from "./settings-advanced.js?v=2.8.0.0.2";
+import { escapeAttribute, escapeHtml, serviceIconMarkup } from "./utils.js?v=2.8.0.0.2";
+import { renderAnidbSettings } from "./anidb-settings.js?v=2.8.0.0.2";
+import { renderLibrarySelectionBanner } from "./library-monitoring.js?v=2.8.0.0.2";
 import {
   initSettingsServers,
   openAddServerModal,
@@ -18,13 +20,13 @@ import {
   openServerEditor,
   renderPlexServerPicker,
   renderUnifiedMediaServers,
-} from "./settings-servers.js?v=2.8.0.0.1";
+} from "./settings-servers.js?v=2.8.0.0.2";
 import {
   plexCredentialGuide,
   embyCredentialGuide,
   jellyfinCredentialGuide,
   savedCredentialNote,
-} from "./help-content.js?v=2.8.0.0.1";
+} from "./help-content.js?v=2.8.0.0.2";
 
 export { openAddServerPicker, openServerEditor, renderPlexServerPicker };
 
@@ -69,25 +71,14 @@ function authHeaders() {
   return buildAuthHeaders(state.token);
 }
 
-export async function refreshSeerrCapabilities() {
-  if (!state.seerrConfigured) {
-    state.seerrSupports4k = { movie: false, tv: false };
-    return state.seerrSupports4k;
-  }
-  const response = await fetch("/api/seerr/status", { headers: authHeaders() });
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok || !body.ok) throw new Error(body.error || `Seerr status failed with ${response.status}`);
-  state.seerrSupports4k = {
-    movie: Boolean(body.capabilities?.movie4k),
-    tv: Boolean(body.capabilities?.tv4k),
-  };
-  return state.seerrSupports4k;
-}
+/** For a user whose administrator has a Seerr. */
+export const sharedSeerrNote = () => `Your administrator has a Seerr you can use${state.seerrMode === "shared" ? ", and your account is matched to it" : " once they match your account to it"}. If you save your own here, your own is used instead.`;
 
 const seerrGuide = () => `
-  <p class="tool-accordion-desc"><b>Seerr URL:</b> The base URL of your Seerr instance, typically <code>http://localhost:5055</code>.</p>
+  <p class="tool-accordion-desc"><b>Seerr URL:</b> The base URL of your Seerr instance, such as <code>http://192.168.1.50:5055</code>. In Docker, localhost means the Plekt container itself.</p>
   <p class="tool-accordion-desc"><b>API Key:</b> Open Seerr → <b>Settings → General</b> and copy the <b>API Key</b> shown at the top of the page.</p>
   <p class="tool-accordion-desc">Once configured, a <b>"Request on Seerr"</b> button appears on every movie and TV show detail page.</p>
+  ${["shared", "unmatched"].includes(state.seerrMode) ? `<p class="tool-accordion-desc">${sharedSeerrNote()}</p>` : `<p class="tool-accordion-desc"><b>Other Plekt users:</b> They request through this Seerr as themselves once you match them to a Seerr account in <b>Settings → Users</b>. A reverse proxy in front of Seerr has to forward the <code>X-API-User</code> header.</p>`}
 `;
 
 const CONNECTION_SERVICES = {
@@ -96,7 +87,7 @@ const CONNECTION_SERVICES = {
     description: "Sync watch history with a Plex server",
     fields: (config) => [
       { key: "enabled", label: "Enable", type: "checkbox", value: !config.disabled },
-      { key: "baseUrl", label: "Server URL", type: "url", value: config.baseUrl || config.url || "", placeholder: "http://127.0.0.1:32400", help: "Address Plekt uses to reach Plex.", optionalGroup: true },
+      { key: "baseUrl", label: "Server URL", type: "url", value: config.baseUrl || config.url || "", placeholder: "http://192.168.1.50:32400", help: "Address Plekt uses to reach Plex. In Docker, localhost means the Plekt container itself.", optionalGroup: true },
       { key: "token", label: "Token", secret: true, configured: config.configured, configuredPlaceholder: "Configured - enter a new token to replace it", placeholder: "Plex token", optionalGroup: true },
       { key: "username", label: "Username", value: config.username || "", help: "Your Plex account name. Plekt needs it to pick out your plays from other people's.", optionalGroup: true },
     ],
@@ -109,7 +100,7 @@ const CONNECTION_SERVICES = {
     description: "Sync watch history with an Emby server",
     fields: (config) => [
       { key: "enabled", label: "Enable", type: "checkbox", value: !config.disabled },
-      { key: "baseUrl", label: "Server URL", type: "url", value: config.baseUrl || config.url || "", placeholder: "http://127.0.0.1:8096", help: "Address Plekt uses to reach Emby." },
+      { key: "baseUrl", label: "Server URL", type: "url", value: config.baseUrl || config.url || "", placeholder: "http://192.168.1.50:8096", help: "Address Plekt uses to reach Emby. In Docker, localhost means the Plekt container itself." },
       { key: "apiKey", label: "API Key", secret: true, configured: config.configured, placeholder: "Emby API key", optionalGroup: true },
       { key: "userId", label: "User ID", value: config.userId || "", help: "The Emby user whose playstate is synchronized.", optionalGroup: true },
     ],
@@ -122,7 +113,7 @@ const CONNECTION_SERVICES = {
     description: "Sync watch history with a Jellyfin server",
     fields: (config) => [
       { key: "enabled", label: "Enable", type: "checkbox", value: !config.disabled },
-      { key: "baseUrl", label: "Server URL", type: "url", value: config.baseUrl || config.url || "", placeholder: "http://127.0.0.1:8096", help: "Address Plekt uses to reach Jellyfin." },
+      { key: "baseUrl", label: "Server URL", type: "url", value: config.baseUrl || config.url || "", placeholder: "http://192.168.1.50:8096", help: "Address Plekt uses to reach Jellyfin. In Docker, localhost means the Plekt container itself." },
       { key: "apiKey", label: "API Key", secret: true, configured: config.configured, placeholder: "Jellyfin API key", optionalGroup: true },
       { key: "userId", label: "User ID", value: config.userId || "", help: "The Jellyfin user whose playstate is synchronized.", optionalGroup: true },
     ],
@@ -135,7 +126,7 @@ const CONNECTION_SERVICES = {
     description: "Send media requests from detail pages",
     fields: (config) => [
       { key: "enabled", label: "Enable", type: "checkbox", value: !config.disabled },
-      { key: "baseUrl", label: "Server URL", type: "url", value: config.baseUrl || "", placeholder: "http://localhost:5055", help: "Base URL of your Overseerr / Jellyseerr instance." },
+      { key: "baseUrl", label: "Server URL", type: "url", value: config.baseUrl || "", placeholder: "http://192.168.1.50:5055", help: "Base URL of your Overseerr / Jellyseerr instance. In Docker, localhost means the Plekt container itself." },
       { key: "apiKey", label: "API Key", secret: true, configured: config.configured, placeholder: "Seerr API key" },
     ],
     payload: (v) => {
@@ -496,7 +487,7 @@ function metadataBadges(id, config = {}) {
     }];
   }
   if (config.configured) return [{ label: "Configured", tone: "ready" }];
-  return [{ label: id === "tmdb" ? "Required" : "Not configured", tone: "warning" }];
+  return [{ label: id === "tmdb" ? "Recommended" : "Not configured", tone: "warning" }];
 }
 
 async function saveWatchlistSyncEnabled(enabled) {
@@ -563,8 +554,7 @@ async function saveServiceConfig(section, sectionPayload, extra = {}, { check = 
     }
   }
   if (section === "seerr") {
-    state.seerrConfigured = Boolean(state.savedConfig.seerr?.configured);
-    await refreshSeerrCapabilities().catch(() => {
+    await refreshSeerrCapabilities({ changed: true }).catch(() => {
       state.seerrSupports4k = { movie: false, tv: false };
     });
   }
@@ -634,6 +624,10 @@ function buildServiceEditOptions(serviceId) {
 
 // Setup uses the same inline editor as Settings without duplicating its save and test flows.
 export function mountInlineServiceEditor(container, serviceId) {
+  if (container && state.savedConfig?.[serviceId]?.statusOnly) {
+    container.innerHTML = '<p class="muted-copy">Only the original administrator can see, change or test this connection.</p>';
+    return;
+  }
   const options = buildServiceEditOptions(serviceId);
   if (container && options) renderInlineServicePanel(container, options);
 }
@@ -647,7 +641,7 @@ export function openServiceEditModal(serviceId) {
     openServerEditor(serviceId);
     return;
   }
-  const options = buildServiceEditOptions(serviceId);
+  const options = state.savedConfig?.[serviceId]?.statusOnly ? null : buildServiceEditOptions(serviceId);
   if (!options) return;
   openSettingsEditModal({
     ...options,
@@ -661,17 +655,19 @@ function renderSeerrStatus() {
   const seerr = state.savedConfig?.seerr;
   const failed = Boolean(seerr?.configured && notWorking(seerr));
   const configured = connectionTouched(seerr);
-  status.textContent = failed ? "Not working" : configured ? "Configured" : "Not configured";
-  status.className = `status-pill status-${failed ? "error" : configured ? "ready" : "muted"}`;
+  // Somebody else's request was seen under the wrong account. Settings > Users says what to do.
+  const dropsUser = !failed && Boolean(seerr?.proxyProblem);
+  status.textContent = dropsUser ? "Proxy drops the user" : failed ? "Not working" : configured ? "Configured" : "Not configured";
+  status.className = `status-pill status-${failed || dropsUser ? "error" : configured ? "ready" : "muted"}`;
 }
 
 export function renderMediaServerCards() {
   renderUnifiedMediaServers();
+  renderNextSeasonSetting();
   const seerrContainer = document.querySelector("#seerrPanel");
   if (!seerrContainer) return;
   renderSeerrStatus();
-  const options = buildServiceEditOptions("seerr");
-  if (options) renderInlineServicePanel(seerrContainer, options);
+  mountInlineServiceEditor(seerrContainer, "seerr");
 }
 
 export const SEASON_SOURCE_FIELD = {
@@ -758,7 +754,6 @@ export function renderMetadataCards() {
 }
 
 export function applyConfigToSettingsUi(config = {}) {
-  state.seerrConfigured = Boolean(config.seerr?.configured);
   renderLibrarySelectionBanner(config);
   renderMediaServerCards();
   renderMetadataCards();

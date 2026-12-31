@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { DATA_DIR, FULL_BACKUPS_DIR, migrateLegacyFullBackupsDir } from "../paths.js";
+import { forgetUserFolder } from "./userFolders.js";
 
 // Multi-user registry, path helpers, and account management for a single Node process.
 // users.json with at least one non-admin user turns multi-user mode on.
@@ -332,6 +333,7 @@ export function addUserAccount({ dataDir = DATA_DIR, name: rawName, password, wi
 
   // Create the folder first: if it fails, users.json is left untouched. A
   // folder kept from a removed user of the same name is reused as-is.
+  forgetUserFolder(tenantDataDir(name, dataDir));
   ensureTenantDataDir(name, dataDir);
   registry.users.push({
     name,
@@ -492,6 +494,9 @@ export function renameUserAccount({ dataDir = DATA_DIR, name: rawName, newName: 
     }
     return { status: 500, body: { error: `The new name could not be saved (${reason}). Nothing was changed.`, code: "RENAME_NOT_SAVED" } };
   }
+  // Only now: after a failed rename the user keeps their running work.
+  if (source) forgetUserFolder(source);
+  forgetUserFolder(target);
   return { status: 200, body: { ok: true, user: { name: newName }, previousName: name } };
 }
 
@@ -506,6 +511,7 @@ export function removeUserAccount({ dataDir = DATA_DIR, name: rawName, deleteDat
   if (typeof beforeFolderRemove === "function" && folder) {
     try { beforeFolderRemove(folder); } catch { /* ignore */ }
   }
+  if (folder) forgetUserFolder(folder);
   const body = { ok: true, user: { name }, dataDeleted: false };
   if (deleteData === true) {
     try {

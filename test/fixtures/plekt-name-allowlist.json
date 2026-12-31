@@ -266,519 +266,6 @@
         ]
       ]
     },
-    ".repair-build.log": {
-      "reason": "history",
-      "lines": [
-        [
-          "> plembfin@1.3.0 build",
-          1
-        ],
-        [
-          "# [ShowProgressCache] Failed to save updated progress cache: Error: EPERM: operation not permitted, rename 'C:\\\\Users\\\\lasik\\\\AppData\\\\Local\\\\Temp\\\\plembfin-cache-warmup-RlJAB1\\\\tv_progress_cache.json.30756.1790711405691.tmp' -> 'C:\\\\Users\\\\lasik\\\\AppData\\\\Local\\\\Temp\\\\plembfin-cache-warmup-RlJAB1\\\\tv_progress_cache.json'",
-          1
-        ],
-        [
-          "#     at file:///C:/Github/plembfin/server/src/utils/showProgressCache.js:291:10",
-          2
-        ],
-        [
-          "#     at async flushShowProgressUpdates (file:///C:/Github/plembfin/server/src/utils/showProgressCache.js:302:5)",
-          2
-        ],
-        [
-          "#     at async invalidateHistoryDerivedCaches (file:///C:/Github/plembfin/server/src/utils/dataRepo.js:1448:3)",
-          2
-        ],
-        [
-          "#     at async Module.insertWatchRecord (file:///C:/Github/plembfin/server/src/utils/dataRepo.js:1622:24)",
-          2
-        ],
-        [
-          "#     at async TestContext.<anonymous> (file:///C:/Github/plembfin/test/cacheWarmup.test.js:150:24)",
-          1
-        ],
-        [
-          "#   path: 'C:\\\\\\\\Users\\\\\\\\lasik\\\\\\\\AppData\\\\\\\\Local\\\\\\\\Temp\\\\\\\\plembfin-cache-warmup-RlJAB1\\\\\\\\tv_progress_cache.json.30756.1790711405691.tmp',",
-          1
-        ],
-        [
-          "#   dest: 'C:\\\\\\\\Users\\\\\\\\lasik\\\\\\\\AppData\\\\\\\\Local\\\\\\\\Temp\\\\\\\\plembfin-cache-warmup-RlJAB1\\\\\\\\tv_progress_cache.json'",
-          1
-        ],
-        [
-          "# Subtest: an explicit Plembfin unwatch remains canonical over an older watched record",
-          1
-        ],
-        [
-          "ok 98 - an explicit Plembfin unwatch remains canonical over an older watched record",
-          1
-        ],
-        [
-          "# Subtest: dashboard history keeps Plembfin as the origin when an app echo exists",
-          1
-        ],
-        [
-          "ok 155 - dashboard history keeps Plembfin as the origin when an app echo exists",
-          1
-        ],
-        [
-          "# Subtest: dashboard history keeps a manual-only Plembfin mark",
-          1
-        ],
-        [
-          "ok 156 - dashboard history keeps a manual-only Plembfin mark",
-          1
-        ],
-        [
-          "#     at TestContext.<anonymous> (file:///C:/Github/plembfin/test/diagnosticLogger.test.js:28:17)",
-          1
-        ],
-        [
-          "# [ShowProgressCache] Failed to save updated progress cache: Error: EPERM: operation not permitted, rename 'C:\\\\Users\\\\lasik\\\\AppData\\\\Local\\\\Temp\\\\plembfin-duplicate-watch-groups-bwQI2a\\\\tv_progress_cache.json.45676.1790711406390.tmp' -> 'C:\\\\Users\\\\lasik\\\\AppData\\\\Local\\\\Temp\\\\plembfin-duplicate-watch-groups-bwQI2a\\\\tv_progress_cache.json'",
-          1
-        ],
-        [
-          "#     at async TestContext.<anonymous> (file:///C:/Github/plembfin/test/duplicateWatchGroups.test.js:19:3)",
-          1
-        ],
-        [
-          "#   path: 'C:\\\\\\\\Users\\\\\\\\lasik\\\\\\\\AppData\\\\\\\\Local\\\\\\\\Temp\\\\\\\\plembfin-duplicate-watch-groups-bwQI2a\\\\\\\\tv_progress_cache.json.45676.1790711406390.tmp',",
-          1
-        ],
-        [
-          "#   dest: 'C:\\\\\\\\Users\\\\\\\\lasik\\\\\\\\AppData\\\\\\\\Local\\\\\\\\Temp\\\\\\\\plembfin-duplicate-watch-groups-bwQI2a\\\\\\\\tv_progress_cache.json'",
-          1
-        ],
-        [
-          "# Subtest: Force Sync treats Plembfin history as canonical when servers disagree",
-          1
-        ],
-        [
-          "ok 279 - Force Sync treats Plembfin history as canonical when servers disagree",
-          1
-        ],
-        [
-          "# Subtest: Force Sync repairs a remote played flag without deleting Plembfin history",
-          1
-        ],
-        [
-          "ok 280 - Force Sync repairs a remote played flag without deleting Plembfin history",
-          1
-        ],
-        [
-          "# Subtest: a review is ignored when Plembfin already marked the whole show watched",
-          1
-        ],
-        [
-          "ok 443 - a review is ignored when Plembfin already marked the whole show watched",
-          1
-        ],
-        [
-          "#     at fetchJson (file:///C:/Github/plembfin/server/src/utils/embyClient.js:57:19)",
-          4
-        ],
-        [
-          "#     at async file:///C:/Github/plembfin/server/src/utils/embyClient.js:364:18",
-          4
-        ],
-        [
-          "#     at async findByProviderIds (file:///C:/Github/plembfin/server/src/utils/embyClient.js:375:19)",
-          4
-        ],
-        [
-          "#     at async findEmbyItems (file:///C:/Github/plembfin/server/src/utils/embyClient.js:418:18)",
-          4
-        ],
-        [
-          "#     at async setEmbyProgress (file:///C:/Github/plembfin/server/src/utils/embyClient.js:541:19)",
-          2
-        ],
-        [
-          "#     at async runWithOutboundStateLease.shouldDefer.shouldDefer (file:///C:/Github/plembfin/server/src/utils/syncOrchestrator.js:1410:11)",
-          5
-        ],
-        [
-          "#     at async runWithOutboundStateLease (file:///C:/Github/plembfin/server/src/utils/outboundStateLease.js:172:12)",
-          6
-        ],
-        [
-          "#     at async syncMediaUnplayedPlaystate (file:///C:/Github/plembfin/server/src/utils/syncOrchestrator.js:1427:21) {",
-          4
-        ],
-        [
-          "#     at fetchJson (file:///C:/Github/plembfin/server/src/utils/jellyfinClient.js:38:19)",
-          4
-        ],
-        [
-          "#     at async file:///C:/Github/plembfin/server/src/utils/jellyfinClient.js:386:18",
-          4
-        ],
-        [
-          "#     at async findByProviderIds (file:///C:/Github/plembfin/server/src/utils/jellyfinClient.js:397:19)",
-          4
-        ],
-        [
-          "#     at async findJellyfinItems (file:///C:/Github/plembfin/server/src/utils/jellyfinClient.js:440:18)",
-          4
-        ],
-        [
-          "#     at async setJellyfinProgress (file:///C:/Github/plembfin/server/src/utils/jellyfinClient.js:567:19)",
-          2
-        ],
-        [
-          "#     at setPlexProgress (file:///C:/Github/plembfin/server/src/utils/plexClient.js:786:21)",
-          1
-        ],
-        [
-          "#     at async syncMediaUnplayedPlaystate (file:///C:/Github/plembfin/server/src/utils/syncOrchestrator.js:1427:21)",
-          2
-        ],
-        [
-          "#     at async applyUnwatchedTransition (file:///C:/Github/plembfin/server/src/utils/watchStateTransitions.js:436:19)",
-          2
-        ],
-        [
-          "#     at async dismissReview (file:///C:/Github/plembfin/server/src/routes/manualWatchReview.js:189:18)",
-          2
-        ],
-        [
-          "#     at async handleManualWatchReview (file:///C:/Github/plembfin/server/src/routes/manualWatchReview.js:542:11)",
-          1
-        ],
-        [
-          "#     at async TestContext.<anonymous> (file:///C:/Github/plembfin/test/manualWatchReview.test.js:647:3)",
-          1
-        ],
-        [
-          "#     at async markEmbyUnplayed (file:///C:/Github/plembfin/server/src/utils/embyClient.js:499:19)",
-          2
-        ],
-        [
-          "#     at async runWithOutboundStateLease.shouldDefer.shouldDefer (file:///C:/Github/plembfin/server/src/utils/syncOrchestrator.js:1418:24) {",
-          2
-        ],
-        [
-          "#     at async markJellyfinUnplayed (file:///C:/Github/plembfin/server/src/utils/jellyfinClient.js:523:19)",
-          2
-        ],
-        [
-          "#     at async runWithOutboundStateLease.shouldDefer.shouldDefer (file:///C:/Github/plembfin/server/src/utils/syncOrchestrator.js:1418:24)",
-          3
-        ],
-        [
-          "#     at async runWithOutboundStateLease (file:///C:/Github/plembfin/server/src/utils/outboundStateLease.js:172:12) {",
-          2
-        ],
-        [
-          "#     at file:///C:/Github/plembfin/server/src/utils/plexClient.js:745:23",
-          1
-        ],
-        [
-          "#     at async markPlexUnplayed (file:///C:/Github/plembfin/server/src/utils/plexClient.js:737:5)",
-          1
-        ],
-        [
-          "#     at async handleManualWatchReview (file:///C:/Github/plembfin/server/src/routes/manualWatchReview.js:542:11) {",
-          1
-        ],
-        [
-          "#     at fetchWithTimeout (file:///C:/Github/plembfin/server/src/utils/outbound.js:249:23)",
-          1
-        ],
-        [
-          "#     at async fetchPlexWithRefresh (file:///C:/Github/plembfin/server/src/utils/plexFetch.js:19:18)",
-          1
-        ],
-        [
-          "#     at async searchPlexFallback (file:///C:/Github/plembfin/server/src/utils/plexClient.js:239:22)",
-          1
-        ],
-        [
-          "#     at async findPlexSeries (file:///C:/Github/plembfin/server/src/utils/plexClient.js:405:14)",
-          1
-        ],
-        [
-          "#     at async file:///C:/Github/plembfin/server/src/utils/plexClient.js:516:20",
-          1
-        ],
-        [
-          "#     at async resolvePlexSeriesIdentity (file:///C:/Github/plembfin/server/src/utils/plexClient.js:542:16)",
-          1
-        ],
-        [
-          "#     at async findPlexEpisodeItems (file:///C:/Github/plembfin/server/src/utils/plexClient.js:558:17)",
-          1
-        ],
-        [
-          "#     at async findPlexItemUncached (file:///C:/Github/plembfin/server/src/utils/plexClient.js:609:22)",
-          1
-        ],
-        [
-          "#     at async markPlexPlayed (file:///C:/Github/plembfin/server/src/utils/plexClient.js:678:18)",
-          1
-        ],
-        [
-          "#     at async runWithOutboundStateLease.shouldDefer.shouldDefer (file:///C:/Github/plembfin/server/src/utils/syncOrchestrator.js:1249:24) {",
-          1
-        ],
-        [
-          "# Subtest: Plembfin can reassert a manual watch after a newer remote replacement echo",
-          1
-        ],
-        [
-          "ok 477 - Plembfin can reassert a manual watch after a newer remote replacement echo",
-          1
-        ],
-        [
-          "# Subtest: a delayed provider unwatch cannot overrule an explicit Plembfin watch",
-          1
-        ],
-        [
-          "ok 478 - a delayed provider unwatch cannot overrule an explicit Plembfin watch",
-          1
-        ],
-        [
-          "# Subtest: maps a watched Plex episode into a canonical Plembfin record",
-          1
-        ],
-        [
-          "ok 501 - maps a watched Plex episode into a canonical Plembfin record",
-          1
-        ],
-        [
-          "# Subtest: same-event provider echoes cannot replace an explicit Plembfin source",
-          1
-        ],
-        [
-          "ok 512 - same-event provider echoes cannot replace an explicit Plembfin source",
-          1
-        ],
-        [
-          "# Subtest: a provider reporting the value Plembfin last delivered is an echo, not a new remote change",
-          1
-        ],
-        [
-          "ok 621 - a provider reporting the value Plembfin last delivered is an echo, not a new remote change",
-          1
-        ],
-        [
-          "# Subtest: name clash hints: compatible Plembfin playlist, incompatible name taken, same name across apps",
-          1
-        ],
-        [
-          "ok 653 - name clash hints: compatible Plembfin playlist, incompatible name taken, same name across apps",
-          1
-        ],
-        [
-          "# Subtest: merge into an existing playlist: union on both sides, Plembfin order kept, app-only entry placed, nothing removed",
-          1
-        ],
-        [
-          "ok 658 - merge into an existing playlist: union on both sides, Plembfin order kept, app-only entry placed, nothing removed",
-          1
-        ],
-        [
-          "# Subtest: merge options: into a compatible Plembfin playlist, with another app's same-name playlist, never Movies with TV",
-          1
-        ],
-        [
-          "ok 662 - merge options: into a compatible Plembfin playlist, with another app's same-name playlist, never Movies with TV",
-          1
-        ],
-        [
-          "# Subtest: an entry that vanished because the media left the library keeps the Plembfin item",
-          1
-        ],
-        [
-          "ok 673 - an entry that vanished because the media left the library keeps the Plembfin item",
-          1
-        ],
-        [
-          "# Subtest: an app rename is imported and pushed to the other apps; the app wins when both changed; a name clash keeps Plembfin's",
-          1
-        ],
-        [
-          "ok 685 - an app rename is imported and pushed to the other apps; the app wins when both changed; a name clash keeps Plembfin's",
-          1
-        ],
-        [
-          "# Subtest: an app reorder is imported when Plembfin's order is unchanged; items missing from that app keep their place",
-          1
-        ],
-        [
-          "ok 686 - an app reorder is imported when Plembfin's order is unchanged; items missing from that app keep their place",
-          1
-        ],
-        [
-          "# Subtest: a Plembfin reorder since the last sync wins over an app reorder",
-          1
-        ],
-        [
-          "ok 687 - a Plembfin reorder since the last sync wins over an app reorder",
-          1
-        ],
-        [
-          "# Subtest: unidentified app entries are counted on the app's target and survive a Plembfin reorder",
-          1
-        ],
-        [
-          "ok 688 - unidentified app entries are counted on the app's target and survive a Plembfin reorder",
-          1
-        ],
-        [
-          "# Subtest: a later push reconciles to Plembfin's order, removes dropped items, and leaves app-added entries alone",
-          1
-        ],
-        [
-          "ok 692 - a later push reconciles to Plembfin's order, removes dropped items, and leaves app-added entries alone",
-          1
-        ],
-        [
-          "# Subtest: a Plembfin rename is pushed, an app-side rename is left for the pull pass",
-          1
-        ],
-        [
-          "ok 698 - a Plembfin rename is pushed, an app-side rename is left for the pull pass",
-          1
-        ],
-        [
-          "# Subtest: playlist migration keeps existing lists Plembfin-only with their order",
-          1
-        ],
-        [
-          "ok 768 - playlist migration keeps existing lists Plembfin-only with their order",
-          1
-        ],
-        [
-          "# Subtest: the scheduled conversion covers every playlist with a show, Plembfin-only and deleted ones too",
-          1
-        ],
-        [
-          "ok 776 - the scheduled conversion covers every playlist with a show, Plembfin-only and deleted ones too",
-          1
-        ],
-        [
-          "# Subtest: a Plembfin-only playlist and a web-only process never schedule a sync",
-          1
-        ],
-        [
-          "ok 778 - a Plembfin-only playlist and a web-only process never schedule a sync",
-          1
-        ],
-        [
-          "# Subtest: playlist headings show each selected app with its sync status, or Plembfin only",
-          1
-        ],
-        [
-          "ok 791 - playlist headings show each selected app with its sync status, or Plembfin only",
-          1
-        ],
-        [
-          "# Subtest: app entries Plembfin could not identify get a note per app",
-          1
-        ],
-        [
-          "ok 800 - app entries Plembfin could not identify get a note per app",
-          1
-        ],
-        [
-          "# Subtest: an unplayed Plex notification is an unwatch when Plembfin holds a watch",
-          1
-        ],
-        [
-          "ok 852 - an unplayed Plex notification is an unwatch when Plembfin holds a watch",
-          1
-        ],
-        [
-          "# Subtest: a library import never queues a review for an episode already watched in Plembfin",
-          1
-        ],
-        [
-          "ok 924 - a library import never queues a review for an episode already watched in Plembfin",
-          1
-        ],
-        [
-          "# Subtest: a library review is still queued when Plembfin has no watch or is unwatched (decision 32)",
-          1
-        ],
-        [
-          "ok 925 - a library review is still queued when Plembfin has no watch or is unwatched (decision 32)",
-          1
-        ],
-        [
-          "#     at listCurrentSyncActivityGroupRetryableEntries (file:///C:/Github/plembfin/server/src/routes/sync.js:1578:51)",
-          1
-        ],
-        [
-          "#     at async retrySyncActivityGroup (file:///C:/Github/plembfin/server/src/routes/sync.js:1594:30)",
-          1
-        ],
-        [
-          "#     at async handleRetrySyncActivityGroup (file:///C:/Github/plembfin/server/src/routes/sync.js:1707:20)",
-          1
-        ],
-        [
-          "#     at async TestContext.<anonymous> (file:///C:/Github/plembfin/test/syncActivityErrorResponses.test.js:41:3)",
-          1
-        ],
-        [
-          "# Subtest: Plex completed callbacks match Plembfin's own recent outbound played mark",
-          1
-        ],
-        [
-          "ok 1072 - Plex completed callbacks match Plembfin's own recent outbound played mark",
-          1
-        ],
-        [
-          "# Subtest: Plembfin has a bundled Trakt device application",
-          1
-        ],
-        [
-          "ok 1163 - Plembfin has a bundled Trakt device application",
-          1
-        ],
-        [
-          "# Subtest: pushing the merged Up Next rail never hides native entries missing from Plembfin's queue",
-          1
-        ],
-        [
-          "ok 1276 - pushing the merged Up Next rail never hides native entries missing from Plembfin's queue",
-          1
-        ],
-        [
-          "# Subtest: the native rail refresh never restamps a predecessor Plembfin has as unwatched",
-          1
-        ],
-        [
-          "ok 1284 - the native rail refresh never restamps a predecessor Plembfin has as unwatched",
-          1
-        ],
-        [
-          "#   deviceId: 'plembfin-up-next-seed'",
-          1
-        ],
-        [
-          "# Subtest: a watched callback caused by Plembfin is acknowledged without re-reconciling",
-          1
-        ],
-        [
-          "ok 1442 - a watched callback caused by Plembfin is acknowledged without re-reconciling",
-          1
-        ],
-        [
-          "# [worker] scheduled sync and background jobs paused by PLEMBFIN_PAUSE_SCHEDULED_WORKER",
-          1
-        ],
-        [
-          "plembfin listening on http://localhost:57937",
-          1
-        ],
-        [
-          "Plembfin build check passed.",
-          1
-        ]
-      ]
-    },
     "CHANGELOG.md": {
       "reason": "history",
       "lines": [
@@ -2253,6 +1740,10 @@
         [
           "$env:PLEMBFIN_WEBSITE_RELEASE_REF = \"HEAD\"   # required: without it the homepage and changelog read origin/main and still show the previous version",
           1
+        ],
+        [
+          "| Unraid forum | Post as `plembfin`. Include [Read the full changelog](https://plekt.net/changelog?utm_source=unraid-forum&utm_medium=forum&utm_campaign=vX.Y.Z) and verify the label and link render correctly. |",
+          1
         ]
       ]
     },
@@ -2675,7 +2166,7 @@
       "reason": "history",
       "lines": [
         [
-          "\"dataDir\": \"C:\\\\Users\\\\lasik\\\\AppData\\\\Local\\\\Temp\\\\plembfin-synth-dev\",",
+          "\"dataDir\": \"<temp>/plembfin-synth-dev\",",
           1
         ]
       ]
@@ -2684,7 +2175,7 @@
       "reason": "history",
       "lines": [
         [
-          "\"dataDir\": \"C:\\\\Users\\\\lasik\\\\AppData\\\\Local\\\\Temp\\\\plembfin-synthetic-10x\",",
+          "\"dataDir\": \"<temp>/plembfin-synthetic-10x\",",
           1
         ]
       ]
@@ -2693,7 +2184,16 @@
       "reason": "compatibility",
       "lines": [
         [
-          "- `upNextRepository.js`: PLEMBFIN_UP_NEXT_FEED_BY_PROVIDER, completeUpNextProviderFeed, failUpNextProviderFeed, getActiveUpNextProviderItemById, getUpNextFeedSourceVersion and 8 more",
+          "- `upNextRepository.js`: PLEMBFIN_UP_NEXT_FEED_BY_PROVIDER, completeUpNextProviderFeed, failUpNextProviderFeed, getActiveUpNextProviderItemById and 9 more",
+          1
+        ]
+      ]
+    },
+    "server/src/utils/watchStats.js": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "if (/^(demo|local|manual|force_sync|media_force_sync|full_sync_wizard|restore|rewatch|plembfin|plekt(?!vr))/.test(source)) return \"plembfin\";",
           1
         ]
       ]
@@ -3035,7 +2535,7 @@
           1
         ],
         [
-          "Change only the image from `plembfin/plembfin` to `plembfin/plekt`, keeping the same tag, volume and settings. Both old image names receive updates for at least six months after the rebrand release. Existing databases, sign-in, provider connections, environment variables and webhook-secret headers remain supported. New backups use Plekt names and do not restore on older builds. This overview is prepared locally for the unreleased rebrand; publication and new registry targets still require live verification.",
+          "Change only the image from `plembfin/plembfin` to `plembfin/plekt`, keeping the same tag, volume and settings. Both old image names receive updates for at least six months after the rebrand release. Existing databases, sign-in, provider connections, environment variables and webhook-secret headers remain supported. New backups use Plekt names and do not restore on older builds.",
           1
         ]
       ]
@@ -3149,10 +2649,6 @@
     "docs/media-detail.md": {
       "reason": "compatibility",
       "lines": [
-        [
-          "title is persisted in localStorage (`plembfin:seerrStatusCache:v1`), so availability",
-          1
-        ],
         [
           "localStorage (`plembfin:appLinksCache:v1`) and rendered instantly; a background",
           1
@@ -3779,10 +3275,6 @@
           1
         ],
         [
-          "const SEERR_STATUS_CACHE_KEY = \"plembfin:seerrStatusCache:v1\";",
-          1
-        ],
-        [
           "const APP_LINKS_CACHE_KEY = \"plembfin:appLinksCache:v1\";",
           1
         ]
@@ -3848,10 +3340,6 @@
         ],
         [
           "document.dispatchEvent(new CustomEvent(\"plembfin:config-changed\", { detail: { refreshSyncTuning: true } }));",
-          1
-        ],
-        [
-          "if (id === \"backup\") return Boolean(backupSetupData?.plembfin?.config?.enabled);",
           1
         ],
         [
@@ -3924,6 +3412,15 @@
         ]
       ]
     },
+    "public/modules/seerr-requests.js": {
+      "reason": "internal",
+      "lines": [
+        [
+          "document.addEventListener(\"plembfin:config-changed\", repaintOpenTitle);",
+          1
+        ]
+      ]
+    },
     "public/modules/settings-services.js": {
       "reason": "internal",
       "lines": [
@@ -3954,6 +3451,15 @@
         ],
         [
           "{ id: \"remote-plembfin-restore\", label: \"Plekt\", description: \"Restore a full Plekt backup from a remote destination\" },",
+          1
+        ]
+      ]
+    },
+    "public/modules/setup-truth.js": {
+      "reason": "internal",
+      "lines": [
+        [
+          "if (id === \"backup\") return Boolean(backup?.plembfin?.config?.enabled);",
           1
         ]
       ]
@@ -4160,10 +3666,6 @@
           1
         ],
         [
-          "if (source.startsWith(\"manual\") || source.startsWith(\"force_sync\") || source.startsWith(\"plembfin\")) return \"plembfin\";",
-          1
-        ],
-        [
           "if (normalized === \"plembfin\") return \"Plekt\";",
           1
         ],
@@ -4189,6 +3691,10 @@
         ],
         [
           "if (normalized !== \"plembfin\") {",
+          1
+        ],
+        [
+          "if (/^(manual|force_sync|media_force_sync|full_sync_wizard|restore|rewatch|plembfin|plekt(?!vr))/.test(source)) return \"plembfin\";",
           1
         ]
       ]
@@ -5303,6 +4809,10 @@
         ],
         [
           "// rest of Plembfin expects the series ids. The repair below only promotes an id",
+          1
+        ],
+        [
+          "if (/^(demo|local|manual|force_sync|media_force_sync|full_sync_wizard|restore|rewatch|plembfin|plekt(?!vr))/.test(source)) return \"plembfin\";",
           1
         ]
       ]
@@ -8172,6 +7682,15 @@
       "lines": [
         [
           "makeTempDataDir(\"plembfin-season-date-update-\");",
+          1
+        ]
+      ]
+    },
+    "test/seerrRequestsUi.test.js": {
+      "reason": "internal",
+      "lines": [
+        [
+          "document.dispatchEvent(new CustomEvent(\"plembfin:config-changed\"));",
           1
         ]
       ]

@@ -1,8 +1,8 @@
-import { state } from "./state.js?v=2.8.0.0.1";
-import { escapeHtml, escapeAttribute, slug, showTitleFrom, isDemoMode } from "./utils.js?v=2.8.0.0.1";
-import { tmdbPoster, tmdbImage, proxiedArtworkUrl } from "./images.js?v=2.8.0.0.1";
-import { createSeasonPostersPanel } from "./season-posters-panel.js?v=2.8.0.0.1";
-import { _loadPersonalMedia, authHeaders, apiUpdateWatch } from "./edit-dialog-context.js?v=2.8.0.0.1";
+import { state } from "./state.js?v=2.8.0.0.2";
+import { escapeHtml, escapeAttribute, slug, showTitleFrom, isDemoMode, setQuietStatus } from "./utils.js?v=2.8.0.0.2";
+import { tmdbPoster, tmdbImage, proxiedArtworkUrl } from "./images.js?v=2.8.0.0.2";
+import { createSeasonPostersPanel } from "./season-posters-panel.js?v=2.8.0.0.2";
+import { _loadPersonalMedia, authHeaders, apiUpdateWatch } from "./edit-dialog-context.js?v=2.8.0.0.2";
 
 function normalizedArtworkIdentityValue(value) {
   return String(value ?? "").trim().toLowerCase();
@@ -332,7 +332,7 @@ export function openEditImageDialog(_container, id, currentPosterUrl, tmdbData, 
     }
     const videoId = extractYouTubeId(ytInput.value.trim());
     if (!videoId) { status.textContent = "Could not find a YouTube video ID in that URL."; return; }
-    status.textContent = "Fetching YouTube thumbnails…";
+    setQuietStatus(status, "Fetching YouTube thumbnails…");
     const candidates = [
       `https://img.youtube.com/vi/${videoId}/maxresdefault.jpg`,
       `https://img.youtube.com/vi/${videoId}/sddefault.jpg`,
@@ -432,7 +432,7 @@ export function openEditImageDialog(_container, id, currentPosterUrl, tmdbData, 
   const tvdbItems = (data, kind, seen) => sourceItems(data, kind, seen, "TVDB");
 
   const loadPosters = async (version = tabLoadVersion) => {
-    status.textContent = "Loading posters…";
+    setQuietStatus(status, "Loading posters…");
     urlInput.value = "";
     const tmdbData_ = await getTmdbImages();
     if (version !== tabLoadVersion || activeTab !== "poster") return;
@@ -442,7 +442,7 @@ export function openEditImageDialog(_container, id, currentPosterUrl, tmdbData, 
       const url = tmdbPoster(p.file_path);
       if (url && !seen.has(url)) { seen.add(url); items.push({ url, source: "TMDB" }); }
     }
-    status.textContent = "Checking TVDB and fanart.tv...";
+    setQuietStatus(status, "Checking TVDB and fanart.tv...");
     const tvdbData = await getTvdbImages();
     if (version !== tabLoadVersion || activeTab !== "poster") return;
     const tvdbPosterItems = tvdbItems(tvdbData, "poster", seen);
@@ -460,7 +460,7 @@ export function openEditImageDialog(_container, id, currentPosterUrl, tmdbData, 
   };
 
   const loadLogos = async (version = tabLoadVersion) => {
-    status.textContent = "Loading logos…";
+    setQuietStatus(status, "Loading logos…");
     urlInput.value = "";
     gridEl.innerHTML = "";
     const tmdbData_ = await getTmdbImages();
@@ -477,7 +477,7 @@ export function openEditImageDialog(_container, id, currentPosterUrl, tmdbData, 
         items.push({ url, lang: l.iso_639_1 ? l.iso_639_1.toUpperCase() : "-", source: "TMDB" });
       }
     }
-    status.textContent = "Checking TVDB and fanart.tv...";
+    setQuietStatus(status, "Checking TVDB and fanart.tv...");
     const tvdbData = await getTvdbImages();
     if (version !== tabLoadVersion || activeTab !== "logo") return;
     const tvdbLogoItems = tvdbItems(tvdbData, "logo", seen);
@@ -489,7 +489,7 @@ export function openEditImageDialog(_container, id, currentPosterUrl, tmdbData, 
     if (items.length) {
       const hasEnTmdb = enLogos.length > 0;
       const hasEnFallback = items.some(l => l.source !== "TMDB" && String(l.lang || "").toLowerCase() === "en");
-      status.textContent = (!hasEnTmdb && !hasEnFallback && items.length > 0) ? "No English logo found - showing other languages." : "";
+      setQuietStatus(status, (!hasEnTmdb && !hasEnFallback && items.length > 0) ? "No English logo found - showing other languages." : "");
       renderGrid(items, true, true);
       return;
     }
@@ -497,7 +497,7 @@ export function openEditImageDialog(_container, id, currentPosterUrl, tmdbData, 
   };
 
   const loadBackgrounds = async (version = tabLoadVersion) => {
-    status.textContent = "Loading backgrounds...";
+    setQuietStatus(status, "Loading backgrounds...");
     urlInput.value = "";
     gridEl.innerHTML = "";
     const tmdbData_ = await getTmdbImages();
@@ -508,7 +508,7 @@ export function openEditImageDialog(_container, id, currentPosterUrl, tmdbData, 
       const url = tmdbImage(b.file_path, "original");
       if (url && !seen.has(url)) { seen.add(url); items.push({ url, source: "TMDB" }); }
     }
-    status.textContent = "Checking TVDB and fanart.tv...";
+    setQuietStatus(status, "Checking TVDB and fanart.tv...");
     const tvdbData = await getTvdbImages();
     if (version !== tabLoadVersion || activeTab !== "background") return;
     const tvdbBackgroundItems = tvdbItems(tvdbData, "background", seen);
@@ -535,7 +535,7 @@ export function openEditImageDialog(_container, id, currentPosterUrl, tmdbData, 
     const query = matchInput.value.trim();
     if (!query) return;
     if (!state.savedConfig?.tmdb?.configured) { status.textContent = "Configure a TMDB API key to search for a match."; return; }
-    status.textContent = "Searching…";
+    setQuietStatus(status, "Searching…");
     matchResults.style.display = "none";
     matchResults.innerHTML = "";
     try {

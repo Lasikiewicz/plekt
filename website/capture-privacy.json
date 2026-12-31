@@ -230,6 +230,10 @@
     "public/assets/optimized/icons/plekt-184.webp",
     "public/assets/optimized/icons/plekt-light-184.png",
     "public/assets/optimized/icons/plekt-light-184.webp",
+    "public/assets/optimized/videos/plekt-promo-poster-3f2c7724fa-1440.png",
+    "public/assets/optimized/videos/plekt-promo-poster-3f2c7724fa-1440.webp",
+    "public/assets/optimized/videos/plekt-promo-poster-3f2c7724fa-720.png",
+    "public/assets/optimized/videos/plekt-promo-poster-3f2c7724fa-720.webp",
     "public/assets/optimized/videos/plembfin-features-poster-57caf32586-1280.png",
     "public/assets/optimized/videos/plembfin-features-poster-57caf32586-1280.webp",
     "public/assets/optimized/videos/plembfin-features-poster-57caf32586-720.png",
@@ -239,6 +243,7 @@
     "public/assets/plembfin-hub.svg",
     "public/assets/plembfin_header_logo_dark.png",
     "public/assets/plembfin_header_logo_light.png",
+    "public/assets/videos/plekt-promo-poster-3f2c7724fa.webp",
     "public/assets/videos/plembfin-features-poster-57caf32586.webp"
   ],
   "redactedAssets": {

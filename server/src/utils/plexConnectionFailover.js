@@ -2,8 +2,10 @@
 // and periodic plex.tv/api/v2/resources URI refresh + relay-to-direct promotion.
 import { db, parseJson, toJson } from "../db.js";
 import { assertSafeOutboundUrl, fetchWithTimeout, normalizeHttpUrl, sameServerUrl } from "./outbound.js";
+import { moveOutboundServer } from "./outboundGovernor.js";
 import { createPerUserState } from "./perUserState.js";
 import { plexClientHeaders } from "./plexAuth.js";
+import { getActiveDataDir } from "./userContext.js";
 
 const RUNTIME_ID = "main";
 export const PLEX_URI_REFRESH_INTERVAL_MS = 30 * 60 * 1000;
@@ -155,6 +157,9 @@ function persistConnectionBaseUrl(connectionId, nextBaseUrl) {
   const normalized = normalizeHttpUrl(nextBaseUrl, { label: "Plex server URL" });
   assertSafeOutboundUrl(normalized, { label: "Plex server URL" });
   try {
+    const row = db.prepare("SELECT base_url FROM media_connections WHERE id=? AND provider='plex'").get(String(connectionId));
+    // The server keeps its own pacing on the new address.
+    if (row?.base_url) moveOutboundServer(getActiveDataDir(), row.base_url, normalized);
     db.prepare("UPDATE media_connections SET base_url=?, updated_at=? WHERE id=? AND provider='plex'").run(normalized, Date.now(), String(connectionId));
   } catch {
     // Best-effort DB update (e.g. in-memory test configs without a DB row).

@@ -61,7 +61,7 @@ function queueLocalMutation(action, dropped, actionAt) {
       ...(saved.ids || {}),
     },
   };
-  const connections = db.prepare("SELECT provider,id,remote_user_id FROM tracker_connections WHERE provider IN ('trakt','simkl')").all();
+  const connections = db.prepare("SELECT provider,id,remote_user_id,sync_direction FROM tracker_connections WHERE provider IN ('trakt','simkl')").all();
   for (const provider of ["trakt", "simkl"]) {
     if (provider === "trakt" && dropped.media_type !== "show") continue;
     const connection = connections.find((item) => item.provider === provider);
@@ -81,7 +81,8 @@ function queueLocalMutation(action, dropped, actionAt) {
       identity_key: previous?.identity_key || dropped.id, media_json: toJson(media), desired_dropped: action === "drop" ? 1 : 0,
       remote_present: previous?.remote_present ?? null,
       previous_status: matches.find(row => row.previous_status)?.previous_status || null,
-      action_at: Number(actionAt) || Date.now(), write_status: bound ? "pending" : "unbound", updated_at: Date.now(),
+      action_at: Number(actionAt) || Date.now(), // "import_only" is never sent, even if the tracker becomes Two-way later.
+      write_status: !bound ? "unbound" : connection.sync_direction === "two_way" ? "pending" : "import_only", updated_at: Date.now(),
     });
   }
 }

@@ -1,7 +1,7 @@
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.1";
-import { currentTenantCacheKey, state, elements } from "./state.js?v=2.8.0.0.1";
-import { escapeHtml, escapeAttribute, tvShowTmdbHref } from "./utils.js?v=2.8.0.0.1";
-import { posterMarkup, hydratePosters } from "./images.js?v=2.8.0.0.1";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.2";
+import { currentTenantCacheKey, state, elements } from "./state.js?v=2.8.0.0.2";
+import { escapeHtml, escapeAttribute, tvShowTmdbHref } from "./utils.js?v=2.8.0.0.2";
+import { posterMarkup, hydratePosters } from "./images.js?v=2.8.0.0.2";
 
 let _cb = {};
 
@@ -50,6 +50,7 @@ export function initUpcoming(callbacks) {
   elements.upcomingPrevButton?.addEventListener("click", () => shiftUpcomingMonth(-1));
   elements.upcomingNextButton?.addEventListener("click", () => shiftUpcomingMonth(1));
   elements.upcomingTodayButton?.addEventListener("click", () => goToToday());
+  document.getElementById("upcomingMobileTodayButton")?.addEventListener("click", () => goToToday());
   elements.upcomingCalendarFeedButton?.addEventListener("click", () => openCalendarFeedDialog());
   elements.upcomingCalendarFeedClose?.addEventListener("click", closeCalendarFeedDialog);
   elements.upcomingCalendarFeedDialog?.addEventListener("click", (event) => {
@@ -439,8 +440,28 @@ function shiftUpcomingMonth(delta) {
   scrollToMonth(target);
 }
 
+function syncMobileTodayButton() {
+  const button = document.getElementById("upcomingMobileTodayButton");
+  if (!button) return;
+  if (state.activeView !== "upcoming") {
+    button.classList.add("hidden");
+    return;
+  }
+  const todayEl = elements.upcomingCalendar?.querySelector(".is-today");
+  if (!todayEl) {
+    button.classList.remove("hidden");
+    return;
+  }
+  const rect = todayEl.getBoundingClientRect();
+  const root = scrollContainerEl();
+  const rootRect = root ? root.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+  const isVisible = rect.bottom > rootRect.top + 40 && rect.top < rootRect.bottom - 40;
+  button.classList.toggle("hidden", isVisible);
+}
+
 function goToToday() {
   scrollToToday();
+  window.requestAnimationFrame(syncMobileTodayButton);
 }
 
 // Called whenever the Upcoming page is navigated to, so it always opens with
@@ -468,6 +489,7 @@ function handleUpcomingScroll() {
     // stepping from that month instead of the one just selected.
     if (pendingAnchorSelector || Date.now() < anchorHoldUntil) return;
     syncVisibleMonthTitle();
+    syncMobileTodayButton();
     extendRangeForScrollPosition();
   });
 }
@@ -478,8 +500,12 @@ function extendRangeForScrollPosition() {
   const distanceFromBottom = root.scrollHeight - root.scrollTop - root.clientHeight;
 
   if (root.scrollTop < UPCOMING_EXTEND_THRESHOLD_PX) {
+    const prevHeight = root.scrollHeight;
+    const prevTop = root.scrollTop;
     if (!extendRangePast()) return;
     renderUpcoming();
+    const addedHeight = root.scrollHeight - prevHeight;
+    if (addedHeight > 0) root.scrollTop = prevTop + addedHeight;
     syncVisibleMonthTitle();
   } else if (distanceFromBottom < UPCOMING_EXTEND_THRESHOLD_PX) {
     if (!extendRangeFuture()) return;

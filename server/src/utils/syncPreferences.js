@@ -159,6 +159,9 @@ export function normalizeUpNextSyncSection(section = {}) {
   };
 }
 
+/** `nextSeasons` offers a request for the next season of a finished show. It is on until somebody turns it off. */
+export const normalizeRequestsSection = (section) => ({ nextSeasons: section?.nextSeasons !== false });
+
 export function normalizeNowPlayingSection(section = {}) {
   const raw = section && typeof section === "object" ? section : {};
   const flag = (value, fallback) => (value === undefined ? fallback : value === true);

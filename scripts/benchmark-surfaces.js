@@ -22,12 +22,23 @@
 // Pass --allow-unmarked to benchmark a directory this project did not generate;
 // it is read-only either way, but the marker is what proves the scale a number
 // was taken at, and a number without its workload is not a measurement.
+//
+// --src <root> measures the data layer of another checkout.
+//
+// --suite history (benchmark-history-suite.js) measures cursor pages, search,
+// rebuilds after one change, memory per cache, users side by side and inserts.
+// It writes, so give it a copy of the fixture: --suite history [--samples 30].
+// --suite warmup measures the background warm-up with its real quiet period.
+// --suite prime only opens the library, so its first-start work is done before
+// it is copied. Without --output these print their report. Compare two reports,
+// or two folders of them, with benchmark-compare.js.
 
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { performance } from "node:perf_hooks";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const EXPLORER_PAGE_SIZE = 240;
 const DASHBOARD_PREVIEW_LIMIT = 120;
@@ -108,10 +119,30 @@ async function main() {
   }
   const runs = Math.max(1, Number(args.runs === undefined || args.runs === true ? 5 : args.runs));
 
+  const src = path.resolve(args.src && args.src !== true ? String(args.src) : path.join(path.dirname(fileURLToPath(import.meta.url)), ".."));
+  const load = (file) => import(pathToFileURL(path.join(src, "server/src", file)).href);
+
+  if (args.suite && args.suite !== "surfaces") {
+    if (!["history", "warmup", "prime"].includes(args.suite)) throw new Error("--suite must be surfaces, history, warmup or prime");
+    const { runHistorySuite } = await import("./benchmark-history-suite.js");
+    const report = await runHistorySuite({
+      mode: args.suite, src, dataDir, marker, samples: Math.max(1, Number(args.samples === undefined || args.samples === true ? 30 : args.samples)),
+    });
+    if (args.output && args.output !== true) {
+      const outputPath = path.resolve(String(args.output));
+      fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+      fs.writeFileSync(outputPath, `${JSON.stringify(report, null, 2)}\n`);
+      console.log(`Wrote ${outputPath}`);
+    } else if (args.suite !== "prime") {
+      console.log(JSON.stringify(report, null, 2));
+    }
+    process.exit(0);
+  }
+
   process.env.DATA_DIR = dataDir;
-  const { db } = await import("../server/src/db.js");
-  const dataRepo = await import("../server/src/utils/dataRepo.js");
-  const { cacheRebuildTelemetry, recordCacheRebuild, resetCacheRebuildTelemetry } = await import("../server/src/utils/cacheTelemetry.js");
+  const { db } = await load("db.js");
+  const dataRepo = await load("utils/dataRepo.js");
+  const { cacheRebuildTelemetry, recordCacheRebuild, resetCacheRebuildTelemetry } = await load("utils/cacheTelemetry.js");
 
   const startedAt = Date.now();
 

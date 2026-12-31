@@ -99,10 +99,13 @@ test("alternating admin and tenant reads do not rebuild each other's caches", as
     }
   };
   await readAll();
-  const before = cacheTelemetry.cacheRebuildTelemetry().totalRebuilds;
+  const rebuilds = async () => (await runAsAdmin(() => cacheTelemetry.cacheRebuildTelemetry().totalRebuilds))
+    + (await asAlice(() => cacheTelemetry.cacheRebuildTelemetry().totalRebuilds));
+  const before = await rebuilds();
+  assert.ok(before > 0);
   const adminRows = await runAsAdmin(() => repo.getCachedHistory());
   for (let i = 0; i < 4; i += 1) await readAll();
-  assert.equal(cacheTelemetry.cacheRebuildTelemetry().totalRebuilds, before, "no cache may rebuild while nothing changed");
+  assert.equal(await rebuilds(), before, "no cache may rebuild while nothing changed");
   assert.strictEqual(await runAsAdmin(() => repo.getCachedHistory()), adminRows);
 });
 

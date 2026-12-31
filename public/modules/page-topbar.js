@@ -1,6 +1,16 @@
-import { slug } from "./utils.js?v=2.8.0.0.1";
-import { state, elements, PERSONAL_MEDIA_VIEWS } from "./state.js?v=2.8.0.0.1";
-import { advancedSwitchShown } from "./settings-advanced.js?v=2.8.0.0.1";
+import { slug, isStackedDetail } from "./utils.js?v=2.8.0.0.2";
+import { state, elements, PERSONAL_MEDIA_VIEWS } from "./state.js?v=2.8.0.0.2";
+import { advancedSwitchShown } from "./settings-advanced.js?v=2.8.0.0.2";
+
+// The phone detail styles reach DETAIL_STACKED_MAX on movie and show pages only. Elsewhere this class
+// keeps them to phone widths.
+const phoneQuery = globalThis.window?.matchMedia?.("(max-width: 640px)");
+function syncStackedDetail() {
+  const { classList } = document.body;
+  const titlePage = classList.contains("media-detail-active") && !classList.contains("person-detail-active");
+  classList.toggle("stacked-detail-off", !titlePage && !window.matchMedia("(max-width: 640px)").matches);
+}
+phoneQuery?.addEventListener?.("change", syncStackedDetail);
 
 export function isPersonalMediaView(view) {
   return PERSONAL_MEDIA_VIEWS.includes(view);
@@ -23,6 +33,7 @@ export function renderPageTopbar(syncTopbarControlsMenuState) {
   const isMobileTopbar = window.matchMedia("(max-width: 760px)").matches;
   document.body.classList.toggle("media-detail-active", isInlineDetail);
   document.body.classList.toggle("person-detail-active", isPersonDetail);
+  syncStackedDetail();
   const controlGroups = [
     elements.explorerTopbarControls,
     elements.historyTopbarControls,
@@ -100,6 +111,9 @@ export function renderPageTopbar(syncTopbarControlsMenuState) {
         : "Watchlist";
     subtitle = "";
     activeControls = elements.personalMediaTopbarControls;
+  } else if (state.activeView === "requests") {
+    title = "Requests";
+    subtitle = "";
   } else if (state.activeView === "settings") {
     title = settingsTopbarTitle();
     subtitle = "";
@@ -184,7 +198,7 @@ export function renderPageTopbar(syncTopbarControlsMenuState) {
   // The detail action manager moves Options into the title row on phones.
   // Keep it there when syncing the rest of the topbar because the original
   // toolbar row is hidden at that viewport size.
-  const keepMediaActionsInline = isInlineDetail && isMobile &&
+  const keepMediaActionsInline = isInlineDetail && (isPersonDetail ? isMobile : isStackedDetail()) &&
     mediaDetailActions?.parentElement?.classList.contains("page-topbar-title");
   if (elements.pageTopbarActions) {
     if (usePageOptionsMenu && elements.topbarControlsMenu && elements.topbarControlsPanel) {

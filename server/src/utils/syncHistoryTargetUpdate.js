@@ -1,6 +1,6 @@
 import { db, parseJson, toJson } from "../db.js";
 import { activityItemKeyFor } from "./syncActivityIdentity.js";
-import { TARGET_DECISIONS } from "./watchSyncPolicy.js";
+import { policySkipNote, TARGET_DECISIONS } from "./watchSyncPolicy.js";
 
 const TARGET_LABELS = {
   plex: "Plex",
@@ -52,8 +52,7 @@ export function summarizeTargetStates(targetStates = []) {
   const pending = targetStates.filter((entry) => entry.status === "pending").map((entry) => entry.target);
   const cancelled = targetStates.filter((entry) => entry.status === "cancelled").map((entry) => entry.target);
   const policySkipped = skippedStates
-    .filter((entry) => entry.decision === TARGET_DECISIONS.SKIPPED_BY_POLICY)
-    .map((entry) => entry.target);
+    .filter((entry) => entry.decision === TARGET_DECISIONS.SKIPPED_BY_POLICY);
   const cancelledSkipped = skippedStates
     .filter((entry) => entry.decision === "cancelled_by_user")
     .map((entry) => entry.target);
@@ -63,7 +62,7 @@ export function summarizeTargetStates(targetStates = []) {
 
   const skipNotes = [
     unmatched.length ? `no match on ${formatTargets(unmatched)}` : "",
-    policySkipped.length ? `${formatTargets(policySkipped)} skipped by the historical sync policy` : "",
+    policySkipNote(policySkipped, (entries) => formatTargets(entries.map((entry) => entry.target))),
     cancelledSkipped.length ? `${formatTargets(cancelledSkipped)} cancelled` : "",
   ].filter(Boolean).join("; ");
 

@@ -12,6 +12,7 @@ import {
 } from "./utils/sharedMetadataStore.js";
 import { parseCompressedJson, toCompressedJson } from "./utils/jsonCompression.js";
 import { migrations } from "./schemaMigrations.js";
+import { timeSlowSql } from "./utils/sqlTelemetry.js";
 
 // A test that imports this module before pointing DATA_DIR at a temp folder
 // would read and write the developer's real database. Under the node test
@@ -287,7 +288,7 @@ function createRoutedStatement(sql) {
     get reader() { return baseStmt.reader; },
     get database() { return isShared ? baseDb : getActiveUserDb(); },
   };
-  return wrapper;
+  return timeSlowSql(sql, wrapper);
 }
 
 const otherWriterDatabases = new Set();
@@ -403,23 +404,14 @@ const LIVE_CHANGE_RETENTION_MS = 24 * 60 * 60 * 1000;
 const LIVE_CHANGE_MAX_ROWS = 20_000;
 let dataVersion = Number(selectHistoryVersion.get()?.version || 1);
 let lastDataVersionCheckAt = 0;
-const tenantDataVersions = new Map();
-
-function getTenantVersionEntry(dataDir) {
-  let entry = tenantDataVersions.get(dataDir);
-  if (!entry) {
-    entry = {
-      dataVersion: Number(selectHistoryVersion.get()?.version || 1),
-      lastCheckAt: Date.now(),
-    };
-    tenantDataVersions.set(dataDir, entry);
-  }
-  return entry;
-}
+const tenantVersionEntry = createPerUserState(() => ({
+  dataVersion: Number(selectHistoryVersion.get()?.version || 1),
+  lastCheckAt: Date.now(),
+}));
 
 export function getDataVersion({ fresh = false, observedVersion } = {}) {
   if (isNonAdminTenantContext(DATA_DIR)) {
-    const entry = getTenantVersionEntry(getUserContext().dataDir);
+    const entry = tenantVersionEntry();
     const checkedAt = Date.now();
     if (observedVersion != null || fresh || checkedAt - entry.lastCheckAt >= CACHE_VERSION_POLL_MS) {
       entry.lastCheckAt = checkedAt;
@@ -442,10 +434,16 @@ export function getDataVersion({ fresh = false, observedVersion } = {}) {
 // it independently - so an unlabelled generation is reported as "observed"
 // rather than guessed at.
 const DATA_VERSION_TRIGGER_LIMIT = 64;
-const dataVersionTriggers = new Map();
+// Kept per open database: users count generations separately, so the same number
+// means a different change for each of them. A closed user database takes its
+// labels with it.
+const dataVersionTriggersByDb = new WeakMap();
 function noteDataVersionTrigger(version, reason) {
   const label = String(reason || "").trim();
   if (!label) return;
+  const database = getActiveUserDb();
+  let dataVersionTriggers = dataVersionTriggersByDb.get(database);
+  if (!dataVersionTriggers) dataVersionTriggersByDb.set(database, dataVersionTriggers = new Map());
   dataVersionTriggers.set(version, label);
   if (dataVersionTriggers.size > DATA_VERSION_TRIGGER_LIMIT) {
     const oldest = dataVersionTriggers.keys().next().value;
@@ -485,12 +483,12 @@ export function pruneLiveChangesIfDue() {
 }
 
 export function dataVersionTrigger(version) {
-  return dataVersionTriggers.get(version) || "observed";
+  return dataVersionTriggersByDb.get(getActiveUserDb())?.get(version) || "observed";
 }
 
 export function bumpDataVersion(reason = "", { adoptTrigger = false } = {}) {
   if (isNonAdminTenantContext(DATA_DIR)) {
-    const entry = getTenantVersionEntry(getUserContext().dataDir);
+    const entry = tenantVersionEntry();
     if (adoptTrigger) {
       const sharedBeforeBump = Number(selectHistoryVersion.get()?.version || 1);
       if (sharedBeforeBump > entry.dataVersion) {
@@ -527,7 +525,7 @@ export function bumpDataVersion(reason = "", { adoptTrigger = false } = {}) {
 
 export function refreshDataVersion() {
   if (isNonAdminTenantContext(DATA_DIR)) {
-    const entry = getTenantVersionEntry(getUserContext().dataDir);
+    const entry = tenantVersionEntry();
     entry.lastCheckAt = 0;
     return getDataVersion();
   }

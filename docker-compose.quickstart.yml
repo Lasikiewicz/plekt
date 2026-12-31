@@ -3,10 +3,13 @@ services:
     image: ghcr.io/lasikiewicz/plekt:latest
     container_name: plekt
     ports:
+      # The left number is the port you open. To change it, change PLEKT_PUBLISHED_PORT below too.
       - "5056:5055"
     volumes:
-      # Database, cached artwork and generated config live here. Keep this folder.
-      - ./data:/data
+      # Database, cached artwork and generated config live here. Set PLEKT_DATA in .env:
+      #   plekt-data  a Docker volume, for a new install
+      #   ./data      only if your Plekt data is already in that folder, so it is kept
+      - "${PLEKT_DATA:?Add PLEKT_DATA to .env. New install - PLEKT_DATA=plekt-data. Existing ./data folder - PLEKT_DATA=./data}:/data"
     environment:
       # Host port Plekt is published on.
       PLEKT_PUBLISHED_PORT: "5056"
@@ -14,3 +17,6 @@ services:
       ADMIN_USERNAME: admin
       ADMIN_PASSWORD: "${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env before starting}"
     restart: unless-stopped
+
+volumes:
+  plekt-data:

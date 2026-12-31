@@ -611,7 +611,7 @@ function essentialPlaystate() {
 function essentialProgress() {
   return db.prepare(`
     SELECT media_key, title, media_type, source, imdb_id, tmdb_id, tvdb_id, season,
-      episode, position_ms, duration_ms, progress, updated_at
+      episode, position_ms, duration_ms, progress, updated_at, episode_order
     FROM playback_progress ORDER BY media_key
   `).all();
 }

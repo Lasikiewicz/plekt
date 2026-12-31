@@ -32,3 +32,24 @@ test("retry candidate cache stays scoped to each tenant even at the same version
     assert.equal(await within(1, () => syncPendingManualDispatches({}, createLoopStore(), () => {})), 1);
   } finally { release(); }
 });
+
+test("a sweep with nothing waiting does not read the history again, and a new play is still sent", async () => {
+  const contexts = Array.from({ length: 9 }, (_, i) => {
+    const dataDir = path.join(root, "users", `idle-${i}`);
+    fs.mkdirSync(dataDir, { recursive: true });
+    return { name: `idle-${i}`, dataDir, role: "user" };
+  });
+  const within = (i, fn) => runWithUserContext(contexts[i], fn);
+  const sweep = (i) => within(i, () => syncPendingManualDispatches({}, createLoopStore(), () => {}));
+  const add = (i, id, telemetry) => within(i, () => repo.insertWatchRecordSync({ title: id, media_type: "movie", tmdb_id: id, source: "manual", watched_at: "2026-11-01T12:00:00Z", sync_dispatch_telemetry: telemetry }));
+  for (let i = 0; i < 9; i++) add(i, `settled-${i}`, "Dispatch status: success");
+  for (let i = 0; i < 9; i++) assert.equal(await sweep(i), 0);
+  // Eight users' histories stay in memory, so the first one's is gone. Reading it
+  // for its sweep would push out the second one's.
+  const second = await within(1, () => repo.getCachedHistory());
+  for (let i = 2; i < 9; i++) await within(i, () => repo.getCachedHistory());
+  assert.equal(await sweep(0), 0);
+  assert.equal(await within(1, () => repo.getCachedHistory()), second);
+  add(0, "waiting", "Dispatch status: pending");
+  assert.equal(await sweep(0), 1);
+});

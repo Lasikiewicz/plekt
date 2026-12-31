@@ -3,16 +3,16 @@
 // whole-show Start costs a few paged requests per server, never one request per
 // episode. Readers never write.
 //
-//   plex      fetchPlexSeriesEpisodes   (one series lookup + /allLeaves)
+//   plex      fetchEveryPlexCopyEpisodes (one series lookup + /allLeaves for each library the show is in)
 //   emby      fetchEmbySeriesEpisodes   (series lookup + recursive Episode items)
 //   jellyfin  fetchJellyfinSeriesEpisodes (series lookup + recursive Episode items)
 //   silo      findSiloItem(series) + seasons + one request per season
 //
 // A reader resolves to { found, conclusive, episodes: Map("season:episode" -> state) }
 // or throws when the server cannot be read (offline, auth). A state is
-// { watched, itemId, watchedAt, resumeMs }. `conclusive` is false when a lookup
+// { watched, itemId, watchedAt, resumeMs }, and Plex adds itemIds, one for each copy, and watchedInAll. `conclusive` is false when a lookup
 // step failed or was ambiguous, so "not there" cannot be trusted.
-import { fetchPlexSeriesEpisodes, plexSectionMonitored } from "./plexClient.js";
+import { fetchEveryPlexCopyEpisodes } from "./plexSeriesCopies.js";
 import { fetchEmbySeriesEpisodes } from "./embyClient.js";
 import { fetchJellyfinSeriesEpisodes } from "./jellyfinClient.js";
 import { fetchSiloSeasonEpisodes, fetchSiloSeriesSeasons, findSiloItem } from "./siloSyncClient.js";
@@ -52,13 +52,25 @@ async function readPlex(connection, run) {
   const media = strictLookup(run);
   // The write honours the connection's monitored libraries, so the read must
   // too: a copy in an unmonitored section is "not on this server", not a
-  // watched target whose reset can never succeed.
-  const items = (await fetchPlexSeriesEpisodes(connection, media))
-    .filter((item) => plexSectionMonitored(connection, item.librarySectionID));
-  return { found: items.length > 0, conclusive: !media.lookupIssues.length, episodes: collect(items, (item) => ({
-    season: int(item.parentIndex), episode: int(item.index), itemId: text(item.ratingKey),
-    watched: Number(item.viewCount || 0) > 0, watchedAt: isoFromSeconds(item.lastViewedAt), resumeMs: int(item.viewOffset),
-  })) };
+  // watched target whose reset can never succeed. The write also reaches every
+  // copy, so all of them are read, and one that cannot be read fails the read.
+  const items = await fetchEveryPlexCopyEpisodes(connection, media, { strict: true, monitoredOnly: true });
+  const episodes = new Map();
+  for (const item of items) {
+    const season = int(item.parentIndex);
+    const episode = int(item.index);
+    if (season == null || episode == null) continue;
+    const key = coordinateKey(season, episode);
+    const watched = Number(item.viewCount || 0) > 0;
+    const state = { season, episode, itemId: text(item.ratingKey), itemIds: [text(item.ratingKey)], watched, watchedInAll: watched,
+      watchedAt: isoFromSeconds(item.lastViewedAt), resumeMs: int(item.viewOffset) };
+    const seen = episodes.get(key);
+    // Watched in one library counts as watched, but a restore is done only when all are. The first copy keeps naming the item.
+    episodes.set(key, seen ? { ...seen, itemIds: [...seen.itemIds, ...state.itemIds], watched: seen.watched || watched, watchedInAll: seen.watchedInAll && watched,
+      watchedAt: [seen.watchedAt, state.watchedAt].filter(Boolean).sort().at(-1) || null,
+      resumeMs: Math.max(seen.resumeMs || 0, state.resumeMs || 0) || (seen.resumeMs ?? state.resumeMs) } : state);
+  }
+  return { found: items.length > 0, conclusive: !media.lookupIssues.length, episodes };
 }
 
 const embyLike = (fetcher) => async (connection, run) => {

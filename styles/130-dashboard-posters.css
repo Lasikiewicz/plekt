@@ -251,9 +251,24 @@ html.light-mode .history-mini-card-title {
   white-space: nowrap;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 1023px) {
   .season-section-title {
-    gap: 0.4rem;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem 0.6rem;
+  }
+
+  .season-section-title #seerrRequestContainer,
+  .season-section-title #seerrRequestContainer:has(.tv-availability-summary) {
+    flex: 1 1 100%;
+    flex-wrap: wrap !important;
+    margin-left: 0;
+    justify-content: flex-start;
+    white-space: normal;
+  }
+
+  .season-section-title .seerr-report-btn {
+    white-space: nowrap;
   }
 
   .season-section-heading {
@@ -307,7 +322,7 @@ html.light-mode .history-mini-card-title {
 
 img.season-poster-contain[data-season-poster-fit] {
   object-fit: contain;
-  background: var(--line-subtle);
+  background: var(--line);
 }
 
 .season-row-poster {
@@ -475,7 +490,7 @@ img.season-poster-contain[data-season-poster-fit] {
   overflow: hidden;
 }
 
-@media (min-width: 761px) {
+@media (min-width: 1024px) {
   .season-accordion-list {
     grid-template-columns: minmax(20rem, 25rem) minmax(0, 1fr);
     align-items: start;
@@ -725,6 +740,20 @@ img.season-poster-contain[data-season-poster-fit] {
   line-height: 1.25;
 }
 
+@media (max-width: 1023px) {
+  .episode-card-menu-panel {
+    min-width: min(190px, calc(100vw - 24px));
+    max-width: calc(100vw - 24px);
+    max-height: min(60dvh, 18rem);
+  }
+
+  .episode-card-menu-panel button {
+    min-height: 2.5rem;
+    display: flex;
+    align-items: center;
+  }
+}
+
 html:root .episode-watch-history-row .source-badge--icon-only {
   background: transparent;
   padding: 0.1rem;
@@ -884,7 +913,7 @@ html:not(.light-mode) .episode-progress-fill {
   }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 1023px) {
   .season-accordion-trigger {
     display: flex;
     flex-wrap: wrap;
@@ -1056,9 +1085,11 @@ html:not(.light-mode) .episode-progress-fill {
 
   .season-accordion-panel .immersive-episode-row.is-watched .episode-watch-history-date {
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    font-size: 0.75rem;
+    line-height: 1.25;
   }
 
   .season-accordion-panel .immersive-episode-row.is-watched .episode-edit-date-btn {

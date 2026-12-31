@@ -261,7 +261,7 @@ html:root #setup-view details.setup-backup-remote > summary.setup-backup-heading
   gap: var(--space-2);
   padding: var(--space-3);
   border-radius: var(--radius-md, 10px);
-  border: 1px solid var(--border);
+  border: 1px solid var(--line-strong);
   background: var(--panel-subtle, rgba(255, 255, 255, 0.03));
 }
 
@@ -304,7 +304,7 @@ html:root #setup-view details.setup-backup-remote > summary.setup-backup-heading
   font-weight: 600;
   padding: 0.12rem 0.45rem;
   border-radius: 999px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line-strong);
   color: var(--soft);
   white-space: nowrap;
 }
@@ -312,6 +312,10 @@ html:root #setup-view details.setup-backup-remote > summary.setup-backup-heading
 .initial-sync-badge.is-danger {
   border-color: rgba(239, 68, 68, 0.45);
   color: #f87171;
+}
+
+html.light-mode .initial-sync-badge.is-danger {
+  color: #b91c1c;
 }
 
 .initial-sync-disabled-reason {

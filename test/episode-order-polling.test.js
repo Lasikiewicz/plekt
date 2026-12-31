@@ -72,9 +72,9 @@ test("review approval preserves identity, serializes concurrent decisions, and b
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM watch_history WHERE tvdb_id=?").get(TVDB_ID).n, 0);
 });
 
-test("changed identity proof and an unavailable destination refuse order revalidation", async () => {
+test("changed identity proof refuses, and an unavailable destination fails alone", async () => {
   seed();
-  const { resolveOrderWatch } = await import("../server/src/utils/episodeOrderWatch.js");
+  const { episodeOrderSkipResult, resolveOrderWatch } = await import("../server/src/utils/episodeOrderWatch.js");
   const media = { type: "episode", source: "plex", title: "Disenchantment - S01E11", season: 1, episode: 11,
     ids: { tvdb: TVDB_ID }, watchProvenance: { episode_order: { tvdbId: TVDB_ID, dvdId: 7187957, airedId: 999, order: "alternate" } } };
   await assert.rejects(resolveOrderWatch(media, {}), { code: "EPISODE_MAPPING_REQUIRED" });
@@ -85,8 +85,9 @@ test("changed identity proof and an unavailable destination refuse order revalid
     return Response.json({ error: "unavailable" }, { status: 503 });
   };
   try {
-    await assert.rejects(resolveOrderWatch({ ...media, watchProvenance: { episode_order: { ...media.watchProvenance.episode_order, airedId: 7187957 } } },
-      { emby: { baseUrl: "https://unavailable-order.test", apiKey: "key", userId: "user" } }), /cannot safely match/);
+    const emby = { baseUrl: "https://unavailable-order.test", apiKey: "key", userId: "user" };
+    const resolved = await resolveOrderWatch({ ...media, watchProvenance: { episode_order: { ...media.watchProvenance.episode_order, airedId: 7187957 } } }, { emby });
+    assert.throws(() => episodeOrderSkipResult(resolved, "emby", emby), /could not be read.*Retry it later/);
     assert.equal(writes, 0);
   } finally { globalThis.fetch = originalFetch; }
 });

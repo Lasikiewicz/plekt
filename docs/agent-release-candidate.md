@@ -130,6 +130,10 @@ empty titles, empty or non-string details and repeated bullets refuse the promot
 cleared after promotion and when a new alpha build is made.
 
 The app, website and Markdown changelog show the curated summary above the full changelog.
+Check the headline, summary, and full changelog copy for em dashes (Unicode U+2014)
+before showing the release preview for approval. Follow the
+[release announcement rollout](agent-release-publish.md#release-announcement-rollout)
+for venue-specific formatting and live checks.
 GitHub and Discord announcements use the same intro and curated text followed by a full
 changelog link. A new alpha build clears the draft summary, and stable promotion resets it
 with the rest of the alpha manifest.

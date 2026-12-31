@@ -34,7 +34,7 @@ async function withServer(app, callback) {
   }
 }
 
-test("CSP image origins are memoized until the settings revision changes", async () => {
+test("CSP image origins are memoized until the settings revision changes, and leave out Seerr's address", async () => {
   let revision = 1;
   let loads = 0;
   const memo = createCspImageOriginMemo({
@@ -50,8 +50,8 @@ test("CSP image origins are memoized until the settings revision changes", async
     },
   });
 
-  assert.deepEqual(await memo(), ["http://plex.local:32400", "https://requests.example.test"]);
-  assert.deepEqual(await memo(), ["http://plex.local:32400", "https://requests.example.test"]);
+  assert.deepEqual(await memo(), ["http://plex.local:32400"]);
+  assert.deepEqual(await memo(), ["http://plex.local:32400"]);
   assert.equal(loads, 1);
 
   revision = 2;

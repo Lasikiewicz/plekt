@@ -43,7 +43,8 @@ export function serverSyncRoles(config = {}, serverOrConnectionId = "") {
   }
   const providerKey = target.toLowerCase();
   const section = config?.[providerKey] || config?.[target];
-  if (section?.connectionId && config?.connections?.[section.connectionId]?.sync && !section.sync) {
+  // A linked account's direction is on its connection. The section can still hold the one of a server entered by hand.
+  if (section?.connectionId && config?.connections?.[section.connectionId]?.sync) {
     return normalizeSyncRoles(config.connections[section.connectionId].sync || {});
   }
   return normalizeSyncRoles(section?.sync || {});
@@ -84,8 +85,8 @@ export function conflictAuthority(config = {}) {
 export function describeSyncRole(section = {}) {
   const roles = normalizeSyncRoles(section);
   if (roles.preset === "bidirectional") return "Two-way";
-  if (roles.preset === "source_only") return "Send only";
-  if (roles.preset === "destination_only") return "Receive only";
+  if (roles.preset === "source_only") return "Plekt reads from this server only";
+  if (roles.preset === "destination_only") return "Plekt writes to this server only";
   if (roles.preset === "monitor") return "Monitor only";
   const parts = SYNC_STATE_TYPES.map((stateType) => {
     const mode = roles[stateType];

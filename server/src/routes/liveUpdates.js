@@ -14,6 +14,7 @@ import { simklObservationAttentionItems } from "../utils/trackers/simklObservati
 import { getBackgroundJobLogs, getLatestBackgroundJob } from "../utils/backgroundJobs.js";
 import { getActiveMediaForceSyncActivity, getMediaForceSyncActivity } from "../utils/mediaForceSyncActivity.js";
 import { getActiveDataDir } from "../utils/userContext.js";
+import { forgetWithUserFolder } from "../utils/userFolders.js";
 
 const POLL_MS = 250;
 const HEARTBEAT_MS = 15_000;
@@ -26,6 +27,7 @@ const selectVersions = db.prepare(`SELECT
   total_changes() AS localRevision, data_version AS remoteRevision
   FROM cache_versions CROSS JOIN pragma_data_version`);
 const broadcasters = new Map();
+forgetWithUserFolder(broadcasters);
 
 function writeEvent(res, payload) {
   res.write(`data: ${JSON.stringify(payload)}\n\n`);

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { canReceiveState, canSendState, conflictAuthority, describeSyncRole, normalizeSyncRoles, syncRolesRevision } from "../server/src/utils/syncRoles.js";
 
 test("sync role descriptions use the server editor's role names", () => {
-  const names = { bidirectional: "Two-way", source_only: "Send only", destination_only: "Receive only", monitor: "Monitor only" };
+  const names = { bidirectional: "Two-way", source_only: "Plekt reads from this server only", destination_only: "Plekt writes to this server only", monitor: "Monitor only" };
   for (const [preset, name] of Object.entries(names)) assert.equal(describeSyncRole({ preset }), name);
 });
 

@@ -6,21 +6,79 @@ import { getCachedShows, getPlaystateForMediaSync } from "./dataRepo.js";
 import { normalizeUpNextCandidate, upNextIdentityAliases } from "./upNextIdentity.js";
 import { hidePlexFromContinueWatching } from "./plexClient.js";
 import { hideEmbyFromResume } from "./embyClient.js";
-import { writeAuditLog } from "../db.js";
-import { loadMediaConfig, loadRuntimeState, setRuntimeState } from "./configStore.js";
+import { bumpUpNextVersion, parseJson, writeAuditLog } from "../db.js";
+import { sameServerUrl } from "./outbound.js";
+import { getCachedPlexConnectionUris } from "./plexConnectionFailover.js";
+import { isUpNextMirrorOn, UP_NEXT_MIRROR_PROVIDERS as PROVIDERS, upNextMirrorServerId } from "./connectionConfig.js";
+import { getMediaConnection } from "./mediaConnectionRepo.js";
+import { loadMediaConfig, loadRuntimeState, mergeIncomingConfig, setRuntimeState } from "./configStore.js";
 import { isPlektPrimaryUpNextFeed, listActiveUpNextProviderItems, listUpNextProviderFeedStates } from "./upNextRepository.js";
 
 const GRACE_MS = 30 * 60_000;
 const PREVIEW_MS = 5 * 60_000;
-const PROVIDERS = ["plex", "emby", "jellyfin"];
 
-export function upNextMirrorDestination(config, provider) {
-  const section = config[provider] || {};
-  const account = section.remoteUserId || section.userId || (provider === "plex" && !section.connectionId && section.token
+function mirrorAccount(section, provider) {
+  return section.remoteUserId || section.userId || (provider === "plex" && !section.connectionId && section.token
     ? createHash("sha256").update(section.token).digest("hex") : "");
-  return JSON.stringify([section.baseUrl, section.connectionId, account]);
+}
+
+// With the address: the only thing that names a server entered by hand, and how approvals of every server were saved before.
+function addressDestination(section, provider) {
+  return JSON.stringify([section.baseUrl, section.connectionId, mirrorAccount(section, provider)]);
+}
+
+/** The server and account an approval is for. A linked server keeps it when Plekt reaches it on another address. */
+export function upNextMirrorDestination(config, provider) {
+  const section = config?.[provider] || {};
+  const id = upNextMirrorServerId(config, provider);
+  if (!section.serverId || id.startsWith("legacy:")) return addressDestination(section, provider);
+  return JSON.stringify(["server", id, section.serverId, mirrorAccount(section, provider)]);
 }
 const destination = upNextMirrorDestination;
+
+/** Whether a saved destination is the current server and account, also one saved with an address. */
+function sameUpNextMirrorDestination(saved, config, provider) {
+  if (!saved) return false;
+  const section = config?.[provider] || {};
+  if (saved === destination(config, provider) || saved === addressDestination(section, provider)) return true;
+  // Plekt moves a linked Plex server between its addresses itself, so the saved one can be another address of that server.
+  const [address, connectionId, account, ...rest] = parseJson(saved) || [];
+  if (provider !== "plex" || rest.length || !section.connectionId || connectionId !== section.connectionId || account !== mirrorAccount(section, provider)) return false;
+  const known = getCachedPlexConnectionUris(section.connectionId);
+  return Boolean(known?.serverId) && known.serverId === section.serverId && known.candidates.some(({ uri }) => sameServerUrl(uri, address));
+}
+
+/** Whether `saved`, the signature of the last order sent, is this order on this server and account. */
+export function sameUpNextMirrorOrder(saved, config, provider, itemIds) {
+  const [savedDestination, savedIds] = (saved && parseJson(saved)) || [];
+  return JSON.stringify(savedIds) === JSON.stringify(itemIds) && sameUpNextMirrorDestination(savedDestination, config, provider);
+}
+
+/** Whether a native rail shows every item of this order, in this order. Nothing to order is not a match. */
+export function upNextMirrorOrderShown(mirror, provider, railItems = []) {
+  const rank = new Map();
+  railItems.forEach((item, index) => {
+    const id = String(item?.provider_item_id || "").trim();
+    if (id && !rank.has(id)) rank.set(id, index);
+  });
+  let last = -1;
+  return mirror.eligible.length > 0 && mirror.eligible.every((target) => {
+    const copies = [target.providerItemId, ...(target.item?.provider_items?.[provider] || [])];
+    const ranks = copies.map((id) => rank.get(String(id))).filter((value) => value !== undefined);
+    if (!ranks.length || Math.min(...ranks) <= last) return false;
+    last = Math.min(...ranks);
+    return true;
+  });
+}
+
+/** Saves approvals made with an address in the current form, while that address can still be recognised. */
+export async function renewUpNextMirrorApprovals(config, runtime) {
+  for (const provider of PROVIDERS) {
+    const key = `upNextMirrorApproved:${provider}`;
+    if (!upNextMirrorDestinationApproved(config, runtime, provider) || runtime[key] === destination(config, provider)) continue;
+    if ((await loadRuntimeState())[key] === runtime[key]) await setRuntimeState({ [key]: destination(config, provider) });
+  }
+}
 
 // A push plans against the config it loaded at its start. Checked just before
 // each provider write, this stops a write reaching an account or server the
@@ -52,38 +110,103 @@ export async function previewUpNextMirror(config, provider, snapshot) {
     order: order.map((item) => item.title), hides: hides.map(({ title, reason }) => ({ title, reason })) };
 }
 
+const mirrorChoice = (config, id) => config?.connections?.[id]?.upNextMirror ?? config?.upNextSync?.mirrorByConnection?.[id];
+
+/**
+ * Looks at what a settings save does to Mirror, without changing anything. Switching it on needs the token of
+ * a preview the user accepted, whichever field switches it on. A switch that is saved on but was never
+ * previewed stays as it is unless the save carries a token. `enabling` lists the providers to approve,
+ * `disabling` the ones whose approval ends, so that switching on again needs a new preview.
+ */
 export async function checkUpNextMirrorEnable(incoming = {}) {
-  const next = incoming.upNextSync?.mirror;
-  if (!next) return { ok: true, enabling: [], current: null };
-  const [current, runtime] = await Promise.all([loadMediaConfig(), loadRuntimeState()]);
-  const enabling = PROVIDERS.filter((provider) => next[provider] === true && !current.upNextSync?.mirror?.[provider]);
-  const accepted = enabling.every((provider) => {
+  if (!incoming.upNextSync && !incoming.connections && !incoming.upNextMirrorPreview) {
+    return { ok: true, enabling: [], disabling: [], current: null };
+  }
+  const [current, runtime, merged] = await Promise.all([loadMediaConfig(), loadRuntimeState(), mergeIncomingConfig(incoming)]);
+  const next = { ...current, connections: merged.connections, manualServerSettings: null, upNextSync: merged.upNextSync };
+  const enabling = [];
+  const disabling = [];
+  let ok = true;
+  for (const provider of PROVIDERS) {
+    const on = isUpNextMirrorOn(next, provider);
+    const approved = upNextMirrorDestinationApproved(current, runtime, provider);
+    // Also an approval for another address or account: switching on again always needs a new preview.
+    if (!on && runtime[`upNextMirrorApproved:${provider}`]) disabling.push(provider);
+    const token = incoming.upNextMirrorPreview?.[provider];
+    const switchedOn = (on && !isUpNextMirrorOn(current, provider))
+      || (incoming.upNextSync?.mirror?.[provider] === true && !current.upNextSync?.mirror?.[provider]);
+    if (!switchedOn && !(on && !approved && token)) continue;
     const preview = runtime[`upNextMirrorPreview:${provider}`];
-    return !incoming[provider] && preview?.token && preview.token === incoming.upNextMirrorPreview?.[provider]
+    const accepted = !incoming[provider] && preview?.token && preview.token === token
       && preview.expiresAt > Date.now() && preview.destination === destination(current, provider);
-  });
-  return { ok: accepted, enabling: accepted ? enabling : [], current };
+    if (!accepted) ok = false;
+    else if (on) enabling.push(provider);
+  }
+  // Mirror cannot work on any other server, so there is nothing to preview there either.
+  const mainServers = PROVIDERS.map((provider) => upNextMirrorServerId(current, provider));
+  for (const id of new Set([...Object.keys(incoming.connections || {}), ...Object.keys(incoming.upNextSync?.mirrorByConnection || {})])) {
+    if (!mainServers.includes(id) && mirrorChoice(incoming, id) === true && mirrorChoice(current, id) !== true) ok = false;
+  }
+  return { ok, enabling: ok ? enabling : [], disabling: ok ? disabling : [], current };
 }
 
-export async function commitUpNextMirrorEnable(enabling = [], current = null) {
-  if (!enabling.length) return;
+export async function commitUpNextMirrorEnable(enabling = [], current = null, disabling = []) {
+  if (!enabling.length && !disabling.length) return;
   const resolved = current || await loadMediaConfig();
-  await setRuntimeState(Object.fromEntries(enabling.flatMap((provider) => [
-    [`upNextMirrorApproved:${provider}`, destination(resolved, provider)],
+  await setRuntimeState(Object.fromEntries([...enabling, ...disabling].flatMap((provider) => [
+    [`upNextMirrorApproved:${provider}`, enabling.includes(provider) ? destination(resolved, provider) : null],
     [`upNextMirrorPreview:${provider}`, null],
     [`upNextMirrorOrder:${provider}`, null],
   ])));
+  bumpUpNextVersion();
+  await import("./upNextAutoSync.js")
+    .then(({ requestUpNextAutoSync }) => requestUpNextAutoSync("Mirror settings changed"))
+    .catch((error) => console.warn(`[up-next] Could not request Mirror sync: ${error.message}`));
 }
 
 export async function validateUpNextMirrorEnable(incoming = {}) {
   const result = await checkUpNextMirrorEnable(incoming);
   if (!result.ok) return false;
-  await commitUpNextMirrorEnable(result.enabling, result.current);
+  await commitUpNextMirrorEnable(result.enabling, result.current, result.disabling);
   return true;
 }
 
 export function upNextMirrorDestinationApproved(config, runtime, provider) {
-  return runtime[`upNextMirrorApproved:${provider}`] === destination(config, provider);
+  return sameUpNextMirrorDestination(runtime[`upNextMirrorApproved:${provider}`], config, provider);
+}
+
+/** Providers whose Mirror is on but does nothing, because its preview was never accepted for this server and account. */
+export function upNextMirrorsWaiting(config, runtime = {}) {
+  return PROVIDERS.filter((provider) => isUpNextMirrorOn(config, provider) && !upNextMirrorDestinationApproved(config, runtime, provider));
+}
+
+/** The Mirrors that may change a server, in the shape of the app-wide `upNextSync.mirror`. */
+export function activeUpNextMirrors(config, runtime = {}) {
+  return Object.fromEntries(PROVIDERS.map((provider) => (
+    [provider, isUpNextMirrorOn(config, provider) && upNextMirrorDestinationApproved(config, runtime, provider)])));
+}
+
+/** For the settings page: each provider's main server, and whether its Mirror waits for a preview. No secrets. */
+export function publicUpNextMirrors(storedConfig = {}, runtime = {}) {
+  const config = { ...storedConfig };
+  for (const provider of PROVIDERS) {
+    const row = config[provider]?.authMode === "manual" ? null : getMediaConnection(provider);
+    if (row) config[provider] = { ...config[provider], baseUrl: row.baseUrl, connectionId: row.id, serverId: row.serverId, remoteUserId: row.remoteUserId };
+  }
+  const waiting = upNextMirrorsWaiting(config, runtime);
+  return Object.fromEntries(PROVIDERS.filter((provider) => config[provider]?.baseUrl).map((provider) => [provider, {
+    connectionId: upNextMirrorServerId(config, provider),
+    on: isUpNextMirrorOn(config, provider),
+    waiting: waiting.includes(provider),
+  }]));
+}
+
+/** `waiting` is "linked" for a server the administrator linked: its card has no settings, so it cannot get a preview there. */
+export function upNextMirrorInactiveReason(provider, waiting, what = "hides are") {
+  if (waiting === "linked") return `Mirror is on for ${provider} but changes nothing, because the administrator linked this server and Mirror was not accepted for it. Mirror can only be accepted for a server you connect yourself.`;
+  return waiting
+    ? `Mirror is on for ${provider} but changes nothing until you accept its preview in that server's settings.`
+    : `Mirror ${what} turned off for ${provider}.`;
 }
 
 function sameShow(left, right) {

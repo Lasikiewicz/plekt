@@ -26,14 +26,15 @@ import { createPerUserState } from "./perUserState.js";
 import { getUserContext, runWithUserContext } from "./userContext.js";
 import { rewatchResumeBlockReason, rewatchResumeTargets } from "./rewatchResume.js";
 import {
-  TARGET_DECISIONS,
+  policySkipNote, TARGET_DECISIONS,
   normalizeWatchSyncIntent,
   resolveWatchSyncIntent,
   watchTargetPolicy,
 } from "./watchSyncPolicy.js";
 import { compoundEpisodeForMedia } from "./compoundEpisode.js";
 import { brandEnv } from "./brandEnv.js";
-import { resolveOrderWatch } from "./episodeOrderWatch.js";
+import { UNPROVEN_PROGRESS, resolveOrderWatch } from "./episodeOrderWatch.js";
+import { orderProgressForDispatch } from "./episodeOrderProgress.js";
 import { isTrackerProvider, trackerProviderForSource } from "./trackers/registry.js";
 import { providerItemScopeKey } from "./providerItemIds.js";
 import { isVerboseLogging } from "./logVerbose.js";
@@ -130,7 +131,9 @@ function startDispatchHeartbeat() {
   const userCtx = getUserContext();
   burst.heartbeatTimer = setInterval(() => {
     const tick = () => {
-      if (dispatchBurstByUser().active) reportDispatchProgress();
+      // A removed or renamed user's burst can no longer be reached to stop this.
+      if (dispatchBurstByUser() !== burst) clearInterval(burst.heartbeatTimer);
+      else if (burst.active) reportDispatchProgress();
     };
     if (userCtx) runWithUserContext(userCtx, tick);
     else tick();
@@ -552,7 +555,7 @@ function clientUnplayedFor(target, config, media, lane = "sync", { catalogCache 
   throw new Error(`Unknown sync target: ${provider}`);
 }
 
-function clientProgressFor(target, config, media, lane = "sync", { protectNewerView = false, catalogCache = null, orderState = "watched" } = {}) {
+function clientProgressFor(target, config, media, lane = "sync", { protectNewerView = false, catalogCache = null, orderState = "progress" } = {}) {
   const { provider, section } = resolveTargetConfig(target, config);
   const outboundMedia = mediaWithLane(media, lane, provider, section);
   if (provider === "plex") return () => setPlexProgress(section, outboundMedia, { protectNewerView, orderState });
@@ -966,7 +969,7 @@ async function includeTrackerDispatch(summary, media, state, lane = "sync", isCa
   const cancelled = targetStates.some((entry) => entry.status === "cancelled");
   const skipNotes = [
     unmatched.length ? `no match on ${formatTargetList(unmatched)}` : "",
-    policySkipped.length ? `${formatTargetList(policySkipped)} skipped by the historical sync policy` : "",
+    policySkipNote(policySkipped, formatTargetList),
   ].filter(Boolean).join("; ");
   const onlyPending = !cancelled && !failures.length && !skipped.length && !successes.length && pending.length > 0;
   return waitForStoppedTargets({
@@ -1034,7 +1037,7 @@ export async function syncMediaPlaystate(media, config, kv, {
     }
     const policy = watchTargetPolicy({
       target: target.provider,
-      connectionId: target.connectionId || target.targetKey,
+      connectionId: target.connectionId || `legacy:${target.provider}`,
       config,
       intent,
       state: "watched",
@@ -1330,7 +1333,8 @@ export async function syncMediaUnplayedPlaystate(media, config, kv, {
 
 export async function syncMediaProgress(media, config, kv, { lane = "sync", catalogCache = null } = {}) {
   if (restoreBlocksSync(media)) return deferredDispatchSummary("Paused while an authoritative watch-history restore is running");
-  if (!shouldSyncResumeProgress(media)) {
+  const isClear = Boolean(media?.clearProgress) && Number(media.positionMs ?? media.offsetMs ?? 0) === 0;
+  if (isClear ? (!media?.isValid || !["movie", "episode"].includes(media.type || media.mediaType)) : !shouldSyncResumeProgress(media)) {
     console.log("Sync progress skipped: resume payload is not actionable", {
       source: media.source,
       title: media.title,
@@ -1345,7 +1349,8 @@ export async function syncMediaProgress(media, config, kv, { lane = "sync", cata
   if (!["manual", "force_sync", "trakt_import", "tautulli_import", "trakt_current"].includes(String(media.source || "").toLowerCase()) && !canSourceSendState(config, media, "progress")) {
     return { skipped: true, status: "skipped", details: "Source is not allowed to send progress", targetStates: [], results: [] };
   }
-  media = providerItemsForMedia(media);
+  media = await orderProgressForDispatch(providerItemsForMedia(media), config);
+  if (!media) return { skipped: true, status: "skipped", details: UNPROVEN_PROGRESS, targetStates: [], results: [] };
   const { allowed: targets, skipped: leftOut } = partitionLeftOutTargets(media, rewatchResumeTargets(media, targetsForMedia(media, config, "progress")));
   const paused = isManagedMovePaused();
   if (checkAndClaimLoop(media, media.source, paused ? [] : targets, kv, "progress_loop")) {
@@ -1393,7 +1398,7 @@ export async function syncMediaProgress(media, config, kv, { lane = "sync", cata
       // unwatched write that completed while this job waited cannot be undone
       // by an older resume position.
       const playstate = await getPlaystateForMedia(media).catch(() => null);
-      const blockReason = rewatchResumeBlockReason(media, playstate, Number(media.updatedAt || 0));
+      const blockReason = isClear ? null : rewatchResumeBlockReason(media, playstate, Number(media.updatedAt || 0));
       if (blockReason) return { status: "skipped", detail: `Resume progress skipped: ${blockReason}` };
 
       // Prime a readable marker as well as the atomic loop claim above. Some

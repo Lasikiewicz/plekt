@@ -1,4 +1,5 @@
 import { db, bumpUpNextVersion } from "../db.js";
+import { isProvenProgress, storedOrderIdentity } from "./episodeOrder.js";
 import { recordWatchAuditEvent } from "./watchAudit.js";
 import { decodeStoredWatchTitle as decodeBasicHtmlEntities } from "./watchDerivedFields.js";
 import {
@@ -17,13 +18,13 @@ import {
 } from "./mediaRecordIdentity.js";
 
 const upsertProgressStmt = db.prepare(
-  `INSERT INTO playback_progress (media_key, title, media_type, source, imdb_id, tmdb_id, tvdb_id, season, episode, position_ms, duration_ms, progress, updated_at, sync_dispatch_telemetry, sync_dispatch_json, source_connection_id, source_server_id)
-   VALUES (@media_key, @title, @media_type, @source, @imdb_id, @tmdb_id, @tvdb_id, @season, @episode, @position_ms, @duration_ms, @progress, @updated_at, @sync_dispatch_telemetry, @sync_dispatch_json, @source_connection_id, @source_server_id)
+  `INSERT INTO playback_progress (media_key, title, media_type, source, imdb_id, tmdb_id, tvdb_id, season, episode, position_ms, duration_ms, progress, updated_at, sync_dispatch_telemetry, sync_dispatch_json, source_connection_id, source_server_id, episode_order)
+   VALUES (@media_key, @title, @media_type, @source, @imdb_id, @tmdb_id, @tvdb_id, @season, @episode, @position_ms, @duration_ms, @progress, @updated_at, @sync_dispatch_telemetry, @sync_dispatch_json, @source_connection_id, @source_server_id, @episode_order)
    ON CONFLICT(media_key) DO UPDATE SET title=excluded.title, media_type=excluded.media_type, source=excluded.source,
      imdb_id=excluded.imdb_id, tmdb_id=excluded.tmdb_id, tvdb_id=excluded.tvdb_id, season=excluded.season, episode=excluded.episode,
      position_ms=excluded.position_ms, duration_ms=excluded.duration_ms, progress=excluded.progress, updated_at=excluded.updated_at,
      sync_dispatch_telemetry=excluded.sync_dispatch_telemetry, sync_dispatch_json=excluded.sync_dispatch_json,
-     source_connection_id=excluded.source_connection_id, source_server_id=excluded.source_server_id`,
+     source_connection_id=excluded.source_connection_id, source_server_id=excluded.source_server_id, episode_order=excluded.episode_order`,
 );
 const updateProgressTelemetryStmt = db.prepare(
   "UPDATE playback_progress SET sync_dispatch_telemetry = ?, sync_dispatch_json = ? WHERE media_key = ?",
@@ -68,7 +69,17 @@ function playbackProgressFromRow(row) {
     sync_dispatch_json: row.sync_dispatch_json || null,
     source_connection_id: row.source_connection_id || "",
     source_server_id: row.source_server_id || "",
+    ...storedOrderFields(row),
   };
+}
+
+/**
+ * The proof that a stored position has aired numbers, in the form the dispatch reads it. Empty for an aired-order show,
+ * and for a position saved with a server's own numbers.
+ */
+export function storedOrderFields(row = {}) {
+  const identity = row?.episode_order ? storedOrderIdentity(row) : null;
+  return identity ? { episode_order: identity, watch_provenance: { episode_order: identity } } : {};
 }
 
 export function playbackProgressPercent(positionMs = 0, durationMs = 0, fallback = 0) {
@@ -178,6 +189,7 @@ export function createPlaybackProgressRepository({
       sync_dispatch_json: resolvedTelemetry.json,
       source_connection_id: sourceConnectionId,
       source_server_id: sourceServerId,
+      episode_order: mediaType === "episode" ? storedOrderIdentity(record) : null,
     };
     return { ...normalized, media_key: record.media_key || record.mediaKey || playbackProgressKey(normalized) };
   }
@@ -266,6 +278,7 @@ export function createPlaybackProgressRepository({
         sync_dispatch_json: media?.syncDispatchJson ?? media?.sync_dispatch_json,
         source_connection_id: media?.sourceConnectionId ?? media?.source_connection_id ?? media?.connectionId ?? media?.connection_id,
         source_server_id: media?.sourceServerId ?? media?.source_server_id ?? media?.serverId ?? media?.server_id,
+        episode_order: storedOrderIdentity(media),
       },
       source,
     );
@@ -306,6 +319,7 @@ export function createPlaybackProgressRepository({
       sync_dispatch_json: normalized.sync_dispatch_json,
       source_connection_id: normalized.source_connection_id,
       source_server_id: normalized.source_server_id,
+      episode_order: normalized.episode_order ? JSON.stringify(normalized.episode_order) : null,
     });
     // A provider can arrive with a different leaf id before its series lookup
     // completes. Once this write has a canonical key, remove any aliases that
@@ -363,6 +377,13 @@ export function createPlaybackProgressRepository({
     return rows.sort((a, b) => Number(b.updated_at || 0) - Number(a.updated_at || 0));
   }
 
+  // A proven episode is only the position with the same proof. A row of an alternate-order show without proof can hold a
+  // server's own numbers, which are another episode here, so it says nothing about this one.
+  function sameProvenEpisode(record) {
+    const airedId = Number(record.episode_order?.airedId || 0);
+    return (row) => (airedId ? Number(storedOrderIdentity(row)?.airedId) === airedId : isProvenProgress(row));
+  }
+
   async function updatePlaybackProgressTelemetry(mediaOrRecord, telemetry) {
     const normalized = normalizePlaybackProgressRecord(mediaOrRecord, mediaOrRecord?.source);
     const existingRow = progressRowsForIdentity(normalized)[0];
@@ -381,7 +402,7 @@ export function createPlaybackProgressRepository({
     const related = selectProgressByTitleStmt
       .all(normalized.media_type, normalized.title.toLowerCase())
       .filter((row) => sameEpisodeCoordinates(normalized, row));
-    const row = newestByUpdatedAt([exact, ...progressRowsForIdentity(normalized), ...related]);
+    const row = newestByUpdatedAt([exact, ...progressRowsForIdentity(normalized), ...related].filter(Boolean).filter(sameProvenEpisode(normalized)));
     return row ? playbackProgressFromRow(row) : null;
   }
 
@@ -402,7 +423,11 @@ export function createPlaybackProgressRepository({
       ...related.map((row) => row.media_key).filter(Boolean),
     ]);
     let removed = 0;
+    // The position of another episode at these numbers stays.
+    const proven = normalized.episode_order ? sameProvenEpisode(normalized) : () => true;
     for (const key of keys) {
+      const row = selectProgressStmt.get(key);
+      if (!row || !proven(row)) continue;
       const deleted = Number(deleteProgressStmt.run(key).changes || 0);
       removed += deleted;
       if (!deleted) continue;

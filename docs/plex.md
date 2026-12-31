@@ -52,10 +52,15 @@ already open before an upgrade can still complete, but every new connection uses
 PIN/JWT authorization.
 
 Each `connectionId` has its own independent settings: sync role (defaults to
-**Two-way** even for friend-shared servers, and can be switched to **Send only**),
+**Two-way** even for friend-shared servers, and can be switched to **Plekt reads from this server only**),
 pacing (`Fast Local-Network Sync`), `Sync historical watched items to Plex`,
-`Mirror Continue Watching / Next Up` (Up Next Mirror), `Include in Seerr` (defaults off
+`Mirror Plex Continue Watching` (main server only), `Include in Seerr` (defaults off
 for non-owned/shared servers), and Monitored Libraries.
+
+When a show or movie is in two libraries of a server, for example HD and 4K, Plekt reads every monitored copy
+and marks all of them. Plex keeps one watched state for copies it matched to the same title, so Plekt
+marks only one of those and Plex counts one play. If a copy cannot be read, Plekt does not take its episodes
+for unwatched or missing.
 
 Each Plekt user must connect a distinct Plex account; connecting an account already used
 by another Plekt user is blocked. Existing duplicate connections are not disconnected.
@@ -106,8 +111,8 @@ own `accessToken`, validates the library IDs, and saves a new `media_connections
 selection. Ticking again only updates that connection's selection; it never adds a second row.
 Unticking every library keeps the share connected with nothing monitored. The main server's
 connection summary lists each share and its monitored libraries, for example "Lasikie: 3D Movies,
-Anime". Edit the share's sync role, Fast Local-Network Sync, historical watched sync, Continue Watching
-mirror and Seerr inclusion in its **Shared Libraries** section next to its own **Disconnect**.
+Anime". Edit the share's sync role, Fast Local-Network Sync, historical watched sync
+and Seerr inclusion in its **Shared Libraries** section next to its own **Disconnect**.
 `GET /api/media-auth/plex/shares` returns the grouped list; libraries of
 servers that are not connected yet are read live, and an unreachable server shows its error
 without blocking the others.

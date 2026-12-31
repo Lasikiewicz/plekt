@@ -32,6 +32,7 @@ import { buildWatchProvenance } from "./watchProvenance.js";
 import { guardPlaybackProgressAgainstDismissal, runSerializedForUpNextItem } from "./upNextRemovalPropagation.js";
 import { tryRewatchCompletion } from "./rewatchCompletion.js";
 import { keepOrderProvenance, resolveOrderMediaForPolling } from "./episodeOrderWatch.js";
+import { resolveOrderProgress } from "./episodeOrderProgress.js";
 
 export const SILO_PLAYBACK_OVERLAP_MS = 10 * 60 * 1000;
 export const SILO_PLAYBACK_INITIAL_LOOKBACK_MS = 15 * 60 * 1000;
@@ -433,7 +434,9 @@ async function handlePartialPlaybackRow(ctx, row) {
     return;
   }
 
-  const media = resolved.media;
+  // As for a finished play below: Silo's numbers get their proof, and a refusal is tried again on a later pass.
+  const media = await resolveOrderProgress(resolved.media, effectiveConfig, (message) => console.warn(`Silo playback: ${message}`));
+  if (!media) { stats.unresolved += 1; return; }
   const mediaKey = mediaKeyFor(media);
   if (!shouldSyncResumeProgress(media)) {
     upsertSiloPlaybackReceipt({ ...baseReceipt, outcome: "ignored_incomplete", mediaKey }, { db: database });
@@ -476,7 +479,7 @@ async function handlePartialPlaybackRow(ctx, row) {
     }
     if (isRestoreActive()) return;
 
-    media.watchProvenance = buildSiloPlaybackProvenance(media, row);
+    media.watchProvenance = keepOrderProvenance(media.watchProvenance, buildSiloPlaybackProvenance(media, row));
     const unchanged = Boolean(existingProgress && resumePositionUnchanged(existingProgress, media));
     const canSendProgress = canSourceSendState(effectiveConfig, { source: "silo", sourceConnectionId: identity.connectionId }, "progress");
 

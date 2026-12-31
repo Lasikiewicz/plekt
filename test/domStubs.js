@@ -13,4 +13,5 @@ globalThis.window = {
 };
 globalThis.document = { title: "Plembfin", hidden: false, visibilityState: "visible", addEventListener() {}, removeEventListener() {} };
 globalThis.document.dispatchEvent = () => true;
+globalThis.document.querySelector = () => null;
 globalThis.history = { pushState() {}, replaceState() {} };

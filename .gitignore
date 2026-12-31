@@ -32,8 +32,11 @@ website/.impeccable.md
 .Jules/
 reasonix.toml
 
-# Local Promo Desk tooling for the advertising plan; not part of the app.
-scripts/promo-desk.js
+# Local tooling; not part of the app.
+scripts/*-desk.js
+
+# Build and debug logs
+*.log
 
 # Local working files: scratch output, check evidence, research, business and
 # marketing documents, and dated audits. None of them is needed to build or run.
@@ -66,3 +69,8 @@ website/src/generated/release.json
 
 # Local scratch files (not part of the repo)
 TEMP/
+.local-audit-db/
+
+# Syncthing folder marker and old file versions (local to each computer)
+.stfolder/
+.stversions/

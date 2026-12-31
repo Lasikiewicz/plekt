@@ -33,13 +33,13 @@ const reply = (body, status = 200) => Response.json(body, { status });
 // What each tracker answers: its device code, "still waiting", and an approved sign-in.
 const TRACKERS = {
   trakt: {
-    start: { clientId: "client", clientSecret: "private-secret" },
+    start: { clientId: "client", clientSecret: "private-secret", syncDirection: "two_way" },
     device: { device_code: "private-device", user_code: "TRAKT1", verification_url: "https://trakt.tv/activate", expires_in: 600, interval: 5 },
     waiting: () => reply({}, 400),
     account: { user: { username: "person", ids: { slug: "person" } } },
   },
   simkl: {
-    start: {},
+    start: { syncDirection: "two_way" },
     device: { device_code: "private-device", user_code: "SIMKL1", verification_uri: "https://simkl.com/pin", expires_in: 600, interval: 5 },
     waiting: () => reply({ error: "authorization_pending" }, 400),
     account: { account: { id: 123 }, user: { name: "Person" } },
@@ -132,4 +132,17 @@ test("only a waiting sign-in changes state, and a refused save leaves it waiting
     assert.throws(() => save(), { code: "TRACKER_AUTH_FLOW_CLOSED" });
   }
   assert.equal(repo.getTrackerConnection("trakt"), null);
+});
+
+test("a new tracker sign-in without a direction is refused before the tracker is contacted", async () => {
+  db.prepare("DELETE FROM tracker_connections").run();
+  let contacted = 0;
+  globalThis.fetch = async () => { contacted += 1; return reply({}); };
+  for (const provider of Object.keys(TRACKERS)) {
+    for (const syncDirection of [undefined, "sideways"]) {
+      const res = await call(`tracker-auth/${provider}/start`, "POST", 1, { ...TRACKERS[provider].start, syncDirection });
+      assert.deepEqual([res.code, res.body.code], [400, "TRACKER_DIRECTION_REQUIRED"]);
+    }
+  }
+  assert.equal(contacted, 0);
 });

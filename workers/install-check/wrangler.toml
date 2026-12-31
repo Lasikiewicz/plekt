@@ -11,7 +11,7 @@ preview_urls = false
 
 routes = [{ pattern = "active.plekt.net", custom_domain = true }]
 
-# Drops counters older than 90 days. Promo Desk keeps the long history.
+# Drops counters older than 90 days. The long history is kept elsewhere.
 [triggers]
 crons = ["17 3 * * *"]
 

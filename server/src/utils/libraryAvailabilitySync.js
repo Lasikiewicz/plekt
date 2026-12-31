@@ -1,7 +1,11 @@
 import { isManagedImportOnly } from "./managedProfileUnwatch.js";
 import { runWithConcurrency } from "./concurrency.js";
 import { yieldToEventLoop } from "./eventLoop.js";
-import { getCanonicalWatchState, getPlaystateForMedia } from "./dataRepo.js";
+import { getCanonicalWatchState, getKnownShowIdentityForTitle, getPlaystateForMedia } from "./dataRepo.js";
+import { readEpisodeOrder } from "./episodeOrder.js";
+import { EPISODE_LISTS } from "./episodeOrderTargets.js";
+import { resolveOrderWatch } from "./episodeOrderWatch.js";
+import { isAlternateOrder } from "./tvdbOrderTypes.js";
 import { isImplausibleWatchDate } from "./watchDatePlausibility.js";
 import { normalizeProviderIds, parsePlexMediaIds } from "./parsers.js";
 import { fetchPlexLibraryItems } from "./plexClient.js";
@@ -185,6 +189,39 @@ function isSuccessfulMark(result = {}) {
   return result?.status === "success" || result?.status === "fulfilled" || result?.applied === true;
 }
 
+const inAlternateOrder = (tvdbId) => Boolean(tvdbId) && isAlternateOrder(readEpisodeOrder(String(tvdbId)).order);
+
+// A server numbers a show in DVD or another order itself, while Plekt's history has aired numbers, so its numbers can name
+// another episode there. For such a show the episode is proven by its item and TVDB ID and gets its aired numbers, as for a
+// newly added one (routes/newItemSync.js). Returns the media unchanged for other shows and null without proof.
+function createOrderResolver(config, provider, { resolveSeriesIdentity, resolveOrder, logger }) {
+  const knownShows = new Map();
+  const listsByShow = new Map();
+  return async (media, hasSeriesProviderIds) => {
+    if (media.type !== "episode") return media;
+    const titleKey = media.show_title.toLowerCase();
+    if (!knownShows.has(titleKey)) knownShows.set(titleKey, getKnownShowIdentityForTitle(media.show_title).catch(() => null));
+    const known = await knownShows.get(titleKey);
+    // Without the show's own IDs these are the episode's.
+    if (!inAlternateOrder(known?.tvdb_id) && !inAlternateOrder(media.ids?.tvdb)) return media;
+    let ids = media.ids || {};
+    if (!hasSeriesProviderIds) ids = (await resolveSeriesIdentity({ ...media, ids: {} }, config).catch(() => null))?.ids || {};
+    // Another show can have the same title. Without a TVDB ID on the server, another shared ID tells whether it is this one.
+    const compared = ["tmdb", "imdb"].filter((kind) => ids[kind] && known?.[`${kind}_id`]);
+    const same = compared.some((kind) => String(ids[kind]) === String(known[`${kind}_id`]));
+    if (ids.tvdb ? !inAlternateOrder(ids.tvdb) : compared.length && !same) return media;
+    const showId = String(ids.tvdb || (same ? known.tvdb_id : "") || "");
+    try {
+      if (!showId) throw new Error("the show's TVDB ID is not known on this server");
+      if (!listsByShow.has(showId)) listsByShow.set(showId, new Map());
+      return await resolveOrder({ ...media, tvdb_id: showId, ids: { ...ids, tvdb: showId }, syncTargets: [provider], [EPISODE_LISTS]: listsByShow.get(showId) }, config, { stateType: "watched" });
+    } catch (error) {
+      logger(`Scheduled Sync: ${provider} "${media.title}" left as it is, its episode is not proven: ${error?.message || String(error)}`);
+      return null;
+    }
+  };
+}
+
 /**
  * Find provider items that are present but still unplayed even though the
  * canonical Plembfin state is watched. This is deliberately a one-way repair:
@@ -201,6 +238,7 @@ export async function reconcileAvailableWatchedItems(config = {}, {
   shouldStop = async () => false,
   concurrency = RECONCILIATION_CONCURRENCY,
   resolveSeriesIdentity = withSeriesIdentity,
+  resolveOrder = resolveOrderWatch,
   excludedConnectionIds = [],
   keptPositions = listKeptPositions(),
   positionReader = createPositionReader(),
@@ -289,13 +327,21 @@ export async function reconcileAvailableWatchedItems(config = {}, {
     // synchronous stretch. Profiling measured 8-10 s stretches that stalled
     // every page load and API request queued behind them.
     let sliceStartedAt = Date.now();
+    const inPlektNumbers = createOrderResolver(scope.source === config[provider] ? config : { ...config, [provider]: scope.source }, provider, { resolveSeriesIdentity, resolveOrder, logger });
     await runWithConcurrency(candidates, async ({ media, hasSeriesProviderIds }) => {
       if (Date.now() - sliceStartedAt >= AVAILABILITY_YIELD_MS) {
         await yieldToEventLoop();
         sliceStartedAt = Date.now();
       }
+      const ordered = await inPlektNumbers(media, hasSeriesProviderIds);
+      const translated = ordered !== media;
+      if (!ordered || (translated && isRewatchTargetShielded(ordered, { provider, connectionId: scope.source.connectionId }))) {
+        providerResult.skipped += 1;
+        return;
+      }
+      media = ordered;
       let canonicalState = await getCanonicalWatchState(media).catch(() => null);
-      const episodeNeedsSeriesCheck = media.type === "episode" && Boolean(media.seriesItemId);
+      const episodeNeedsSeriesCheck = !translated && media.type === "episode" && Boolean(media.seriesItemId);
       let usedCoordinatePrecheck = false;
       if (canonicalState !== "watched" && episodeNeedsSeriesCheck && !hasSeriesProviderIds && hasAnyProviderId(media.ids)) {
         // Jellyfin/Emby unplayed episode feeds carry episode-level ProviderIds
@@ -326,6 +372,11 @@ export async function reconcileAvailableWatchedItems(config = {}, {
         if (resolved !== media) {
           const resolvedState = await getCanonicalWatchState(resolved).catch(() => null);
           if (resolvedState !== "watched") {
+            providerResult.skipped += 1;
+            return;
+          }
+          // Its show has another order after all, known only by these IDs: the numbers compared above prove nothing.
+          if (inAlternateOrder(resolved.ids?.tvdb)) {
             providerResult.skipped += 1;
             return;
           }

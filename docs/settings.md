@@ -150,7 +150,7 @@ and mobile use the **Settings section** select control for the full settings cat
 
 | Group (parent) | Parent route | Child sections | Child routes |
 | --- | --- | --- | --- |
-| General | `/settings/general` | Account, System Integrity Check, Storage & Cache | `/settings/general#account`, `/settings/general#system-integrity`, `/settings/general#storage` |
+| General | `/settings/general` | Account and Requests, System Integrity Check, Storage & Cache | `/settings/general#account`, `/settings/general#system-integrity`, `/settings/general#storage` |
 | Media servers | `/settings/media-servers` | Expandable server rows and `+ Add Media Server` (Plex, Emby, Jellyfin, Silo). Each Emby/Jellyfin row has its own **Plugin & webhook** section and the Plex row a **Notifications** section; there are no child sections | None (old `#setup-guides` and `#webhook-secret` links open the first Emby/Jellyfin row's Plugin & webhook section) |
 | Connections | `/settings/connections` | External trackers (Trakt and Simkl), Plekt Companion, One-time imports (Tautulli and Netflix), Seerr, Tautulli live (admin only) | `/settings/connections#trakt`, `/settings/connections#one-time-imports`, `/settings/connections#seerr`, `/settings/connections#tautulli-live` |
 | Metadata | `/settings/metadata` | Metadata Providers, Refresh Metadata (TMDB, TVDB) | `/settings/metadata#metadata-providers`, `/settings/metadata#refresh-metadata` |
@@ -263,7 +263,7 @@ wiped), so it stops claiming that Plex account and another Plekt user can link i
 kept, and a later Link Plex saves a fresh connection for the same or a different account.
 
 A user signed in with their own login (`role: "user"`) gets minimal Settings: Account (password
-and sessions), Media servers (`/settings/media-servers`), External trackers (Trakt and Simkl), Plekt Companion, **Netflix import**
+and sessions, and the switch for next-season offers), Media servers (`/settings/media-servers`), External trackers (Trakt and Simkl), Plekt Companion, **Netflix import**
 (`/settings/netflix-import`, the Netflix importer from One-time imports on its own) and
 Changelog. Everything else (One-time imports with Tautulli, Tautulli live, Seerr, Metadata, Sync
 Tuning/Tools/History, Backup, Restore, Tools, Users and Logs) is left out of the sidebar, the
@@ -343,12 +343,35 @@ moving it between groups:
 a separate namespace from `SECTIONS` keys and must stay unique across the whole page,
 since `applySettingsRoute()` reveals them with a first-match `querySelector`.
 
-The External trackers section also owns the live bidirectional Trakt connection. Plekt ships a
+The External trackers section also owns the live Trakt connection. Plekt ships a
 device application in the same model as the Jellyfin Trakt plugin, so the normal flow
 asks only for the initial-sync policy and then displays a Trakt authorization code.
 `TRAKT_CLIENT_ID` and `TRAKT_CLIENT_SECRET` can override the bundled application for
 rotation or a private deployment. The advanced personal-app fields remain a fallback
 for Trakt VIP developers and their values are encrypted at rest.
+
+#### Two-way or Import only
+
+Each tracker has a **How Plekt uses Trakt** (or Simkl) choice. A new connection starts with nothing selected, and
+sign-in does not start until you pick one. Connections made before this choice existed are Two-way.
+
+- **Two-way** - Plekt imports from the tracker and sends it new activity from Plekt and your media servers.
+- **Import only** - Plekt reads from the tracker and never changes anything on it. Imports, library checks and unwatch
+  detection still work. Watches, unwatches, ratings, dropped titles, Trakt show replacement, first sync, full sync and
+  Sync tools skip it, and Sync Activity shows "Import only" instead of an error.
+
+You can change it on the tracker's card at any time:
+
+- Changing to Import only cancels updates still waiting for that tracker.
+- Changing back to Two-way sends only watches Plekt records from then on. The card asks whether to send the watches
+  recorded while it was Import only. **Preview** lists them first and sends only what you approve; **Not now** leaves
+  them. Sync tools can still send them later. A mark you make today with an old watch date counts as recorded today.
+- If Plekt is replacing plays on Trakt at that moment, it asks you to try again shortly, so no play is left removed.
+
+The choice is kept when you sign in again, change the tracker account, or back up and restore. A backup made before
+this choice existed restores as Two-way.
+
+#### Tautulli on Connections
 
 Tautulli appears twice on Connections, with one saved connection behind both:
 
@@ -588,7 +611,7 @@ Emby, and Jellyfin servers per user in expandable rows, with a **+ Add Media Ser
   adds that server and saves the selection; unticking every library keeps it connected with
   nothing monitored. The main Plex server's connection summary lists connected shares and their
   monitored library names (for example "Lasikie: 3D Movies, Anime"). Each share's sync role, Fast Local-Network
-  Sync, historical watched sync, Continue Watching mirror, Seerr inclusion and **Disconnect**
+  Sync, historical watched sync, Seerr inclusion and **Disconnect**
   are in its section under **Shared Libraries**, saved with the editor's **Save**. The
   main server is the owned one, otherwise the earliest connected (see
   [plex.md](plex.md#one-plex-account-a-main-server-and-its-shares)).
@@ -598,15 +621,21 @@ Emby, and Jellyfin servers per user in expandable rows, with a **+ Add Media Ser
   server settings include these fields:
   - **Display name** (shown in the server row and used to distinguish multiple servers of the same platform in detail and sync views)
   - **Sync role** (**Two-way** by default, including for friend-shared servers: watched,
-    unwatched and progress sync both ways; **Send only**: they go out from the server into
-    Plekt and nothing comes in to the server; **Receive only**: they come in to the server from
-    Plekt and nothing goes out; or **Monitor only**: nothing syncs in either direction)
-  - **Fast Local-Network Sync** (removes most outbound pacing delays for that server during bulk sync)
+    unwatched and progress sync both ways; **Plekt reads from this server only**: they go from the server into
+    Plekt and nothing is written to the server; **Plekt writes to this server only**: Plekt writes them to the
+    server and takes nothing from it; or **Monitor only**: nothing syncs in either direction)
+  - **Fast Local-Network Sync** (removes most outbound pacing delays for that server only, also when
+    another server runs on the same machine)
   - **Sync historical watched items to Plex** (Plex servers only)
   - **Mirror Continue Watching / Next Up** (`Mirror Plex Continue Watching`,
-    `Mirror Emby Continue Watching`, or `Mirror Jellyfin Next Up (order only)`)
+    `Mirror Emby Continue Watching`, or `Mirror Jellyfin Next Up (order only)`). Only the main server
+    of each app has it, because Plekt sends Up Next only there. Saving it as on shows the order and
+    hides first; declining, or a preview that cannot be read, keeps Mirror as it was and still saves the
+    other settings. A Mirror saved as on without a preview changes nothing: a note beside the switch says
+    so, with **Preview and accept**. Turning it off and on again needs a new preview
   - **Include in Seerr "Available" checks** (on by default for owned servers; off by default
-    for non-owned/shared servers)
+    for non-owned/shared servers). While an included server does not answer, titles that no other
+    server has show **Availability not known** and cannot be requested from their page
   - **Sync Watchlist with Plekt** (Plex servers)
   - **Monitored libraries** (`/api/library-monitoring/:connectionId`)
   - **Plugin & webhook** (Emby/Jellyfin: plugin status and Recheck, webhook URL with
@@ -757,10 +786,13 @@ the current time. Confirming the watched flag alone does not verify the watch da
 Two plays of the same title sent in the exact same second collapse into one Silo
 history row. Plekt reads back the bound profile before retrying an uncertain
 delivery. Before sending, Plekt also skips stale writes when scoped readback
-shows a newer timestamped change. On Silo `b21744ba` (API v2), an older in-flight watched webhook
-could overwrite a newer native unwatch. The scoped API returned the unplayed
-flag without the time of the unwatch. See [Silo in the provider support
-matrix](support-matrix.md#silo) for the tested capabilities.
+shows a newer timestamped change. If you unwatch a title in Silo while Plekt
+is sending an older watch, Silo keeps the unwatch and Plekt records an expected
+skip instead of marking it watched again. Plekt detects this when the item was
+watched before the send, or from Silo's webhook log, which only the account's
+primary profile can read (live-verified on `b21744ba`, 18 December 2026). See
+[Silo in the provider support matrix](support-matrix.md#silo) for the tested
+capabilities.
 
 ### Sync Rules: app-marked watched flags
 
@@ -800,7 +832,7 @@ In **Settings → Media servers**, expand a connected Plex, Emby, or Jellyfin se
 **Libraries** to see the monitored-library checklist (`/api/library-monitoring/:connectionId`).
 It shows the monitored count or paused status and the **Refresh libraries** / **Save libraries**
 buttons (the setup wizard adds **Select all**). A linked user's "Using your administrator's library choice" note is shown there too.
-Select the libraries Plekt should monitor, then save. The setup wizard's Media servers step
+Select the libraries Plekt should monitor, then choose **Save libraries** or the card's main **Save**. The setup wizard's Media servers step
 shows the checklist directly.
 
 - **Opt-in by default (fresh installs and upgrades):** Plekt starts with no libraries selected
@@ -978,9 +1010,58 @@ Without that field a save is not checked. `POST /api/test-connection` takes the 
 metadata keys for administrators only) and answers 200 with `ok: false` and a `code` on failure,
 because the message of every 5xx answer is hidden. Messages never repeat text from the other server.
 
+The Seerr check also reads whether Seerr takes 4K requests, from its public settings. The 4K buttons
+follow that. `GET /api/seerr/status` returns only the result, those two 4K values and which kind of
+connection the open account uses.
+
+### Sharing the administrator's Seerr
+
+Other Plekt users can request through the administrator's Seerr, each as their own Seerr account. The install
+administrator sets this up in **Settings → Users → Seerr account** (`/api/users/seerr`):
+
+| State | Meaning |
+| --- | --- |
+| Not matched | The user cannot request. Their pages say to ask the administrator |
+| Suggested | One Seerr account has the same Plex, Emby or Jellyfin account on the same media server. Not used until confirmed |
+| Confirmed | The user requests as this Seerr account |
+| Broken | The Seerr account was deleted, or its number now belongs to somebody else. Choose again |
+
+- A match is one to one. The first Seerr account, which owns the key, cannot be chosen.
+- Names and email addresses are never used to suggest a match. A user's own Emby or Jellyfin sign-in counts only
+  at an address the administrator uses for that server too.
+- Renaming a user keeps the match. Removing a user deletes it, together with the Seerr key they saved themselves,
+  even when their folder is kept.
+- Changing the Seerr address stops all matches until each is confirmed again. A new API key does not.
+- What a user can do is set on Seerr, on the matched account: request limits, 4K, and whether they can choose the
+  server, quality profile, root folder and tags (**Advanced Requests**). Plekt checks that permission itself before
+  each request, because Overseerr takes those choices from any account.
+- A user's own saved Seerr is used instead of the shared one. Users can still add one in setup.
+- Users given **Make admin** cannot see or change matches. With the administrator's account open, they see in
+  **Settings → Seerr** whether it is set up and working, but not its address, and cannot change or test it.
+
+**Next-season offers.** **Settings → General → Requests → Offer the next season of a finished show** turns the offers on
+the show page and the Requests page on or off for the open account (`requests.nextSeasons`, on by default). The card shows
+only when the account can request on a Seerr. An account with only Silo gets no offers. An account with only servers that others share with it
+gets offers once **Include in Seerr "Available" checks** is on for such a server, in **Settings → Media servers**. See [`media-detail.md`](media-detail.md) for when a season is offered.
+
+**A reverse proxy in front of Seerr has to forward the `X-API-User` header.** Plekt uses it to say who a
+request is from. If it is missing, Plekt sends nothing and says so in Settings → Users. If it goes missing only
+on the request itself, Seerr files that request under the administrator. Plekt then says so and sends nothing more for matched
+users until the administrator tests the connection in **Settings → Seerr**. When a request gets no usable
+answer, Plekt looks up on Seerr who it was filed under. Until that is known, for up to a minute, no other matched user can request.
+The same goes for reporting an issue, and for approving, declining and retrying on the Requests page. A missing header on a retry can go unnoticed:
+Overseerr, Jellyseerr and older Seerr versions do not record who retried, and newer ones look the same when the administrator had approved the request before.
+
 Results are kept in the `connectionChecks` settings row under a fingerprint of the details, so
 changed details never show an old result. Details with no result, such as those saved before checks
 existed, show and work as before.
+
+### Servers entered by hand
+
+A server saved with manual details has the same settings as a server from an account, and they apply in the
+same way: sync role, Fast Local-Network Sync, historical sync, Mirror and **Include in Seerr "Available"
+checks**. Up to v2.8.0 some of these were saved but had no effect. They apply after the update, so the sync
+role of such a server can change to what its settings already showed.
 
 ### Disconnecting
 
@@ -1159,6 +1240,7 @@ When on, the scheduler sends at most one `POST <collector>/v1/active` per UTC da
 - A failed send is silent, waits an hour and keeps the flags as they were. It never affects
   sync.
 - Settings shows the exact payload that would be sent now.
+- While guided setup is unfinished, the one-time question waits.
 
 Code: `server/src/utils/installCheck.js`, `server/src/routes/installCheck.js`
 (`GET`/`POST /api/install-check`, admin only), the "Install check" scheduler step, and
@@ -1197,7 +1279,7 @@ unchanged while Plekt's local Up Next view remains available.
 **Personal Rating Sync** is disabled by default and has a single on/off control, plus a
 **Sync now** button in the bottom right of the panel that runs an immediate sync. It lists every
 connected media server individually (using each server's disambiguated label and ownership tag,
-with its own Two-way, Receive only, Send only, or Off selector) alongside Trakt and Simkl. When
+with its own Two-way, Receive only, Send only, or Off rating-direction selector) alongside Trakt and Simkl. When
 enabled, every active media server and tracker participates in two-way sync every five minutes.
 Local rating changes are saved to Plekt first and delivered through a durable queue; provider
 failures do not alter watched state, play history, resume positions, or lists. See
@@ -1218,8 +1300,10 @@ button reruns stuck work immediately. See [personal-watchlist.md](personal-watch
 
 **Fast Local-Network Sync** is configured per server inside each server card's editor on
 **Settings → Media servers** (backed by the outbound pacing governor in
-`server/src/utils/outboundGovernor.js`, with `OUTBOUND_PACING_PROFILE` as the fallback default).
-It is unchecked by default. Checking it raises the per-destination-server concurrency limit and
+`server/src/utils/outboundGovernor.js`). A server is paced on its own address and port. Until its switch
+is changed it follows the app-wide profile, from setup or `OUTBOUND_PACING_PROFILE`. An off switch only means
+not fast, so an app-wide `gentle` stays. When several users have the same server, the main administrator's
+choice applies, otherwise the slower one. Checking it raises the per-destination-server concurrency limit and
 removes the delay between requests for Force Sync, Full Sync Watchstates, and other bulk sync
 operations to that server, which finishes them much faster - but it is only safe when that
 server is self-hosted on the same trusted local network as Plekt, since it removes most of the

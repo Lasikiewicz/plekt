@@ -16,9 +16,11 @@ import {
   compactUserDatabaseAsync,
   countUncompactedSharedRows,
   countUncompactedUserRows,
+  digestUncompactedValues,
   hasReclaimableFreelist,
   recompressLegacyPlektBackups,
   reoptimizeCachedArtwork,
+  vacuumHeadroom,
   vacuumIfReclaimable,
 } from "./storageCompaction.js";
 
@@ -99,6 +101,45 @@ function writeUpgradeMeta(patch = {}) {
   } catch { /* ignore */ }
 }
 
+// Every database file the upgrade covers, each with its own work and savings.
+function upgradeFiles() {
+  return [
+    { database: getSharedMetadataDb(DATA_DIR), shared: true },
+    ...allUserDatabases().map((database) => ({ database, shared: false })),
+  ].map((file) => ({ ...file, key: path.relative(DATA_DIR, file.database.name).replaceAll("\\", "/") }));
+}
+
+const countUncompacted = ({ database, shared }) => (shared ? countUncompactedSharedRows(database) : countUncompactedUserRows(database));
+
+// Values the last finished upgrade tried and could not make smaller are not
+// pending until one of them changes or another one arrives.
+function countPendingRows(file, meta = readUpgradeMeta()) {
+  const count = countUncompacted(file);
+  const known = meta.incompressible?.[file.key];
+  if (!count || known?.count !== count) return count;
+  return known.digest === digestUncompactedValues(file.database, { shared: file.shared }) ? 0 : count;
+}
+
+// A rewrite that cannot run for lack of space must not show the upgrade screen
+// on every start.
+const needsRewrite = ({ database }) => hasReclaimableFreelist(database) && vacuumHeadroom(database).ok;
+
+function rememberIncompressible(files) {
+  const meta = readUpgradeMeta();
+  const incompressible = { ...meta.incompressible };
+  for (const file of files) {
+    const { complete, changedRows, skippedRows } = file.done || {};
+    if (!complete || changedRows) continue;
+    // A different count means rows arrived that this pass never tried.
+    if (skippedRows > 0 && countUncompacted(file) === skippedRows) {
+      incompressible[file.key] = { count: skippedRows, digest: digestUncompactedValues(file.database, { shared: file.shared }) };
+    } else {
+      delete incompressible[file.key];
+    }
+  }
+  if (JSON.stringify(incompressible) !== JSON.stringify(meta.incompressible || {})) writeUpgradeMeta({ incompressible });
+}
+
 export function markArtworkOptimizationComplete(timestamp = Date.now()) {
   writeUpgradeMeta({
     artworkOptimizationVersion: ARTWORK_OPTIMIZATION_VERSION,
@@ -166,7 +207,8 @@ export function getPublicUpgradeStatus() {
 
 export function getStorageStatus() {
   const shared = getSharedMetadataDb(DATA_DIR);
-  const userDbs = allUserDatabases();
+  const files = upgradeFiles();
+  const userDbs = files.filter((file) => !file.shared).map((file) => file.database);
   const userDbBytes = userDbs.reduce((sum, database) => sum + fileSize(database.name), 0);
   const sharedDbBytes = fileSize(shared.name);
   const mediaBytes = dirSize(MEDIA_DIR);
@@ -190,7 +232,7 @@ export function getStorageStatus() {
       bytes: legacyBackups.totalBytes,
       hasStoredPassphrase: Boolean(backupConfig.passphrase || backupConfig.remotePassphrase),
     },
-    pendingDbRows: countUncompactedSharedRows(shared) + userDbs.reduce((sum, d) => sum + countUncompactedUserRows(d), 0),
+    pendingDbRows: files.reduce((sum, file) => sum + countPendingRows(file, meta), 0),
     artworkOptimizedVersion: Number(meta.artworkOptimizationVersion || 0),
     db: { ...state.db },
     artwork: { ...state.artwork },
@@ -199,38 +241,32 @@ export function getStorageStatus() {
 }
 
 export function hasPendingDatabaseUpgrade() {
-  const shared = getSharedMetadataDb(DATA_DIR);
-  const userDbs = allUserDatabases();
-  if (countUncompactedSharedRows(shared) > 0) return true;
-  if (userDbs.some((database) => countUncompactedUserRows(database) > 0)) return true;
-  if (hasReclaimableFreelist(shared)) return true;
-  if (userDbs.some((database) => hasReclaimableFreelist(database))) return true;
-  return false;
+  const meta = readUpgradeMeta();
+  return upgradeFiles().some((file) => countPendingRows(file, meta) > 0 || needsRewrite(file));
 }
 
 export async function runDatabaseCompactionTask({ showUpgradeScreen = false } = {}) {
   if (state.db.active && startupUpgradePromise) return startupUpgradePromise;
 
-  const shared = getSharedMetadataDb(DATA_DIR);
-  const userDbs = allUserDatabases();
-  const sharedPending = countUncompactedSharedRows(shared);
-  const userPending = userDbs.reduce((sum, d) => sum + countUncompactedUserRows(d), 0);
-  const needsVacuum = hasReclaimableFreelist(shared) || userDbs.some((d) => hasReclaimableFreelist(d));
+  const meta = readUpgradeMeta();
+  // The startup run leaves known values alone; a run someone asked for tries them again.
+  const files = upgradeFiles().map((file) => ({ ...file, pending: showUpgradeScreen ? countPendingRows(file, meta) : countUncompacted(file) }));
+  const totalPending = files.reduce((sum, file) => sum + file.pending, 0);
 
-  if (showUpgradeScreen && sharedPending === 0 && userPending === 0 && !needsVacuum) {
+  if (showUpgradeScreen && totalPending === 0 && !files.some(needsRewrite)) {
     state.db.stage = "complete";
     state.db.percent = 100;
     return { skipped: true };
   }
 
-  const totalWork = Math.max(1, sharedPending + userPending);
+  const totalWork = Math.max(1, totalPending);
   state.db = {
     active: true,
     stage: "purging",
     label: "Preparing database storage optimization…",
     percent: 2,
     processed: 0,
-    total: sharedPending + userPending,
+    total: totalPending,
     savedBytes: 0,
     startedAt: Date.now(),
     finishedAt: 0,
@@ -249,45 +285,33 @@ export async function runDatabaseCompactionTask({ showUpgradeScreen = false } = 
         state.db.percent = Math.max(state.db.percent, pct);
       };
 
-      if (sharedPending > 0 && !stopped) {
-        state.db.stage = "shared-metadata";
-        state.db.label = "Compressing metadata cache…";
+      for (const file of files) {
+        if (stopped) break;
+        if (!file.pending) continue;
+        state.db.stage = file.shared ? "shared-metadata" : "database";
+        state.db.label = file.shared ? "Compressing metadata cache…" : "Compressing audit history and sync reports…";
         await yieldToEventLoop();
-        await compactSharedMetadataStoreAsync(shared, {
+        const compactFile = file.shared ? compactSharedMetadataStoreAsync : compactUserDatabaseAsync;
+        file.done = await compactFile(file.database, {
           vacuum: false,
-          batchSize: 150,
+          batchSize: file.shared ? 150 : 400,
           onBatch,
           shouldStop: () => stopped,
         });
       }
 
-      if (userPending > 0 && !stopped) {
-        state.db.stage = "database";
-        state.db.label = "Compressing audit history and sync reports…";
-        await yieldToEventLoop();
-        for (const userDb of userDbs) {
-          if (stopped) break;
-          await compactUserDatabaseAsync(userDb, {
-            vacuum: false,
-            batchSize: 400,
-            onBatch,
-            shouldStop: () => stopped,
-          });
-        }
-      }
-
       if (!stopped) {
+        rememberIncompressible(files);
         state.db.stage = "vacuuming";
         state.db.label = "Reclaiming freed database space…";
         state.db.percent = Math.max(state.db.percent, 90);
-        await yieldToEventLoop();
-        const sharedVac = vacuumIfReclaimable(shared, { force: sharedPending > 0 || hasReclaimableFreelist(shared) });
-        state.db.savedBytes = Math.max(state.db.savedBytes, sharedVac.reclaimedBytes);
-        for (const userDb of userDbs) {
+        for (const { database, done, shared } of files) {
           if (stopped) break;
           await yieldToEventLoop();
-          const vac = vacuumIfReclaimable(userDb, { force: userPending > 0 || hasReclaimableFreelist(userDb) });
-          state.db.savedBytes += vac.reclaimedBytes;
+          if (!database.open) continue;
+          // Judged file by file: work done in one database says nothing about another.
+          const vacuum = vacuumIfReclaimable(database, { force: done?.compressedRows > 0 || done?.prunedPlans > 0 });
+          state.db.savedBytes = shared ? Math.max(state.db.savedBytes, vacuum.reclaimedBytes) : state.db.savedBytes + vacuum.reclaimedBytes;
         }
         pruneLogArchive();
       }

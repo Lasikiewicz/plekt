@@ -1,10 +1,12 @@
-import { adminDb, db, getActiveUserDb } from "../db.js";
+import { adminDb, getActiveUserDb } from "../db.js";
+import { isAuthoritativeRestoreActive } from "./configStore.js";
+import { BACKGROUND_BURST_MS, createBackgroundPacer, yieldToEventLoop } from "./eventLoop.js";
 import { createPerUserState } from "./perUserState.js";
 import { getSharedMetadataDb, purgeMigratedProviderCachesFromAdmin } from "./sharedMetadataStore.js";
 import { ownsArtworkFiles } from "./userContext.js";
 import { pruneLogArchive } from "./diagnosticLogger.js";
 import { sweepOrphanArtwork } from "./diskMaintenance.js";
-import { compactSharedMetadataStore, compactUserDatabase, vacuumIfReclaimable } from "./storageCompaction.js";
+import { compactSharedMetadataStoreAsync, compactUserDatabaseAsync, truncateWal, withLockWait } from "./storageCompaction.js";
 import { pruneHeldMoves } from "./managedProfileHolding.js";
 import { pruneExpiredWatchAuditEvents } from "./watchAudit.js";
 
@@ -13,44 +15,58 @@ import { pruneExpiredWatchAuditEvents } from "./watchAudit.js";
 export const DB_OPTIMIZE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const optimizeCadence = createPerUserState(() => ({ lastOptimizeAt: 0 }));
 
-export function runDatabaseMaintenance() {
+// Another process's lock stops the whole app while this waits, so routine work
+// gives up quickly and leaves the rest for the next daily run.
+const MAINTENANCE_LOCK_WAIT_MS = 250;
+
+function finishDatabase(database) {
+  database.pragma("journal_size_limit = 16777216");
+  try {
+    withLockWait(database, MAINTENANCE_LOCK_WAIT_MS, () => database.pragma("optimize"));
+  } catch (error) {
+    if (!String(error?.code || "").startsWith("SQLITE_BUSY")) throw error;
+  }
+  // Never a VACUUM here: it blocks every request for seconds on a large file.
+  // The next startup gives the space back (docs/decisions.md 92).
+  const checkpoint = truncateWal(database, { lockWaitMs: MAINTENANCE_LOCK_WAIT_MS });
+  if (checkpoint.busy) console.log("Database maintenance left the write-ahead log for a later run: another connection is using it.");
+  return checkpoint;
+}
+
+// Compression runs in short bursts with rests between them. No transaction is
+// open during a rest, so requests and other jobs can write in between.
+export async function runDatabaseMaintenance() {
   const isOwner = ownsArtworkFiles();
   const shared = isOwner ? getSharedMetadataDb() : null;
   const activeDb = getActiveUserDb();
+  // A restore can start, or this user can be removed, during a rest.
+  const shouldStop = () => !activeDb.open || isAuthoritativeRestoreActive();
+  const compaction = { vacuum: false, sliceMs: BACKGROUND_BURST_MS, lockWaitMs: MAINTENANCE_LOCK_WAIT_MS, shouldStop, pause: createBackgroundPacer() };
 
-  let purgedAdminCaches = null;
-  let sharedCompaction = null;
-  if (isOwner) {
-    purgedAdminCaches = purgeMigratedProviderCachesFromAdmin(adminDb);
-    sharedCompaction = compactSharedMetadataStore(shared, { vacuum: false });
-  }
-  const userCompaction = compactUserDatabase(activeDb, { vacuum: false });
-  pruneHeldMoves();
-  const auditRowsPruned = pruneExpiredWatchAuditEvents();
-
-  const checkpoints = [];
-  const vacuums = [];
-  for (const database of [db, ...(shared ? [shared] : [])]) {
-    database.pragma("journal_size_limit = 16777216");
-    database.pragma("optimize");
-    const forceVacuum = (database === shared && sharedCompaction?.compressedRows > 0)
-      || (database === db && (purgedAdminCaches?.deleted > 0 || userCompaction?.compressedRows > 0 || userCompaction?.prunedPlans > 0));
-    vacuums.push(vacuumIfReclaimable(database, { force: forceVacuum }));
-    checkpoints.push(database.pragma("wal_checkpoint(TRUNCATE)"));
-  }
-  return {
-    checkpoints,
-    vacuums,
-    auditRowsPruned,
+  if (isOwner) purgeMigratedProviderCachesFromAdmin(adminDb);
+  const sharedCompaction = shared ? await compactSharedMetadataStoreAsync(shared, compaction) : null;
+  const userCompaction = await compactUserDatabaseAsync(activeDb, compaction);
+  const result = {
+    checkpoints: [],
+    auditRowsPruned: 0,
     compaction: { user: userCompaction, ...(sharedCompaction ? { shared: sharedCompaction } : {}) },
-    ...(isOwner ? { artwork: sweepOrphanArtwork(), logsRemoved: pruneLogArchive() } : {}),
   };
+  if (shouldStop()) return { ...result, stopped: true };
+  pruneHeldMoves();
+  result.auditRowsPruned = pruneExpiredWatchAuditEvents();
+
+  for (const database of [activeDb, ...(shared ? [shared] : [])]) {
+    await yieldToEventLoop();
+    if (shouldStop()) return { ...result, stopped: true };
+    result.checkpoints.push(finishDatabase(database));
+  }
+  return { ...result, ...(isOwner ? { artwork: sweepOrphanArtwork(), logsRemoved: pruneLogArchive() } : {}) };
 }
 
-export function runDbOptimizeIfDue(now = Date.now(), runOptimize = runDatabaseMaintenance) {
+export async function runDbOptimizeIfDue(now = Date.now(), runOptimize = runDatabaseMaintenance) {
   const cadence = optimizeCadence();
   if (cadence.lastOptimizeAt && now - cadence.lastOptimizeAt < DB_OPTIMIZE_INTERVAL_MS) return { ran: false };
   cadence.lastOptimizeAt = now;
-  runOptimize();
+  await runOptimize();
   return { ran: true };
 }

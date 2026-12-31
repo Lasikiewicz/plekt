@@ -66,7 +66,7 @@ test("generated index splits routes, server modules and public modules into thre
   const publicIndex = files["docs/code-index-public.md"];
   assert.match(publicIndex, /^# Code index: public modules\n/);
   assert.deepEqual([...publicIndex.matchAll(/^### (.+)$/gm)].map((match) => match[1]), ["public/modules/"]);
-  assert.match(publicIndex, /- `many\.js`: a, b, c, d, e and 5 more\n- `widget\.js`:/);
+  assert.match(publicIndex, /- `many\.js`: a, b, c, d and 6 more\n- `widget\.js`:/);
 
   for (const output of Object.values(files)) assert.doesNotMatch(output, /:\d+\b(?![^`]*`)/, "no file:line references");
 });

@@ -7,6 +7,7 @@ import { serializeDispatchTelemetry } from "./syncHistoryTelemetry.js";
 import { normalizeWatchProvenance } from "./watchProvenance.js";
 import { recordWatchAuditEvent } from "./watchAudit.js";
 import { recordDeletedWatches } from "./companion/deletions.js";
+import { movieRowsForTitleKey } from "./titleCandidates.js";
 import {
   WATCH_COLUMNS, insertWatchStmt, selectMoviesStmt, selectByIdStmt, selectByMediaKeyStmt,
   deleteByIdStmt, selectPlaystateStmt, updatePlaystateWatchedAtStmt, deletePlaystateByKeyStmt,
@@ -23,6 +24,7 @@ export function createWatchDateRepository({
 }) {
   const insertDeletedWatchSuppressionStmt = db.prepare("INSERT OR REPLACE INTO deleted_watch_suppressions (source, identity_key, watched_at, deleted_at) VALUES (?, ?, ?, ?)");
   const selectDeletedWatchSuppressionStmt = db.prepare("SELECT 1 FROM deleted_watch_suppressions WHERE source = ? AND identity_key = ? AND watched_at = ? LIMIT 1");
+  const selectLastDeletedWatchStmt = db.prepare("SELECT MAX(deleted_at) AS deleted_at FROM deleted_watch_suppressions WHERE source = ? AND identity_key = ?");
   const promoteRowToWatchedStmt = db.prepare(
     `UPDATE watch_history
      SET sync_action = 'watched', sync_dispatch_telemetry = ?, sync_dispatch_json = ?, sync_retry_count = 0, sync_next_retry_at = 0,
@@ -242,7 +244,7 @@ export function createWatchDateRepository({
     const titleKey = canonicalMovieTitleKey(media.title || "");
     if (!titleKey) return [];
 
-    const rows = selectMoviesStmt.all().filter((row) => (
+    const rows = movieRowsForTitleKey(titleKey, { rewordedKey: true }).filter((row) => (
       isPlektTrackedWatchRow(row)
         && canonicalMovieTitleKey(row.title || "") === titleKey
     ));
@@ -433,17 +435,29 @@ export function createWatchDateRepository({
     return keys.length;
   }
 
-  function isDeletedWatchSuppressed(media = {}, watchedAt = media.watched_at) {
-    const source = String(media.source || "").toLowerCase();
-    const stamp = normalizeDeletedWatchSuppressionDate(watchedAt);
-    if (!source || !stamp) return false;
+  function suppressionKeysForMedia(media = {}) {
     const keys = [];
     const provenance = normalizeWatchProvenance(media.watch_provenance || media.watchProvenance);
     const itemId = media.itemId || media.item_id || provenance?.item_id;
     if (itemId) keys.push(`item:${itemId}`);
     const mediaKey = mediaKeyFor(media);
     if (mediaKey) keys.push(`media:${mediaKey}`);
-    return [...new Set(keys)].some((key) => Boolean(selectDeletedWatchSuppressionStmt.get(source, key, stamp)));
+    return [...new Set(keys)];
+  }
+
+  function isDeletedWatchSuppressed(media = {}, watchedAt = media.watched_at) {
+    const source = String(media.source || "").toLowerCase();
+    const stamp = normalizeDeletedWatchSuppressionDate(watchedAt);
+    if (!source || !stamp) return false;
+    return suppressionKeysForMedia(media).some((key) => Boolean(selectDeletedWatchSuppressionStmt.get(source, key, stamp)));
+  }
+
+  // When a watch of this title from this source was last deleted (ms, 0 = never). For a watched flag that has no
+  // date of its own, so the exact date above can never match.
+  function lastDeletedWatchAt(media = {}) {
+    const source = String(media.source || "").toLowerCase();
+    if (!source) return 0;
+    return Math.max(0, ...suppressionKeysForMedia(media).map((key) => Number(selectLastDeletedWatchStmt.get(source, key)?.deleted_at || 0)));
   }
 
   function normalizeDeletedWatchSuppressionDate(value) {
@@ -603,6 +617,7 @@ export function createWatchDateRepository({
     reconcilePlaystateAfterWatchDateRemovalSync,
     recordDeletedWatchSuppression,
     isDeletedWatchSuppressed,
+    lastDeletedWatchAt,
     deleteWatchDate,
     deleteWatchDates,
     relatedTrackedWatchRowsForDateEdit,

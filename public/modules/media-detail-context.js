@@ -1,9 +1,9 @@
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.1";
-import { state, elements } from "./state.js?v=2.8.0.0.1";
-import { escapeHtml, escapeAttribute, platformName, formatDate } from "./utils.js?v=2.8.0.0.1";
-import { historyAction, syncStatus, telemetryLineValue } from "./sync.js?v=2.8.0.0.1";
-import { syncInlineMediaDetailHeading } from "./explorer.js?v=2.8.0.0.1";
-import { auditEventsForRecord, infoSyncSummary, infoSyncTargetStates, infoWatchDetails, mediaInfoGlanceEntries, renderInfoWatchSync } from "./media-info-summary.js?v=2.8.0.0.1";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.2";
+import { state, elements } from "./state.js?v=2.8.0.0.2";
+import { escapeHtml, escapeAttribute, platformName, formatDate, isStackedDetail } from "./utils.js?v=2.8.0.0.2";
+import { historyAction, syncStatus, telemetryLineValue } from "./sync.js?v=2.8.0.0.2";
+import { syncInlineMediaDetailHeading } from "./explorer.js?v=2.8.0.0.2";
+import { auditEventsForRecord, infoSyncSummary, infoSyncTargetStates, infoWatchDetails, mediaInfoGlanceEntries, renderInfoWatchSync } from "./media-info-summary.js?v=2.8.0.0.2";
 
 let _cb = {};
 let _mediaRenderToken = 0;
@@ -1051,7 +1051,7 @@ export function syncMediaActionsMenuState() {
   // popup treatment at every viewport width instead of flattening the tool
   // actions into the main control bar when there is spare room.
   el.classList.add("actions-collapsed");
-  const mobile = window.innerWidth <= 640;
+  const mobile = isStackedDetail();
   const panel = dropdown.querySelector(".actions-tools-panel");
   if (mobile && panel) {
     moveMediaActionsIntoOptions(el, dropdown, panel);

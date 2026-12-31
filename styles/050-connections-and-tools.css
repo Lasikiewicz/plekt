@@ -703,7 +703,7 @@ details.sync-tool-details[open] > summary {
   border-radius: 6px;
   background: var(--panel-3);
   padding: 0.4rem 0.75rem;
-  font-family: var(--font-mono, monospace);
+  font-family: monospace;
   font-size: 0.82rem;
   color: #60a5fa;
   word-break: break-all;

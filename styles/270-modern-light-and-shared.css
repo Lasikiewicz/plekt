@@ -746,7 +746,7 @@ html:root:not(.light-mode) .settings-pane .field-label:not(.checkbox-label):not(
 }
 
 html:root.light-mode .settings-pane .field-label:not(.checkbox-label):not(.backup-enable-row):not(.backup-passphrase-label) {
-  color: #64748b;
+  color: var(--muted);
 }
 
 /* Match the queue card hover treatment to the Recently watched cards. */
@@ -868,18 +868,18 @@ html:root #timeline-view #nowPlayingGrid .modern-idle-feature {
    The full-width title row keeps the same centered alignment as phones, and
    the action row can scroll when its controls need more room. */
 @media (min-width: 761px) and (max-width: 980px) {
-  body.media-detail-active .page-topbar {
+  body.media-detail-active:where(.stacked-detail-off) .page-topbar {
     flex-direction: column;
     align-items: stretch;
     gap: var(--space-1);
   }
 
-  body.media-detail-active .page-topbar-title {
+  body.media-detail-active:where(.stacked-detail-off) .page-topbar-title {
     width: 100%;
     flex: 0 0 auto;
   }
 
-  body.media-detail-active .page-topbar-actions {
+  body.media-detail-active:where(.stacked-detail-off) .page-topbar-actions {
     width: 100%;
     max-width: 100%;
     margin-left: 0;
@@ -888,19 +888,19 @@ html:root #timeline-view #nowPlayingGrid .modern-idle-feature {
     scrollbar-width: none;
   }
 
-  body.media-detail-active .page-topbar-actions::-webkit-scrollbar {
+  body.media-detail-active:where(.stacked-detail-off) .page-topbar-actions::-webkit-scrollbar {
     display: none;
   }
 }
 
 /* On phones, keep the title and Options trigger on one line. The actions
    container is promoted into the title by syncMediaActionsMenuState(). */
-@media (max-width: 640px) {
-  body.media-detail-active #pageTopbarActions.media-actions-inline-source {
+@media (max-width: 1023px) {
+  body.media-detail-active:not(:where(.stacked-detail-off)) #pageTopbarActions.media-actions-inline-source {
     display: none !important;
   }
 
-  body.media-detail-active .page-topbar-title > #mediaDetailActions {
+  body.media-detail-active:not(:where(.stacked-detail-off)) .page-topbar-title > #mediaDetailActions {
     grid-column: 3;
     grid-row: 1;
     align-self: center !important;
@@ -914,13 +914,13 @@ html:root #timeline-view #nowPlayingGrid .modern-idle-feature {
     overflow: visible !important;
   }
 
-  body.media-detail-active #mediaDetailActions > .actions-tools-dropdown {
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions > .actions-tools-dropdown {
     flex: 0 0 auto !important;
     width: auto !important;
     min-width: 0 !important;
   }
 
-  body.media-detail-active #mediaDetailActions .actions-tools-trigger {
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions .actions-tools-trigger {
     flex-direction: row !important;
     align-items: center !important;
     justify-content: center !important;
@@ -935,51 +935,124 @@ html:root #timeline-view #nowPlayingGrid .modern-idle-feature {
     white-space: nowrap !important;
   }
 
-  body.media-detail-active #mediaDetailActions .actions-tools-trigger svg {
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions .actions-tools-trigger svg {
     width: 1.3rem !important;
     height: 1.3rem !important;
   }
 
-  body.media-detail-active #mediaDetailActions .actions-tools-trigger span {
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions .actions-tools-trigger span {
     display: none !important;
   }
 
-  body.media-detail-active #mediaDetailActions.actions-collapsed .actions-tools-panel {
-    width: min(15rem, calc(100vw - 1rem)) !important;
-    min-width: min(14rem, calc(100vw - 1rem)) !important;
-    max-width: calc(100vw - 1rem) !important;
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel {
+    position: fixed !important;
+    top: 3rem !important;
+    right: 0.65rem !important;
+    left: auto !important;
+    bottom: auto !important;
+    width: min(15.5rem, calc(100vw - 1.3rem)) !important;
+    min-width: min(14.5rem, calc(100vw - 1.3rem)) !important;
+    max-width: calc(100vw - 1.3rem) !important;
     height: auto !important;
-    max-height: min(68vh, 28rem) !important;
-    max-height: min(68dvh, 28rem) !important;
+    max-height: min(72dvh, 30rem) !important;
+    margin: 0 !important;
+    padding: 0.35rem 0 !important;
+    border: 1px solid rgba(255, 255, 255, 0.12) !important;
+    border-radius: 12px !important;
+    background: rgba(18, 24, 34, 0.98) !important;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.52) !important;
     overflow-x: hidden !important;
     overflow-y: auto !important;
     overscroll-behavior: contain;
+    z-index: 600 !important;
     white-space: nowrap !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 0 !important;
   }
 
-  body.media-detail-active #mediaDetailActions.actions-collapsed .actions-tools-dropdown[open] > .actions-tools-panel {
-    animation: mobile-actions-options-enter 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-dropdown[open] > .actions-tools-panel {
+    animation: mobile-actions-options-enter 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
   }
 
-  body.media-detail-active #mediaDetailActions.actions-collapsed .actions-tools-panel br {
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel br {
     display: none !important;
   }
 
-  body.media-detail-active #mediaDetailActions.actions-collapsed .actions-tools-panel .action-pill,
-  body.media-detail-active #mediaDetailActions.actions-collapsed .actions-tools-panel .seerr-request-btn,
-  body.media-detail-active #mediaDetailActions.actions-collapsed .actions-tools-panel .rating-pill {
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel :is(.action-pill, .seerr-request-btn, .rating-pill, .media-spoiler-toggle, button, a) {
+    width: 100% !important;
+    min-height: 2.45rem !important;
+    margin: 0 !important;
+    padding: 0.45rem 0.95rem !important;
+    border: 0 !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05) !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 0.7rem !important;
+    font-size: 0.86rem !important;
+    font-weight: 600 !important;
+    line-height: 1.2 !important;
+    text-align: left !important;
     flex-wrap: nowrap !important;
     white-space: nowrap !important;
+    box-sizing: border-box !important;
   }
 
-  body.media-detail-active #mediaDetailActions.actions-collapsed .actions-tools-panel .action-pill span,
-  body.media-detail-active #mediaDetailActions.actions-collapsed .actions-tools-panel .seerr-request-btn span,
-  body.media-detail-active #mediaDetailActions.actions-collapsed .actions-tools-panel .rating-pill span {
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel [data-dropped-icon] {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 1rem !important;
+    height: 1rem !important;
+    flex: 0 0 1rem !important;
+  }
+
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel :is(svg, img, input[type="checkbox"]) {
+    width: 1rem !important;
+    min-width: 1rem !important;
+    max-width: 1rem !important;
+    height: 1rem !important;
+    min-height: 1rem !important;
+    max-height: 1rem !important;
+    flex: 0 0 1rem !important;
+    margin: 0 !important;
+    object-fit: contain !important;
+  }
+
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel :is(.action-pill, button, a, label):last-child {
+    border-bottom: 0 !important;
+  }
+
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .action-pill-danger {
+    color: #f87171 !important;
+  }
+
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .action-pill span,
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .seerr-request-btn span,
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .rating-pill span {
     white-space: nowrap !important;
     word-break: normal !important;
     overflow-wrap: normal !important;
   }
 
+  /* Light theme: the Options popup above is painted for the dark theme. */
+  html.light-mode body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel {
+    border-color: var(--line) !important;
+    background: var(--panel) !important;
+    box-shadow: 0 16px 40px rgba(15, 23, 42, 0.18) !important;
+  }
+
+  html.light-mode body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel :is(.action-pill, .seerr-request-btn, .rating-pill, .media-spoiler-toggle, button, a) {
+    border-bottom-color: var(--line) !important;
+  }
+
+  html.light-mode body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .action-pill-danger {
+    color: #b91c1c !important;
+  }
 }
 
 /* Next Airing is a show-first list: give each series its own card and surface
@@ -1294,9 +1367,9 @@ html:root .page-shell .page-topbar-actions .explorer-view-btn.active {
   body.page-controls-options-active #topbarControlsMenu:not(.hidden) {
     position: relative !important;
     display: block !important;
-    flex: 0 0 2.75rem !important;
-    width: 2.75rem !important;
-    min-width: 2.75rem !important;
+    flex: 0 0 2.25rem !important;
+    width: 2.25rem !important;
+    min-width: 2.25rem !important;
     margin: 0 !important;
     padding: 0 !important;
     border: 0 !important;
@@ -1306,16 +1379,16 @@ html:root .page-shell .page-topbar-actions .explorer-view-btn.active {
 
   body.page-controls-options-active #topbarControlsMenu > .topbar-controls-trigger {
     display: inline-flex !important;
-    width: 2.75rem !important;
-    min-width: 2.75rem !important;
-    height: 2.75rem !important;
-    min-height: 2.75rem !important;
+    width: 2.25rem !important;
+    min-width: 2.25rem !important;
+    height: 2.25rem !important;
+    min-height: 2.25rem !important;
     align-items: center !important;
     justify-content: center !important;
     padding: 0 !important;
     border: 1px solid var(--line) !important;
     border-radius: 6px !important;
-    background: var(--bg-hover) !important;
+    background: var(--surface-hover) !important;
     color: var(--text) !important;
     cursor: pointer !important;
     list-style: none !important;

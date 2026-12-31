@@ -28,6 +28,7 @@ import { excludeConnections, listEffectiveServerConnections } from "./connection
 import { attachNativeProviderItemId } from "./providerItemIds.js";
 import { freshStartAt, leftOutForOlderWatch } from "./initialSyncStore.js";
 import { isOwnMoveMark } from "./managedProfilePause.js";
+import { createLoopPause } from "./eventLoop.js";
 
 // A library-history endpoint exposes the server's current played snapshot; it
 // does not prove another viewing occurred. A canonical Plembfin playstate can
@@ -265,7 +266,7 @@ export async function syncRecentlyWatchedFromPlex(config, loopStore, logger = co
 
   const importMode = currentWatchImportMode();
   const freshAt = freshStartAt();
-  const timingHistory = importMode === "episode_timing" ? await getCachedHistory().catch(() => []) : [];
+  const timingHistory = importMode === "episode_timing" ? [...await getCachedHistory().catch(() => [])] : [];
   let syncedCount = 0;
   let historyChanged = false;
   const skippedMalformed = [];
@@ -390,8 +391,10 @@ export async function syncRecentlyWatchedFromPlex(config, loopStore, logger = co
         ];
         const seenKeys = new Set();
         const uniqueItems = [];
+        const pause = createLoopPause();
 
         for (const candidate of allItems) {
+          await pause();
           const { item, accountScoped, kind } = candidate;
           if (!item || typeof item !== "object") continue;
           try {
@@ -440,6 +443,7 @@ export async function syncRecentlyWatchedFromPlex(config, loopStore, logger = co
           : uniqueItems;
 
         for (const { item, watchedAt, watchDate } of orderedItems) {
+          await pause();
           if (isAuthoritativeRestoreActive()) return syncedCount;
           try {
             if (isPlexLocalOnly(item)) {
@@ -675,7 +679,7 @@ export async function syncRecentlyWatchedFromEmby(config, loopStore, logger = co
   const importMode = currentWatchImportMode();
   const freshAt = freshStartAt();
   const feeds = await feedStatesForImport();
-  const timingHistory = importMode === "episode_timing" ? await getCachedHistory().catch(() => []) : [];
+  const timingHistory = importMode === "episode_timing" ? [...await getCachedHistory().catch(() => [])] : [];
   try {
     const { fetchEmbyWatchedItems } = await import("./embyClient.js");
     const { normalizeProviderIds } = await import("./parsers.js");
@@ -902,7 +906,7 @@ export async function syncRecentlyWatchedFromJellyfin(config, loopStore, logger 
   const importMode = currentWatchImportMode();
   const freshAt = freshStartAt();
   const feeds = await feedStatesForImport();
-  const timingHistory = importMode === "episode_timing" ? await getCachedHistory().catch(() => []) : [];
+  const timingHistory = importMode === "episode_timing" ? [...await getCachedHistory().catch(() => [])] : [];
   try {
     const { fetchJellyfinWatchedItems } = await import("./jellyfinClient.js");
     const { normalizeProviderIds } = await import("./parsers.js");

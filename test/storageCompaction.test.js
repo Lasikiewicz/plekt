@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import Database from "better-sqlite3";
 import sharp from "sharp";
-import { makeTempDataDir } from "./helpers.js";
+import { incompressibleText, makeTempDataDir } from "./helpers.js";
 
 const dataDir = makeTempDataDir("plekt-storage-compaction-");
 
@@ -17,8 +18,10 @@ const {
 const {
   compactSharedMetadataStore,
   compactUserDatabase,
+  compactUserDatabaseAsync,
   reoptimizeCachedArtwork,
   recompressLegacyPlektBackups,
+  vacuumHeadroom,
   vacuumIfReclaimable,
 } = await import("../server/src/utils/storageCompaction.js");
 const { pruneLogArchive } = await import("../server/src/utils/diagnosticLogger.js");
@@ -333,4 +336,126 @@ test("pruneLogArchive leaves a live sibling process's active diagnostic log unto
   assert.equal(fs.existsSync(`${rotatedSibling}.gz`), true);
   assert.equal(fs.existsSync(deadSibling), false);
   assert.equal(fs.existsSync(`${deadSibling}.gz`), true);
+});
+
+const COMPRESSIBLE = JSON.stringify({ note: "diagnostic detail ".repeat(60) });
+
+function auditTable(values) {
+  const database = new Database(path.join(dataDir, `audit-${crypto.randomUUID()}.db`));
+  database.pragma("journal_mode = WAL");
+  database.exec("CREATE TABLE watch_audit_events (id INTEGER PRIMARY KEY AUTOINCREMENT, payload TEXT); CREATE TABLE restore_reports (run_id TEXT PRIMARY KEY, result_json TEXT, log_json TEXT); CREATE TABLE settings (id TEXT PRIMARY KEY, data TEXT)");
+  const insert = database.prepare("INSERT INTO watch_audit_events (payload) VALUES (?)");
+  for (const value of values) insert.run(value);
+  return database;
+}
+const payloadTypes = (database) => database.prepare("SELECT typeof(payload) FROM watch_audit_events ORDER BY id").pluck().all();
+const COMPACTORS = [["sync", compactUserDatabase], ["async", compactUserDatabaseAsync]];
+
+for (const [kind, compact] of COMPACTORS) {
+  test(`${kind} compaction passes rows it cannot shrink, and tries them again next time`, async () => {
+    assert.equal(typeof toCompressedJson(incompressibleText(1)), "string");
+    const database = auditTable([1, 2, 3, 4, 5].map(incompressibleText).concat(Array(3).fill(COMPRESSIBLE)));
+    const first = await compact(database, { vacuum: false, batchSize: 2 });
+    assert.equal(first.compressedRows, 3, "rows behind a full batch of skipped ones are reached");
+    assert.deepEqual(payloadTypes(database), [...Array(5).fill("text"), ...Array(3).fill("blob")]);
+    assert.equal(first.skippedRows, 5);
+    assert.equal(first.complete, true);
+
+    database.prepare("UPDATE watch_audit_events SET payload = ? WHERE id = 2").run(COMPRESSIBLE);
+    const second = await compact(database, { vacuum: false, batchSize: 2 });
+    assert.equal(second.compressedRows, 1);
+    assert.equal(second.skippedRows, 4);
+
+    const third = await compact(database, { vacuum: false, batchSize: 2 });
+    assert.deepEqual([third.compressedRows, third.skippedRows, third.complete], [0, 4, true]);
+    database.close();
+  });
+
+  test(`${kind} compaction keeps a value saved after it read the row`, async () => {
+    const database = auditTable([COMPRESSIBLE]);
+    const newer = JSON.stringify({ note: "newer value ".repeat(80) });
+    const raced = {
+      open: true,
+      name: database.name,
+      pragma: (...args) => database.pragma(...args),
+      prepare: (sql) => database.prepare(sql),
+      transaction(work) {
+        database.prepare("UPDATE watch_audit_events SET payload = ?").run(newer);
+        return database.transaction(work);
+      },
+    };
+    const result = await compact(raced, { vacuum: false });
+    assert.equal(database.prepare("SELECT payload FROM watch_audit_events").pluck().get(), newer);
+    assert.deepEqual([result.compressedRows, result.changedRows], [0, 1]);
+    database.close();
+  });
+}
+
+test("compaction stopped between batches keeps every value, and a later run finishes it", async () => {
+  const values = Array.from({ length: 7 }, (_, i) => JSON.stringify({ i, note: "diagnostic detail ".repeat(60) }));
+  const database = auditTable(values);
+  let batches = 0;
+  const stopped = await compactUserDatabaseAsync(database, { vacuum: false, batchSize: 2, onBatch: () => { batches += 1; }, shouldStop: () => batches >= 2 });
+  assert.equal(database.inTransaction, false);
+  assert.deepEqual([stopped.compressedRows, stopped.complete], [4, false]);
+  const read = () => database.prepare("SELECT payload FROM watch_audit_events ORDER BY id").pluck().all().map((value) => JSON.stringify(parseJson(value)));
+  assert.deepEqual(read(), values);
+
+  const file = database.name;
+  database.close();
+  const reopened = new Database(file);
+  assert.deepEqual([(await compactUserDatabaseAsync(reopened, { vacuum: false, batchSize: 2 })).compressedRows], [3]);
+  assert.deepEqual(reopened.prepare("SELECT payload FROM watch_audit_events ORDER BY id").pluck().all().map((value) => JSON.stringify(parseJson(value))), values);
+  assert.equal(reopened.pragma("integrity_check", { simple: true }), "ok");
+  reopened.close();
+});
+
+test("another connection can read old values and write new ones between batches", async () => {
+  const database = auditTable(Array(6).fill(COMPRESSIBLE));
+  const other = new Database(database.name, { timeout: 0 });
+  other.exec("BEGIN");
+  assert.equal(other.prepare("SELECT COUNT(*) FROM watch_audit_events WHERE typeof(payload) = 'text'").pluck().get(), 6);
+  const writer = new Database(database.name, { timeout: 0 });
+  const result = await compactUserDatabaseAsync(database, {
+    vacuum: false,
+    batchSize: 2,
+    pause: async () => { writer.prepare("INSERT INTO settings (id, data) VALUES (?, '{}')").run(crypto.randomUUID()); },
+  });
+  assert.equal(result.compressedRows, 6);
+  assert.equal(other.prepare("SELECT COUNT(*) FROM watch_audit_events WHERE typeof(payload) = 'text'").pluck().get(), 6);
+  other.close();
+  assert.ok(writer.prepare("SELECT COUNT(*) FROM settings").pluck().get() >= 3);
+  writer.close();
+  database.close();
+});
+
+test("every compressed table has a rowid, and a row without an id is compressed once", () => {
+  const shared = getSharedMetadataDb(dataDir);
+  for (const [database, tables] of [
+    [db, ["watch_audit_events", "restore_reports"]],
+    [shared, ["tmdb_metadata_cache", "tmdb_season_cache", "tmdb_search_cache", "tmdb_person_cache", "tvdb_metadata_cache", "tvdb_season_cache", "omdb_cache", "fanart_cache", "youtube_meta_cache"]],
+  ]) {
+    for (const table of tables) {
+      const [info] = database.pragma(`table_list(${table})`);
+      assert.deepEqual([info.type, info.wr], ["table", 0], table);
+    }
+  }
+  const report = db.prepare("INSERT INTO restore_reports (run_id, result_json, created_at, updated_at) VALUES (NULL, ?, 1, 1)").run(COMPRESSIBLE);
+  assert.equal(compactUserDatabase(db, { vacuum: false }).compressedRows, 1);
+  assert.equal(db.prepare("SELECT typeof(result_json) FROM restore_reports WHERE rowid = ?").pluck().get(report.lastInsertRowid), "blob");
+  db.prepare("DELETE FROM restore_reports WHERE rowid = ?").run(report.lastInsertRowid);
+});
+
+test("a rewrite is skipped with a reason when disk space is short or unknown", () => {
+  const database = auditTable([COMPRESSIBLE]);
+  const attempt = (freeBytes) => vacuumIfReclaimable(database, { force: true, freeDiskBytes: () => freeBytes });
+  assert.deepEqual([attempt(1024).vacuumed, attempt(1024).reason], [false, "low-disk-space"]);
+  assert.deepEqual([attempt(Infinity).vacuumed, attempt(Infinity).reason], [false, "unknown-disk-space"]);
+  assert.equal(attempt(1024 ** 4).vacuumed, true);
+  // The working copy goes to disk too when SQLite does not keep it in memory.
+  database.pragma("temp_store = MEMORY");
+  const inMemory = vacuumHeadroom(database, { freeDiskBytes: () => 1024 ** 4 }).neededBytes;
+  database.pragma("temp_store = FILE");
+  assert.ok(vacuumHeadroom(database, { freeDiskBytes: () => 1024 ** 4 }).neededBytes > inMemory);
+  database.close();
 });

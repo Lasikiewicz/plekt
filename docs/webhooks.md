@@ -131,7 +131,7 @@ object. The crucial output is `media.phase`, derived per platform by
 | --- | --- | --- |
 | `active` | Currently playing (play/resume/progress) | `upsertActiveSession()` → writes `active_sessions` row (5-minute TTL by default), bumps `runtimeState.nowPlayingRefresh`. **No history insert.** |
 | `completed` | Watched (scrobble, mark-played, a stop at the watched threshold, 90% by default, or an Emby/Jellyfin stop that says `PlayedToCompletion`). Percentage fields are read as 0-100; a Plex rating (`user.playrate`) is ignored | Inserts/updates a `watch_history` record + propagates *watched* to the other platforms. |
-| `ended` | Stopped below the watched threshold | Deletes active session; if resume is actionable, stores/propagates resume progress to `playback_progress`. A counted stop newer than a watched mark turns the item back to partly watched (Decision 75). |
+| `ended` | Stopped below the watched threshold | Deletes active session; if resume is actionable, stores/propagates resume progress to `playback_progress`. A counted stop newer than a watched mark turns the item back to partly watched (Decision 75). For a show in another episode order the position is first given its proven aired episode, or not used (Decision 91). |
 | `unplayed` | Marked unwatched/unplayed | Deletes the active session, records the unwatched transition as the canonical state, and propagates it to the other eligible destinations. |
 | `added` | New item appeared in a library (`library.new`, `item.added`, `ItemAdded`) | Checks the current canonical state for that media. If it is watched, marks the item watched **on that server only**; writes no history. A current unwatch overrides older watch history. |
 | `ignored` | Not actionable | Dropped early. |
@@ -234,7 +234,13 @@ deliberately tight:
   unwatched, is left alone. The current unwatch takes precedence over every
   older watched-history row.
 - The server's own sync role still applies: a platform not configured to receive
-  watched state is skipped.
+  watched state is skipped. So does **Sync historical watched items to Plex** of that Plex server.
+- An episode is marked only when Plekt can tell which one it is. For a show in another episode order,
+  such as DVD, the numbers on the server are matched through that order first. This also applies watches
+  that were kept while this server did not have the show, even when another server cannot be read.
+- On Plex, every monitored library that has the show is read, so a second copy is caught up too.
+- A show or season is worked through in the background, one at a time, after the webhook is answered.
+  A restart during that work ends it; a Force Sync catches up the rest.
 - The outbound mark is written to the loop ledger, so the played event the server
   fires back is recognised as Plekt's own write rather than a new play.
 

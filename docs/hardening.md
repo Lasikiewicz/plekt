@@ -14,7 +14,7 @@ A practical checklist for running Plekt securely in production.
 
 | What | Recommendation |
 |------|----------------|
-| Admin password | Fresh installs get a random password generated on first boot (printed once to the server console) - record it before it scrolls off. Set your own via `ADMIN_PASSWORD` or **Settings → General → Account**. Minimum 12 characters. |
+| Admin password | No password is generated. Set your own with `ADMIN_PASSWORD` (required by the Compose files) or on the one-time **Claim account** screen, and change it later in **Settings → General → Account**. Minimum 12 characters. |
 | `SESSION_SECRET` | Pin to a random 32+ char string via env var. Auto-generated value is fine for single-host installs. |
 | `API_KEY` | Pin if you share the key with external scripts or Home Assistant. |
 | `WEBHOOK_SECRET` | Rotate via **Rotate secret** in any Emby or Jellyfin server's **Plugin & webhook** section on **Settings → Media servers** after any suspected exposure. |
@@ -119,9 +119,14 @@ The overlay adds:
 - **Required env vars** - `ADMIN_PASSWORD`, `SESSION_SECRET`, `API_KEY`, and `WEBHOOK_SECRET` must be set or Compose refuses to start.
 - **`COOKIE_SECURE=true`** - enforced automatically.
 
-Create a `.env` file (never commit it):
+The overlay needs HTTPS: with `COOKIE_SECURE=true` the browser only keeps you signed in over HTTPS, so open
+Plekt through your reverse proxy, not `http://<ip>:5056`.
+
+Create a `.env` file (never commit it). `PLEKT_DATA` is `plekt-data` for a new install, or `./data` if your
+data is already in that folder:
 
 ```dotenv
+PLEKT_DATA=plekt-data
 ADMIN_PASSWORD=your-strong-password-here
 SESSION_SECRET=<openssl rand -hex 32>
 API_KEY=<openssl rand -hex 32>

@@ -24,6 +24,14 @@
 //   --tmdb-blob-kb <n>       size of each cached TMDB details blob [24]
 //   --posters <n>            distinct poster images generated and shared [8]
 //   --seed <n>               PRNG seed, so a scale is reproducible [1]
+//   --profile <name>         default, or realistic: missing ids, several sources,
+//                            echoes, unwatches, replays, equal, null and malformed
+//                            dates, a pruned change log and a fixed base date.
+//                            Scale it with --history-rows; the numbers of movies
+//                            and shows follow from that unless given
+//                            (see synthetic-realistic-profile.js) [default]
+//   --tenants <n>            realistic only: extra users beside the admin [0]
+//   --tenant-rows <n>        realistic only: history rows for each [history-rows / 4]
 //
 // The explorer pages at 240 items, so measuring paging needs more than 2,400
 // movies; the default clears page 10 with room to spare.
@@ -168,6 +176,10 @@ function removeExistingLibrary(target) {
   for (const name of ["plekt.db", "plekt.db-wal", "plekt.db-shm", "plembfin.db", "plembfin.db-wal", "plembfin.db-shm", MARKER_NAME]) {
     fs.rmSync(path.join(target.resolved, name), { force: true });
   }
+  for (const name of ["shared-metadata.db", "shared-metadata.db-wal", "shared-metadata.db-shm", "tv_progress_cache.json"]) {
+    fs.rmSync(path.join(target.resolved, name), { force: true });
+  }
+  fs.rmSync(path.join(target.resolved, "users"), { recursive: true, force: true });
   fs.rmSync(path.join(target.resolved, "media"), { recursive: true, force: true });
 }
 
@@ -238,9 +250,13 @@ async function main() {
   }
 
   const target = assertDisposableDirectory(String(dataDirArg));
-  const movieCount = intOption(args, "movies", 3000);
-  const showCount = intOption(args, "shows", 400);
-  const episodesPerShow = intOption(args, "episodes-per-show", 24);
+  const profile = args.profile === undefined ? "default" : String(args.profile);
+  if (!["default", "realistic"].includes(profile)) throw new Error("--profile must be default or realistic");
+  const realistic = profile === "realistic" ? await import("./synthetic-realistic-profile.js") : null;
+  const shape = realistic?.realisticShape(intOption(args, "history-rows", 20_000)) || { movies: 3000, shows: 400, episodesPerShow: 24 };
+  const movieCount = intOption(args, "movies", shape.movies);
+  const showCount = intOption(args, "shows", shape.shows);
+  const episodesPerShow = intOption(args, "episodes-per-show", shape.episodesPerShow);
   const episodeCount = showCount * episodesPerShow;
   const distinctItems = movieCount + episodeCount;
   const historyRows = Math.max(distinctItems, intOption(args, "history-rows", Math.round(distinctItems * 1.2)));
@@ -248,6 +264,8 @@ async function main() {
   const tmdbBlobBytes = intOption(args, "tmdb-blob-kb", 24) * 1024;
   const posterPoolSize = intOption(args, "posters", 8);
   const seed = intOption(args, "seed", 1);
+  const tenantCount = realistic ? intOption(args, "tenants", 0) : 0;
+  const tenantRows = tenantCount ? intOption(args, "tenant-rows", Math.round(historyRows / 4)) : 0;
 
   if (target.replacing) {
     console.log(`Replacing the synthetic library already in ${target.resolved}.`);
@@ -260,6 +278,8 @@ async function main() {
   process.env.DATA_DIR = target.resolved;
   const { POSTERS_DIR } = await import("../server/src/paths.js");
   const { db, bumpDataVersion } = await import("../server/src/db.js");
+  const { getActiveDataDir, runAsAdmin, runWithUserContext } = await import("../server/src/utils/userContext.js");
+  const { ensureTenantDataDir } = await import("../server/src/utils/tenancy.js");
 
   const random = makeRandom(seed);
   const startedAt = Date.now();
@@ -321,7 +341,7 @@ async function main() {
   // timestamps is exactly what the phantom-watch repair deletes, and a library
   // that deletes part of itself on the next boot is not a fixture.
   const items = [];
-  for (let index = 0; index < movieCount; index += 1) {
+  for (let index = 0; index < (realistic ? 0 : movieCount); index += 1) {
     const title = titleFor(index + 1, random);
     const tmdbId = String(900000 + index);
     items.push({
@@ -337,7 +357,7 @@ async function main() {
       poster: posterFor(index),
     });
   }
-  for (let showIndex = 0; showIndex < showCount; showIndex += 1) {
+  for (let showIndex = 0; showIndex < (realistic ? 0 : showCount); showIndex += 1) {
     const showTitle = titleFor(showIndex + 1, random);
     const tmdbId = String(800000 + showIndex);
     for (let episodeIndex = 0; episodeIndex < episodesPerShow; episodeIndex += 1) {
@@ -421,7 +441,30 @@ async function main() {
       }
     }
   });
-  writeLibrary();
+  let profileDetails = null;
+  if (realistic) {
+    const { canonicalTitleKey, mediaKeyFor } = await import("../server/src/utils/mediaRecordIdentity.js");
+    const users = [{ name: "", movies: movieCount, shows: showCount, historyRows }];
+    for (let index = 0; index < tenantCount; index += 1) {
+      const { movies, shows } = realistic.realisticShape(tenantRows);
+      users.push({ name: `synthetic-user-${index + 1}`, movies, shows, historyRows: Math.max(tenantRows, movies + shows * episodesPerShow) });
+    }
+    const runAs = (name, fn) => (name
+      ? runWithUserContext({ name, dataDir: ensureTenantDataDir(name, target.resolved), role: "user" }, fn)
+      : runAsAdmin(fn));
+    profileDetails = realistic.writeRealisticLibrary({
+      db, runAs, users, episodesPerShow, posters, seed,
+      helpers: { makeRandom, titleFor, mediaKeyFor, canonicalTitleKey, importedTelemetry: SYNTHETIC_TELEMETRY },
+      extraHistoryColumns: optionalHistory.map((entry) => entry.column),
+      writeShowProgress: (entries) => fs.writeFileSync(path.join(getActiveDataDir(), "tv_progress_cache.json"), JSON.stringify(entries)),
+    });
+    for (const user of users) runAs(user.name, () => bumpDataVersion("synthetic-library-generator"));
+    // The TMDB cache below needs one entry per title, not per episode.
+    for (let index = 0; index < movieCount; index += 1) items.push({ kind: "movie", tmdbId: String(900000 + index), title: `Movie ${index + 1}` });
+    for (let index = 0; index < showCount; index += 1) items.push({ kind: "show", tmdbId: String(80000 + index), title: `Show ${index + 1}` });
+  } else {
+    writeLibrary();
+  }
 
   const writeTmdbCache = db.transaction(() => {
     for (let index = 0; index < tmdbEntries; index += 1) {
@@ -476,7 +519,9 @@ async function main() {
       tmdbBlobKb: tmdbBlobBytes / 1024,
       posters: posterPoolSize,
       seed,
+      ...(realistic ? { profile, tenants: tenantCount, tenantRows } : {}),
     },
+    ...(profileDetails ? { realistic: profileDetails } : {}),
     counts,
     databaseBytes,
     explorerPages: {

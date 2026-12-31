@@ -101,7 +101,8 @@ export function resolveWatchSyncIntent(media = {}) {
 }
 
 export function plexHistoricalSyncAllowed({ config = null, connectionId = "" } = {}) {
-  const connId = String(connectionId || "").trim();
+  // A Plex server entered by hand has no connection ID.
+  const connId = String(connectionId || "").trim() || (config?.plex && !config.plex.connectionId ? "legacy:plex" : "");
   if (config && connId) {
     const conn = getConnectionConfig(config, connId);
     if (conn && typeof conn.historicalWatchedSync === "boolean") {
@@ -252,4 +253,14 @@ export function formatProviderOutcomeSummary(targetStates = []) {
     if (bucket.waiting) parts.push(`${bucket.waiting} waiting`);
     return `${providerLabel(bucket.target)}: ${parts.length ? parts.join(", ") : "no work"}`;
   });
+}
+
+/** Says why targets were skipped on purpose. An Import only tracker is its own reason, not the historical rule. */
+export function policySkipNote(entries = [], format) {
+  const importOnly = entries.filter((entry) => /^Import only/.test(entry.detail || ""));
+  const historical = entries.filter((entry) => !importOnly.includes(entry));
+  return [
+    historical.length ? `${format(historical)} skipped by the historical sync policy` : "",
+    importOnly.length ? `${format(importOnly)} skipped because it is Import only` : "",
+  ].filter(Boolean).join("; ");
 }

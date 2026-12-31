@@ -1,6 +1,6 @@
-import { state } from "./state.js?v=2.8.0.0.1";
-import { escapeHtml, slug } from "./utils.js?v=2.8.0.0.1";
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.1";
+import { state } from "./state.js?v=2.8.0.0.2";
+import { escapeHtml, setQuietStatus, slug } from "./utils.js?v=2.8.0.0.2";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.2";
 
 // Fix Match "Season and episode numbers" choice for one TV show: TVDB or TMDB.
 // Stored watches keep the media server's numbers; the server translates them
@@ -137,11 +137,11 @@ async function offerTraktReplace(saved, { ids, status, confirmEl }) {
   const replaceButton = confirmEl.querySelector(".season-source-trakt-replace");
   replaceButton.addEventListener("click", async () => {
     replaceButton.disabled = true;
-    status.textContent = "Replacing on Trakt…";
+    setQuietStatus(status, "Replacing on Trakt…");
     try {
       const result = await replaceOnTrakt(ids);
       confirmEl.hidden = true;
-      status.textContent = `Trakt updated: ${plural(result.plays, "play")} re-added for ${plural(result.episodes, "episode")}${result.rejected ? `; Trakt rejected ${result.rejected}` : ""}. Reloading…`;
+      setQuietStatus(status, `Trakt updated: ${plural(result.plays, "play")} re-added for ${plural(result.episodes, "episode")}${result.rejected ? `; Trakt rejected ${result.rejected}` : ""}. Reloading…`, "success");
       setTimeout(reload, 1500);
     } catch (error) {
       replaceButton.disabled = false;
@@ -163,7 +163,7 @@ export function mountShowSeasonSource(host, title, { onSaved = offerTraktReplace
       <label class="season-source-option"><input type="radio" name="show-season-source" value="tvdb" disabled /> TVDB</label>
       <label class="season-source-option"><input type="radio" name="show-season-source" value="tmdb" disabled /> TMDB</label>
     </div>
-    <p class="edit-dialog-status season-source-status" role="status" aria-live="polite">Checking the current choice…</p>
+    <p class="edit-dialog-status season-source-status" role="status" aria-live="polite"><span class="is-muted">Checking the current choice…</span></p>
     <div class="season-source-confirm" hidden></div>
   `;
   const radios = [...host.querySelectorAll('input[name="show-season-source"]')];
@@ -184,7 +184,7 @@ export function mountShowSeasonSource(host, title, { onSaved = offerTraktReplace
       current = preview.currentSource;
       select(current);
       setBusy(false);
-      status.textContent = `Currently ${SOURCE_LABEL[current] || current}.`;
+      setQuietStatus(status, `Currently ${SOURCE_LABEL[current] || current}.`);
     })
     .catch((error) => {
       status.textContent = `Could not read the current choice: ${error.message}`;
@@ -195,12 +195,12 @@ export function mountShowSeasonSource(host, title, { onSaved = offerTraktReplace
       if (!radio.checked) return;
       const source = radio.value;
       setBusy(true);
-      status.textContent = "Working out what changes…";
+      setQuietStatus(status, "Working out what changes…");
       try {
         const preview = await fetchPreview(ids, source);
         if (preview.unchanged) {
           closeConfirm();
-          status.textContent = `Already ${SOURCE_LABEL[source]}.`;
+          setQuietStatus(status, `Already ${SOURCE_LABEL[source]}.`);
           return;
         }
         status.textContent = "";
@@ -209,17 +209,17 @@ export function mountShowSeasonSource(host, title, { onSaved = offerTraktReplace
         confirmEl.scrollIntoView({ block: "nearest", behavior: "smooth" });
         confirmEl.querySelector(".season-source-cancel").addEventListener("click", () => {
           closeConfirm();
-          status.textContent = `Currently ${SOURCE_LABEL[current] || current}.`;
+          setQuietStatus(status, `Currently ${SOURCE_LABEL[current] || current}.`);
         });
         const saveButton = confirmEl.querySelector(".season-source-save");
         saveButton.addEventListener("click", async () => {
           saveButton.disabled = true;
-          status.textContent = "Saving…";
+          setQuietStatus(status, "Saving…");
           try {
             const saved = await saveSource(ids, source);
             current = source;
             confirmEl.hidden = true;
-            status.textContent = `Saved. ${ids.title} now uses ${SOURCE_LABEL[source]} seasons and episodes.`;
+            setQuietStatus(status, `Saved. ${ids.title} now uses ${SOURCE_LABEL[source]} seasons and episodes.`, "success");
             await onSaved(saved, { ids, host, status, confirmEl });
           } catch (error) {
             saveButton.disabled = false;

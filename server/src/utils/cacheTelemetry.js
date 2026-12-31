@@ -11,19 +11,25 @@
 // Set PLEKT_DEBUG_CACHE_REBUILDS=1 to log one line per rebuild (visible in
 // Settings → Logs via the diagnostic logger), in the same style as
 // PLEKT_DEBUG_OUTBOUND. The counters below are always collected: they cost
-// one timestamp pair per rebuild, never per row.
+// one timestamp pair per rebuild, never per row. They are kept per user, since
+// each user has their own caches and version numbers; reading or resetting them
+// covers the active user only.
 
 import { brandEnv } from "./brandEnv.js";
+import { createPerUserState } from "./perUserState.js";
 
 const DEBUG_CACHE_REBUILDS = ["1", "true"].includes(String(brandEnv("DEBUG_CACHE_REBUILDS") || "").toLowerCase());
 
 const RECENT_REBUILD_LIMIT = 200;
 
-const counters = new Map();
-const recent = [];
-let startedAt = Date.now();
+const TELEMETRY_RESIDENT_USERS = 32;
 
-function counterFor(cache) {
+const telemetryState = createPerUserState(
+  () => ({ counters: new Map(), recent: [], startedAt: Date.now() }),
+  { maxEntries: TELEMETRY_RESIDENT_USERS },
+);
+
+function counterFor(counters, cache) {
   let entry = counters.get(cache);
   if (!entry) {
     entry = { cache, rebuilds: 0, totalMs: 0, maxMs: 0, lastMs: 0, lastVersion: null, lastTrigger: null, byTrigger: new Map() };
@@ -33,7 +39,8 @@ function counterFor(cache) {
 }
 
 export function recordCacheRebuild(cache, { version = null, trigger = "observed", durationMs = 0, items = null } = {}) {
-  const entry = counterFor(String(cache));
+  const { counters, recent } = telemetryState();
+  const entry = counterFor(counters, String(cache));
   const ms = Math.max(0, Number(durationMs) || 0);
   entry.rebuilds += 1;
   entry.totalMs += ms;
@@ -83,6 +90,7 @@ export async function timeCacheRebuildAsync(cache, version, trigger, build) {
 }
 
 export function cacheRebuildTelemetry() {
+  const { counters, recent, startedAt } = telemetryState();
   const caches = [...counters.values()]
     .map((entry) => ({
       cache: entry.cache,
@@ -109,7 +117,8 @@ export function cacheRebuildTelemetry() {
 }
 
 export function resetCacheRebuildTelemetry() {
-  counters.clear();
-  recent.length = 0;
-  startedAt = Date.now();
+  const state = telemetryState();
+  state.counters.clear();
+  state.recent.length = 0;
+  state.startedAt = Date.now();
 }

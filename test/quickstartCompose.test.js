@@ -26,6 +26,16 @@ test("quick-start compose requires ADMIN_PASSWORD from .env and never ships a de
   assert.match(quickstart, /ADMIN_PASSWORD: "\$\{ADMIN_PASSWORD:\?[^"}]+\}"/);
 });
 
+test("every Compose service takes its data location from .env, with no silent default", () => {
+  const mount = /^\s+- "\$\{PLEKT_DATA:\?[^"}]+\}:\/data"$/gm;
+  const split = fs.readFileSync(path.join(root, "docker-compose.split.yml"), "utf8");
+  for (const compose of [quickstart, split]) {
+    assert.equal(compose.match(mount)?.length, 1);
+    assert.doesNotMatch(compose, /- \.\/data:\/data/);
+  }
+  assert.match(quickstart, /^volumes:\r?\n  plekt-data:$/m);
+});
+
 test("README quick-start snippet matches docker-compose.quickstart.yml exactly", () => {
   const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
   assert.ok(

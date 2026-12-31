@@ -7,10 +7,13 @@
 #   - tighter resource caps
 #   - required env-var enforcement (ADMIN_PASSWORD, COOKIE_SECURE)
 #
-# Prerequisites:
-#   - Set ADMIN_PASSWORD to a strong value (min 12 chars)
-#   - Set SESSION_SECRET, API_KEY, WEBHOOK_SECRET to 32+ char random strings
-#   - Place the app behind an HTTPS reverse proxy and set COOKIE_SECURE=true
+# Prerequisites, all in the .env file beside this file:
+#   - PLEKT_DATA, as in docker-compose.yml
+#   - ADMIN_PASSWORD, a strong value (min 12 chars)
+#   - SESSION_SECRET, API_KEY and WEBHOOK_SECRET, each its own 32+ char random string (openssl rand -hex 32)
+#
+# HTTPS is required. This overlay sets COOKIE_SECURE=true, so the browser only keeps you signed in over HTTPS:
+# put Plekt behind an HTTPS reverse proxy and open that address, not http://<ip>:5056.
 
 services:
   plekt:

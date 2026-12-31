@@ -1,7 +1,7 @@
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.1";
-import { sourceLabel } from "./dashboard-date-burst-card.js?v=2.8.0.0.1";
-import { state } from "./state.js?v=2.8.0.0.1";
-import { escapeHtml, escapeAttribute, episodeCode, formatDate, platformName } from "./utils.js?v=2.8.0.0.1";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.2";
+import { sourceLabel } from "./dashboard-date-burst-card.js?v=2.8.0.0.2";
+import { state } from "./state.js?v=2.8.0.0.2";
+import { escapeHtml, escapeAttribute, episodeCode, formatDate, platformName } from "./utils.js?v=2.8.0.0.2";
 
 // ── Library-wide duplicate watch cleanup ────────────────────────────────────
 // A result of Check my library. The server judges every repeat watch
@@ -83,7 +83,7 @@ const REVIEW_ACTIONS = { keep: "Keep this", remove: "Remove" };
 const KEPT_ACTIONS = { restore: "Restore for review" };
 
 function rowHtml(row, actions) {
-  // platformName calls every source it does not know Plex, imports included.
+  // An import is named as one, not only by its service.
   const from = row.source ? ` (${/_import$/.test(row.source) ? `${sourceLabel(row.source)} import` : platformName(row.source)})` : "";
   const buttons = Object.entries(actions || {}).map(([action, label]) => `<button class="button-ghost" type="button" data-repeat-action="${action}" data-repeat-watch="${escapeAttribute(row.id)}" aria-label="${escapeAttribute(`${label}: the ${formatDate(row.watchedAt)} watch of ${rowName(row)}`)}">${label}</button>`).join("");
   return `<li><span>${escapeHtml(rowName(row))}</span><span>${escapeHtml(`${formatDate(row.watchedAt)}${from}. First watched ${formatDate(row.oldestWatchedAt)}`)}</span>${buttons ? `<div class="library-check-row-actions">${buttons}</div>` : ""}</li>`;

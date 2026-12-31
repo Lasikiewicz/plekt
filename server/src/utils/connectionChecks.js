@@ -1,11 +1,14 @@
 // Live checks of connection details: is it reachable, is it the right product, and does it
 // accept the key. Every failure is a code and a message written here. Text from the other
 // server is never passed on, because it can repeat a key or show an internal page.
-import fs from "node:fs";
 import { assertSafeOutboundUrl, fetchWithTimeout } from "./outbound.js";
 import { jellyfinAuthHeaders } from "./jellyfinAuth.js";
 import { createTautulliClient, tautulliApiUrl } from "./tautulliClient.js";
 import { checkDetails } from "./connectionCheckStore.js";
+import { describeNetworkFailure } from "./networkFailure.js";
+import { SYSTEM, callSeerr, seerr4kSupport } from "./seerrClient.js";
+
+export { __setInContainerForTest, describeNetworkFailure } from "./networkFailure.js";
 
 const CHECK_TIMEOUT_MS = 8000;
 export const CHECK_NAMES = Object.freeze({
@@ -13,7 +16,6 @@ export const CHECK_NAMES = Object.freeze({
   tmdb: "TMDB", omdb: "OMDb", youtube: "YouTube",
 });
 const METADATA_KEYS = new Set(["tmdb", "omdb", "youtube"]);
-const INVALID_ADDRESS_CODES = new Set(["OUTBOUND_INVALID_URL", "OUTBOUND_UNSUPPORTED_SCHEME", "OUTBOUND_CREDENTIALS", "OUTBOUND_METADATA"]);
 
 class CheckFailure extends Error {
   constructor(code, message) {
@@ -21,39 +23,6 @@ class CheckFailure extends Error {
     this.code = code;
     this.checkFailure = true;
   }
-}
-
-let inContainer = null;
-export function __setInContainerForTest(value) { inContainer = value; }
-function runningInContainer() {
-  if (inContainer === null) inContainer = fs.existsSync("/.dockerenv") || fs.existsSync("/run/.containerenv");
-  return inContainer;
-}
-
-function isLoopback(baseUrl) {
-  try {
-    return /^(localhost|127(\.\d+){3}|\[::1\])$/i.test(new URL(baseUrl).hostname);
-  } catch {
-    return false;
-  }
-}
-
-const localhostAdvice = (baseUrl) => isLoopback(baseUrl) && runningInContainer()
-  ? " In Docker, localhost means the Plekt container itself. Use the server's network address or its container name instead."
-  : "";
-
-/** A network failure as { code, error }, or null when `error` is not one. */
-export function describeNetworkFailure(error, name, baseUrl = "") {
-  if (INVALID_ADDRESS_CODES.has(error?.code)) {
-    return { code: "invalid_address", error: `That is not an address Plekt can use for ${name}. Enter it in full, such as http://192.168.1.10:8096, without a username or password in it.` };
-  }
-  if (error?.code === "UPSTREAM_TIMEOUT") {
-    return { code: "timed_out", error: `${name} did not answer in time. Check the address, and that the server is running.${localhostAdvice(baseUrl)}` };
-  }
-  if (error?.code !== "UPSTREAM_REQUEST_FAILED") return null;
-  // outbound.js writes this label from its own fixed list, so it is safe to show.
-  const label = String(error.message || "").match(/\(([^()]+)\)$/)?.[1];
-  return { code: "unreachable", error: `Plekt could not reach ${name} at that address${label ? ` (${label})` : ""}. Check the address, and that the server is running.${localhostAdvice(baseUrl)}` };
 }
 
 const refused = (name) => new CheckFailure("refused", `${name} refused the key. Check that it was copied in full and is still active.`);
@@ -102,21 +71,14 @@ async function checkEmbyLike(type, { baseUrl, key, userId }, lane) {
 }
 
 async function checkSeerr({ baseUrl, key }, lane) {
-  const status = await get(`${baseUrl}/api/v1/status`, {}, lane);
-  if (status.status >= 500) requireAnswer(status, "Seerr");
-  if (!(status.ok && typeof (await json(status))?.version === "string")) throw wrongProduct("Seerr");
-  const headers = { "X-Api-Key": key };
-  const me = await get(`${baseUrl}/api/v1/auth/me`, headers, lane);
-  requireAnswer(me, "Seerr");
-  const user = me.ok ? await json(me) : null;
-  if (!user?.id) throw wrongProduct("Seerr");
-  const has4k = async (app, listKey) => {
-    const body = await get(`${baseUrl}/api/v1/settings/${app}`, headers, lane).then((res) => (res.ok ? json(res) : null)).catch(() => null);
-    const servers = Array.isArray(body) ? body : (body?.[listKey] || body?.servers || []);
-    return Array.isArray(servers) && servers.some((server) => Boolean(server?.is4k));
-  };
-  const [movie4k, tv4k] = await Promise.all([has4k("radarr", "radarrServers"), has4k("sonarr", "sonarrServers")]);
-  return { detail: "Seerr accepted the key", applicationTitle: String(user.displayName || user.username || "Seerr"), capabilities: { movie4k, tv4k } };
+  const seerr = { baseUrl, apiKey: key };
+  for (const name of ["status", "me"]) {
+    const answer = await callSeerr(seerr, name, { actor: SYSTEM, lane });
+    if (answer.ok) continue;
+    if (["not_found", "unexpected_answer"].includes(answer.code) || (name === "status" && answer.code === "refused")) throw wrongProduct("Seerr");
+    throw new CheckFailure(answer.code, answer.error);
+  }
+  return { detail: "Seerr accepted the key", capabilities: await seerr4kSupport(seerr, { lane }) };
 }
 
 async function checkTautulli({ baseUrl, key }) {

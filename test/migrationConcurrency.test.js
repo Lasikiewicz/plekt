@@ -74,7 +74,7 @@ test("legacy schema migration is idempotent under concurrent process startup", a
     const columns = new Set(upgraded.pragma("table_info(watch_history)").map((column) => column.name));
     for (const name of ["logo_url", "backdrop_url", "sync_retry_count", "sync_next_retry_at", "watch_provenance", "sync_match_ignored_at", "episode_title", "episode_title_status", "episode_title_checked_at", "episode_title_resolution_error"]) assert.ok(columns.has(name));
     assert.equal(upgraded.prepare("SELECT id FROM watch_history WHERE id='legacy-row'").get()?.id, "legacy-row");
-    assert.deepEqual(upgraded.prepare("SELECT id FROM schema_migrations ORDER BY id").all().map((row) => row.id), Array.from({ length: 88 }, (_, index) => index + 1));
+    assert.deepEqual(upgraded.prepare("SELECT id FROM schema_migrations ORDER BY id").all().map((row) => row.id), Array.from({ length: 93 }, (_, index) => index + 1));
     const historyIndexes = new Set(upgraded.pragma("index_list(watch_history)").map((row) => row.name));
     assert.ok(historyIndexes.has("idx_watch_history_outstanding") && historyIndexes.has("idx_watch_history_movie_retry_title"));
     assert.ok(upgraded.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='silo_playback_checkpoints'").get());
@@ -128,6 +128,7 @@ test("legacy schema migration is idempotent under concurrent process startup", a
     assert.ok(upgraded.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='up_next_manual_shows'").get());
     assert.ok(upgraded.pragma("table_info(up_next_manual_shows)").some((column) => column.name === "target_season"));
     assert.ok(upgraded.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='recommendation_exclusions'").get());
+    assert.ok(upgraded.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='season_offer_dismissals'").get());
     const ratingColumns = new Set(upgraded.pragma("table_info(personal_ratings)").map((column) => column.name));
     for (const name of ["episode_tmdb_id", "episode_tvdb_id", "episode_imdb_id", "origin", "canonical_updated_at"]) assert.ok(ratingColumns.has(name));
     assert.equal(
@@ -142,7 +143,7 @@ test("legacy schema migration is idempotent under concurrent process startup", a
       // Windows can retain a transient SQLite file handle after both child
       // processes have exited. Cleanup must not turn a successful migration
       // assertion into a test failure; the OS temp directory reclaims it.
-      if (error?.code !== "EBUSY") throw error;
+      if (!["EBUSY", "ENOTEMPTY", "EPERM"].includes(error?.code)) throw error;
     }
   }
 });

@@ -63,7 +63,8 @@ import {
 } from "../utils/webhookConnectionScope.js";
 import { queueTmdbMetadataWarmup } from "../utils/tmdbGateway.js";
 import { mediaIsUpNextRailSeed } from "../utils/upNextSeedLedger.js";
-import { keepOrderProvenance, resolveOrderWatch } from "../utils/episodeOrderWatch.js";
+import { UNPROVEN_PROGRESS, keepOrderProvenance, resolveOrderWatch } from "../utils/episodeOrderWatch.js";
+import { resolveOrderProgress } from "../utils/episodeOrderProgress.js";
 import { guardPlaybackProgressAgainstDismissal } from "../utils/upNextRemovalPropagation.js";
 import { undropTitleForLivePlay } from "../utils/droppedTitles.js";
 import {
@@ -75,7 +76,7 @@ import {
   getPlaystateForMedia,
 } from "../utils/dataRepo.js";
 import { shouldSkipPostRestoreCompletedWebhook } from "./backups.js";
-import { EMBY_LIKE_SOURCES, applyWatchedStateToNewItem } from "./newItemSync.js";
+import { EMBY_LIKE_SOURCES, applyWatchedStateToNewItem, queueNewContainer } from "./newItemSync.js";
 import { posterPathFromMedia, normalizeWebhook } from "./webhookMedia.js";
 import { formatDispatchTelemetry, recordSyncHistory, platformLabel } from "./syncRecording.js";
 import { applyManualUnwatch } from "./manualWatches.js";
@@ -312,6 +313,17 @@ export async function handleWebhook(req, res) {
   // Resolve series identity before deriving keys or interpreting episode order.
   media = await withSeriesIdentity(media, scopedConfig, connOpts);
   if (["completed", "unplayed"].includes(media.phase)) { try { media = await resolveOrderWatch(media, config); } catch (error) { await recordSyncHistory(media, {status:"error",details:error.message,targetStates:[]}, "mapping").catch(()=>null); return sendJson(res,{error:error.message,code:"EPISODE_MAPPING_REQUIRED",inserted:false},409); } }
+  if (media.phase === "ended") {
+    // The numbers of a stopped play are the server's own. The Now Playing card is stored under them, so it goes first.
+    const proven = await resolveOrderProgress(media, config);
+    if (proven !== media) await deleteActiveSession(media).catch(() => null);
+    if (!proven) {
+      await setRuntimeState({ nowPlayingRefresh: Date.now() }).catch(() => null);
+      await recordSyncHistory(media, { status: "skipped", details: UNPROVEN_PROGRESS, targetStates: [] }, "progress").catch(() => null);
+      return sendJson(res, { ok: true, inserted: false, skipped: true, reason: UNPROVEN_PROGRESS });
+    }
+    media = proven;
+  }
 
   if (missedFeedEvent(req) && missedMarkIsOutdated(req, media, await getPlaystateForMedia(media).catch(() => null))) {
     return sendJson(res, { ok: true, inserted: false, skipped: true, reason: "The title changed in Plekt after this missed mark" });
@@ -621,6 +633,15 @@ export async function handleWebhook(req, res) {
         console.warn(`Library-added metadata warm-up queue failed: ${error?.message || error}`);
       }
     }
+    if (media.type === "series" || media.type === "season") {
+      void queueNewContainer(media, async () => {
+        const current = await loadMediaConfig();
+        const connection = resolveWebhookConnection(media, current, req);
+        const sameServer = !connection.disabled && !connection.mismatch && connection.connectionId === resolvedConn.connectionId;
+        return sameServer ? configForWebhookConnection(current, media.source, connection) : null;
+      });
+      return sendJson(res, { ok: true, added: true, inserted: false, applied: false, reason: "Its watched episodes are being marked in the background" });
+    }
     const applied = await applyWatchedStateToNewItem(media, scopedConfig).catch((error) => {
       console.error("New-item watched-state apply failed", error);
       return { applied: false, reason: error.message || "apply failed" };
@@ -692,7 +713,8 @@ export async function handleWebhook(req, res) {
             isValid: true,
           };
           annotateWebhookMediaConnection(episodeMedia, resolvedConn);
-          episodeMedia = await withSeriesIdentity(episodeMedia, scopedConfig, connOpts);
+          // Each episode carries the server's own numbers, so its order is resolved just as for a single episode.
+          episodeMedia = await resolveOrderWatch(await withSeriesIdentity(episodeMedia, scopedConfig, connOpts), config);
           if (episodeMedia.phase === "completed") {
             await checkIncomingEpisodeSourceMismatch(episodeMedia, { runKey: `webhook:${media.source}:${media.itemId || Date.now()}` }).catch(() => null);
           }

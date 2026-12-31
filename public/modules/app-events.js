@@ -1,11 +1,11 @@
-import { state, elements, explorerCardModeKey } from "./state.js?v=2.8.0.0.1";
-import { escapeHtml, showTitleFrom, slug, episodeTitle, platformName, episodeCode } from "./utils.js?v=2.8.0.0.1";
-import { posterMarkup, fitLoadedSeasonPoster, hydratePosters, markArtworkUnavailable } from "./images.js?v=2.8.0.0.1";
-import { isWatchedHistoryAction, startHistoryPolling, stopHistoryPolling } from "./sync.js?v=2.8.0.0.1";
-import { attachSidebarMiddleClickNavigation } from "./sidebar-navigation.js?v=2.8.0.0.1";
-import { applyTextScale } from "./appearance.js?v=2.8.0.0.1";
-import { initMobileSearch } from "./mobile-search.js?v=2.8.0.0.1"; import { PART_WATCHED_ALTERNATE, markWatchedWhenPartWatched, partWatchedAt, partWatchedClearOptions } from "./part-watched-time.js?v=2.8.0.0.1";
-import { WATCH_ROUTE_MODULES, ifLoaded, lazyExport, loadRouteModules, onRouteModuleLoaded } from "./route-modules.js?v=2.8.0.0.1";
+import { state, elements, explorerCardModeKey } from "./state.js?v=2.8.0.0.2";
+import { escapeHtml, showTitleFrom, slug, episodeTitle, episodeCode, DETAIL_STACKED_MAX } from "./utils.js?v=2.8.0.0.2";
+import { posterMarkup, fitLoadedSeasonPoster, hydratePosters, markArtworkUnavailable } from "./images.js?v=2.8.0.0.2";
+import { isWatchedHistoryAction, startHistoryPolling, stopHistoryPolling } from "./sync.js?v=2.8.0.0.2";
+import { attachSidebarMiddleClickNavigation } from "./sidebar-navigation.js?v=2.8.0.0.2";
+import { applyTextScale } from "./appearance.js?v=2.8.0.0.2";
+import { initMobileSearch } from "./mobile-search.js?v=2.8.0.0.2"; import { PART_WATCHED_ALTERNATE, markWatchedWhenPartWatched, partWatchedAt, partWatchedClearOptions } from "./part-watched-time.js?v=2.8.0.0.2";
+import { WATCH_ROUTE_MODULES, ifLoaded, lazyExport, loadRouteModules, onRouteModuleLoaded } from "./route-modules.js?v=2.8.0.0.2";
 
 // Route modules are not imported statically: that pulled the whole route graph
 // (about 1 MB) into the event wiring every page loads. Actions load their module
@@ -16,8 +16,6 @@ const renderSettingsInlineHelp = ifLoaded("help-content", "renderSettingsInlineH
 const lazyBackups = (name) => lazyExport("tools-backups", name);
 const saveAppearanceSettings = lazyBackups("saveAppearanceSettings");
 const renderDashboard = ifLoaded("dashboard", "renderDashboard");
-const resetPartWatchedView = ifLoaded("dashboard", "resetPartWatchedView");
-const renderPartWatched = ifLoaded("dashboard", "renderPartWatched");
 const lazyUpNext = (name) => lazyExport("up-next", name, ["dashboard"]);
 const loadUpNext = lazyUpNext("loadUpNext");
 const removeUpNextItem = lazyUpNext("removeUpNextItem");
@@ -32,7 +30,7 @@ const restoreUpNextItem = lazyUpNext("restoreUpNextItem");
 const setUpNextRemovalPending = ifLoaded("up-next", "setUpNextRemovalPending");
 const renderSearchPage = ifLoaded("explorer", "renderSearchPage");
 const loadMoreSearchPeople = lazyExport("explorer", "loadMoreSearchPeople"), loadSearchCollection = lazyExport("explorer", "loadSearchCollection"), loadShowDetail = lazyExport("explorer", "loadShowDetail");
-const openWatchDatePrompt = lazyExport("watch-action", "openWatchDatePrompt", WATCH_ROUTE_MODULES), markDiscoverWatched = lazyExport("watch-action", "markDiscoverWatched", WATCH_ROUTE_MODULES), submitSeerrRequest = lazyExport("watch-action", "submitSeerrRequest", WATCH_ROUTE_MODULES);
+const openWatchDatePrompt = lazyExport("watch-action", "openWatchDatePrompt", WATCH_ROUTE_MODULES), markDiscoverWatched = lazyExport("watch-action", "markDiscoverWatched", WATCH_ROUTE_MODULES), requestFromSeerrButton = lazyExport("seerr-requests", "requestFromSeerrButton");
 // Synchronous: callers load WATCH_ROUTE_MODULES before using it.
 const watchedReferenceFor = ifLoaded("watch-action", "watchedReferenceFor", null);
 const lazyPersonal = (name) => lazyExport("personal-media", name);
@@ -46,6 +44,9 @@ const openHistoryDebugModal = lazyExport("media-detail", "openHistoryDebugModal"
 const closePersonProfile = ifLoaded("media-person", "closePersonProfile");
 
 let _cb = {};
+
+// The side menu collapses behind the menu button up to this width (styles/230-mobile-shell.css).
+const MENU_COLLAPSE_MAX = 1023;
 
 function getMobileMenuElements() {
   const hamburgerButton = document.getElementById("hamburgerButton");
@@ -98,7 +99,7 @@ export function setMobileMenuState(isMobile, isOpen) {
 }
 
 export function closeMobileMenu() {
-  const isMobile = window.innerWidth <= 760;
+  const isMobile = window.innerWidth <= MENU_COLLAPSE_MAX;
   const { hamburgerButton, topnav } = getMobileMenuElements();
   if (!topnav) return;
   if (topnav.classList.contains("nav-open") || hamburgerButton?.classList.contains("active")) {
@@ -350,9 +351,9 @@ function attachEvents() {
   const topnav = document.querySelector(".topnav");
 
   if (hamburgerButton && topnav) {
-    let lastIsMobile = window.innerWidth <= 760;
+    let lastIsMobile = window.innerWidth <= MENU_COLLAPSE_MAX;
     function initMobileMenu(force = false) {
-      const isMobile = window.innerWidth <= 760;
+      const isMobile = window.innerWidth <= MENU_COLLAPSE_MAX;
       if (force || isMobile !== lastIsMobile) {
         const { collapsibleRegions } = getMobileMenuElements();
         if (isMobile && collapsibleRegions.some((region) => region.contains(document.activeElement))) {
@@ -366,7 +367,7 @@ function attachEvents() {
     window.addEventListener("resize", () => initMobileMenu(false));
 
     hamburgerButton.addEventListener("click", () => {
-      const isMobile = window.innerWidth <= 760;
+      const isMobile = window.innerWidth <= MENU_COLLAPSE_MAX;
       setMobileMenuState(isMobile, !topnav.classList.contains("nav-open"));
     });
   }
@@ -1013,9 +1014,7 @@ function attachEvents() {
     if (discoverSeerrButton) {
       event.preventDefault();
       event.stopPropagation();
-      const mediaType = discoverSeerrButton.dataset.seerrMediaType || discoverSeerrButton.dataset.discoverMediaType || "movie";
-      const mediaId = discoverSeerrButton.dataset.seerrMediaId || discoverSeerrButton.dataset.discoverTmdbId || "";
-      submitSeerrRequest(mediaType, mediaId, discoverSeerrButton);
+      requestFromSeerrButton(discoverSeerrButton);
       return;
     }
 
@@ -1472,123 +1471,16 @@ function attachEvents() {
     applyActiveView();
   });
 
-  // Keep the legacy Part Watched panel fallbacks for older embeds. The current
-  // dashboard renders resume cards through the mixed Up Next rail.
-  (elements.partWatchedRows || elements.partWatchedPanel || elements.timelineView)?.addEventListener("click", async (event) => {
-    const posterLink = event.target.closest("[data-part-watched-href]");
-    if (posterLink) {
-      event.preventDefault();
-      navigateTo(posterLink.dataset.partWatchedHref);
-      return;
-    }
-    const watchBtn = event.target.closest("[data-action-watch]");
-    const unwatchBtn = event.target.closest("[data-action-unwatch]");
-    if (!watchBtn && !unwatchBtn) return;
-
-    const btn = watchBtn || unwatchBtn;
-    const mediaKey = watchBtn ? watchBtn.dataset.actionWatch : unwatchBtn.dataset.actionUnwatch;
-    const title = watchBtn ? watchBtn.dataset.title : unwatchBtn.dataset.title;
-    event.preventDefault();
-    event.stopPropagation();
-
-    if (watchBtn) {
-      const entry = state.partWatchedRaw.find(e => e.media_key === mediaKey);
-      if (entry) {
-        if (entry.media_type === "movie") {
-          state.pendingWatchAction = {
-            origin: "part-watched",
-            scope: "movie",
-            mediaKey: entry.media_key,
-            title: entry.title,
-            movie: {
-              title: entry.title,
-              tmdbId: entry.tmdb_id,
-              imdbId: entry.imdb_id,
-              tvdbId: entry.tvdb_id,
-              posterUrl: entry.poster_url || entry.imageUrl || entry.thumb || null,
-            },
-            label: `Mark ${entry.title} watched`,
-            lastPlayedAt: entry.updated_at,
-          };
-        } else {
-          const showTitle = entry.show_title || showTitleFrom(entry.title);
-          state.pendingWatchAction = {
-            origin: "part-watched",
-            scope: "episode",
-            mediaKey: entry.media_key,
-            title: entry.title,
-            showTitle: showTitle,
-            episodes: [{
-              seasonNumber: entry.season,
-              episodeNumber: entry.episode,
-              title: entry.episode_title || entry.title,
-              showTmdbId: entry.tmdb_id,
-              imdbId: entry.imdb_id,
-              tvdbId: entry.tvdb_id,
-              posterUrl: entry.poster_url || entry.imageUrl || entry.thumb || null,
-              key: entry.media_key,
-              airDate: entry.airDate || entry.air_date || null,
-            }],
-            label: `Mark ${showTitle} watched`,
-            countLabel: `Season ${entry.season} · Episode ${entry.episode}`,
-            lastPlayedAt: entry.updated_at,
-          };
-        }
-        openWatchDatePrompt(state.pendingWatchAction);
-      }
-    } else if (unwatchBtn) {
-      const entry = state.partWatchedRaw.find(e => e.media_key === mediaKey);
-      const isEpisode = entry?.media_type === "episode";
-      const displayTitle = isEpisode ? (entry.show_title || showTitleFrom(entry.title)) : (entry?.title || title);
-      const progressPercent = Math.round(entry?.progress || 0);
-      const sources = entry ? (Array.isArray(entry.sources) && entry.sources.length ? entry.sources : (entry.source ? [entry.source] : [])) : [];
-      const sourceLabel = sources.length ? sources.map(platformName).join(", ") : "the originating server";
-
-      let mediaHtml = "";
-      if (entry) {
-        mediaHtml = `
-          ${posterMarkup(entry, "confirm-modal-media-poster")}
-          <div class="confirm-modal-media-info">
-            <span class="confirm-modal-media-title">${escapeHtml(displayTitle)}</span>
-            <span class="confirm-modal-media-meta">
-              ${isEpisode ? `<span>${escapeHtml(episodeCode(entry.season, entry.episode))}</span>` : ""}
-              <span>${progressPercent}% watched</span>
-            </span>
-          </div>
-        `;
-      }
-
-      const message = `Mark this ${isEpisode ? "episode" : "movie"} unwatched and remove it from Resume across ${sourceLabel} and connected apps?`;
-
-      showConfirmModal(message, async () => {
-        const originalText = btn.textContent;
-        btn.disabled = true;
-        btn.textContent = "Clearing...";
-        try {
-          const res = await fetch("/api/playback-progress/unwatch", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", ...authHeaders() },
-            body: JSON.stringify({ media_key: mediaKey }),
-          });
-          const body = await res.json().catch(() => ({}));
-          if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
-          setMessage(
-            body.queued
-              ? `Progress cleared for "${title}"; unwatched sync queued until the current blocking operation completes`
-              : `Progress cleared for "${title}"`,
-            "success",
-          );
-          resetPartWatchedView("default");
-          renderPartWatched();
-          await loadUpNext({ force: true });
-        } catch (error) {
-          showErrorExplainModal(`Failed to clear progress for "${title}"`, error.message);
-        } finally {
-          btn.disabled = false;
-          btn.textContent = originalText;
-        }
-      }, { title: "Clear Progress", mediaHtml });
-    }
+  // Movie and show pages are built for one of two layouts, so a resize or rotation across the limit builds them again.
+  window.matchMedia(`(max-width: ${DETAIL_STACKED_MAX}px)`).addEventListener("change", () => {
+    const view = document.body.classList;
+    if (!view.contains("media-detail-active") || view.contains("person-detail-active")) return;
+    const season = state.activeShowModalSeason;
+    const facts = document.querySelector(".media-facts-details");
+    if (facts) facts.open = window.innerWidth > DETAIL_STACKED_MAX;
+    handleRouting(window.location.pathname + window.location.search + window.location.hash);
+    // Keep the season the person opened, without scrolling to it.
+    if (season != null) Object.assign(state, { activeShowModalSeason: season, pendingSeasonScrollTarget: null });
   });
 
   elements.closeTerminalModalButton?.addEventListener("click", () => {

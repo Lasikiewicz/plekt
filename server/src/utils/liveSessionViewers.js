@@ -2,6 +2,7 @@ import { getActiveDataDir, getActiveUserName } from "./userContext.js";
 import { effectiveConnectionsForSessions, siloConnectionHasMonitoringKey } from "./liveSessions.js";
 import { loadRuntimeState, setRuntimeState } from "./configStore.js";
 import { isDuplicatePluginEvent, isPluginFeedConnected, isPluginFeedRequest } from "./pluginEventFeedState.js";
+import { forgetWithUserFolder } from "./userFolders.js";
 
 export { isPluginFeedRequest };
 
@@ -55,6 +56,7 @@ export function resetNowPlayingViewers() {
 }
 
 const eventWrites = new Map();
+forgetWithUserFolder(eventWrites);
 
 // Called (through noteConnectionEventArrival below) once an inbound webhook event from
 // Emby/Jellyfin/Plex is routed to a connection. Stored per Plekt user in

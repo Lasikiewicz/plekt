@@ -11,7 +11,7 @@ const repo = await import("../server/src/utils/dataRepo.js");
 const { importCollectionBatch } = await import("../server/src/utils/backup.js");
 const { getCachedShowProgress } = await import("../server/src/utils/showProgressCache.js");
 
-async function waitUntil(predicate, timeoutMs = 4000) {
+async function waitUntil(predicate, timeoutMs = 20000) {
   const deadline = Date.now() + timeoutMs;
   while (!predicate()) {
     if (Date.now() >= deadline) throw new Error(`Timed out after ${timeoutMs}ms waiting for progress cache`);

@@ -72,3 +72,35 @@ test("two concurrent completions for one item record a single watch", async () =
   const inserted = [first, second].filter((response) => response.body?.inserted === true);
   assert.equal(inserted.length, 1, `expected one insert, got ${JSON.stringify([first.body, second.body])}`);
 });
+
+test("the answer to a newly added show does not wait for its episodes", async (t) => {
+  const { saveMediaConfig } = await import("../server/src/utils/configStore.js");
+  await saveMediaConfig({ jellyfin: { baseUrl: "http://jellyfin.test", apiKey: "k", userId: "u", authMode: "manual" } });
+  saveProviderLibraryMonitoring("jellyfin", { serverId: "added-show-server", selectedIds: ["jf-lib-1"] });
+  const original = globalThis.fetch;
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  let asked = 0;
+  t.after(() => { release(); globalThis.fetch = original; });
+  globalThis.fetch = async (input) => {
+    if (!/IncludeItemTypes=Episode|\/Episodes/.test(String(input?.url || input))) return Response.json({ Items: [] });
+    asked += 1;
+    await gate;
+    return Response.json({ Items: [] });
+  };
+  const response = responseCapture();
+  const answered = await Promise.race([
+    handleWebhook(webhookRequest({
+      ServerId: "added-show-server",
+      LibraryContext: { Version: 1, ServerId: "added-show-server", ItemId: "jf-show-1", LibraryId: "jf-lib-1", ResolutionStatus: "resolved" },
+      NotificationType: "ItemAdded",
+      Item: { Id: "jf-show-1", Type: "Series", Name: "Added Show", ProviderIds: { Tvdb: "4242" } },
+    }), response).then(() => true),
+    new Promise((resolve) => { setTimeout(resolve, 5000, false).unref(); }),
+  ]);
+  assert.equal(answered, true);
+  assert.equal(response.body.added, true, JSON.stringify(response.body));
+  assert.match(response.body.reason, /in the background/);
+  for (let turn = 0; turn < 50 && !asked; turn += 1) await new Promise((resolve) => { setTimeout(resolve, 20); });
+  assert.equal(asked > 0, true, "the episodes are being read");
+});

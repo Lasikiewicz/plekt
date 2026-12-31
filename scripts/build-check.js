@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 
 import fs from "node:fs";
+import vm from "node:vm";
 import os from "node:os";
 import path from "node:path";
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -24,28 +25,17 @@ function run(command, args, options = {}) {
   if (result.status !== 0) process.exit(result.status || 1);
 }
 
-async function checkSyntax(files) {
-  let nextFile = 0;
-  let failure;
-  async function worker() {
-    while (!failure && nextFile < files.length) {
-      const file = files[nextFile++];
-      const result = await new Promise((resolve) => {
-        const child = spawn(process.execPath, ["--check", file], { cwd: root, stdio: "inherit" });
-        child.once("error", (error) => resolve({ error }));
-        child.once("close", (status, signal) => resolve({ status, signal }));
-      });
-      if (result.status !== 0) failure ??= { file, ...result };
+function checkSyntax() {
+  // These trees inherit the root package's ESM mode. Parse without linking or
+  // evaluating modules, keeping the experimental VM flag local to this child.
+  for (const file of sourceRoots.flatMap(javascriptFiles)) {
+    try {
+      new vm.SourceTextModule(fs.readFileSync(path.join(root, file), "utf8"), { identifier: file });
+    } catch (error) {
+      // Use Node's CLI for the source line and caret on a syntax error.
+      if (error instanceof SyntaxError) run(process.execPath, ["--check", file]);
+      throw new Error("Syntax check failed for " + file, { cause: error });
     }
-  }
-
-  // Leave room for other work on developer machines and shared CI runners.
-  const workers = Math.min(4, os.availableParallelism(), files.length);
-  await Promise.all(Array.from({ length: workers }, worker));
-  if (failure) {
-    const detail = failure.error?.message || failure.signal;
-    console.error(`Syntax check failed for ${failure.file}${detail ? ` (${detail})` : ""}.`);
-    process.exit(failure.status || 1);
   }
 }
 
@@ -496,7 +486,7 @@ function measureBuild() {
 async function main() {
   const begin = measureBuild();
   begin("JavaScript syntax");
-  await checkSyntax(sourceRoots.flatMap(javascriptFiles));
+  run(process.execPath, ["--experimental-vm-modules", "--disable-warning=ExperimentalWarning", "scripts/build-check.js", "--syntax-only"]);
 
   begin("Documentation");
   run(process.execPath, ["scripts/docs-check.js"]);
@@ -551,7 +541,8 @@ async function main() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  main().catch((error) => {
+  if (process.argv[2] === "--syntax-only") checkSyntax();
+  else main().catch((error) => {
     console.error(error);
     process.exitCode = 1;
   });

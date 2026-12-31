@@ -1,11 +1,13 @@
 import { fetchWithTimeout } from "../outbound.js";
 import { ratingSnapshotArray } from "../ratingSnapshotSafety.js";
+import { guardStoredTrackerWrite } from "./writeGuard.js";
 const API_BASE = "https://api.trakt.tv";
 const API_VERSION = "2";
 const USER_AGENT = "Plekt (https://github.com/Lasikiewicz/plekt)";
 
-async function request(url, { method = "GET", body, clientId, accessToken, timeoutMs = 20_000, includePagination = false, lane = "sync" } = {}) {
-  const response = await fetchWithTimeout(url, {
+// Every write names its connection in `writeFor`, which stops it when the tracker is Import only.
+async function request(url, { method = "GET", body, clientId, accessToken, timeoutMs = 20_000, includePagination = false, lane = "sync", writeFor = null } = {}) {
+  const send = () => fetchWithTimeout(url, {
     method,
     lane,
     headers: {
@@ -17,6 +19,7 @@ async function request(url, { method = "GET", body, clientId, accessToken, timeo
     },
     body: body == null ? undefined : JSON.stringify(body),
   }, timeoutMs);
+  const response = await (writeFor ? guardStoredTrackerWrite("trakt", writeFor, send) : send());
   const data = await response.json().catch((error) => {
     if (error?.code === "UPSTREAM_TIMEOUT" || error?.name === "AbortError") throw error;
     return null;
@@ -78,11 +81,11 @@ export async function fetchTraktDroppedShows(connection) {
 }
 
 export function addTraktDroppedShows(connection, shows) {
-  return request(`${API_BASE}/users/hidden/dropped`, { ...connection, method: "POST", body: { shows } });
+  return request(`${API_BASE}/users/hidden/dropped`, { ...connection, method: "POST", body: { shows }, writeFor: connection });
 }
 
 export function removeTraktDroppedShows(connection, shows) {
-  return request(`${API_BASE}/users/hidden/dropped/remove`, { ...connection, method: "POST", body: { shows } });
+  return request(`${API_BASE}/users/hidden/dropped/remove`, { ...connection, method: "POST", body: { shows }, writeFor: connection });
 }
 
 export async function setTraktDroppedShow(connection, show, dropped) {
@@ -479,6 +482,7 @@ async function submitTraktPersonalRating(path, connection, media, rating, lane) 
     accessToken: connection.accessToken,
     body,
     lane,
+    writeFor: connection,
   });
 
   // Trakt can return HTTP 201 with a `not_found` bucket instead of using an
@@ -496,6 +500,7 @@ async function submitTraktPersonalRating(path, connection, media, rating, lane) 
         accessToken: connection.accessToken,
         body,
         lane,
+        writeFor: connection,
       });
     }
   }
@@ -591,7 +596,7 @@ export async function fetchTraktShowPlayHistory(connection, traktId) {
 export async function removeTraktHistoryIds(connection, ids) {
   if (!ids.length || ids.some((id) => !/^\d+$/.test(String(id)))) throw new Error("Valid Trakt history ids are required");
   // Removal by history id is idempotent, so it needs no write intent.
-  return request(`${API_BASE}/sync/history/remove`, { ...connection, method: "POST", body: { ids: ids.map(String) }, lane: "sync" });
+  return request(`${API_BASE}/sync/history/remove`, { ...connection, method: "POST", body: { ids: ids.map(String) }, lane: "sync", writeFor: connection });
 }
 
 // Plays of one media type whose watched_at falls inside [startAt, endAt]. The
@@ -703,7 +708,7 @@ async function managedHistoryRequest(connection, items, action, send, { replay =
 export async function setTraktWatchState(connection, media, state, { lane = "sync", replay = false } = {}) {
   const { clientId, accessToken } = connection;
   const path = state === "unwatched" ? "/sync/history/remove" : "/sync/history";
-  return managedHistoryRequest(connection, [media], state, ([item]) => request(`${API_BASE}${path}`, { method: "POST", clientId, accessToken, body: syncPayload(item, state), lane }), { replay });
+  return managedHistoryRequest(connection, [media], state, ([item]) => request(`${API_BASE}${path}`, { method: "POST", clientId, accessToken, body: syncPayload(item, state), lane, writeFor: connection }), { replay });
 }
 
 // Trakt accepts multiple dated plays in one request. Restore uses this instead
@@ -722,6 +727,7 @@ export function setTraktWatchHistoryBatch(connection, items, state, { lane = "sy
     accessToken,
     body: syncHistoryPayload(pending, state),
     lane,
+    writeFor: connection,
   }), { replay });
 }
 

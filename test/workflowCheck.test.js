@@ -248,6 +248,8 @@ test('reconcile accepts source/asset restamping but refuses missing product chan
   assert.throws(() => assertRestampOnly('const version = 1', 'const version = 2'));
   assertRestampOnly('{"version":"2.0.0","name":"plekt"}', '{"version":"2.1.0","name":"plekt"}', 'package.json');
   assert.throws(() => assertRestampOnly('{"version":"2.0.0","dependencies":{"x":"1.0.0"}}', '{"version":"2.1.0","dependencies":{"x":"2.0.0"}}', 'package.json'));
+  assertRestampOnly('> **v2.0.0.** Plekt writes', '> **v2.1.0.** Plekt writes', 'README.md');
+  assert.throws(() => assertRestampOnly('> **v2.0.0.** Plekt writes', '> **v2.1.0.** Plekt reads', 'README.md'));
 });
 
 test('reconcile handles deleted tracked files cleanly and catches mismatches', () => {

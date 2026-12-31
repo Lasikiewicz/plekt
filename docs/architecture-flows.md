@@ -66,8 +66,9 @@ The CSP keeps scripts and connections same-origin, allows local/TMDB/YouTube/Fan
 TheTVDB images, sets `frame-ancestors 'none'`, and permits YouTube embeds only in frames.
 
 The `img-src` directive is extended dynamically at request time: `server.js` reads the
-stored media config and appends the origins of any configured Plex, Emby, Jellyfin, and
-Seerr server URLs to the whitelist. The computed origin list is memoized against the
+stored media config and appends the origins of any configured Plex, Emby and Jellyfin
+server URLs to the whitelist. Seerr is left out: nothing is loaded from it, and its address
+would show in response headers. The computed origin list is memoized against the
 `mediaConfig.updated_at` revision, so ordinary requests do not repeatedly parse and merge
 the settings row while a settings save is visible on the next response. This ensures
 artwork served directly by those servers (e.g. backdrop images) is not blocked by the CSP,
@@ -134,7 +135,7 @@ env values (`mergeEnvDefaults` in `configStore.js`).
 - `server/src/utils/libraryForceSync.js` pulls a whole library's watched state into Plekt for setup's background imports and the one-time import for a linked user. It never sends anything out. Initial sync shares its matching helpers. `withLibrarySeriesIds()` resolves Emby and Jellyfin episodes to their series ids before grouping and storing, as every other ingestion path does ([decision 15](decisions.md)).
 - `server/src/utils/forceSyncExecutor.js` validates plan freshness, creates verified destructive-run snapshots, and executes confirmed actions.
 - `server/src/utils/syncPlans.js` stores plan summaries/actions, confirmation state, snapshots, and retention.
-- `server/src/utils/outboundGovernor.js` coordinates per-host pacing, lanes, cooldowns, and safe telemetry.
+- `server/src/utils/outboundGovernor.js` coordinates pacing per media server (address and port) and per host for everything else, lanes, cooldowns, and safe telemetry.
 - `server/src/routes/maintenance.js` exposes `/api/health/sync`; `scripts/benchmark-sync.js` provides the repeatable planner benchmark, and `scripts/benchmark-surfaces.js` the server-side surface baseline.
 - `docs/benchmarks/` holds committed benchmark output, so a result travels with the workload that produced it. Each file records the library scale, the hardware, and the spread across repeated runs.
 

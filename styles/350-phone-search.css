@@ -171,8 +171,9 @@
   #searchViewResults .search-collection-divider {
     display: block;
     grid-column: 1 / -1;
+    width: auto;
     height: 1px;
-    background: var(--border, rgba(255, 255, 255, 0.12));
+    background: var(--line-strong);
     margin: 0.35rem 0 0.65rem;
   }
 
@@ -200,7 +201,7 @@
     padding: 0 !important;
     overflow: hidden;
     background: var(--surface) !important;
-    border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+    border: 1px solid var(--line-strong);
     border-radius: var(--poster-radius, 8px);
     box-sizing: border-box;
   }
@@ -344,8 +345,7 @@
   }
 
   html body .page-topbar-title,
-  html body.page-controls-options-active .page-topbar-title,
-  html body.media-detail-active .page-topbar-title {
+  html body.page-controls-options-active .page-topbar-title {
     min-height: 0 !important;
     padding: 0.2rem 0.65rem !important;
     gap: 0.35rem !important;
@@ -402,5 +402,68 @@
     width: 8.5rem !important;
     min-width: 8.5rem !important;
     max-width: 8.5rem !important;
+  }
+}
+
+@media (max-width: 1023px) {
+
+  /* Media detail topbar: exact vertical centering with borderless back chevron */
+  html body.media-detail-active:not(:where(.stacked-detail-off)) #pageTopbar {
+    display: flex !important;
+    align-items: center !important;
+    height: 2.75rem !important;
+    min-height: 2.75rem !important;
+    padding: 0 0.65rem !important;
+    margin: 0 !important;
+  }
+
+  html body.media-detail-active:not(:where(.stacked-detail-off)) #pageTopbar > .page-topbar-title {
+    position: static !important;
+    display: grid !important;
+    grid-template-columns: 2.25rem minmax(0, 1fr) 2.25rem !important;
+    align-items: center !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    gap: 0.5rem !important;
+    background: transparent !important;
+    border: 0 !important;
+  }
+
+  html body.media-detail-active:not(:where(.stacked-detail-off)) #pageTopbar > .page-topbar-title > #explorerBackButton {
+    grid-column: 1 !important;
+    grid-row: 1 !important;
+    place-self: center !important;
+    width: 2.25rem !important;
+    height: 2.25rem !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+
+  html body.media-detail-active:not(:where(.stacked-detail-off)) #pageTopbar > .page-topbar-title > .mobile-detail-brand-logo {
+    grid-column: 2 !important;
+    grid-row: 1 !important;
+    place-self: center !important;
+    height: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  html body.media-detail-active:not(:where(.stacked-detail-off)) #pageTopbar > .page-topbar-title > #mediaDetailActions {
+    grid-column: 3 !important;
+    grid-row: 1 !important;
+    place-self: center !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 2.25rem !important;
+    height: 2.25rem !important;
+    margin: 0 !important;
+    padding: 0 !important;
   }
 }

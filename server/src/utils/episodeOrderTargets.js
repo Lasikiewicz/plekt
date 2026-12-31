@@ -4,10 +4,42 @@ import { getTrackerConnection, listTrackerConnections } from "./trackerConnectio
 import { watchedPlayedSyncEnabled } from "./syncFlags.js";
 import { hydrateTraktAppCredentials } from "./traktAppConfig.js";
 import { watchTargetPolicy, resolveWatchSyncIntent } from "./watchSyncPolicy.js";
-import { fetchPlexSeriesEpisodes } from "./plexClient.js";
+import { fetchPlexSeriesCopies } from "./plexSeriesCopies.js";
 import { fetchEmbySeriesEpisodes } from "./embyClient.js";
 import { fetchJellyfinSeriesEpisodes } from "./jellyfinClient.js";
 import { AIRED_ORDER, isAlternateOrder } from "./tvdbOrderTypes.js";
+import { unmonitoredLibraryDetail } from "./unmonitoredLibraryDetail.js";
+
+/**
+ * On a media item: a Map that keeps the episode lists read for it, so that a job which marks a whole show reads each list
+ * once. Only for one job, because the lists of a server change.
+ */
+export const EPISODE_LISTS = Symbol("episode lists of this job");
+
+export function episodeListKey(provider, section = {}, monitoredOnly = false) {
+  const enforced = Boolean(section.libraryMonitoringEnforced || Array.isArray(section.monitoredLibraryIds));
+  return JSON.stringify([provider, section.connectionId || "", section.baseUrl || "", monitoredOnly && enforced]);
+}
+
+// The episode lists of a show: one for each Plex library it is in, else one.
+async function readSeriesLists(provider, section, seriesMedia, { fetcher, monitoredOnly = false } = {}) {
+  const read = async () => {
+    // The lookups carry on past some errors and note them here. An empty answer after such an error is not a missing show.
+    const lookupIssues = [];
+    const media = { ...seriesMedia, lookupIssues };
+    const result = fetcher
+      ? { copies: [await fetcher(section, media)], failures: [] }
+      : await fetchPlexSeriesCopies(section, media, { monitoredOnly });
+    if (result.copies.some((rows) => rows?.length)) return result;
+    if (lookupIssues.some((issue) => /failed/.test(issue))) return { ...result, failures: [...result.failures, new Error("the search for the show failed")] };
+    return { ...result, ambiguousTitle: lookupIssues.includes("ambiguous title") };
+  };
+  const kept = seriesMedia[EPISODE_LISTS];
+  if (!kept) return read();
+  const key = episodeListKey(provider, section, monitoredOnly);
+  if (!kept.has(key)) kept.set(key, read().catch((error) => { kept.delete(key); throw error; }));
+  return kept.get(key);
+}
 
 const API_BASE = "https://api.trakt.tv";
 const API_VERSION = "2";
@@ -139,10 +171,8 @@ export function describeEpisodeOrderTargetMismatch(items, { episodeId, provider 
   return "no unique, single-episode exact TVDB-id match was found in the verified series";
 }
 
-// The only mismatch that skips an app instead of refusing the write: its episode
-// list for the verified series was read in full, has episodes, and none carries
-// this exact TVDB episode id, so the app holds no file for the episode. An empty
-// list (series not found) or a partly failed read still refuses.
+// The app's episode list for the verified series was read in full, has episodes, and
+// none carries this exact TVDB episode id, so the app holds no file for the episode.
 function episodeListHasNoFile(rows, { episodeId, provider }) {
   if (!Array.isArray(rows) || !rows.length || rows.incomplete) return false;
   return tvdbEpisodeMatches(rows, { episodeId, provider }).length === 0;
@@ -150,10 +180,19 @@ function episodeListHasNoFile(rows, { episodeId, provider }) {
 
 const PROVIDER_LABELS = { plex: "Plex", emby: "Emby", jellyfin: "Jellyfin" };
 
-function noFileDetail(provider, aired) {
-  const season = aired.season == null ? "?" : String(aired.season).padStart(2, "0");
-  const episode = aired.episode == null ? "?" : String(aired.episode).padStart(2, "0");
-  return `No matching episode was found: ${PROVIDER_LABELS[provider] || provider} has no file for TVDB episode ${episodeIdFromAired(aired)} (aired S${season}E${episode}) in this series, so it was skipped`;
+function airedLabel(aired) {
+  const pad = (value) => (value == null ? "?" : String(value).padStart(2, "0"));
+  return `TVDB episode ${episodeIdFromAired(aired)} (aired S${pad(aired.season)}E${pad(aired.episode)})`;
+}
+
+function noFileDetail(provider, aired, rows = []) {
+  const unknown = rows.filter((item) => !providerEpisodeId(item, provider)).length;
+  return `No matching episode was found: ${PROVIDER_LABELS[provider] || provider} has no file for ${airedLabel(aired)} in this series, so it was skipped`
+    + (unknown ? `. Episodes there without a TVDB episode ID: ${unknown}. They cannot be compared` : "");
+}
+
+function noShowDetail(provider, aired) {
+  return `No matching episode was found: ${PROVIDER_LABELS[provider] || provider} does not have this show, so ${airedLabel(aired)} was skipped`;
 }
 
 function mappingWarning(destination, aired, reason) {
@@ -162,6 +201,9 @@ function mappingWarning(destination, aired, reason) {
   return new Error(`DVD order mapping warning: ${destination} cannot safely match TVDB episode ${aired.id} (S${season}E${episode}): ${reason}`);
 }
 
+// Trakt could not be asked, or did not answer. Without a proven Trakt episode nothing may be sent, but it can be retried.
+const retryLater = (error) => Object.assign(error, { retryable: true });
+
 function isConfigured(config, provider) {
   const section = config?.[provider] || {};
   if (section.disabled) return false;
@@ -169,8 +211,9 @@ function isConfigured(config, provider) {
   return Boolean(section.baseUrl && section.apiKey && section.userId);
 }
 
-function destinationAllowed(media, provider) {
-  return !Array.isArray(media?.syncTargets) || media.syncTargets.includes(provider);
+// A target list can name the app or one server of it.
+function destinationAllowed(media, provider, section = {}) {
+  return !Array.isArray(media?.syncTargets) || [provider, section.connectionId, `legacy:${provider}`].some((id) => id && media.syncTargets.includes(id));
 }
 
 async function traktGet(path, connection) {
@@ -192,7 +235,7 @@ async function fetchTraktEpisode(connection, aired) {
   const episodeId = episodeIdFromAired(aired);
   if (!episodeId) throw mappingWarning("Trakt", aired, "the aired-order TVDB episode id is missing");
   const { response, body: rows } = await traktGet(`/search/tvdb/${encodeURIComponent(episodeId)}?type=episode&extended=full&limit=10`, connection);
-  if (!response.ok) throw mappingWarning("Trakt", aired, `the exact-id lookup returned HTTP ${response.status}`);
+  if (!response.ok) throw retryLater(mappingWarning("Trakt", aired, `the exact-id lookup returned HTTP ${response.status}`));
   if (Number(response.headers.get("x-pagination-item-count") || 0) > (Array.isArray(rows) ? rows.length : 0)) throw mappingWarning("Trakt",aired,"the episode lookup was truncated");
   const matches = (Array.isArray(rows) ? rows : []).filter((row) => {
     const episode = row?.episode;
@@ -206,7 +249,7 @@ async function fetchTraktEpisode(connection, aired) {
       `/search/tvdb/${encodeURIComponent(String(aired.seriesId))}?type=show&extended=full&limit=10`,
       connection,
     );
-    if (!showSearchResponse.ok) throw mappingWarning("Trakt", aired, `the parent series lookup returned HTTP ${showSearchResponse.status}`);
+    if (!showSearchResponse.ok) throw retryLater(mappingWarning("Trakt", aired, `the parent series lookup returned HTTP ${showSearchResponse.status}`));
     if (Number(showSearchResponse.headers.get("x-pagination-item-count") || 0) > (Array.isArray(showRows) ? showRows.length : 0)) throw mappingWarning("Trakt",aired,"the series lookup was truncated");
     const exactShows = (Array.isArray(showRows) ? showRows : []).filter((row) => normalizedId(row?.show?.ids?.tvdb) === normalizedId(aired.seriesId));
     if (exactShows.length !== 1) throw mappingWarning("Trakt", aired, "the parent series TVDB id did not resolve uniquely");
@@ -214,7 +257,7 @@ async function fetchTraktEpisode(connection, aired) {
   }
   if (!traktShowId) throw mappingWarning("Trakt", aired, "the exact episode result did not identify its parent series");
   const { response: showResponse, body: showResult } = await traktGet(`/shows/${encodeURIComponent(traktShowId)}?extended=full`, connection);
-  if (!showResponse.ok) throw mappingWarning("Trakt", aired, `the parent series verification returned HTTP ${showResponse.status}`);
+  if (!showResponse.ok) throw retryLater(mappingWarning("Trakt", aired, `the parent series verification returned HTTP ${showResponse.status}`));
   const show = showResult?.show || showResult;
   if (normalizedId(show?.ids?.trakt) !== normalizedId(traktShowId)
     || normalizedId(show?.ids?.tvdb) !== normalizedId(aired.seriesId)) {
@@ -228,6 +271,7 @@ async function fetchTraktEpisode(connection, aired) {
     throw mappingWarning("Trakt", aired, "the exact episode result lacks verified Trakt ids or coordinates");
   }
   const {response:leafResponse,body:leaf} = await traktGet(`/shows/${encodeURIComponent(traktShowId)}/seasons/${season}/episodes/${number}?extended=full`,connection);
+  if (!leafResponse.ok && leafResponse.status !== 404) throw retryLater(mappingWarning("Trakt", aired, `the episode verification returned HTTP ${leafResponse.status}`));
   if (!leafResponse.ok || normalizedId(leaf?.ids?.trakt) !== normalizedId(traktEpisodeId) || normalizedId(leaf?.ids?.tvdb) !== normalizedId(episodeId)) throw mappingWarning("Trakt",aired,"the episode does not belong to the verified parent series and native coordinates");
   return {
     id: traktEpisodeId,
@@ -239,9 +283,36 @@ async function fetchTraktEpisode(connection, aired) {
   };
 }
 
+// The episode's item in each copy of the show, or why this app gets no write. Every copy is matched on its own, because an
+// episode that is there twice in one list is a wrong file. A target never refuses the watch itself: the other apps and the
+// history still get it. An app that could not be read is `incomplete`, so its write fails and can be retried. An app that
+// was read in full gets nothing when the show or the episode is not there, or is there but cannot be told apart.
+function matchInCopies({ copies, failures = [], unmonitoredLibraryIds = [], ambiguousTitle = false }, { provider, aired, episodeId }) {
+  const label = PROVIDER_LABELS[provider] || provider;
+  const targets = [];
+  const unread = failures.map((error) => error?.message || String(error));
+  const problems = [];
+  for (const rows of copies) {
+    const target = matchEpisodeOrderTarget(rows, { episodeId, provider });
+    if (target) targets.push(target);
+    else if (rows?.incomplete) unread.push("not every episode could be read");
+    else if (rows?.length && !episodeListHasNoFile(rows, { episodeId, provider })) problems.push(describeEpisodeOrderTargetMismatch(rows, { episodeId, provider }));
+  }
+  if (targets.length) {
+    if (problems.length || unread.length) console.warn(`Episode order: a copy of the show on ${label} was left out; ${problems[0] || unread[0]}`);
+    return { targets };
+  }
+  if (unread.length) return { targets, incomplete: true, skipped: `${label} was not changed, because a copy of the show that may have this episode could not be read (${unread[0]}). Retry it later.` };
+  if (!problems.length && ambiguousTitle) problems.push("more than one show there has this title, and none has the show's TVDB ID");
+  if (problems.length) return { targets, skipped: `${mappingWarning(label, aired, problems[0]).message}. Nothing was changed on ${label}` };
+  if (copies.some((rows) => rows?.length)) return { targets, skipped: noFileDetail(provider, aired, copies.flat()) };
+  return { targets, skipped: unmonitoredLibraryDetail(label, { type: "episode" }, unmonitoredLibraryIds) || noShowDetail(provider, aired) };
+}
+
 /**
  * Read-only preflight for one aired-order episode. Provider series APIs scope
  * their returned episode lists to a series identity established from media.
+ * A target that has no proven item is given in `skipped` or `traktProblem` and never stops the others.
  */
 export async function resolveEpisodeOrderTargets({ aired = {}, media = {}, config = {}, stateType = "watched", dependencies = {} } = {}) {
   const episodeId = episodeIdFromAired(aired);
@@ -277,44 +348,46 @@ export async function resolveEpisodeOrderTargets({ aired = {}, media = {}, confi
   const targets = {};
 
   const syncEnabled = dependencies.watchedPlayedSyncEnabled?.() ?? watchedPlayedSyncEnabled();
+  // As in the dispatch: a restore goes to every server, also one that takes no changes otherwise.
+  const isRestore = String(media.source || "").trim().toLowerCase().startsWith("restore");
   const configured = ["plex", "emby", "jellyfin"].filter((provider) => (
-    syncEnabled && isConfigured(config, provider)
-    && canReceiveState(config, provider, stateType)
-    && destinationAllowed(media, provider)
-    && watchTargetPolicy({target:provider,intent:resolveWatchSyncIntent(media),state:stateType}).decision === "send"
+    (isRestore || syncEnabled) && isConfigured(config, provider)
+    && (isRestore || canReceiveState(config, provider, stateType))
+    && destinationAllowed(media, provider, config[provider])
+    && watchTargetPolicy({target:provider,connectionId:config[provider].connectionId || "",config,intent:resolveWatchSyncIntent(media),state:stateType}).decision === "send"
   ));
   const fetchers = {
-    plex: fetchPlexSeriesEpisodes,
     emby: fetchEmbySeriesEpisodes,
     jellyfin: fetchJellyfinSeriesEpisodes,
     ...(dependencies.fetchEpisodes || {}),
   };
   const skipped = {};
+  const incomplete = [];
   const fetched = await Promise.all(configured.map(async (provider) => {
     try {
-      const rows = await fetchers[provider](config[provider], seriesMedia);
-      const target = matchEpisodeOrderTarget(rows, { episodeId, provider });
-      if (!target && episodeListHasNoFile(rows, { episodeId, provider })) return [provider, null];
-      if (!target) throw mappingWarning(provider, aired, describeEpisodeOrderTargetMismatch(rows, { episodeId, provider }));
-      return [provider, target];
+      const read = await readSeriesLists(provider, config[provider], seriesMedia, { fetcher: fetchers[provider], monitoredOnly: true });
+      return [provider, matchInCopies(read, { provider, aired, episodeId })];
     } catch (error) {
-      if (String(error?.message || "").startsWith("DVD order mapping warning:")) throw error;
-      throw mappingWarning(provider, aired, error?.message || "the verified series episode list could not be read");
+      return [provider, matchInCopies({ copies: [], failures: [error || new Error("the episode list could not be read")] }, { provider, aired, episodeId })];
     }
   }));
-  for (const [provider, target] of fetched) {
+  for (const [provider, { targets: found, skipped: detail, incomplete: partlyRead }] of fetched) {
+    const [target] = found;
     if (!target) {
       // Never let this app fall back to the aired numbers: under its own order
       // they can name a different episode.
-      skipped[provider] = noFileDetail(provider, aired);
+      skipped[provider] = detail;
+      if (partlyRead) incomplete.push(provider);
       continue;
     }
-    providerItems[provider] = [target.id];
+    providerItems[provider] = found.map((item) => item.id);
     targets[provider] = { id: target.id, season: target.season, episode: target.episode, episodeId };
   }
 
   const listConnections = dependencies.listTrackerConnections || listTrackerConnections;
-  const trackerConnections = syncEnabled
+  let traktProblem = null;
+  // Trackers get no resume positions.
+  const trackerConnections = syncEnabled && stateType !== "progress"
     ? listConnections().filter((connection) => connection.status === "connected" && destinationAllowed(media, connection.provider))
     : [];
   for (const connection of trackerConnections) {
@@ -323,19 +396,27 @@ export async function resolveEpisodeOrderTargets({ aired = {}, media = {}, confi
     // rather than blocking the watch for every other destination.
     if (connection.provider === "simkl") continue;
     if (connection.provider === "trakt") {
-      const getConnection = dependencies.getTrackerConnection || getTrackerConnection;
-      const storedConnection = getConnection("trakt", { includeCredentials: true });
-      const authenticatedConnection = (dependencies.hydrateTraktAppCredentials || hydrateTraktAppCredentials)(storedConnection);
-      if (!authenticatedConnection?.clientId || !authenticatedConnection?.accessToken) {
-        throw mappingWarning("Trakt", aired, "connected account credentials are unavailable for a read-only exact-id lookup");
+      try {
+        const getConnection = dependencies.getTrackerConnection || getTrackerConnection;
+        const storedConnection = getConnection("trakt", { includeCredentials: true });
+        const authenticatedConnection = (dependencies.hydrateTraktAppCredentials || hydrateTraktAppCredentials)(storedConnection);
+        if (!authenticatedConnection?.clientId || !authenticatedConnection?.accessToken) {
+          throw retryLater(mappingWarning("Trakt", aired, "connected account credentials are unavailable for a read-only exact-id lookup"));
+        }
+        const target = await (dependencies.fetchTraktEpisode || fetchTraktEpisode)(authenticatedConnection, aired);
+        targets.trakt = { id: target.id, showId: target.showId, season: target.season, episode: target.episode, episodeId };
+        targets.traktOverride = target.traktOverride;
+      } catch (error) {
+        const proven = String(error?.message || "").startsWith("DVD order mapping warning:");
+        traktProblem = {
+          detail: proven ? error.message : mappingWarning("Trakt", aired, error?.message || "the lookup failed").message,
+          retryable: !proven || error.retryable === true,
+        };
       }
-      const target = await (dependencies.fetchTraktEpisode || fetchTraktEpisode)(authenticatedConnection, aired);
-      targets.trakt = { id: target.id, showId: target.showId, season: target.season, episode: target.episode, episodeId };
-      targets.traktOverride = target.traktOverride;
     }
   }
 
-  return { providerItems, targets, skipped };
+  return { providerItems, targets, skipped, incomplete, traktProblem };
 }
 
 const SILO_EPISODE_CONTENT_ID = /^episode-tvdb-(\d+)-(\d+)-(\d+)$/i;
@@ -439,23 +520,25 @@ export async function resolveSourceOrderEpisode({ media = {}, config = {}, catal
     title: media.show_title || media.showTitle || media.title || "",
   };
   const fetcher = (dependencies.fetchEpisodes || {})[provider] || {
-    plex: fetchPlexSeriesEpisodes,
     emby: fetchEmbySeriesEpisodes,
     jellyfin: fetchJellyfinSeriesEpisodes,
   }[provider];
-  let sourceItems;
+  const itemId = sourceEpisodeId(media);
+  // One list per copy of the show: Plex has one for each library it is in. Without an item ID the numbers have to mean
+  // the same episode in every monitored copy, so all of them have to be read.
+  let sourceLists;
   try {
-    sourceItems = await fetcher(config?.[provider] || {}, seriesMedia);
+    const { copies, failures } = await readSeriesLists(provider, config?.[provider] || {}, seriesMedia, { fetcher, monitoredOnly: !itemId });
+    if (!itemId && failures.length) throw failures[0];
+    sourceLists = copies;
   } catch (error) {
     throw mappingWarning(provider, media, error?.message || "the source series episode list could not be read");
   }
-  const itemId = sourceEpisodeId(media);
-  const sourceMatch = matchingSourceEpisode(sourceItems, {
-    provider,
-    season: media.season,
-    episode: media.episode,
-    itemId,
-  });
+  const sourceMatches = sourceLists
+    .map((items) => matchingSourceEpisode(items, { provider, season: media.season, episode: media.episode, itemId }))
+    .filter(Boolean);
+  // Copies that give these numbers to different episodes prove nothing.
+  const sourceMatch = new Set(sourceMatches.map((match) => match.tvdbEpisodeId)).size === 1 ? sourceMatches[0] : null;
   if (!sourceMatch) {
     throw mappingWarning(provider, media, itemId
       ? "the source item id was missing, ambiguous, multi-episode, or conflicted with its native coordinates"

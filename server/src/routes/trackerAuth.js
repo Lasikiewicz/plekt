@@ -11,9 +11,11 @@ import { isAuthoritativeRestoreActive } from "../utils/configStore.js";
 import { assertTrackerEnabled, getTrackerAdapter, isTrackerProvider, trackerProviderIds } from "../utils/trackers/registry.js";
 import { freshTrackerConnection } from "../utils/trackers/connections.js";
 import { handleSimklAuth } from "./simklAuth.js";
-import { handleWaitingSignIn, settledSignIn } from "./trackerSignIns.js";
+import { handleWaitingSignIn, missingDirection, settledSignIn } from "./trackerSignIns.js";
 import { compareTrackerWithPlekt, getTrackerFullSync, startTrackerFullSync, trackerFullSyncDirections } from "../utils/trackers/fullSync.js";
 import { isTrackerAuthProvider } from "../utils/trackers/authProviders.js";
+import { changeTrackerDirection } from "../utils/trackers/direction.js";
+import { recoverTrackerReplays } from "../utils/trackers/replayRecovery.js";
 import { cancelSimklFullSync, kickSimklFullSyncRuns } from "../utils/trackers/simklFullSyncRunner.js";
 
 const fullSyncError = (res, error) => {
@@ -26,7 +28,7 @@ async function handleFullSync(req, res, provider, compare) {
     if (compare) {
       if (req.method !== "POST") return methodNotAllowed(res);
       const body = await readJson(req);
-      return sendJson(res, { fullSync: await compareTrackerWithPlekt(provider, { activityGroupKey: body?.activityGroupKey ?? null }) });
+      return sendJson(res, { fullSync: await compareTrackerWithPlekt(provider, { activityGroupKey: body?.activityGroupKey ?? null, importOnlyPeriodOnly: body?.importOnlyPeriod === true }) });
     }
     if (req.method === "GET") return sendJson(res, { fullSync: getTrackerFullSync(provider) });
     if (req.method !== "POST") return methodNotAllowed(res);
@@ -44,9 +46,22 @@ async function handleFullSync(req, res, provider, compare) {
   } catch (error) { return fullSyncError(res, error); }
 }
 
-// The date preference is a per-connection setting, editable at any time.
+async function updateConnectionDirection(req, res, provider, direction) {
+  try {
+    // A replacement that a stop left unfinished is completed first; one still running refuses the change.
+    if (provider === "trakt") await recoverTrackerReplays("trakt", { logger: console.log });
+    const result = changeTrackerDirection(provider, direction);
+    for (const runId of result.runs) cancelSimklFullSync(runId, "Cancelled: Simkl was changed to Import only");
+    if (result.changed) writeAuditLog(`tracker-direction.${provider}.changed`, { ip: req.ip || req.socket?.remoteAddress,
+      detail: { direction, cancelled: { watches: result.intents || 0, ratings: result.ratings || 0, dropped: result.dropped || 0, runs: result.runs.length } } });
+    return sendJson(res, { ok: true, changed: result.changed, connection: getTrackerConnection(provider) });
+  } catch (error) { return fullSyncError(res, error); }
+}
+
+// The date preference and the direction are per-connection settings, editable at any time.
 async function updateConnectionSettings(req, res, provider) {
   const body = await readJson(req);
+  if (body.syncDirection !== undefined) return updateConnectionDirection(req, res, provider, body.syncDirection);
   if (typeof body.preferEarlierWatchedDate !== "boolean") return sendJson(res, { error: "preferEarlierWatchedDate must be true or false" }, 400);
   if (!updateTrackerConnectionStatus(provider, { preferEarlierWatchedDate: body.preferEarlierWatchedDate })) return sendJson(res, { error: "Tracker is not connected" }, 409);
   return sendJson(res, { ok: true, connection: getTrackerConnection(provider) });
@@ -71,6 +86,7 @@ export async function handleTrackerAuth(req, res, path) {
   if (path === "tracker-auth/trakt/start") {
     if (req.method !== "POST") return methodNotAllowed(res);
     const body = await readJson(req);
+    if (missingDirection(res, "trakt", body)) return;
     let credentials;
     try { credentials = resolveTraktAppCredentials(body); }
     catch (error) { return sendJson(res, { error: error.message }, 400); }
@@ -81,7 +97,7 @@ export async function handleTrackerAuth(req, res, path) {
       deviceCode: device.device_code, userCode: device.user_code,
       verificationUrl: device.verification_url || "https://auth.trakt.tv/activate", intervalSeconds: device.interval,
       expiresAt: Date.now() + Number(device.expires_in || 600) * 1000, initialSyncMode: body.initialSyncMode,
-      preferEarlierWatchedDate: body.preferEarlierWatchedDate, ownerSession: sessionFingerprint(req),
+      preferEarlierWatchedDate: body.preferEarlierWatchedDate, syncDirection: body.syncDirection, ownerSession: sessionFingerprint(req),
     });
     writeAuditLog("tracker-auth.trakt.started", { ip: req.ip || req.socket?.remoteAddress, detail: { flowId: flow.id } });
     return sendJson(res, { flowId: flow.id, userCode: flow.userCode, verificationUrl: flow.verificationUrl, intervalSeconds: flow.intervalSeconds, expiresAt: flow.expiresAt });
@@ -123,7 +139,7 @@ export async function handleTrackerAuth(req, res, path) {
     provider: "trakt", authFlowId: flow.id, expectedConnectionId: flow.expectedConnectionId, clientId: flow.clientId, clientSecret: flow.clientSecret,
     accessToken: tokens.access_token, refreshToken: tokens.refresh_token, accessTokenExpiresAt: traktTokenExpiry(tokens),
     remoteUserId: user.ids?.slug || user.ids?.uuid || user.username || "trakt-user", remoteUsername: user.username || user.name || "Trakt user",
-    initialSyncMode: 'baseline', preferEarlierWatchedDate: flow.preferEarlierWatchedDate, baselineComplete: false, lastValidatedAt: Date.now(),
+    initialSyncMode: 'baseline', preferEarlierWatchedDate: flow.preferEarlierWatchedDate, syncDirection: flow.syncDirection ?? undefined, baselineComplete: false, lastValidatedAt: Date.now(),
     });
   } catch (error) {
     if (error.closed) return settledSignIn(res, flow);

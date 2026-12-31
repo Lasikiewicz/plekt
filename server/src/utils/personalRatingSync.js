@@ -25,6 +25,7 @@ import {
 import { fetchTraktPersonalRatingSnapshot, setTraktPersonalRating, clearTraktPersonalRating } from "./traktClient.js";
 import { withFreshTraktConnection } from "./trackerDispatcher.js";
 import { getTrackerConnection } from "./trackerConnectionRepo.js";
+import { trackerWritesAllowed } from "./trackers/direction.js";
 import { getTrackerAdapter, isTrackerProvider } from "./trackers/registry.js";
 import { freshSimklConnection } from "./trackers/simklConnection.js";
 import { createPerUserState } from "./perUserState.js";
@@ -130,6 +131,14 @@ function providerConfigured(config, provider) {
   if (provider === "plex" && section.baseUrl && section.token) return true;
   if (provider !== "plex" && section.baseUrl && section.apiKey && section.userId) return true;
   return ["connected", "reauth_required", "legacy"].includes(getMediaConnection(provider)?.status);
+}
+
+// An Import only tracker is read, never written. After a change back to Two-way, ratings recorded before it are not sent
+// on their own; the user's own "push" passes no time and sends them.
+function providerAcceptsWrites(provider, recordedAt = null) {
+  if (!isTrackerProvider(provider)) return true;
+  const connection = getTrackerConnection(provider);
+  return trackerWritesAllowed(connection) && (recordedAt == null || Number(recordedAt) >= connection.writesAllowedSince);
 }
 
 function providerConnectionStatus(config, provider) {
@@ -252,6 +261,7 @@ export function queuePersonalRatingMutation(media, rating, { config = {}, source
     if (Array.isArray(providers) && !providers.includes(provider)) continue;
     if (!directionAllows(settings.ratingSync.providers[provider], "send")) continue;
     if (!providerConfigured(settings, provider) || !providerRatesMedia(provider, normalized)) continue;
+    if (!providerAcceptsWrites(provider, canonicalVersion)) continue;
     ensureRatingSourceRow(provider, normalized, { now: canonicalVersion });
     enqueuePersonalRatingMutation({
       provider,
@@ -274,6 +284,7 @@ function queueImportedFanout(media, rating, sourceProvider, config, timestamp) {
   for (const provider of PERSONAL_RATING_PROVIDERS) {
     if (provider === sourceProvider || !directionAllows(settings.ratingSync.providers[provider], "send")) continue;
     if (!providerConfigured(settings, provider) || !providerRatesMedia(provider, media)) continue;
+    if (!providerAcceptsWrites(provider, timestamp)) continue;
     ensureRatingSourceRow(provider, media, { now: timestamp });
     enqueuePersonalRatingMutation({
       provider,
@@ -637,7 +648,7 @@ async function drainPersonalRatingQueue({ config, providers = RATING_SYNC_PROVID
   let held = 0;
   for (const provider of normalizeProviders(providers)) {
     if (isAuthoritativeRestoreActive()) return { processed, succeeded, failed, notFound, reauthRequired, held, skipped: "authoritative-restore-active" };
-    if (!directionAllows(settings.ratingSync.providers[provider], "send")) continue;
+    if (!directionAllows(settings.ratingSync.providers[provider], "send") || !providerAcceptsWrites(provider)) continue;
     const claimed = claimPersonalRatingQueue({ provider, limit, owner, leaseMs: QUEUE_LEASE_MS });
     let episodeSources;
     for (const item of claimed.rows) {
@@ -789,7 +800,7 @@ export async function pushPersonalRatings({ providers = [], items = [], logger =
   transaction(() => {
     for (const media of canonicalItems) {
       for (const provider of targets) {
-        if (!directionAllows(settings.ratingSync.providers[provider], "send") || !providerRatesMedia(provider, media)) continue;
+        if (!directionAllows(settings.ratingSync.providers[provider], "send") || !providerRatesMedia(provider, media) || !providerAcceptsWrites(provider)) continue;
         ensureRatingSourceRow(provider, media, { now: Date.now() });
         const canonical = getCanonicalPersonalRating(media.media_key);
         if (!canonical) continue;

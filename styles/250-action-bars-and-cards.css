@@ -128,8 +128,8 @@
 
 .page-tools-panel .page-tool-action:hover,
 .page-tools-panel .action-pill:hover {
-  background: var(--bg-hover);
-  color: var(--primary);
+  background: var(--surface-hover);
+  color: var(--accent);
 }
 
 .page-tools-panel .page-tool-action svg,
@@ -269,8 +269,13 @@ body .page-topbar-actions #upcomingTopbarControls .action-pill,
 
   body .page-topbar-actions .page-action-bar .page-action-pill:hover,
   body .page-topbar-actions .page-action-bar .page-tools-trigger:hover {
-    background: var(--bg-hover) !important;
-    color: var(--primary) !important;
+    background: var(--surface-hover) !important;
+    color: var(--accent) !important;
+  }
+
+  html.light-mode body .page-topbar-actions .page-action-bar .page-action-pill:hover,
+  html.light-mode body .page-topbar-actions .page-action-bar .page-tools-trigger:hover {
+    color: #1d4ed8 !important;
   }
 
   body .page-topbar-actions .page-action-bar .page-action-pill svg,
@@ -1078,19 +1083,830 @@ body #statsTopbarControls .stats-filter-field .field {
   }
 }
 
-/* On narrow show detail pages the logo and synopsis share the right side of
-   the artwork hero. The progress section remains the full-width row below it
-   so watch state keeps its existing visual position. */
-@media (max-width: 640px) {
-  .media-detail-page.media-detail-show-page .immersive-overview {
-    grid-column: 2;
-    grid-row: 2 / 6;
+.mobile-season-poster-wrap {
+  display: contents;
+}
+
+.mobile-season-avail-strip {
+  display: none;
+}
+
+/* Tile for a season with no listed episodes; only the phone layout shows it. */
+.mobile-season-empty-tile {
+  display: none;
+}
+
+/* Brand logo in the banner; only the phone layout shows it. */
+.mobile-detail-brand-logo {
+  display: none;
+}
+
+@media (max-width: 1023px) {
+  /* Concept B: single floating Back / Options chrome directly over the banner */
+  body.media-detail-active:not(:where(.stacked-detail-off)) .topnav.nav-closed:not(.mobile-search-open) {
+    display: none !important;
+  }
+
+  body.media-detail-active:not(:where(.stacked-detail-off)) #pageTopbar {
+    display: flex !important;
+    align-items: center !important;
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    height: 2.75rem !important;
+    min-height: 2.75rem !important;
+    margin: 0 !important;
+    padding: 0 0.65rem !important;
+    background: rgba(13, 18, 24, 0.96) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border: 0 !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+    pointer-events: auto !important;
+    z-index: 90 !important;
+  }
+
+  body.media-detail-active:not(:where(.stacked-detail-off)) .page-topbar-title {
+    position: static !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 0.5rem !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    background: transparent !important;
+    border-bottom: 0 !important;
+    box-sizing: border-box !important;
+    pointer-events: auto !important;
+  }
+
+  body.media-detail-active:not(:where(.stacked-detail-off)) .page-topbar-copy {
+    display: none !important;
+  }
+
+  body.media-detail-active:not(:where(.stacked-detail-off)) .mobile-detail-brand-logo {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    height: 100% !important;
+    text-decoration: none !important;
+  }
+
+  body.media-detail-active:not(:where(.stacked-detail-off)) .mobile-detail-brand-logo img {
+    display: block !important;
+    height: 1.45rem !important;
+    width: auto !important;
+    object-fit: contain !important;
+  }
+
+  body.media-detail-active:not(:where(.stacked-detail-off)) #explorerBackButton {
+    pointer-events: auto !important;
+    width: 2.25rem !important;
+    min-width: 2.25rem !important;
+    height: 2.25rem !important;
+    min-height: 2.25rem !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    color: #f8fafc !important;
+    font-size: 0 !important;
+    line-height: 1 !important;
+  }
+
+  body.media-detail-active:not(:where(.stacked-detail-off)) #explorerBackButton::before {
+    content: "‹";
+    display: block;
+    font-size: 1.85rem;
+    font-weight: 400;
+    line-height: 1;
+    color: #f8fafc;
+    transform: translateY(-1px);
+  }
+
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions summary,
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions .actions-tools-trigger {
+    pointer-events: auto !important;
+    width: 2.25rem !important;
+    min-width: 2.25rem !important;
+    height: 2.25rem !important;
+    min-height: 2.25rem !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    border: 0 !important;
+    color: #f8fafc !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: none !important;
+  }
+
+  body.media-detail-active:not(:where(.stacked-detail-off)) .page-shell {
+    padding-top: 0 !important;
+  }
+
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) {
+    position: relative;
+  }
+
+  /* Concept B: atmospheric 16:9 backdrop banner fading smoothly into dark slate */
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .modal-backdrop-image,
+  body.media-detail-active:not(:where(.stacked-detail-off)) .modal-backdrop-image,
+  body.media-detail-active:not(:where(.stacked-detail-off)) #explorerPanel .modal-backdrop-image {
+    position: absolute !important;
+    top: 2.75rem !important;
+    left: -0.75rem !important;
+    right: -0.75rem !important;
+    width: calc(100% + 1.5rem) !important;
+    height: 15.5rem !important;
+    background-size: cover !important;
+    background-position: center 20% !important;
+    opacity: 0.72 !important;
+    filter: none !important;
+    -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.88) 55%, transparent 100%);
+    mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.88) 55%, transparent 100%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .immersive-header {
+    position: relative;
+    z-index: 1;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 0.65rem !important;
+    padding-top: 10.5rem !important;
+  }
+
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .immersive-poster-frame,
+  .media-detail-page.media-detail-movie-page .immersive-poster-img,
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .mobile-relocated {
+    display: none !important;
+  }
+
+  .media-detail-page.media-detail-movie-page .media-detail-bottom-stack > #seerrRequestContainer {
+    display: none !important;
+  }
+
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .immersive-meta,
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .media-detail-bottom-stack,
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .immersive-sidebar {
+    display: contents !important;
+  }
+
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .immersive-logo {
+    order: 1;
+    display: block !important;
+    max-width: 72% !important;
+    max-height: 2.9rem !important;
+    width: auto !important;
+    height: auto !important;
+    margin: 0 !important;
+    align-self: flex-start !important;
+    filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.78));
+  }
+
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .immersive-title {
+    order: 1;
+    margin: 0 !important;
+    text-align: left !important;
+    text-shadow: 0 4px 16px rgba(0, 0, 0, 0.75);
+  }
+
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .mobile-hero-meta-line {
+    order: 2;
+    margin: -0.25rem 0 0;
+    color: rgba(203, 213, 225, 0.85);
+    font-size: 0.84rem;
+    font-weight: 500;
+    line-height: 1.3;
+    text-align: left;
+  }
+
+  /* Ratings, Rate & Seerr pills left-aligned right below the meta line */
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .mobile-hero-ratings {
+    order: 3;
+    display: flex;
+    justify-content: flex-start;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin-top: -0.1rem;
+  }
+
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .mobile-hero-ratings .media-fact-table-value--rich,
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .mobile-hero-ratings .media-ratings-row {
+    display: contents;
+  }
+
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .mobile-hero-ratings :is(a, button, .rating-pill) {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 0.35rem !important;
+    padding: 0.28rem 0.62rem !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    border-radius: 999px !important;
+    background: rgba(255, 255, 255, 0.05) !important;
+    color: var(--text) !important;
+    font-size: 0.78rem !important;
+    font-weight: 600 !important;
+    text-decoration: none !important;
+    min-height: 1.75rem !important;
+  }
+
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .mobile-hero-ratings img {
+    height: 13px !important;
+    width: auto !important;
+  }
+
+  /* Unified elevated Progress & Servers card */
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .progress-section {
+    order: 4;
+    flex: 0 0 auto;
+    margin-top: 0.2rem !important;
+    padding: 0.85rem 0.95rem !important;
+    border: 1px solid rgba(255, 255, 255, 0.09) !important;
+    border-radius: 14px !important;
+    background: rgba(18, 24, 34, 0.86) !important;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.34);
+  }
+
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .mobile-progress-servers {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 0.65rem;
+    margin-top: 0.65rem;
+    padding-top: 0.6rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+  }
+
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .mobile-progress-servers-label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .mobile-progress-servers .media-app-links {
+    margin: 0 !important;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 0.55rem;
+  }
+
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .progress-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    text-align: left;
+  }
+
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .progress-bar-track {
+    height: 6px !important;
+    border-radius: 999px !important;
+    margin-top: 0.2rem;
+  }
+
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .progress-bar-fill {
+    border-radius: 999px !important;
+    background: linear-gradient(90deg, #10b981 0%, #f59e0b 100%) !important;
+  }
+
+  /* Clean 3-line clamped synopsis below the Progress card */
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .immersive-overview {
+    order: 5;
+    flex: 0 0 auto;
     width: 100%;
-    max-width: 34ch;
-    align-self: start;
-    justify-self: stretch;
-    margin-inline: auto;
-    text-align: center;
+    max-width: none;
+    margin-inline: 0;
+    margin-top: 0.15rem;
+    text-align: left;
+    font-size: 0.85rem;
+    line-height: 1.45;
+    color: rgba(226, 232, 240, 0.88);
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    max-height: none !important;
+    overflow: hidden;
+    cursor: pointer;
+  }
+
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .immersive-overview.is-expanded {
+    display: block;
+    -webkit-line-clamp: unset;
+    overflow: visible;
+  }
+
+  /* Hide the tall facts table completely on mobile unless the user opens Details */
+  .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .immersive-sidebar .media-facts-details {
+    order: 6;
+    display: none !important;
+  }
+
+  .media-detail-page.media-detail-movie-page .collection-section .horizontal-scroll-row,
+  .media-detail-page.media-detail-movie-page .recommendation-section .horizontal-scroll-row {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    -webkit-overflow-scrolling: touch !important;
+    scroll-snap-type: none !important;
+    touch-action: pan-x pan-y !important;
+    gap: 0.75rem !important;
+    padding: 0.25rem 0 0.8rem !important;
+  }
+
+  .media-detail-page.media-detail-show-page .mobile-progress-left {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    min-width: 0;
+  }
+
+  .media-detail-page.media-detail-show-page .mobile-progress-left [data-show-watch-total] {
+    color: var(--text);
+    font-size: 0.82rem;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+
+  .media-detail-page.media-detail-show-page .rewatch-slot {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+  }
+
+  .media-detail-page.media-detail-show-page .rewatch-progress-text {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.2rem 0.55rem !important;
+    border: 1px solid rgba(245, 158, 11, 0.45) !important;
+    border-radius: 999px !important;
+    background: rgba(245, 158, 11, 0.14) !important;
+    color: #fbbf24 !important;
+    font-size: 0.72rem !important;
+    font-weight: 700 !important;
+    line-height: 1.2 !important;
+    white-space: nowrap;
+    text-decoration: none !important;
+  }
+
+  .media-detail-page.media-detail-show-page [data-show-watch-completion] {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    color: var(--accent, #10b981);
+    font-size: 0.78rem;
+    font-weight: 800;
+  }
+
+  .media-detail-page.media-detail-show-page .progress-bar-track {
+    height: 6px !important;
+    border-radius: 999px !important;
+    margin-top: 0.2rem;
+  }
+
+  .media-detail-page.media-detail-show-page .progress-bar-fill {
+    border-radius: 999px !important;
+    background: linear-gradient(90deg, #10b981 0%, #f59e0b 100%) !important;
+  }
+
+  /* Clean 3-line clamped synopsis below the Progress card */
+  .media-detail-page.media-detail-show-page .immersive-overview {
+    order: 5;
+    flex: 0 0 auto;
+    width: 100%;
+    max-width: none;
+    margin-inline: 0;
+    margin-top: 0.15rem;
+    text-align: left;
+    font-size: 0.85rem;
+    line-height: 1.45;
+    color: rgba(226, 232, 240, 0.88);
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    max-height: none !important;
+    overflow: hidden;
+    cursor: pointer;
+  }
+
+  .media-detail-page.media-detail-show-page .immersive-overview.is-expanded {
+    display: block;
+    -webkit-line-clamp: unset;
+    overflow: visible;
+  }
+
+  /* Hide the tall facts table completely on mobile unless the user opens Details */
+  .media-detail-page.media-detail-show-page .immersive-sidebar .media-facts-details {
+    order: 6;
+    display: none !important;
+  }
+
+  /* Concept B + Seasons Option 2 (Poster Strip) + Option 1 (Episode Carousel) */
+  .media-detail-page.media-detail-show-page .season-section-title #seerrRequestContainer {
+    display: none !important;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-list {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 0.75rem !important;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-cards {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: none !important;
+    touch-action: pan-x pan-y;
+    gap: 0.65rem !important;
+    padding: 0.25rem 0 0.6rem !important;
+    margin-inline: 0 !important;
+    padding-inline: 0 !important;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-cards::-webkit-scrollbar {
+    display: none;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-cards > .season-accordion,
+  .media-detail-page.media-detail-show-page .season-accordion-cards > article {
+    flex: 0 0 6.2rem !important;
+    width: 6.2rem !important;
+    min-width: 6.2rem !important;
+    order: 0 !important;
+    scroll-snap-align: start;
+    border-radius: 10px !important;
+    overflow: hidden !important;
+    background: transparent !important;
+    border: 0 !important;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-trigger {
+    position: relative !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 0.3rem !important;
+    width: 100% !important;
+    min-height: 0 !important;
+    height: auto !important;
+    padding: 0 !important;
+    background: transparent !important;
+    border: 0 !important;
+    text-align: center !important;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-trigger .mobile-season-poster-wrap {
+    position: relative !important;
+    display: flex !important;
+    flex-direction: column !important;
+    width: 100% !important;
+    border-radius: 9px !important;
+    overflow: hidden !important;
+    border: 2px solid rgba(255, 255, 255, 0.1) !important;
+    background: #0d1218 !important;
+    box-sizing: border-box !important;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-trigger[aria-expanded="true"] .mobile-season-poster-wrap {
+    border: 2.5px solid transparent !important;
+    background:
+      linear-gradient(#0d1218, #0d1218) padding-box,
+      linear-gradient(135deg, #10b981 0%, #2dd4bf 45%, #3b82f6 100%) border-box !important;
+    box-shadow:
+      0 0 0 1px rgba(16, 185, 129, 0.35),
+      0 6px 18px rgba(59, 130, 246, 0.24) !important;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-trigger img,
+  .media-detail-page.media-detail-show-page .season-accordion-trigger .season-row-poster,
+  .media-detail-page.media-detail-show-page .season-accordion-trigger .season-accordion-poster {
+    position: static !important;
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    aspect-ratio: 2 / 3 !important;
+    object-fit: cover !important;
+    border-radius: 0 !important;
+    border: 0 !important;
+    opacity: 1 !important;
+    mask-image: none !important;
+    -webkit-mask-image: none !important;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-trigger[aria-expanded="true"] img,
+  .media-detail-page.media-detail-show-page .season-accordion-trigger[aria-expanded="true"] .season-row-poster,
+  .media-detail-page.media-detail-show-page .season-accordion-trigger[aria-expanded="true"] .season-accordion-poster {
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  /* Option C: crisp solid footer strip docked directly below the season poster */
+  .media-detail-page.media-detail-show-page .season-accordion-trigger .mobile-season-avail-strip {
+    position: static !important;
+    width: 100% !important;
+    height: 22px !important;
+    padding: 0 7px !important;
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    background: #101620 !important;
+    border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+    font-size: 9.5px !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.01em !important;
+    line-height: 1 !important;
+    pointer-events: none !important;
+    box-sizing: border-box !important;
+    flex-shrink: 0 !important;
+  }
+
+  .media-detail-page.media-detail-show-page .mobile-season-avail-res.is-ok {
+    color: #6ee7b7 !important;
+  }
+
+  .media-detail-page.media-detail-show-page .mobile-season-avail-res.is-4k {
+    color: #93c5fd !important;
+  }
+
+  .media-detail-page.media-detail-show-page .mobile-season-avail-res.is-part {
+    color: #fcd34d !important;
+  }
+
+  .media-detail-page.media-detail-show-page .mobile-season-avail-res.is-missing {
+    color: #94a3b8 !important;
+  }
+
+  .media-detail-page.media-detail-show-page .mobile-season-avail-cnt {
+    color: #cbd5e1 !important;
+    font-weight: 600 !important;
+  }
+
+  /* The fixed 2:3 frame keeps its shape without a poster or when it fails. */
+  .media-detail-page.media-detail-show-page .mobile-season-empty-art {
+    display: block;
+    width: 100%;
+    aspect-ratio: 2 / 3;
+    overflow: hidden;
+    background: #0d1218;
+  }
+
+  .media-detail-page.media-detail-show-page .mobile-season-empty-art picture {
+    display: block;
+  }
+
+  .media-detail-page.media-detail-show-page .mobile-season-empty-art img {
+    filter: brightness(0.45);
+  }
+
+  .media-detail-page.media-detail-show-page .mobile-season-empty-tile .mobile-season-avail-strip {
+    justify-content: center !important;
+    color: #cbd5e1;
+    white-space: nowrap;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-trigger > span:not(.season-row-poster):not(.season-accordion-poster):not(.mobile-season-watch-badge):not(.mobile-season-avail-strip),
+  .media-detail-page.media-detail-show-page .season-accordion-trigger .season-accordion-copy {
+    position: static !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    gap: 0.08rem !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-trigger strong {
+    font-size: 0.72rem !important;
+    font-weight: 700 !important;
+    line-height: 1.2 !important;
+    white-space: nowrap !important;
+    text-align: center !important;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-trigger[aria-expanded="true"] strong {
+    color: #6ee7b7 !important;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-trigger small,
+  .media-detail-page.media-detail-show-page .season-accordion-trigger .season-accordion-meta,
+  .media-detail-page.media-detail-show-page .season-accordion-trigger .season-accordion-copy > :not(strong),
+  .media-detail-page.media-detail-show-page .season-accordion-trigger .season-row-text > :not(strong),
+  .media-detail-page.media-detail-show-page .season-accordion-trigger .season-accordion-chevron,
+  .media-detail-page.media-detail-show-page .season-accordion-trigger svg {
+    display: none !important;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-trigger .now-rewatch-banner {
+    display: none !important;
+  }
+
+  /* Option B: corner check / count pill on mobile season posters */
+  .media-detail-page.media-detail-show-page .season-accordion-trigger > .mobile-season-watch-badge {
+    position: absolute !important;
+    top: 5px !important;
+    right: 5px !important;
+    left: auto !important;
+    bottom: auto !important;
+    z-index: 3 !important;
+    margin: 0 !important;
+    pointer-events: none !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    flex-direction: row !important;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5) !important;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-trigger > .mobile-season-watch-badge--done {
+    width: 19px !important;
+    min-width: 19px !important;
+    height: 19px !important;
+    padding: 0 !important;
+    border-radius: 999px !important;
+    background: rgba(16, 185, 129, 0.94) !important;
+    color: #052e16 !important;
+    font-size: 11px !important;
+    font-weight: 900 !important;
+    line-height: 1 !important;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-trigger > .mobile-season-watch-badge--partial {
+    width: auto !important;
+    min-width: 0 !important;
+    height: auto !important;
+    padding: 2px 6px !important;
+    border-radius: 999px !important;
+    background: rgba(10, 14, 20, 0.82) !important;
+    border: 1px solid rgba(255, 255, 255, 0.24) !important;
+    color: #f8fafc !important;
+    font-size: 9.5px !important;
+    font-weight: 700 !important;
+    line-height: 1.2 !important;
+    backdrop-filter: blur(6px) !important;
+    -webkit-backdrop-filter: blur(6px) !important;
+  }
+
+  /* Remove outer box wrapper around the season episode carousel */
+  .media-detail-page.media-detail-show-page .season-accordion-detail,
+  .media-detail-page.media-detail-show-page .season-accordion-panel,
+  .media-detail-page.media-detail-show-page .season-accordion-panel .show-season-block {
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+
+  /* Horizontal Episode Carousel (Option 1) */
+  .media-detail-page.media-detail-show-page .season-accordion-panel .show-episode-list {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: none !important;
+    touch-action: pan-x pan-y;
+    gap: 0.6rem !important;
+    padding: 0.2rem 0 0.6rem !important;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-panel .show-episode-list::-webkit-scrollbar {
+    display: none;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-panel .immersive-episode-row {
+    flex: 0 0 min(60%, 24rem) !important;
+    width: min(60%, 24rem) !important;
+    min-width: min(60%, 24rem) !important;
+    max-width: min(60%, 24rem) !important;
+    scroll-snap-align: start;
+    border-radius: 10px !important;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-panel .immersive-episode-copy {
+    padding: 0.55rem 0.65rem !important;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-panel .immersive-episode-copy p {
+    display: -webkit-box !important;
+    -webkit-line-clamp: 2 !important;
+    -webkit-box-orient: vertical !important;
+    overflow: hidden !important;
+    font-size: 0.74rem !important;
+    line-height: 1.3 !important;
+  }
+
+  .media-detail-page.media-detail-show-page .season-accordion-panel .immersive-episode-row.is-highlighted .immersive-episode-copy p {
+    display: block !important;
+    -webkit-line-clamp: unset !important;
+    overflow: visible !important;
+  }
+
+  /* Cast, Images, Trailers, Reviews, and Related Shows all use the exact same
+     smooth native horizontal scrolling as .media-images-scroll-row */
+  .media-detail-page .cast-scroll-row,
+  .media-detail-page .cast-compact-row,
+  .media-detail-page .media-images-scroll-row,
+  .media-detail-page .trailer-scroll-row,
+  .media-detail-page .reviews-section .horizontal-scroll-row,
+  .media-detail-page .reviews-section .review-list,
+  .media-detail-page .related-section .horizontal-scroll-row {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    -webkit-overflow-scrolling: touch !important;
+    scroll-snap-type: none !important;
+    touch-action: pan-x pan-y !important;
+    gap: 0.75rem !important;
+    padding: 0.25rem 0 0.8rem !important;
+    scrollbar-width: thin !important;
+    scrollbar-color: var(--line-strong) transparent !important;
+  }
+
+  .media-detail-page .cast-scroll-row::-webkit-scrollbar,
+  .media-detail-page .cast-compact-row::-webkit-scrollbar,
+  .media-detail-page .media-images-scroll-row::-webkit-scrollbar,
+  .media-detail-page .trailer-scroll-row::-webkit-scrollbar,
+  .media-detail-page .reviews-section .horizontal-scroll-row::-webkit-scrollbar,
+  .media-detail-page .reviews-section .review-list::-webkit-scrollbar,
+  .media-detail-page .related-section .horizontal-scroll-row::-webkit-scrollbar {
+    height: 6px !important;
+  }
+
+  .media-detail-page .reviews-section .review-list > .review-card {
+    flex: 0 0 82% !important;
+    width: 82% !important;
+    min-width: 82% !important;
+    max-width: 82% !important;
+    display: flex !important;
+    flex-direction: column !important;
+  }
+
+  .media-detail-page .cast-scroll-row > *,
+  .media-detail-page .cast-compact-row > * {
+    flex: 0 0 5.6rem !important;
+    width: 5.6rem !important;
+    min-width: 5.6rem !important;
+  }
+
+  .media-detail-page .related-section .horizontal-scroll-row > * {
+    flex: 0 0 6.5rem !important;
+    width: 6.5rem !important;
+    min-width: 6.5rem !important;
+  }
+
+  .media-detail-page.media-detail-show-page .media-fact-table {
+    border: 0 !important;
+    border-radius: 14px !important;
+    background: rgba(18, 24, 34, 0.62) !important;
+    overflow: hidden;
+  }
+
+  .media-detail-page.media-detail-show-page .media-fact-table-row {
+    border-color: rgba(255, 255, 255, 0.06) !important;
+    padding: 0.45rem 0.75rem !important;
   }
 
   .media-detail-page.media-detail-show-page .immersive-sidebar .media-facts-details {
@@ -1136,6 +1952,63 @@ body #statsTopbarControls .stats-filter-field .field {
   .media-detail-page.media-detail-show-page .media-fact-table-row--ratings .rating-pill {
     font-size: 0.76rem;
     padding-block: 0;
+  }
+
+  /* Light theme: the colours above are written for the dark surface. */
+  html.light-mode body.media-detail-active:not(:where(.stacked-detail-off)) #explorerBackButton,
+  html.light-mode body.media-detail-active:not(:where(.stacked-detail-off)) #explorerBackButton::before,
+  html.light-mode body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions summary,
+  html.light-mode body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions .actions-tools-trigger {
+    color: var(--text) !important;
+  }
+
+  /* The topbar logo is created with the dark-theme asset. */
+  html.light-mode body.media-detail-active:not(:where(.stacked-detail-off)) .mobile-detail-brand-logo img {
+    content: url("/plekt_header_logo_light.png?v=2.8.0.0.2");
+  }
+
+  html.light-mode .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .immersive-title {
+    text-shadow: none;
+  }
+
+  html.light-mode .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .mobile-hero-meta-line {
+    color: var(--text);
+    text-shadow: 0 0 6px #fff, 0 0 3px #fff;
+  }
+
+  html.light-mode .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .immersive-overview {
+    color: var(--text);
+  }
+
+  html.light-mode .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .mobile-hero-ratings :is(a, button, .rating-pill) {
+    border-color: var(--line) !important;
+    background: var(--panel) !important;
+  }
+
+  html.light-mode .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .progress-section {
+    border-color: var(--line) !important;
+    background: var(--panel) !important;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.1);
+  }
+
+  html.light-mode .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .mobile-progress-servers {
+    border-top-color: var(--line);
+  }
+
+  html.light-mode .media-detail-page.media-detail-show-page .rewatch-progress-text {
+    color: #92400e !important;
+  }
+
+  html.light-mode .media-detail-page.media-detail-show-page .season-accordion-trigger[aria-expanded="true"] strong {
+    color: #047857 !important;
+  }
+
+  html.light-mode .media-detail-page.media-detail-show-page .media-fact-table {
+    background: var(--panel) !important;
+  }
+
+  html.light-mode .media-detail-page.media-detail-show-page .media-fact-table-row {
+    border-color: var(--line) !important;
   }
 }
 
@@ -1304,8 +2177,9 @@ body #statsTopbarControls .stats-filter-field .field {
   .page-shell [data-view-panel="personal-media"].page-card-mode-compact .personal-media-card-grid,
   .page-shell [data-view-panel="history"].page-card-mode-compact .history-list {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(10rem, 100%), min(10rem, 100%)));
-    justify-content: space-between;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+    justify-content: stretch;
     overflow: visible;
   }
 
@@ -1319,18 +2193,25 @@ body #statsTopbarControls .stats-filter-field .field {
 
 
   .page-shell [data-view-panel="personal-media"].page-card-mode-compact .personal-media-card-grid {
-    grid-template-columns: repeat(auto-fill, minmax(min(10rem, 100%), min(10rem, 100%)));
-    justify-content: space-between;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+    justify-content: stretch;
   }
 
   .page-shell[data-active-view="discover"] [data-view-panel="discover"].page-card-mode-compact .discover-feed-row > .shared-media-card--discover:not(.page-card-open),
-  .page-shell[data-active-view="watchlist"] [data-view-panel="personal-media"].page-card-mode-compact .personal-media-card-grid > .shared-media-card--personal:not(.page-card-open),
   .page-shell[data-active-view="ratings"] [data-view-panel="personal-media"].page-card-mode-compact .personal-media-card-grid > .shared-media-card--personal:not(.page-card-open),
   .page-shell[data-active-view="playlists"] [data-view-panel="personal-media"].page-card-mode-compact .personal-media-list-row > .shared-media-card--personal:not(.page-card-open) {
     width: 10rem;
     min-width: 10rem;
     max-width: 10rem;
     flex: 0 0 10rem;
+  }
+
+  .page-shell[data-active-view="watchlist"] [data-view-panel="personal-media"].page-card-mode-compact .personal-media-card-grid > .shared-media-card--personal:not(.page-card-open) {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    flex: initial;
   }
 
 
@@ -1530,6 +2411,22 @@ body #statsTopbarControls .stats-filter-field .field {
 .page-shell[data-active-view="history"] [data-view-panel="history"].page-card-mode-compact .history-table-view .history-list-row:not(.page-card-open) {
   width: 100%;
   aspect-ratio: 2 / 3;
+}
+
+@media (max-width: 760px) {
+  .page-shell[data-active-view="watchlist"] [data-view-panel="personal-media"].page-card-mode-compact .personal-media-card-grid,
+  .page-shell[data-active-view="history"] [data-view-panel="history"].page-card-mode-compact :is(.history-list, .history-grid-view, .history-table-view, .history-day-posters) {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 0.5rem !important;
+    justify-content: stretch !important;
+  }
+
+  .page-shell[data-active-view="watchlist"] [data-view-panel="personal-media"].page-card-mode-compact .personal-media-card-grid > .shared-media-card--personal:not(.page-card-open) {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    flex: initial !important;
+  }
 }
 
 .page-shell [data-view-panel="explorer"].page-card-mode-compact .movie-grid:not(.explorer-list-view, .explorer-overview-view) {

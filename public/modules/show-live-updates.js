@@ -1,12 +1,13 @@
-import { state } from "./state.js?v=2.8.0.0.1";
-import { sanitizeTitle, slug, showTitleFrom, seasonLabel, normalizePlatformSource } from "./utils.js?v=2.8.0.0.1";
-import { hydratePosters } from "./images.js?v=2.8.0.0.1";
-import { isWatchedHistoryAction, isMediaSyncing, mediaSyncNoticeHtml } from "./sync.js?v=2.8.0.0.1";
-import { seasonsFromShowRecord } from "./explorer.js?v=2.8.0.0.1";
-import { savingEpisodeKeysForShow, markSavingEpisodeComplete, hasSavingWatchActionForShow } from "./watch-action.js?v=2.8.0.0.1";
-import { mediaDetailRoot } from "./media-detail-context.js?v=2.8.0.0.1";
-import { replaceEpisodeCard } from "./rewatch-dialog.js?v=2.8.0.0.1";
-import { watchSummaryForRows, seasonEpisodeTotal, seasonCardSummary, updateSeasonCardSummary, showSeasonSummary, renderEpisodeRowHtml } from "./show-seasons.js?v=2.8.0.0.1";
+import { state } from "./state.js?v=2.8.0.0.2";
+import { sanitizeTitle, slug, showTitleFrom, seasonLabel, normalizePlatformSource } from "./utils.js?v=2.8.0.0.2";
+import { hydratePosters } from "./images.js?v=2.8.0.0.2";
+import { isWatchedHistoryAction, isMediaSyncing, mediaSyncNoticeHtml } from "./sync.js?v=2.8.0.0.2";
+import { seasonsFromShowRecord } from "./explorer.js?v=2.8.0.0.2";
+import { savingEpisodeKeysForShow, markSavingEpisodeComplete, hasSavingWatchActionForShow } from "./watch-action.js?v=2.8.0.0.2";
+import { mediaDetailRoot } from "./media-detail-context.js?v=2.8.0.0.2";
+import { replaceEpisodeCard } from "./rewatch-dialog.js?v=2.8.0.0.2";
+import { updateNextSeason } from "./next-season-offers.js?v=2.8.0.0.2";
+import { watchSummaryForRows, seasonEpisodeTotal, seasonCardSummary, updateSeasonCardSummary, showSeasonSummary, renderEpisodeRowHtml } from "./show-seasons.js?v=2.8.0.0.2";
 
 function liveChangeField(change = {}, camelName, snakeName = camelName) {
   return change[camelName] ?? change[snakeName];
@@ -295,6 +296,7 @@ function patchShowModalEpisodeNode(target, { savingEpisodeKeys = null } = {}) {
   const template = document.createElement("template");
   template.innerHTML = renderEpisodeRowHtml(target, {
     showTitle,
+    tvSeerrTmdbId,
     tvSeerrStatus,
     savingEpisodeKeys: savingEpisodeKeys || savingEpisodeKeysForShow(showTitle),
     isUnreleased,
@@ -462,6 +464,7 @@ export function patchShowModalEpisodeFromLive({ change = {}, row = null, progres
   const root = mediaDetailRoot();
   patchShowModalEpisodeNode(target);
   if (root) updateLiveShowSummaryDom(root, current, target.seasonNumber);
+  if (!progressOnly) updateNextSeason(current.tmdbData?.id || current.show.tmdb_id, state.showModalEpisodes);
   syncShowModalWatchActionControls();
   return true;
 }

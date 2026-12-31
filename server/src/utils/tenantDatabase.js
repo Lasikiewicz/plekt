@@ -4,6 +4,9 @@ import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
 import { DEFAULT_DATA_DIR, resolveDbPath } from "../paths.js";
 import { ensureTenantDataDir } from "./tenancy.js";
+import { removeOutboundServers } from "./outboundGovernor.js";
+import { assertActiveTenantGeneration, bumpTenantFolderGeneration } from "./userContext.js";
+import { onUserFolderForgotten } from "./userFolders.js";
 
 // Opens (and caches) a per-tenant SQLite database for single-process multi-user
 // mode. Fresh tenant folders get schema.sql plus any registered initializer
@@ -55,6 +58,7 @@ export function registerTenantDatabaseInitializer(fn) {
 
 export function openTenantDatabase(dataDir, { cacheKey = path.resolve(dataDir) } = {}) {
   assertSafeTenantDataDir(dataDir);
+  assertActiveTenantGeneration(dataDir);
   const resolved = path.resolve(dataDir);
   if (cache.has(cacheKey)) {
     const existing = cache.get(cacheKey);
@@ -69,6 +73,9 @@ export function openTenantDatabase(dataDir, { cacheKey = path.resolve(dataDir) }
   pragmaWithRetry(database, "busy_timeout = 5000");
   pragmaWithRetry(database, "journal_mode = WAL");
   pragmaWithRetry(database, "synchronous = NORMAL");
+  // As for the administrator's database (db.js): without it a large import
+  // leaves its whole journal on disk.
+  pragmaWithRetry(database, "journal_size_limit = 16777216");
   pragmaWithRetry(database, "temp_store = MEMORY");
   pragmaWithRetry(database, "cache_size = -16384");
   pragmaWithRetry(database, "foreign_keys = ON");
@@ -84,14 +91,18 @@ export function getTenantDatabaseForUser(name, rootDataDir) {
   return openTenantDatabase(dataDir, { cacheKey: path.resolve(dataDir) });
 }
 
-export function closeTenantDatabase(dataDir) {
+export function closeTenantDatabase(dataDir, { retire = false } = {}) {
   const resolved = path.resolve(dataDir);
+  if (retire) bumpTenantFolderGeneration(resolved);
+  removeOutboundServers(resolved);
   const database = cache.get(resolved);
   if (database) {
     try { database.close(); } catch { /* already closed */ }
     cache.delete(resolved);
   }
 }
+
+onUserFolderForgotten(closeTenantDatabase);
 
 export function closeAllTenantDatabases() {
   for (const database of cache.values()) {

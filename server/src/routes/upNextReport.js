@@ -1,11 +1,12 @@
 import { requireAdmin } from "../utils/auth.js";
-import { loadMediaConfig } from "../utils/configStore.js";
+import { loadMediaConfig, loadRuntimeState } from "../utils/configStore.js";
 import { getCachedShows, getPlaystateForMediaSync } from "../utils/dataRepo.js";
 import { methodNotAllowed, sendJson, sendOptions } from "../utils/http.js";
 import { fetchSiloContinueWatchingSection, fetchSiloHomeSectionItems } from "../utils/siloSyncClient.js";
 import { getUpNextCacheSnapshot } from "../utils/upNextCache.js";
 import { configuredProvider, providerSeriesEpisodes, resolveUpNextProviderTargets, upNextLookupMedia } from "../utils/upNextLibraryLookup.js";
 import { checkRailCopies, earlierUnwatchedRailReason } from "../utils/upNextRailCopies.js";
+import { upNextMirrorsWaiting } from "../utils/upNextMirror.js";
 import { buildUpNextRailReport } from "../utils/upNextRailReport.js";
 import { readNativeRailSnapshot } from "../utils/upNextRailVerify.js";
 import { buildUpNextProjection } from "../utils/upNextService.js";
@@ -310,6 +311,7 @@ export async function compareUpNextLocalRails({
     providerRails,
     targetsByProvider,
     unreachableProviders,
+    mirrorWaiting: upNextMirrorsWaiting(resolvedConfig, await loadRuntimeState()),
     config: resolvedConfig,
     cachedShows,
   });

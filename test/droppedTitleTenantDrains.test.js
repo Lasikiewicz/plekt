@@ -37,3 +37,15 @@ test("two users' queued dropped-title drains do not suppress each other", async 
     assert.deepEqual(writes.sort(), ["Bearer fixture-bob", "Bearer fixture-carol"]);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+test("an added user's database is upgraded too, and one user's Import only does not change another's tracker", async () => {
+  const { changeTrackerDirection, assertTrackerWriteAllowed } = await import("../server/src/utils/trackers/direction.js");
+  const { getTrackerConnection } = await import("../server/src/utils/trackerConnectionRepo.js");
+  const [bob, carol] = users;
+  const as = (user, work) => runWithUserContext(user, work);
+  for (const user of users) as(user, () => saveTrackerConnection({ provider: "trakt", clientId: "fixture", remoteUserId: user.name, accessToken: "a", refreshToken: "b" }));
+  assert.equal(as(bob, () => changeTrackerDirection("trakt", "import_only").changed), true);
+  assert.deepEqual([bob, carol].map((user) => as(user, () => getTrackerConnection("trakt").syncDirection)), ["import_only", "two_way"]);
+  assert.throws(() => as(bob, () => assertTrackerWriteAllowed("trakt")), { code: "TRACKER_IMPORT_ONLY" });
+  as(carol, () => assertTrackerWriteAllowed("trakt"));
+});

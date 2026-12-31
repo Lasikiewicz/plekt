@@ -1,10 +1,10 @@
 // Per-user, per-server library monitoring checklist (keyed by connectionId or
 // legacy provider key) and the persistent app-wide warning banner when any
 // connected server has zero selected libraries.
-import { state } from "./state.js?v=2.8.0.0.1";
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.1";
-import { escapeAttribute, escapeHtml } from "./utils.js?v=2.8.0.0.1";
-import { findConnection, formatServerLabel, providerDisplayName } from "./server-disambiguation.js?v=2.8.0.0.1";
+import { state } from "./state.js?v=2.8.0.0.2";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.2";
+import { escapeAttribute, escapeHtml } from "./utils.js?v=2.8.0.0.2";
+import { findConnection, formatServerLabel, providerDisplayName } from "./server-disambiguation.js?v=2.8.0.0.2";
 
 const PROVIDERS = ["plex", "emby", "jellyfin", "silo"];
 const PROVIDER_LABELS = { plex: "Plex", emby: "Emby", jellyfin: "Jellyfin", silo: "Silo" };
@@ -235,6 +235,9 @@ function targetDisplayLabel(targetKey, monitoring = {}, config = state.savedConf
   }) || PROVIDER_LABELS[monitoring.provider] || targetKey;
 }
 
+// Targets whose ticks the user changed and has not saved yet.
+const editedTargets = new Set();
+
 function getDraftSet(targetKey, monitoring) {
   if (!draftSelection.has(targetKey)) {
     const initial = monitoring.serverMismatch ? [] : (monitoring.selectedIds || []);
@@ -442,6 +445,7 @@ function bindMonitoringPanel(container, targetKey, monitoring) {
   container.querySelectorAll("[data-library-monitoring-check]").forEach((input) => {
     input.addEventListener("change", () => {
       const draft = getDraftSet(targetKey, monitoring);
+      editedTargets.add(targetKey);
       if (input.checked) draft.add(String(input.value));
       else draft.delete(String(input.value));
       if (container.hasAttribute("data-library-monitoring-autosave")) {
@@ -459,6 +463,7 @@ function bindMonitoringPanel(container, targetKey, monitoring) {
 
   container.querySelector("[data-library-monitoring-all]")?.addEventListener("click", () => {
     const draft = getDraftSet(targetKey, monitoring);
+    editedTargets.add(targetKey);
     for (const lib of discoveryCache.get(targetKey)?.libraries || []) draft.add(String(lib.id));
     renderTargetMonitoringPanel(targetKey);
   });
@@ -546,6 +551,7 @@ async function saveTargetLibraries(targetKey) {
       };
     }
     draftSelection.set(key, new Set((body.saved?.selectedIds || []).map(String)));
+    editedTargets.delete(key);
     const nextSelection = body.libraryMonitoring?.connections?.[key]
       || body.libraryMonitoring?.providers?.[key]
       || discovered.selection;
@@ -571,10 +577,28 @@ async function saveTargetLibraries(targetKey) {
       statusMessage: error?.message || `Could not save ${label} libraries.`,
       statusTone: "error",
     });
+    return error?.message || `Could not save ${label} libraries.`;
   } finally {
     busyTargets.delete(key);
     if (autosavePending.delete(key)) void saveTargetLibraries(key);
   }
+}
+
+// A server card's own Save covers the ticks in its Libraries list too.
+export async function savePendingLibrarySelection(targetKey) {
+  if (!editedTargets.has(targetKey)) return;
+  if (busyTargets.has(targetKey)) throw new Error("The library choice is still saving. Try again in a moment.");
+  const monitoring = monitoringStateForTarget(targetKey);
+  const draft = getDraftSet(targetKey, monitoring);
+  const saved = new Set((monitoring.selectedIds || []).map(String));
+  if (!monitoring.serverMismatch && draft.size === saved.size && [...draft].every((id) => saved.has(id))) return;
+  const problem = await saveTargetLibraries(targetKey);
+  if (problem) throw new Error(problem);
+}
+
+// Ticks left unsaved by a cancelled card do not come back when it is reopened.
+export function discardLibraryDraft(targetKey) {
+  if (editedTargets.delete(targetKey)) draftSelection.delete(targetKey);
 }
 
 export function renderLibraryMonitoringForConnection(container, connectionId, config = state.savedConfig, { autoLoad = true, mode = "disclosure" } = {}) {

@@ -29,7 +29,9 @@ watches" count covers the whole history.
 At desktop widths, the four sections split the available height evenly and use matching
 title bands. The three lower rails show a scrollbar when their content overflows; Up Next
 can use the slider space for cards when its content fits. Now Playing has no scrollbar and
-its cards use the space below the title. At mobile widths, the dashboard returns to
+its cards use the space below the title, except that featured Up Next cards keep a readable
+width and the panel scrolls sideways, with a scrollbar, when the chosen number does not fit.
+Below 1024px the side menu is closed behind the menu button. At mobile widths, the dashboard returns to
 vertically scrolling sections. The featured Up Next cards at the top stay horizontally
 scrollable with a visible scrollbar, a taller near-full-width card, and a larger poster
 on phones for easier scanning. The duplicate lower title collapses into a compact
@@ -368,8 +370,9 @@ An order-only difference (for example when Mirror is off or Silo sorts its own r
 membership outcomes intact and is reported separately in the order section and sync tooltip.
 
 The default push forwards known positive resume checkpoints and leaves app-only items in place.
-Turn on **Mirror** for each server under **Settings → Media servers** to preview the visible
-ready episodes it would reorder and any Plex or Emby items it would hide. Mirror restamps
+Turn on **Mirror** for the main server of each app under **Settings → Media servers** to preview the
+visible ready episodes it would reorder and any Plex or Emby items it would hide. It changes nothing
+until that preview is accepted. Mirror restamps
 eligible visible episodes when their order changes. The app keeps its own ordering of genuine
 resume items. Plex and Emby can hide previously observed items that Plekt dismissed, dropped,
 finished or superseded. The first 30 minutes are protected. Playing a hidden item can bring it
@@ -500,10 +503,15 @@ again as an actionable missing-name row.
 `GET /api/playback-progress` lists positive resume records from the
 `playback_progress` table for compatibility with older embeds and non-dashboard tooling.
 The dashboard uses the unified `/api/up-next` response for resume cards and does not make a
-separate Part Watched request or prepend resume rows to recent history. Completed TV/movie
-rows are limited to canonical watched records. The compatibility `loadPartWatched` /
-`renderPartWatched` helpers are available to explicit legacy panels; they are not part of the
-current dashboard shell.
+separate request for them or prepend resume rows to recent history. Completed TV/movie
+rows are limited to canonical watched records. There is no separate Part Watched row.
+
+On a part watched (resume) card in the Now Playing panel or the Up Next rail, the Plex, Emby,
+Jellyfin and Silo badges under **App Used** are buttons that open the title on that server
+(`modules/dashboard-app-badges.js`). An episode opens its show. When several servers of one app
+have the title, a picker asks which one. On Android and iOS with the app link enabled, a tap
+offers the app or the browser. Next-up, history and library cards, live session cards, other
+sources and the demo keep plain badges.
 
 The displayed percentage on a resume card is derived from the saved playback position and
 duration when both are available, so an incomplete percentage field from a webhook cannot
@@ -511,14 +519,8 @@ show `0%` for an item with real resume progress. SSE history/up-next events fetc
 authoritative snapshots in the background; the dashboard reconciles the visible rows and
 rail without a full page reload or dashboard-wide rerender.
 
-The legacy Part Watched card reconciler operates per card rather than diffing its
-whole panel as one block: when a refresh returns the same set of items in the same order,
-it patches only each card's progress bar, "% watched" text, and "Last Played" timestamp
-in place (`patchPartWatchedCardProgress`) and never touches the poster `<img>` or rebuilds
-the card's DOM node. The mixed Up Next rail uses stable canonical IDs and the same
-no-flash refresh behavior; a resume-to-next-up transition is a deliberate membership
-and priority change, so it is refreshed from the server instead of being hidden by a
-client-side dismissal.
+The mixed Up Next rail uses stable canonical IDs and reconciles cards without a flash; a
+resume-to-next-up transition is refreshed from the server.
 
 Removing an item from Up Next animates the dismissed tile out of the rail before the
 fresh snapshot replaces it: the exit runs in place (`dashboard-card-exit`), and an
@@ -674,10 +676,10 @@ same way Force Sync does.
 polls its status/log/result, which the button label reflects while it runs. Returning to
 the Sync Activity page resumes polling an already-running job automatically.
 
-Sync Activity resolves platform names itself (`activityPlatform`) rather than through
-`normalizePlatformSource`, which knows only the three media servers and folds anything
-else into Plex. That is what lets a Trakt dispatch appear as Trakt, with its own icon,
-alongside Plex, Emby, Jellyfin, and Plekt's own manual actions.
+Source badges and Stats platforms come from `normalizePlatformSource`, which names each
+media server, Trakt, Simkl, Tautulli, Netflix, Prime Video and Plekt's own actions. A
+source it does not know reads **Other source**; an empty one reads Plex, as old rows were
+stored. Sync Activity resolves its platform names itself (`activityPlatform`).
 
 Clicking a title opens that media's page: its local page when the record matches
 something in the library, the TMDB or TVDB route when the dispatch carried those ids,

@@ -218,9 +218,11 @@ Grandfathered files, already over their limit (measured 2026-09-08):
 
 ## The build check (`scripts/build-check.js`)
 
+Use focused tests during development. A full build already runs the suite and documentation checks, so skip separate full runs for the same changes.
+
 The pre-push hook, main release workflow, and Windows installer release job run `npm run build`. It does the following.
 
-1. runs `node --check` over every `.js` file in `public/`, `server/`, and `scripts/`, using up to four concurrent processes
+1. parses every `.js` file in `public/`, `server/`, and `scripts/` as an ES module in one Node process using `vm.SourceTextModule`, without executing it
 2. checks README and runtime guidance, asset version references, and approved compatibility references to the old name
 3. runs the `node:test` suite (the same tests exposed by `npm test`)
 4. parses `package.json`, `package-lock.json`, `changelog.json`
@@ -563,7 +565,11 @@ side (Server Settings → the target channel → Integrations → Webhooks); pas
 into the GitHub repository secret to wire it up, or omit the secret to leave the
 channel silent.
 
-### Reddit release announcements
+### Community release announcements
+
+Use the [release announcement rollout](agent-release-publish.md#release-announcement-rollout)
+to adapt approved changelog copy for each venue and verify the results live, including
+Discord release notifications.
 
 The Devvit release app is retired from this repository. Its legacy installation was
 uninstalled from r/plembfin on 2026-10-19, and a follow-up CLI listing showed no apps
@@ -744,15 +750,17 @@ not valid semver. See `docs/decisions.md` entry 18.
   the dependency layer from 129 MB to about 39 MB. If a dependency starts to need one of the
   removed files, the boot check and `npm run build` will not catch it; run the image.
 - **`docker-compose.yml`** - default quick-start: pulls `ghcr.io/lasikiewicz/plekt:latest`,
-  port 5056, `./data:/data`, and requires `ADMIN_PASSWORD` from `.env`.
+  port 5056, and requires `ADMIN_PASSWORD` and `PLEKT_DATA` from `.env`. `PLEKT_DATA` is the volume
+  `plekt-data` for a new install or `./data` for an existing folder; it has no default so that an install
+  using the old `./data:/data` file is never switched to an empty volume silently.
   It sets `PLEKT_PUBLISHED_PORT=5056` for the startup webhook port advisory
-  (see [webhooks.md](webhooks.md#port-advisory)). `docker-compose.quickstart.yml` is identical.
+  and the address in the startup log (see [webhooks.md](webhooks.md#port-advisory)). `docker-compose.quickstart.yml` is identical.
 - **`docker-compose.dev.yml`** - local source-build overlay, with `build: .`, local
   image `plekt:dev`, optional Trakt OAuth credentials, `no-new-privileges` and CPU/memory
   limits: `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build`.
 - **`docker-compose.split.yml`** - optional same-host overlay that runs one
   `ROLE=web` service and one HTTP-less `ROLE=worker` service using the published image on the same local data
-  volume: `docker compose -f docker-compose.yml -f docker-compose.split.yml up -d`.
+  volume: `docker compose -f docker-compose.yml -f docker-compose.split.yml up -d`. Both read `PLEKT_DATA`.
 - **`docker-compose.secure.yml`** - hardened overlay (read-only rootfs, tmpfs `/tmp`,
   required secrets, forced `COOKIE_SECURE`); usage in
   [hardening.md](hardening.md).
@@ -769,8 +777,10 @@ not valid semver. See `docs/decisions.md` entry 18.
 | `scripts/exportPlexHistory.js` | Import a Plex server's watch history into Plekt via `/api/import` (env: `PLEX_URL`, `PLEX_TOKEN`, `API_KEY`) |
 | `scripts/forcePushHistory.js` | Replay Plekt's `/api/history` against Plex/Emby/Jellyfin as mark-played calls (env: all three platforms' credentials + `API_KEY`) |
 | `scripts/seed-demo-content.js` | Seed fictional demo content for screenshots/dev |
-| `scripts/generate-synthetic-library.js` | Build a disposable library at a stated scale for performance measurement: `node scripts/generate-synthetic-library.js --data-dir <path> [--movies 3000] [--shows 400] [--episodes-per-show 24] [--history-rows N] [--tmdb-entries N] [--tmdb-blob-kb 24] [--posters 8] [--seed 1]`. Refuses the repository's own `data/` directory and any directory holding a database it did not create. |
-| `scripts/benchmark-surfaces.js` | Record the server-side surface baseline against a generated library: `node scripts/benchmark-surfaces.js --data-dir <path> [--runs 5] [--output docs/benchmarks/<file>.json]` |
+| `scripts/generate-synthetic-library.js` | Build a disposable library at a stated scale for performance measurement: `node scripts/generate-synthetic-library.js --data-dir <path> [--movies 3000] [--shows 400] [--episodes-per-show 24] [--history-rows N] [--tmdb-entries N] [--tmdb-blob-kb 24] [--posters 8] [--seed 1] [--profile realistic] [--tenants N] [--tenant-rows N]`. Refuses the repository's own `data/` directory and any directory holding a database it did not create. |
+| `scripts/benchmark-surfaces.js` | Record the server-side surface baseline against a generated library: `node scripts/benchmark-surfaces.js --data-dir <path> [--runs 5] [--output docs/benchmarks/<file>.json]`. `--suite history` and `--suite warmup` measure rebuilds, memory and inserts on a copy of the fixture, and `--src <root>` measures another checkout. See [`capacity.md`](capacity.md#comparing-two-versions-of-the-data-layer). |
+| `scripts/benchmark-compare.js` | Compare two history-suite reports, or two folders of them: `node scripts/benchmark-compare.js <before> [<after>]`. Exits 1 when the results differ. |
+| `scripts/database-size-report.js` | Redacted, read-only size report for every database file: `node scripts/database-size-report.js --data-dir <path> [--limit 60] [--output <file>]` |
 | `scripts/benchmark-full-sync.js` | Run scan, previews and apply against a loopback Emby fixture with a fresh SQLite database. Run `node scripts/benchmark-full-sync.js baseline` or select `slow`, `interrupted`, or `resumed`. See the [Full Sync benchmark results](benchmarks/full-sync-loopback.md). |
 | `npm run assets:update` | Restamp every local `public/` asset reference with the current build's version. Both promotion scripts run it automatically; run it by hand after editing frontend files locally, since versioned assets are cached immutably and the browser will otherwise keep the previous copy |
 
@@ -781,8 +791,8 @@ The admin, tenant and shared metadata databases use SQLite WAL with
 32 MiB for the admin connection and 16 MiB per tenant or shared metadata connection.
 Recent commits can roll back after a power loss or OS crash before SQLite syncs the WAL.
 
-Two debug env flags produce numbers without a profiler, in the same style as
-`PLEKT_DEBUG_OUTBOUND`. Both log through the diagnostic logger, so their output is
+Three debug env flags produce numbers without a profiler, in the same style as
+`PLEKT_DEBUG_OUTBOUND`. All log through the diagnostic logger, so their output is
 visible in Settings → Logs as well as the console.
 
 - `PLEKT_DEBUG_CACHE_REBUILDS=1` logs one line per derived-cache rebuild: which cache,
@@ -793,14 +803,18 @@ visible in Settings → Logs as well as the console.
 - `PLEKT_DEBUG_SCHEDULER=1` logs each scheduler step's name, its start offset within
   the tick, its duration, and whether it exhausted its time budget, plus a per-tick
   summary carrying the achieved interval between tick starts.
+- `PLEKT_DEBUG_SQL=1` logs each database call that takes at least
+  `PLEKT_DEBUG_SQL_THRESHOLD_MS` (default 100), by label: the verb, the first table and a
+  short hash of the statement, never the statement or its values. Off, statements are not
+  wrapped at all.
 
-The counters behind both are collected whether or not the flag is set; the flag only
+The cache and scheduler counters are collected whether or not the flag is set; the flag only
 controls logging. They cost one timestamp pair per rebuild or per step, never per row.
 
 Repeatable benchmarks live in `docs/benchmarks/`, which is committed so a result travels
 with the workload that produced it. `scripts/benchmark-surfaces.js` records the
 server-side surfaces against a library from `scripts/generate-synthetic-library.js`; see
-[`capacity.md`](capacity.md) for the two commands and the one scale limit worth knowing
+[`capacity.md`](capacity.md) for the commands and the one scale limit worth knowing
 before reading a result. Frontend first-paint timing is a manual browser protocol and is
 deliberately not scripted here.
 

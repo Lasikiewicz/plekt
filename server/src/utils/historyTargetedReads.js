@@ -5,6 +5,7 @@
 import { db } from "../db.js";
 import { episodeTimingShowKey } from "./watchDates.js";
 import { decodeStoredWatchTitle } from "./watchDerivedFields.js";
+import { episodeRowsForShowKey } from "./titleCandidates.js";
 
 const selectCoordinateStmt = db.prepare("SELECT * FROM watch_history WHERE media_type = 'episode' AND season IS ? AND episode IS ?");
 const selectShowTitlesStmt = db.prepare("SELECT DISTINCT show_title_lower FROM watch_history WHERE show_title_lower IS NOT NULL");
@@ -16,12 +17,14 @@ const selectUntitledRowsStmt = db.prepare(`
 `);
 
 // Every episode row at a season and episode number. A stored NULL counts as 0,
-// as Number(null) does in the row filters this replaces.
-export function episodeRowsAtCoordinate(season, episode) {
+// as Number(null) does in the row filters this replaces. With `showKey`, rows that
+// cannot have that show title key are left out; the caller still compares it.
+export function episodeRowsAtCoordinate(season, episode, showKey = null) {
   const coordinates = [season, episode].map((value) => (value == null ? NaN : Number(value)));
   if (!coordinates.every(Number.isFinite)) return [];
   const [seasons, episodes] = coordinates.map((value) => (value === 0 ? [0, null] : [value]));
-  return seasons.flatMap((s) => episodes.flatMap((e) => selectCoordinateStmt.all(s, e)));
+  const read = showKey === null ? (s, e) => selectCoordinateStmt.all(s, e) : (s, e) => episodeRowsForShowKey(s, e, showKey);
+  return seasons.flatMap((s) => episodes.flatMap((e) => read(s, e)));
 }
 
 // The rows episodeTimingWatchMatch can pick from for this episode's show, newest

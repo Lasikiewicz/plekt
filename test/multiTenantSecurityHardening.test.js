@@ -23,7 +23,7 @@ const {
 const { savePlektBackupConfig, loadPlektBackupConfig, getPlektBackupConfigId } = await import("../server/src/utils/plektBackups.js");
 const { exportCollectionPage } = await import("../server/src/utils/backup.js");
 const { fetchWithTimeout, __setOutboundDnsLookupForTest } = await import("../server/src/utils/outbound.js");
-const { handleSeerrMediaStatus } = await import("../server/src/routes/admin.js");
+const { handleSeerrMediaStatus } = await import("../server/src/routes/seerr.js");
 const { redactSecrets } = await import("../server/src/utils/diagnosticLogger.js");
 const { saveNetflixPreview, commitNetflixImport } = await import("../server/src/utils/netflixImport.js");
 const { safeHttpUrl, safeCssBackgroundUrl } = await import("../public/modules/utils.js");

@@ -101,6 +101,40 @@ const structuredData = [
       </div>
     </section>
 
+    <!-- Promo video: self-contained, move this whole section to reposition it. -->
+    <section class="promo">
+      <div class="wrap">
+        <video
+          class="promo-video"
+          controls
+          playsinline
+          preload="none"
+          width="1920"
+          height="1080"
+          poster="/assets/videos/plekt-promo-poster-3f2c7724fa.webp"
+          aria-label="Plekt promo video, 30 seconds, music only. A film pauses on Plex and picks up on Jellyfin at the same second, then Plekt marks it watched in every connected app."
+        >
+          <source src="/assets/videos/plekt-promo-video-ca62494930.mp4" type="video/mp4" />
+          <a href="/assets/videos/plekt-promo-video-ca62494930.mp4">Download the Plekt promo video (MP4)</a>
+        </video>
+      </div>
+      <script is:inline>
+        // With preload="none", Chrome ignores the first click on the picture. Start the video on that
+        // click, after the browser's own controls have had it, and leave the control bar alone.
+        (() => {
+          const video = document.querySelector(".promo-video");
+          const controlBarHeight = 80;
+          video.addEventListener("click", (event) => {
+            const onControlBar = event.clientY > video.getBoundingClientRect().bottom - controlBarHeight;
+            if (video.readyState > 0 || onControlBar) return;
+            setTimeout(() => {
+              if (video.paused) video.play().catch(() => {});
+            }, 0);
+          });
+        })();
+      </script>
+    </section>
+
     <section class="showcase">
       <div class="wrap">
         <div class="shot-controls" id="shotTabs">

@@ -655,4 +655,92 @@ export const migrationsFrom64 = [
     },
   },
   companionImportStateMigration,
+  {
+    // Matches between Plekt users and accounts on the administrator's Seerr.
+    id: 89,
+    up(database) {
+      database.exec(`
+        CREATE TABLE IF NOT EXISTS seerr_matches (
+          account_id TEXT PRIMARY KEY,
+          server_url TEXT NOT NULL,
+          seerr_user_id INTEGER NOT NULL CHECK (seerr_user_id > 1),
+          seerr_name TEXT NOT NULL DEFAULT '',
+          seerr_created_at INTEGER NOT NULL DEFAULT 0,
+          user_type INTEGER NOT NULL DEFAULT 0,
+          plex_id TEXT NOT NULL DEFAULT '',
+          media_user_id TEXT NOT NULL DEFAULT '',
+          state TEXT NOT NULL CHECK (state IN ('confirmed', 'broken')),
+          revision TEXT NOT NULL,
+          updated_at INTEGER NOT NULL,
+          UNIQUE (server_url, seerr_user_id)
+        );
+        CREATE TABLE IF NOT EXISTS seerr_proxy_problem (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          server_url TEXT NOT NULL,
+          stopped INTEGER NOT NULL DEFAULT 0,
+          created_at INTEGER NOT NULL
+        );
+      `);
+    },
+  },
+  {
+    // Next seasons a user does not want offered again.
+    id: 90,
+    up(database) {
+      database.exec(`
+        CREATE TABLE IF NOT EXISTS season_offer_dismissals (
+          id TEXT PRIMARY KEY,
+          tmdb_id INTEGER NOT NULL,
+          season INTEGER NOT NULL CHECK (season > 0),
+          title TEXT NOT NULL DEFAULT '',
+          dismissed_at INTEGER NOT NULL
+        );
+      `);
+    },
+  },
+  {
+    // The proof that a resume position of a show in an alternate order has aired numbers. Older rows keep NULL: their
+    // numbers can be a server's own, and which episode they mean is not guessed.
+    id: 91,
+    up(database) {
+      const columns = new Set(database.pragma("table_info(playback_progress)").map((column) => column.name));
+      if (columns.size && !columns.has("episode_order")) database.exec("ALTER TABLE playback_progress ADD COLUMN episode_order TEXT");
+    },
+  },
+  {
+    // The rowid already orders this table by id, so an index on id alone was a second copy to write.
+    id: 92,
+    up(database) {
+      database.exec("DROP INDEX IF EXISTS idx_live_change_events_cursor");
+    },
+  },
+  {
+    // Import-only trackers. Connections made before this stay Two-way; a sign-in left waiting has no choice, so it expires.
+    id: 93,
+    up(database) {
+      const add = (table, column, definition) => {
+        const columns = new Set(database.pragma(`table_info(${table})`).map(({ name }) => name));
+        if (columns.size && !columns.has(column)) database.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+        return columns.size > 0;
+      };
+      add("tracker_connections", "sync_direction", "TEXT NOT NULL DEFAULT 'two_way'");
+      add("tracker_connections", "writes_allowed_since", "INTEGER");
+      add("tracker_connections", "import_only_since", "INTEGER");
+      add("tracker_connections", "direction_epoch", "INTEGER NOT NULL DEFAULT 0");
+      if (add("tracker_auth_flows", "sync_direction", "TEXT")) {
+        database.exec("UPDATE tracker_auth_flows SET status='expired' WHERE status='pending' AND sync_direction IS NULL");
+      }
+      database.exec(`CREATE TABLE IF NOT EXISTS tracker_replays (
+        id TEXT PRIMARY KEY,
+        provider TEXT NOT NULL,
+        connection_id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        stage TEXT NOT NULL,
+        items_json TEXT NOT NULL DEFAULT '[]',
+        lease_until INTEGER NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`);
+    },
+  },
 ];

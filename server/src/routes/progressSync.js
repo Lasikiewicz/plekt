@@ -22,6 +22,7 @@ import {
   normalizeWatchRecordForInsert, getCachedShows, getKnownShowIdentityForTitle,
   findExistingWatch,
 } from "../utils/dataRepo.js";
+import { storedOrderFields } from "../utils/playbackProgressRepository.js";
 import { formatDispatchTelemetry, recordSyncHistory } from "./syncRecording.js";
 import { manualWatchMediaFromRecord, applyManualUnwatch } from "./manualWatches.js";
 import { getActiveUserName } from "../utils/userContext.js";
@@ -172,6 +173,7 @@ export async function handlePlaybackProgressWatch(req, res) {
       tvdb_id: body.tvdb_id || body.tvdbId || body.tvdb || progressRow.tvdb_id || null,
       season: progressRow.season ?? null,
       episode: progressRow.episode ?? null,
+      ...storedOrderFields(progressRow),
       watched_at: body.watched_at || Date.now(),
       sync_action: "watched",
       sync_dispatch_telemetry: "Origin: progress_resolve\nLoop-check: Passed\nDispatch status: pending\nDetails: Manual watch propagation queued.",
@@ -228,6 +230,7 @@ export async function handlePlaybackProgressWatch(req, res) {
     });
   } catch (error) {
     console.error("Mark watch from progress failed", error);
+    if (error.code === "EPISODE_MAPPING_REQUIRED") return sendJson(res, { error: error.message, code: error.code }, 409);
     return sendJson(res, { error: "Mark watch from progress failed" }, 500);
   }
 }
@@ -271,7 +274,7 @@ export function mediaFromProgressRequest(progressRow, body = {}, mediaKey = "") 
     },
     season: seasonValue == null || seasonValue === "" ? undefined : Number(seasonValue),
     episode: episodeValue == null || episodeValue === "" ? undefined : Number(episodeValue),
-    providerItems: requestProviderItems(body.provider_items || body.providerItems), watchProvenance: body.watchProvenance || body.watch_provenance,
+    providerItems: requestProviderItems(body.provider_items || body.providerItems), watchProvenance: body.watchProvenance || body.watch_provenance || storedOrderFields(progressRow).watch_provenance,
     providerItemId: body.provider_item_id || body.providerItemId || undefined,
     positionMs: 0,
     offsetMs: 0,

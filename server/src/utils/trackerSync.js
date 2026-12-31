@@ -21,6 +21,7 @@ import { isEpisodeOrderRefusal } from "./episodeOrder.js";
 import { readTrackerSnapshot } from "./trackers/connections.js";
 import { syncSimklObservations } from "./trackers/simklSync.js";
 import { syncDroppedTitleTracker } from "./droppedTitleTrackerSync.js";
+import { createPerUserState } from "./perUserState.js";
 
 const OUTBOUND_ECHO_WINDOW_MS = 30 * 60_000;
 const TRACKER_TRANSITION_CONCURRENCY = 8;
@@ -99,7 +100,7 @@ function latestOutboundFromIndex(index, item) {
 // this also protects single movies and small episode drops, not just whole
 // seasons. If an item reappears, its pending removal is cancelled.
 export const TRAKT_UNWATCH_CONFIRMATION_MS = 10 * 60_000;
-const pendingTrackerUnwatches = new Map(); // provider -> mediaKey -> first-detected timestamp
+const pendingTrackerUnwatchesForUser = createPerUserState(() => new Map()); // provider -> mediaKey -> first-detected timestamp
 
 export function showIdentityFromMediaKey(mediaKey = "") {
   const match = /^episode:(.*):s-?\d+e-?\d+$/.exec(mediaKey);
@@ -114,6 +115,7 @@ export function partitionPendingTraktUnwatches(unwatchedCandidates, currentByKey
 }
 
 export function partitionPendingTrackerUnwatches(provider, unwatchedCandidates, currentByKey, now = Date.now()) {
+  const pendingTrackerUnwatches = pendingTrackerUnwatchesForUser();
   if (!pendingTrackerUnwatches.has(provider)) pendingTrackerUnwatches.set(provider, new Map());
   const pendingTraktUnwatches = pendingTrackerUnwatches.get(provider);
   // A key leaves the pending set when it reappears or stops being a candidate,
@@ -174,9 +176,10 @@ async function runTransitionBatch(items, handler, concurrency = TRACKER_TRANSITI
 
 // Items the episode-order guard refused, logged once per changed list: the same refusals come back on every poll until
 // the show's episodes are linked, and one of them must never stop the rest of the poll.
-const loggedRefusals = new Map();
+const loggedRefusalsForUser = createPerUserState(() => new Map());
 const itemLabel = (media = {}) => (media.season == null ? String(media.title || "unknown") : `${media.showTitle || media.title || "unknown"} S${media.season}E${media.episode}`);
 function reportRefused(provider, kind, titles) {
+  const loggedRefusals = loggedRefusalsForUser();
   const key = `${provider}:${kind}`;
   const list = [...titles].sort().join(", ");
   if (loggedRefusals.get(key) === list) return;

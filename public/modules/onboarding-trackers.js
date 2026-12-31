@@ -1,4 +1,5 @@
-import { escapeHtml, escapeAttribute } from "./utils.js?v=2.8.0.0.1";
+import { escapeHtml, escapeAttribute } from "./utils.js?v=2.8.0.0.2";
+import { saveTrackerDirection, TRACKER_DIRECTION_REQUIRED, trackerDirectionMarkup } from "./tracker-direction.js?v=2.8.0.0.2";
 
 // Status comes from the server registry. No separate frontend provider list
 // can expose a tracker whose synchronization is still gated off.
@@ -6,6 +7,8 @@ export function createOnboardingTrackers({ suggestedChoice = () => true, getStat
   const flows = new Map();
   const timers = new Map();
   const preferences = new Map();
+  const directions = new Map();
+  let refusedFor = null; // The tracker the "choose first" message on screen is about.
   const choices = new Map();
   const connecting = new Set();
   // Whose codes are on screen. Another sign-in on the same page starts empty.
@@ -25,17 +28,19 @@ export function createOnboardingTrackers({ suggestedChoice = () => true, getStat
       const flow = flows.get(provider);
       const info = importState(provider);
       return `<section class="settings-card setup-trakt-card" data-setup-server="${escapeAttribute(provider)}">
-          <div class="setup-trakt-heading"><span class="setup-tracker-title"><img class="user-card-server-icon" src="/icons/${escapeAttribute(provider)}.svg?v=2.8.0.0.1" alt="" /><b>${escapeHtml(label)}</b></span><span class="badge${connected ? " badge-success" : ""}">${connected ? "Connected" : "Not connected"}</span></div>
+          <div class="setup-trakt-heading"><span class="setup-tracker-title"><img class="user-card-server-icon" src="/icons/${escapeAttribute(provider)}.svg?v=2.8.0.0.2" alt="" /><b>${escapeHtml(label)}</b></span><span class="badge${connected ? " badge-success" : ""}">${connected ? "Connected" : "Not connected"}</span></div>
           ${connected ? `
             <div class="setup-tracker-options">
               <div class="setup-tracker-choice-box"><label class="checkbox-label setup-import-toggle-label"><input type="checkbox" data-setup-import-toggle="${escapeAttribute(provider)}" ${selected(provider) ? "checked" : ""} />Import watch history from ${escapeHtml(label)}</label></div>
               <div class="setup-tracker-choice-box"><label class="checkbox-label tracker-date-preference"><input type="checkbox" data-setup-tracker-date-pref="${escapeAttribute(provider)}" ${tracker.preferEarlierWatchedDate !== false ? "checked" : ""} /><span>Prefer ${escapeHtml(label)}'s earlier watch date when Plex, Emby or Jellyfin later report the same title</span></label></div>
+              <div class="setup-tracker-choice-box">${trackerDirectionMarkup(provider, label, tracker.syncDirection || "unknown", { scope: "setup" })}</div>
             </div>
             ${info?.status === "importing" ? `<p class="muted-copy">Importing… ${info.itemCount ?? 0} items so far.</p>` : ""}
             ${info?.status === "failed" ? `<p class="muted-copy is-error">${escapeHtml(info.error || "Import failed")} <button type="button" class="button-ghost button-small" data-setup-import-retry="1">Retry</button></p>` : ""}`
           : flow ? `<p>Go to <a href="${escapeAttribute(flow.verificationUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(flow.verificationUrl)}</a> and enter this code:</p><p class="setup-trakt-code">${escapeHtml(flow.userCode)}</p><p class="muted-copy">Waiting for confirmation… The code expires at ${escapeHtml(new Date(flow.expiresAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }))}.</p>
             <button type="button" class="button-ghost" data-setup-tracker-cancel="${escapeAttribute(provider)}" ${flow.cancelling ? "disabled" : ""}>Cancel</button>`
-          : `<p class="muted-copy">Keep watched state synchronized with ${escapeHtml(label)}. Disable other plugins that write to this tracker to avoid duplicate writers.</p>
+          : `<p class="muted-copy">If you choose Two-way, turn off other plugins that write to ${escapeHtml(label)}, so plays are not sent twice.</p>
+            ${trackerDirectionMarkup(provider, label, directions.get(provider) || "", { scope: "setup" })}
             <label class="checkbox-label setup-trakt-date-pref"><input type="checkbox" data-setup-tracker-date-pref="${escapeAttribute(provider)}" ${preferences.get(provider) !== false ? "checked" : ""} /><span>Prefer ${escapeHtml(label)}’s watched date when it is earlier than a media server’s</span></label>
             <button type="button" class="button-primary" data-setup-tracker-connect="${escapeAttribute(provider)}" ${connecting.has(provider) ? "disabled" : ""}>Connect ${escapeHtml(label)}</button>`}
         </section>`;
@@ -54,10 +59,11 @@ export function createOnboardingTrackers({ suggestedChoice = () => true, getStat
   async function connect(provider) {
     const tracker = providers().find((entry) => entry.provider === provider);
     if (!tracker || connecting.has(provider)) return;
+    if (!directions.get(provider)) { refusedFor = provider; setMessage(TRACKER_DIRECTION_REQUIRED(tracker.label), "error"); return; }
     connecting.add(provider);
     try {
       const flow = await api(`/api/tracker-auth/${encodeURIComponent(provider)}/start`, {
-        method: "POST", body: JSON.stringify({ preferEarlierWatchedDate: preferences.get(provider) !== false }),
+        method: "POST", body: JSON.stringify({ preferEarlierWatchedDate: preferences.get(provider) !== false, syncDirection: directions.get(provider) }),
       });
       const activation = new URL(flow.verificationUrl);
       if (activation.protocol !== "https:") throw new Error("The tracker returned an invalid activation URL.");
@@ -180,6 +186,18 @@ export function createOnboardingTrackers({ suggestedChoice = () => true, getStat
     resetChoices: () => choices.clear(),
     setImportChoice: (provider, enabled) => choices.set(provider, enabled),
     handleChange(target) {
+      const directionOf = target.closest?.("[data-tracker-direction]")?.dataset.trackerDirection;
+      if (directionOf) {
+        const tracker = providers().find((entry) => entry.provider === directionOf);
+        directions.set(directionOf, target.value);
+        if (refusedFor === directionOf) { refusedFor = null; setMessage(""); }
+        if (tracker?.connected) {
+          saveTrackerDirection(api, directionOf, target.value)
+            .then(() => { tracker.syncDirection = target.value; })
+            .catch((error) => { setMessage(error.message, "error"); renderSetupPage(); });
+        }
+        return true;
+      }
       if (!target.matches("[data-setup-tracker-date-pref]")) return false;
       const provider = target.dataset.setupTrackerDatePref;
       preferences.set(provider, target.checked);

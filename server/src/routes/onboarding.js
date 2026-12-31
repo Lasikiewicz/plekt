@@ -1,5 +1,6 @@
 import { UNKNOWN_WATCH_DATE_CHOICES, normalizeUnknownWatchDate } from "../utils/unknownWatchDate.js";
 import { requireAdmin } from "../utils/auth.js";
+import { resolveSeerr } from "../utils/seerrAccess.js";
 import { readJson } from "../utils/requestBody.js";
 import { sendJson, sendOptions, methodNotAllowed } from "../utils/http.js";
 import { writeAuditLog } from "../db.js";
@@ -73,6 +74,7 @@ function trackerSummary(provider) {
     username: connection?.username || "",
     baselineComplete: Boolean(connection?.baselineComplete),
     preferEarlierWatchedDate: connection?.preferEarlierWatchedDate !== false,
+    syncDirection: connection?.syncDirection || null,
     initialSync: connection?.initialSync || null,
   };
 }
@@ -159,7 +161,8 @@ export function trackerImportProgress(importState, fullSync) {
 export async function handleSetupStatus(req, res) {
   if (req.method === "OPTIONS") return sendOptions(res);
   if (req.method !== "GET") return methodNotAllowed(res);
-  if (!(await requireAdmin(req, res))) return;
+  const principal = await requireAdmin(req, res);
+  if (!principal) return;
 
   const state = getOnboardingState();
   const fullConfig = await loadMediaConfig({ resolveConnections: false });
@@ -175,7 +178,8 @@ export async function handleSetupStatus(req, res) {
     connections,
     trackers,
     tmdbConfigured: Boolean(config.tmdb?.configured),
-    seerrConfigured: Boolean(config.seerr?.configured),
+    // The administrator's Seerr is enough: a user with it has nothing to set up.
+    seerrConfigured: (await resolveSeerr(principal)).mode !== "none",
     hasBackup: false,
   });
 
@@ -300,6 +304,11 @@ export async function handleSetupStep(req, res) {
     if (!UNKNOWN_WATCH_DATE_CHOICES.includes(body.unknownWatchDate)) return sendJson(res, { error: "Choose how to date watches with no known date." }, 400);
     const state = getOnboardingState();
     patch.acknowledgements = { ...(patch.acknowledgements || state.acknowledgements), unknownWatchDate: body.unknownWatchDate };
+  }
+  // Options and Import & sync have defaults, so setup marks them done only once Continue was pressed.
+  if (["options", "imports"].includes(body.stepConfirmed)) {
+    const acknowledgements = patch.acknowledgements || getOnboardingState().acknowledgements;
+    patch.acknowledgements = { ...acknowledgements, confirmedSteps: [...new Set([...(acknowledgements.confirmedSteps || []), body.stepConfirmed])] };
   }
   if (typeof body.upNextSyncDraft === "boolean" || body.upNextSyncDraft === null) {
     patch.acknowledgements = { ...(patch.acknowledgements || getOnboardingState().acknowledgements), upNextSyncDraft: body.upNextSyncDraft };

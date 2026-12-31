@@ -7,11 +7,21 @@ Daily `dbMaintenance.js` work compacts uncompressed large JSON blobs (provider m
 caches, watch-audit payloads, restore reports, and tracker full-sync plans), purges any
 legacy duplicate provider caches from the admin database, prunes expired diagnostic
 `watch_audit_events` rows (configurable via `AUDIT_RETENTION_DAYS`, default 90 days;
-`0` keeps forever), runs `VACUUM` when significant freelist space can be reclaimed,
-optimizes query plans, and checkpoints WALs with `TRUNCATE`. Large JSON payloads (>= 512 B)
+`0` keeps forever), optimizes query plans, and checkpoints WALs with `TRUNCATE`. It never
+runs `VACUUM`: freed space stays in the file for later writes until the next startup. Compression
+runs in bursts of about 15 ms with rests between them and pages by rowid, passing over text
+gzip cannot shrink until the next run.
+
+The startup upgrade rewrites a file with at least 16 MiB and 15% free pages while Plekt shows
+its upgrade screen ([decision 91](decisions.md)). A rewrite is skipped, and tried at a later startup, when
+another connection holds up the WAL checkpoint or when free disk space is unknown or below
+the live data plus 64 MiB (the new copy goes through the WAL; its working copy is held in
+memory, about the size of the live data). The startup upgrade and `scripts/compact-storage.js` rewrite any file they compressed rows
+in, judged per file (the script always rewrites user databases). Values the upgrade could not
+shrink are remembered by hash in `runtime_state`, so they do not start it again until one changes. Large JSON payloads (>= 512 B)
 are transparently gzip-compressed as SQLite BLOBs and read back seamlessly by `parseJson`.
 The admin pass also sweeps orphan artwork and gzips closed rotated log archives.
-Both databases use a 16 MiB `journal_size_limit`; a busy reader can defer truncation
+The admin, tenant and shared databases use a 16 MiB `journal_size_limit`; a busy reader can defer truncation
 until a later pass, and concurrent writes can grow the WAL again after a checkpoint.
 
 ## Table list
@@ -25,10 +35,12 @@ identity. Mirror uses it to protect newly seen items.
 | --- | --- | --- | --- |
 | `revoked_sessions` | Install-wide SHA-256 hashes of logged-out cookies with their original expiry; shared across tenant contexts and processes | logout (also prunes expired rows) | session verification |
 | `user_server_links` | Admin database only: links from a Plekt user to a person on the admin's Emby, Jellyfin, Plex or Silo server (unique per provider, server ID and remote user ID). For Silo, the remote user ID is the profile ID and `remote_account_id` records its account, and `created_key_id` and `created_key_label` identify a key Plekt created in Silo (never the key itself). Included in admin backups (`userServerLinks`). | `utils/userLinks.js` via `routes/userSetup.js` | `routes/userSetup.js` |
+| `seerr_matches` | Admin database only: which account on the administrator's Seerr each Plekt user requests as (one to one). Holds the Seerr address and the account's ID, creation time, type and linked media account IDs used as proof, and whether the match is broken. In full admin backups only (`seerrMatches`). | `utils/seerrMatches.js`, `utils/seerrAccess.js` via `routes/userSeerrMatches.js` | `routes/userSeerrMatches.js`, `utils/seerrAccess.js` |
+| `seerr_proxy_problem` | Admin database only: one record of a proxy dropping `X-API-User`, and whether matched users' requests are stopped. Cleared by a successful connection test. Never backed up. | `utils/seerrAccess.js` | `utils/seerrMatches.js` |
 | `watch_history` | Canonical watch records (one row per unique watched item), plus `source_connection_id`, `source_server_id`, and `sync_dispatch_json` | webhook `completed`/`unplayed`, scheduled catch-up, import | history endpoints, dashboard |
 | `live_tracking_cache` | Snapshot of currently-playing sessions from the scheduler, scoped with `connection_id` and `server_id` (`idx_live_tracking_connection`) | elected worker only | `handleNowPlaying` |
 | `active_sessions` | Live sessions from webhook `active` events (5-min TTL), scoped with `connection_id` and `server_id` (`idx_active_sessions_connection`) | webhook `active` phase | `handleNowPlaying`, `active-sessions` |
-| `playback_progress` | Resume position records, plus `source_connection_id`, `source_server_id`, and `sync_dispatch_json` | webhook `ended`, sync orchestrator | resume propagation |
+| `playback_progress` | Resume position records, plus `source_connection_id`, `source_server_id`, `sync_dispatch_json`, and `episode_order` (JSON, nullable: the proof that a show in another episode order has its aired numbers here; older rows and older backups have none and are not sent) | webhook `ended`, sync orchestrator | resume propagation |
 | `split_episode_repair_log` | Undo log of Repair Split Episode Shows: one row per rekeyed `watch_history` row (`row_key` = row id) or `playback_progress` row (`row_key` = old `media_key`), with old and new ids and keys, the run's backup name, and `reverted_at` once undone | `applySplitEpisodeRepair` | `undoSplitEpisodeRepair`, `listSplitEpisodeRepairRuns` (`utils/splitEpisodeRepair.js`) |
 | `up_next_provider_items` | Latest generation of provider Resume/Continue Watching/Next Up observations, keyed by `(provider, connection_id, feed_kind, provider_item_id)` | scheduled provider feed sync | unified Up Next builder, source-ledger mutation lookup |
 | `up_next_provider_feed_state` | Per-connection `(provider, connection_id, feed_kind)` generation, completion, freshness, count, cursor, retry, and redacted error state | scheduled provider feed sync | Up Next cache/status response |
@@ -36,6 +48,7 @@ identity. Mirror uses it to protect newly seen items.
 | `up_next_removal_snapshots` | Internal per-connection `(provider, connection_id)` native Continue Watching baseline for `plex`, `emby`, `jellyfin`, and `silo`, scoped by `scope_key` (account/profile, server, endpoint, selected libraries, and Silo Home section); holds `ids_json` and `items_json` metadata | scheduled resume/Home reconciliation (`upNextRemovalSnapshots.js`) | removal candidate detection & corroboration |
 | `up_next_removal_jobs` | Durable per-destination Continue Watching removal outbox keyed by `${dismissal_id}\|${target_provider}\|${target_connection_id}` with attempt counts, exponential backoff (`next_retry_at`), and cancellation when a dismissal is retired or revived | `upNextRemovalPropagation.js`, `upNextDismissals.js` | scheduled retry & auto-sync dispatchers |
 | `up_next_library_items` | Last library answer per Up Next library lookup (30-day window), indexed by `(provider, connection_id)` (`idx_up_next_library_items_provider_connection`): the native item id, or an empty id for "not in this library", with `resolved_at` | Up Next library lookup and its background top-up | the same lookup in every process and after a restart; an answer past its 6-hour (found) or 2-hour (missing) TTL is still used while the top-up asks again, and while a provider cannot answer only a found id is kept |
+| `season_offer_dismissals` | Next seasons the user does not want offered again: one row per show (TMDB ID) and season, with the title and `dismissed_at`. Included in full and portable backups; cleared by the Watch History and factory wipes | `seasonDismissals.js` | Next-season offers |
 | `dropped_titles` | Shows and movies dropped on purpose: one row per title with show/movie id and title aliases, title snapshot and `dropped_at`. Permanent and uncapped (unlike Up Next dismissals); never changes watch history. Included in full and portable backups; cleared by the Watch History and factory wipes | `droppedTitles.js` | Up Next projection filter |
 | `dropped_title_tracker_state` | Per-provider dropped-title intents, un-drop tombstones, previous Simkl status and identity aliases; `sending` rows use `updated_at` as a heartbeated claim fenced by account/connection/action/state. Pending failures retain their one-hour retry clock across metadata refreshes and restarts | dropped-title tracker sync | conflict resolution and outbound retries |
 | `dropped_title_tracker_cursors` | Last validated dropped-list activity and account-bound snapshot cursor | dropped-title tracker sync | complete-snapshot change detection |
@@ -143,18 +156,30 @@ It reads everything again only when that log no longer reaches back far enough, 
 than 5,000 rows changed, or the log holds a marker row: a watch-history restore or wipe
 writes one row per table with no record ID and no media key instead of one per changed row
 (`bulkHistoryWrite.js`). Live updates pass a marker to open pages as `everything: true`,
-and they reload their visible lists. It checks the stored version on every call, so it never misses a
+and they reload their visible lists. `historyChangeLog.js` answers which rows changed since a
+remembered point, or that the log cannot tell; the import-date card uses it too. It checks the stored version on every call, so it never misses a
 write made just before.
 
-Gotcha: `getCachedMovies()`, `getCachedShows()`, Stats and the dashboard preview still
+Gotcha: `getCachedMovies()`, `getCachedShows()` and the dashboard preview still
 rebuild their full result sets after invalidation. Movies filters the shared history in one
 short pass and the others run in 25 ms slices. A decision about one
 episode or one show must not read any of these caches or the whole table, because a bulk
-mark asks it once per episode: use the indexed reads in `historyTargetedReads.js`. A
+mark asks it once per episode: use the indexed reads in `historyTargetedReads.js`, and
+`titleCandidates.js` for the rows that could share a title key (it returns too many rows on
+purpose, so keep the exact title and ID checks on its result). A
 query that filters on `media_type` and sorts by `watched_at` can walk every episode when
 nothing matches, so check it with `EXPLAIN QUERY PLAN` on a database without `ANALYZE`
 statistics. `PLEKT_DEBUG_CACHE_REBUILDS=1` reports what each rebuild costs and which
 caller's invalidation caused it (`historyFullRead` is a whole-table read).
+
+**Watch statistics** (`watchStats.js`): a user can reuse the episode contributions and
+finished reports for unchanged periods after a watch changes. A changed show can be rebuilt on
+its own when its raw and artwork-derived identities, title aliases and media keys stay within
+that show. Other changes rebuild the full projection. Reuse checks current canonical artwork,
+connection labels and shared runtimes at the same history refresh boundary. The reference
+builder handles unusual legacy rows and histories above 150,000 rows without retaining a
+projection. A build that races a write is retried up to three times, and its result is cached
+only when the history generation still matches.
 
 **Background warm-up** (`server/src/utils/cacheWarmup.js`): so a page request does not pay
 those rebuilds, the process that serves the UI polls the history version once a second and,
@@ -177,6 +202,20 @@ Scale behavior: `getCachedHistory()` is uncapped, and the dashboard preview, Sta
 Shows library therefore describe the full history. `MAX_HISTORY_LIMIT` remains an API
 pagination safety bound, not a derived-cache ceiling. Full rebuild cost grows with library
 size; measured guidance is in [capacity.md](capacity.md).
+
+One grouping of the episodes serves both the TV Shows list and the History page's artwork
+index (`getCachedShowIndex()`). The index keeps which show each row belongs to, not a second
+copy of the rows. The array from `getCachedHistory()` is shared by every reader: copy it
+before adding to it.
+
+**Users in memory:** the history caches of the eight most recently read users stay in memory,
+and the warm-up covers the admin only. The scheduler's retry sweep skips reading a user's
+history when nothing waited the last time the same rows were inspected, so idle users do not
+push out the ones in use. Tenant connections stay open: every user is visited each minute,
+and an idle one holds about 3.5 MiB. Removing, renaming or adding an account drops
+everything held for that folder (`userFolders.js`), and work still running for the former
+owner gets state of its own. A new `Map` keyed by data folder or user name must use
+`createPerUserState()` or `forgetWithUserFolder()`.
 
 Concurrent readers share one in-flight `getCachedShows()` rebuild per show-set variant,
 and an empty result is cached by version just like a non-empty result. This keeps a burst
@@ -207,6 +246,19 @@ either.
 each applied id in `schema_migrations`. Existing databases that already have a migrated
 column still record the migration id after the idempotent check succeeds, so every
 database converges on the same ledger.
+
+## Date indexes on `watch_history` and the change log's index
+
+The two pairs of date indexes look alike but are both needed. `idx_watch_history_watched_at` and
+`idx_watch_history_type_watched` return plays with the same date in row order, which queries that
+only say `ORDER BY watched_at` rely on. `idx_watch_history_watched_id` and
+`idx_watch_history_type_watched_id` return them in `id` order, which history paging needs: without
+them a page sorts every play that shares its date. Dropping one of the first pair changes the order
+without any error.
+
+`live_change_events` has no index on `id`, because `id` is the table's own key. Migration 91 removes
+the one older versions made. An older version started on the same file makes it again, and it then
+stays, which costs a little space and nothing else.
 
 ## Multi-server schema scoping (Migration 67)
 
@@ -805,7 +857,7 @@ Summary columns (type, media key, phase, source, status, timestamp) are kept ind
 
 Other audit event types retain their payloads.
 
-Disk space is not reclaimed until `VACUUM` runs, and the first payloads reach the 90-day window
+Disk space is not reclaimed until the next startup runs `VACUUM`, and the first payloads reach the 90-day window
 about 30 November 2026.
 
 ## `diagnostic_log`

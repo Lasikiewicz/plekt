@@ -68,7 +68,7 @@ test("Settings bootstrap skips automatic Seerr capability refresh while explicit
   assert.equal((app.match(/refreshSeerrCapabilities\(\)/g) || []).length, 2,
     "both automatic app-level capability refreshes are covered by the Settings guards");
 
-  assert.match(services, /if \(section === "seerr"\) \{[\s\S]*?await refreshSeerrCapabilities\(\)\.catch\(/,
+  assert.match(services, /if \(section === "seerr"\) \{[\s\S]*?await refreshSeerrCapabilities\(\{ changed: true \}\)\.catch\(/,
     "saving Seerr settings must still refresh capabilities explicitly");
   const seerrTest = services.match(/async function testServiceConnection\([\s\S]*?\n\}/)?.[0] || "";
   assert.match(seerrTest, /testConnectionById\(section, "", payload\)/, "testing Seerr must still perform its explicit connection check");

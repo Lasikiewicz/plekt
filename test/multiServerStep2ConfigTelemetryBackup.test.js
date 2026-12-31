@@ -35,7 +35,7 @@ function cleanupTempDir(dataDir) {
   try {
     fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   } catch (error) {
-    if (error?.code !== "EBUSY") throw error;
+    if (!["EBUSY", "ENOTEMPTY", "EPERM"].includes(error?.code)) throw error;
   }
 }
 
@@ -204,7 +204,7 @@ test("legacy env-var/config hydration and per-connection configStore/connectionC
         });
         assert.equal(connCfg.isConnectionFastLocal(reloaded, sharedConn.id), true);
         assert.equal(connCfg.isConnectionSeerrIncluded(reloaded, sharedConn.id), true);
-        assert.equal(connCfg.isConnectionUpNextMirrorEnabled(reloaded, sharedConn.id), false);
+        assert.equal(reloaded.connections[sharedConn.id].upNextMirror, false);
         assert.equal(connCfg.getConnectionRatingSyncMode(reloaded, sharedConn.id), "off");
         assert.equal(connCfg.isConnectionHistoricalWatchedEnabled(reloaded, sharedConn.id), true);
         assert.deepEqual(connCfg.getConnectionLibraryMonitoring(reloaded, sharedConn.id).selectedIds, ["99"]);

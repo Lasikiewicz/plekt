@@ -36,3 +36,22 @@ export function methodNotAllowed(res) {
 export function notFound(res) {
   sendJson(res, { error: "Not found" }, 404);
 }
+
+// Aborts when the HTTP client disconnects before the response finishes.
+export function createRequestAbortSignal(res) {
+  const controller = new AbortController();
+  if (!res || typeof res.on !== "function") {
+    return { signal: controller.signal, cleanup() {} };
+  }
+  const onClose = () => {
+    if (!res.writableEnded) controller.abort();
+  };
+  res.on("close", onClose);
+  if ((res.destroyed || res.closed) && !res.writableEnded) controller.abort();
+  return {
+    signal: controller.signal,
+    cleanup() {
+      res.off?.("close", onClose);
+    },
+  };
+}

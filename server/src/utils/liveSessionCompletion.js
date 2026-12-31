@@ -15,6 +15,7 @@ import { deletePlaybackProgress, findWatchedByAnyMediaKey, getPlaybackProgressFo
 import { loadLiveTrackingCache, upsertLiveTrackingCache, markLiveTrackingComplete, deleteLiveTrackingCacheRows, purgeCompletedLiveTrackingCache } from "./liveTrackingCache.js";
 import { withSeriesIdentity } from "./seriesIdentity.js";
 import { keepOrderProvenance, resolveOrderMediaForPolling } from "./episodeOrderWatch.js";
+import { resolveOrderProgress } from "./episodeOrderProgress.js";
 import { undropTitleForLivePlay } from "./droppedTitles.js";
 import { buildTelemetry, buildProgressTelemetry, recordSyncHistory } from "./syncHistoryTelemetry.js";
 import { LIBRARY_MONITORING_PROVIDERS, resolveItemLibraryMembership } from "./librarySelection.js";
@@ -342,6 +343,8 @@ async function processStoppedSessionProgress(row, config, loopStore) {
     connectionId: media.sourceConnectionId || "",
     serverId: media.sourceServerId || "",
   });
+  media = await resolveOrderProgress(media, config);
+  if (!media) return null; // Which episode the position belongs to is not proven
 
   return runSerializedForUpNextItem(media, async () => {
     const [existingPlaystate, existingProgress] = await Promise.all([

@@ -89,7 +89,9 @@ list, not from a background of its own.
   The three-digit prefixes set
   cascade order. Keep late overrides in position even when they share an earlier feature.
   The packaged app serves the assembled file followed by `public/tracker-full-sync.css`,
-  which also styles Sync Activity confirmations. The main file includes the ≤ 760px mobile rules. Any
+  which also styles Sync Activity confirmations. The main file includes the ≤ 760px mobile rules. Below
+  1024px the side menu is a drawer behind the menu button (`230-mobile-shell.css`, and
+  `MENU_COLLAPSE_MAX` in `modules/app-events.js`; keep the two widths equal). Any
   layout/appearance change must be verified on mobile. The sidebar search fits
   its sidebar at tablet widths, and page controls wrap within
   the page header. The compact desktop shell zoom applies only when the primary
@@ -316,6 +318,7 @@ SPA navigation via `history.pushState`:
 | `/upcoming` | Upcoming TV episode calendar |
 | `/discover` | Deterministic TMDB discovery feeds |
 | `/watchlist`, `/ratings`, `/playlists` | Personal watchlist, ratings, and playlists (`/custom-lists` redirects to `/playlists`, and a stored `custom-lists` view maps to `playlists`) |
+| `/requests` | Requests on Seerr: your own and, for a request manager, everybody's. In the menu only with a usable Seerr |
 | `/history`, `/stats`, `/search?q=` | History / Stats / Search |
 | `/sync-activity` | Sync Activity: per-media sync rows, newest first |
 | `/initial-sync` | Initial sync: first setup transfer progress and held destinations |
@@ -792,6 +795,8 @@ The size limits and grandfathered files that constrain these modules are in `CLA
 | Formatting, string escaping, date helpers | `modules/utils.js` |
 | Poster URLs, image caching, `posterMarkup` | `modules/images.js` |
 | Static help/guide HTML | `modules/help-content.js` |
+| iOS and Android app link preferences, route validation and browser recovery | `modules/media-app-launch.js` |
+| Open-in-app buttons on part watched dashboard cards | `modules/dashboard-app-badges.js` |
 | Always-available appearance preferences | `modules/appearance.js` |
 | Always-available sync/manual-review indicators and compact status summaries (including Sync - Hold while Initial sync is incomplete) | `modules/status-indicators.js` |
 | Emby/Jellyfin plugin update notice (sidebar above Sync - Idle), per-connection plugin labels and update matching, and per-server Recheck | `modules/plugin-update-notice.js` |
@@ -831,6 +836,7 @@ The size limits and grandfathered files that constrain these modules are in `CLA
 | Per-user Backups section on the Users page | `modules/user-backups-panel.js` |
 | Settings → Users **Move a managed profile** (install administrator only): requests and stages in the panel, HTML and wording in the view; unit-tested in `test/managedMoveScreen.test.js` | `modules/managed-move-panel.js`, `modules/managed-move-view.js` |
 | Settings → Users **Add from server** panel (install administrator only): one row per person with a tick column per server, ticked accounts combined by username, `POST /api/users/add-from-server` | `modules/user-setup-panel.js` |
+| "Seerr account" section on a user's card (`/api/users/seerr`) | `modules/user-seerr-match.js` |
 | "Send history to their servers" option and window on a user's card (`/api/users/:name/send-history`) | `modules/user-send-history.js` |
 | User card additions for users added from the server: links with Unlink, watch count, history import status (polled while running), "No password yet" with Set password, Link Plex sign-in (`GET /api/users/setup-status`, `/api/users/:name/plex/link`) | `modules/user-setup-cards.js` |
 | Pure helpers for the above (payload building, import status text, error messages); unit-tested in `test/userSetupLogic.test.js` | `modules/user-setup-logic.js` |
@@ -841,7 +847,13 @@ The size limits and grandfathered files that constrain these modules are in `CLA
 | Dropped-only library/history panels and current dropped-title stats count | `modules/dropped-title-views.js` |
 | Detail-modal shell/context: callbacks, `authHeaders`, modal DOM root, render-token, debug modal | `modules/media-detail-context.js` |
 | Detail-page watch and sync info summary rendering | `modules/media-info-summary.js` |
-| Route-scoped shared TMDB/Seerr rendering fragments (cast, trailers, images, ratings, recommendations) | `modules/media-detail-shared.js` |
+| Route-scoped shared TMDB rendering fragments (cast, trailers, images, ratings, recommendations) | `modules/media-detail-shared.js` |
+| Seerr pills, status, season picker and requests | `modules/seerr-requests.js`; 4K support in `modules/seerr-capabilities.js` (core) |
+| Frame of the request dialogs, requests left, the choices under Advanced | `modules/seerr-request-options.js` |
+| Request state and button on watchlist cards | `modules/watchlist-requests.js`; the place for it on the card in `modules/personal-media.js` |
+| Offers for the next season, on show pages and the Requests page | `modules/next-season-offers.js`; the switch in `modules/next-season-setting.js` |
+| "Report an issue" dialog | `modules/seerr-issues.js` |
+| Requests page (`/requests`): list, filter, cancel, approve, decline, retry | `modules/seerr-requests-page.js`; styles in `styles/370-requests.css` |
 | TV show detail rendering (seasons, episodes, show modal) | `modules/media-detail-show.js`, `modules/show-seasons.js`, `modules/show-metadata.js`, `modules/show-live-updates.js` |
 | Show rewatch controls and dialogs on TV show detail (Start, Status, Stop, Mark Rewatched) | `modules/rewatch-dialog.js`; one-line slot hooks in `modules/media-detail-show.js` |
 | Open season episode box placement beside its card (season card size watch) | `modules/season-card-sizes.js` |
@@ -897,6 +909,7 @@ The size limits and grandfathered files that constrain these modules are in `CLA
 | Server-named source badge (Manual Watch review cards) | `modules/server-source-badge.js` (imported by `modules/manual-watch-review.js`) |
 | Manual Watch review card exit animation after Confirm or Dismiss | `modules/review-card-exit.js` (imported by `modules/manual-watch-review.js`) |
 | Per-server Plugin & webhook section in each Emby/Jellyfin server editor (plugin status, update notice, Recheck, webhook URL, shared webhook secret, setup guide) and the Plex Notifications note | `modules/server-plugin-webhook.js` (imported by `modules/settings-servers.js`) |
+| Fast Local-Network Sync and Mirror switches of a media server, Mirror preview dialog and waiting note | `modules/server-sync-switches.js` (imported by `modules/settings-servers.js` and `modules/plex-shares.js`) |
 | Plex shares in the main Plex server's Configure (other servers on the account, tick-to-add libraries, per-share settings, Shares row) | `modules/plex-shares.js` (imported by `modules/settings-servers.js`) |
 | Multi-server normalization, disambiguation labels/tooltips, app links, and dispatch target states | `modules/server-disambiguation.js` (core graph leaf helper, preloaded in `index.html`) |
 | Personal Rating Sync settings, provider directions, status polling, and manual actions | `modules/rating-sync-settings.js` |

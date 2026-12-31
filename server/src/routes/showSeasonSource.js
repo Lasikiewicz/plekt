@@ -81,7 +81,7 @@ export async function handleShowSeasonSourceTraktPreview(req, res) {
   const connection = getTrackerConnection("trakt");
   const plan = await planShowTraktReplace({ show, tvdbId, tmdbId: tmdbId || show.tmdb_id || "" });
   return sendJson(res, {
-    traktConnected: connection?.status === "connected",
+    traktConnected: connection?.status === "connected" && connection.syncDirection === "two_way",
     available: Boolean(plan?.moves.length),
     episodes: plan?.episodes || 0,
     plays: plan?.plays || 0,

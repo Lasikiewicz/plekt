@@ -1,4 +1,4 @@
-import { elements } from "./state.js?v=2.8.0.0.1";
+import { elements } from "./state.js?v=2.8.0.0.2";
 
 export function bindElements() {
   Object.assign(elements, {
@@ -98,13 +98,6 @@ export function bindElements() {
     historySearchInput: document.querySelector("#historySearchInput"),
     historyFilterButtons: [...document.querySelectorAll("[data-history-filter]")],
     historyViewButtons: [...document.querySelectorAll("[data-history-view]")],
-    partWatchedPanel: document.querySelector("#partWatchedRows"),
-    partWatchedRows: document.querySelector("#partWatchedRows"),
-    partWatchedSection: document.querySelector("#partWatchedRows"),
-    partWatchedTvRow: document.querySelector("#partWatchedTvRow"),
-    partWatchedTvSection: document.querySelector("#partWatchedTvSection"),
-    partWatchedMovieRow: document.querySelector("#partWatchedMovieRow"),
-    partWatchedMovieSection: document.querySelector("#partWatchedMovieSection"),
     explorerSort: document.querySelector("#explorerSort"),
     explorerHideWatchedLabel: document.querySelector("#explorerHideWatchedLabel"),
     explorerHideWatched: document.querySelector("#explorerHideWatched"),

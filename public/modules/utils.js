@@ -25,6 +25,11 @@ export function escapeHtml(value) {
   });
 }
 
+/** Writes progress or a result to a dialog's `.edit-dialog-status`, which is red for what is written to it directly. */
+export function setQuietStatus(element, text, tone = "muted") {
+  element.innerHTML = text ? `<span class="is-${tone}">${escapeHtml(text)}</span>` : "";
+}
+
 export function escapeAttribute(value) {
   return escapeHtml(value).replace(/`/g, "&#96;");
 }
@@ -259,18 +264,26 @@ export function shortMonthLabel(isoMonth = "") {
 
 export function normalizePlatformSource(value) {
   const source = String(value || "").trim().toLowerCase();
+  // An empty source is an old row: the server has always defaulted it to Plex.
+  if (!source || source.startsWith("plex")) return "plex";
   if (source.startsWith("emby")) return "emby";
   if (source.startsWith("jellyfin")) return "jellyfin";
   if (source.startsWith("silo")) return "silo";
   if (source.startsWith("netflix") || source === "companion_netflix") return "netflix";
   if (source.startsWith("primevideo") || source.startsWith("prime_video") || source === "prime video" || source === "companion_primevideo") return "primevideo";
+  if (source.startsWith("trakt") || source === "scheduled_trakt_reconciliation") return "trakt";
+  if (source.startsWith("simkl")) return "simkl";
+  if (source.startsWith("tautulli")) return "tautulli";
+  if (source.startsWith("seerr")) return "seerr";
+  if (source.startsWith("plektvr")) return "plektvr";
   // Bundled demo activity is local-only simulated playback, not Plex. Keep it
   // in the Plekt styling/icon lane while giving the UI a truthful label.
   if (source.startsWith("demo")) return "plembfin";
-  if (source.startsWith("manual") || source.startsWith("force_sync") || source.startsWith("plembfin")) return "plembfin";
+  // Plekt's own actions.
+  if (/^(manual|force_sync|media_force_sync|full_sync_wizard|restore|rewatch|plembfin|plekt(?!vr))/.test(source)) return "plembfin";
   if (source.startsWith("local")) return normalizePlatformSource("manual");
   if (source.startsWith("companion")) return "companion";
-  return "plex";
+  return "other";
 }
 
 export function entrySourceValue(entry = {}) {
@@ -289,6 +302,8 @@ export function platformName(value) {
   if (normalized === "plembfin") return "Plekt";
   if (normalized === "netflix") return "Netflix";
   if (normalized === "primevideo") return "Prime Video";
+  if (normalized === "plektvr") return "PlektVR";
+  if (normalized === "other") return "Other source";
   const text = normalized.replace(/_/g, " ");
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
@@ -341,9 +356,9 @@ function iconSource(value) {
 
 export function platformIconUrl(value) {
   const normalized = iconSource(value);
-  if (normalized === "plembfin") return "/icons/plekt.png?v=2.8.0.0.1";
+  if (normalized === "plembfin") return "/icons/plekt.png?v=2.8.0.0.2";
   if (!SERVICE_ICONS.has(normalized)) return "";
-  return `/icons/${normalized}.svg?v=2.8.0.0.1`;
+  return `/icons/${normalized}.svg?v=2.8.0.0.2`;
 }
 
 export function platformIconMarkup(value, className = "source-badge-icon", wrapperClass = "source-badge-icon-set") {
@@ -356,8 +371,8 @@ export function platformIconMarkup(value, className = "source-badge-icon", wrapp
   }
 
   return `<span class="${escapeAttribute(wrapperClass)} theme-aware-icon-set" aria-hidden="true">
-    <img class="${safeClassName} theme-aware-icon--light" src="/icons/plekt-light.png?v=2.8.0.0.1" alt="" loading="eager" decoding="async" />
-    <img class="${safeClassName} theme-aware-icon--dark" src="/icons/plekt.png?v=2.8.0.0.1" alt="" loading="eager" decoding="async" />
+    <img class="${safeClassName} theme-aware-icon--light" src="/icons/plekt-light.png?v=2.8.0.0.2" alt="" loading="eager" decoding="async" />
+    <img class="${safeClassName} theme-aware-icon--dark" src="/icons/plekt.png?v=2.8.0.0.2" alt="" loading="eager" decoding="async" />
   </span>`;
 }
 
@@ -371,7 +386,7 @@ export function serviceIconMarkup(service) {
   const id = String(service || "").trim().toLowerCase();
   if (!SERVICE_ICONS.has(id)) return "";
   const file = SERVICE_ICON_FILES[id] || id;
-  return `<img class="settings-service-icon" src="/icons/${file}.svg?v=2.8.0.0.1" alt="" />`;
+  return `<img class="settings-service-icon" src="/icons/${file}.svg?v=2.8.0.0.2" alt="" />`;
 }
 
 export function sourceBadgeHtml(value, { iconOnly = false, title = "", label = "" } = {}) {
@@ -752,3 +767,7 @@ export function openConfirmDialog({ title = "Are you sure?", body = "", mediaHtm
     overlay.querySelector(danger ? ".confirm-dialog-cancel" : ".confirm-dialog-confirm")?.focus?.();
   });
 }
+
+// Movie and show pages use the stacked (phone) layout up to this width. Matches the 1023px blocks in styles/.
+export const DETAIL_STACKED_MAX = 1023;
+export const isStackedDetail = () => window.innerWidth <= DETAIL_STACKED_MAX;

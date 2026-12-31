@@ -14,6 +14,8 @@ function fixture(trackers = []) {
   return { ui, status, requests, errors };
 }
 
+const choose = (ui, provider, value = "two_way") => ui.handleChange({ value, matches: () => false, closest: () => ({ dataset: { trackerDirection: provider } }) });
+
 test("onboarding tracker grid renders only registry status providers and escapes account names", () => {
   const { ui } = fixture([{ provider: "trakt", label: "Trakt", connected: true, username: '<script>bad</script>' }]);
   const html = ui.render();
@@ -160,7 +162,16 @@ test("parallel authorization flows retain provider identity across transient fai
     },
     renderSetupPage() {}, loadSetupStatus: async () => {}, setMessage: (message) => errors.push(message),
   });
+  await ui.connect("trakt");
+  assert.deepEqual(errors.splice(0), ["Choose Two-way or Import only for Trakt first."]);
+  assert.equal(requests.length, 0, "no sign-in starts without a choice");
+  assert.doesNotMatch(ui.render(), /type="radio"[^>]*checked/, "nothing is preselected");
+  choose(ui, "simkl", "import_only");
+  assert.deepEqual(errors, [], "a choice for another tracker keeps the message");
+  choose(ui, "trakt");
+  assert.deepEqual(errors.splice(0), [""], "choosing clears it");
   await Promise.all([ui.connect("trakt"), ui.connect("simkl")]);
+  assert.deepEqual(requests.map(({ body }) => body.syncDirection), ["two_way", "import_only"]);
   assert.match(ui.render(), /trakt-code/);
   assert.match(ui.render(), /simkl-code/);
   // The Simkl Client ID is bundled server-side; the browser never sends one.
@@ -192,6 +203,7 @@ test("authorization polling honors retryAfter and clears a terminal flow", async
     },
     renderSetupPage() {}, loadSetupStatus: async () => {}, setMessage: (message) => errors.push(message),
   });
+  choose(ui, "trakt");
   await ui.connect("trakt");
   await ui.checkFlows();
   assert.equal(delays.at(-1), 11000);

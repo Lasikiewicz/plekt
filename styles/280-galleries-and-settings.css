@@ -2,10 +2,10 @@
 @media (max-width: 760px) {
   .page-shell:is([data-active-view="watchlist"], [data-active-view="ratings"]) [data-view-panel="personal-media"].page-card-mode-compact .personal-media-card-grid {
     display: grid !important;
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
     justify-content: stretch !important;
     align-items: start !important;
-    gap: 0.75rem !important;
+    gap: 0.5rem !important;
   }
 
   .page-shell:is([data-active-view="watchlist"], [data-active-view="ratings"]) [data-view-panel="personal-media"].page-card-mode-compact .personal-media-card-grid > .shared-media-card--personal:not(.page-card-open) {
@@ -16,16 +16,30 @@
   }
 }
 
-/* Watch History poster mode uses the same balanced two-column gallery on phones. */
+/* Watch History poster mode uses the same balanced three-column gallery on phones. */
 @media (max-width: 760px) {
+  .page-shell[data-active-view="history"] [data-view-panel="history"] {
+    padding-top: 0.65rem !important;
+  }
+
   .page-shell[data-active-view="history"] [data-view-panel="history"].page-card-mode-compact :is(.history-list, .history-grid-view, .history-table-view) {
     display: grid !important;
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
     justify-content: stretch !important;
     align-items: start !important;
-    gap: 0.75rem !important;
+    gap: 0.5rem !important;
     width: 100% !important;
     overflow: visible !important;
+  }
+
+  .page-shell[data-active-view="history"] [data-view-panel="history"].page-card-mode-compact .history-poster-overlay {
+    padding: 0.35rem 0.4rem !important;
+    gap: 0.1rem !important;
+  }
+
+  .page-shell[data-active-view="history"] [data-view-panel="history"].page-card-mode-compact .history-poster-overlay :is(.history-poster-title, strong, b) {
+    font-size: 0.68rem !important;
+    line-height: 1.15 !important;
   }
 
   .page-shell[data-active-view="history"] [data-view-panel="history"].page-card-mode-compact :is(.history-list > .history-page-card, .history-grid-view > .history-grid-card, .history-table-view > .history-list-row):not(.page-card-open) {
@@ -99,13 +113,13 @@
   }
 }
 
-/* Watch History full cards use a two-column page-scrolling grid on phones. */
+/* Watch History full cards use a three-column page-scrolling grid on phones. */
 @media (max-width: 760px) {
   .page-shell[data-active-view="history"] [data-view-panel="history"]:not(.page-card-mode-compact) .history-list {
     display: grid !important;
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
     align-items: stretch !important;
-    gap: 0.75rem !important;
+    gap: 0.5rem !important;
     overflow: visible !important;
     scroll-snap-type: none !important;
   }
@@ -120,12 +134,187 @@
   }
 }
 
+/* Mobile Upcoming: mirror Watch History day boxes with a 3-column poster grid */
 @media (max-width: 760px) {
-  .page-shell[data-active-view="dashboard"] .dashboard-history-heading {
+  .page-shell[data-active-view="upcoming"] [data-view-panel="upcoming"] {
+    padding-top: 0.65rem !important;
+  }
+
+  .page-shell[data-active-view="upcoming"] .upcoming-calendar,
+  .page-shell[data-active-view="upcoming"] .upcoming-month-grid,
+  .page-shell[data-active-view="upcoming"] .upcoming-week-row {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 0.75rem !important;
+    border: 0 !important;
+    background: transparent !important;
+    padding: 0 !important;
+  }
+
+  .page-shell[data-active-view="upcoming"] .upcoming-week-day.is-outside,
+  .page-shell[data-active-view="upcoming"] .upcoming-week-day:not(:has(.upcoming-entry-group)) {
+    display: none !important;
+  }
+
+  .page-shell[data-active-view="upcoming"] .upcoming-month-heading {
+    margin: 0.25rem 0 -0.15rem !important;
+    padding: 0 0.15rem !important;
+    font-size: 0.92rem !important;
+    font-weight: 800 !important;
+    color: var(--text) !important;
+  }
+
+  .page-shell[data-active-view="upcoming"] .upcoming-week-day {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 0.6rem !important;
+    padding: 0.7rem !important;
+    border: 1px solid var(--line) !important;
+    border-radius: 12px !important;
+    background: var(--brand-menu) !important;
+    min-height: 0 !important;
+  }
+
+  .page-shell[data-active-view="upcoming"] .upcoming-week-day.is-today {
+    border-color: color-mix(in srgb, var(--accent, #10b981) 60%, var(--line)) !important;
+  }
+
+  .page-shell[data-active-view="upcoming"] .upcoming-week-day-head {
+    display: flex !important;
+    align-items: baseline !important;
+    justify-content: space-between !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: 0 !important;
+  }
+
+  .page-shell[data-active-view="upcoming"] .upcoming-week-day-weekday {
+    font-size: 0.88rem !important;
+    font-weight: 800 !important;
+    color: var(--text) !important;
+  }
+
+  .page-shell[data-active-view="upcoming"] .upcoming-week-day-number {
+    font-size: 0.78rem !important;
+    font-weight: 700 !important;
+    color: var(--muted) !important;
+  }
+
+  .page-shell[data-active-view="upcoming"] .upcoming-week-day-entries {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 0.5rem !important;
+    width: 100% !important;
+  }
+
+  .page-shell[data-active-view="upcoming"] .upcoming-entry-group {
+    display: contents !important;
+  }
+
+  .page-shell[data-active-view="upcoming"] .upcoming-entry {
+    position: relative !important;
+    display: block !important;
+    width: 100% !important;
+    aspect-ratio: 2 / 3 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: 1px solid rgba(255, 255, 255, 0.08) !important;
+    border-radius: 8px !important;
+    overflow: hidden !important;
+    background: #0d1218 !important;
+    text-align: left !important;
+  }
+
+  .page-shell[data-active-view="upcoming"] .upcoming-entry-poster-wrap {
+    position: absolute !important;
+    inset: 0 !important;
+    display: block !important;
+    width: 100% !important;
+    height: 100% !important;
+    border-radius: 0 !important;
+  }
+
+  .page-shell[data-active-view="upcoming"] .upcoming-entry-poster {
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: cover !important;
+    display: block !important;
+  }
+
+  .page-shell[data-active-view="upcoming"] .upcoming-entry-text {
+    position: absolute !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    z-index: 2 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 0.1rem !important;
+    padding: 1.4rem 0.4rem 0.35rem !important;
+    background: linear-gradient(to top, rgba(5, 8, 12, 0.94) 0%, rgba(5, 8, 12, 0.72) 55%, transparent 100%) !important;
+  }
+
+  .page-shell[data-active-view="upcoming"] .upcoming-entry-title {
+    font-size: 0.68rem !important;
+    font-weight: 700 !important;
+    line-height: 1.15 !important;
+    color: #f8fafc !important;
+    display: -webkit-box !important;
+    -webkit-line-clamp: 2 !important;
+    -webkit-box-orient: vertical !important;
+    overflow: hidden !important;
+  }
+
+  .page-shell[data-active-view="upcoming"] .upcoming-entry-meta {
+    display: flex !important;
+    align-items: center !important;
+    gap: 0.25rem !important;
+    font-size: 0.62rem !important;
+    color: #94a3b8 !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+
+  .page-shell[data-active-view="upcoming"] .upcoming-entry-code {
+    color: #6ee7b7 !important;
+    font-weight: 700 !important;
+    flex: 0 0 auto !important;
+  }
+
+  .page-shell[data-active-view="upcoming"] .upcoming-entry-episode {
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+}
+
+@media (max-width: 760px) {
+  .page-shell[data-active-view="dashboard"] #timeline-view {
+    gap: 0.25rem;
+  }
+
+  .page-shell[data-active-view="dashboard"] .section-heading {
+    min-height: 1.85rem;
+    margin-bottom: 0.1rem;
+    padding: 0.2rem 0.2rem 0;
+  }
+
+  .page-shell[data-active-view="dashboard"] .dashboard-history-heading,
+  .page-shell[data-active-view="dashboard"] .up-next-heading-copy {
+    width: 100%;
     align-items: center !important;
   }
 
-  .page-shell[data-active-view="dashboard"] .dashboard-history-heading > .dashboard-compact-toggle {
+  .page-shell[data-active-view="dashboard"] #nowPlayingOptionsButton {
+    width: 1.85rem !important;
+    min-width: 1.85rem !important;
+    height: 1.85rem !important;
+    min-height: 1.85rem !important;
+    padding: 0 !important;
+  }
+
+  .page-shell[data-active-view="dashboard"] .dashboard-history-heading > .dashboard-compact-toggle,
+  .page-shell[data-active-view="dashboard"] .up-next-heading-copy > .dashboard-compact-toggle {
     box-sizing: border-box !important;
     width: 1.85rem !important;
     min-width: 1.85rem !important;
@@ -133,7 +322,39 @@
     min-height: 1.85rem !important;
     flex: 0 0 1.85rem !important;
     align-self: center !important;
+    margin-left: auto;
     padding: 0 !important;
+    border-color: transparent !important;
+    background: transparent !important;
+  }
+
+  .page-shell[data-active-view="dashboard"] .up-next-heading-copy > .up-next-dismissed-button {
+    min-height: 1.85rem !important;
+    height: 1.85rem !important;
+    padding: 0 0.25rem !important;
+    border-color: transparent !important;
+    border-radius: 6px !important;
+    background: transparent !important;
+  }
+
+  .page-shell[data-active-view="dashboard"] #upNextSyncButton {
+    width: 1.85rem !important;
+    min-width: 1.85rem !important;
+    height: 1.85rem !important;
+    min-height: 1.85rem !important;
+    padding: 0 !important;
+  }
+
+  .page-shell[data-active-view="dashboard"] #upNextSyncStatusButton {
+    min-height: 1.85rem !important;
+    height: 1.85rem !important;
+    padding: 0 0.25rem !important;
+  }
+
+  #timeline-view #upNextPanel.dashboard-history-card-row,
+  #timeline-view :is(#tvHistoryRow, #movieHistoryRow).horizontal-scroll-row {
+    padding: 0.2rem 0.2rem 0.3rem;
+    scroll-padding: 0.2rem;
   }
 }
 
@@ -644,7 +865,7 @@ body.person-detail-active #pageTopbarActions {
   display: grid;
   gap: 8px;
   padding: 12px;
-  border: 1px solid var(--border-color, rgba(148, 163, 184, .24));
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius);
 }
 

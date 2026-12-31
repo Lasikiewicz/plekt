@@ -131,7 +131,7 @@ export async function siloRequestJson(baseUrl, path, apiKey, opts = {}) {
     });
     if (response.status === 429 && attempt < maxAttempts) {
       await response?.body?.cancel?.().catch?.(() => {});
-      noteOutboundRetry(url.hostname);
+      noteOutboundRetry(url);
       const waitMs = retryAfterMs(response?.headers?.get?.("retry-after") || "", { fallbackMs: 500 * attempt, maximumMs: 30_000 });
       await sleepMs(waitMs);
       continue;
@@ -749,7 +749,7 @@ export async function fetchSiloProfileExport(
       const canRetry = (response?.status === 429 && retryOnRateLimit) || (response?.status === 409 && retryBusy);
       if (canRetry && attempt < maxAttempts) {
         await response?.body?.cancel?.().catch?.(() => {});
-        noteOutboundRetry(requestUrl.hostname);
+        noteOutboundRetry(requestUrl);
         const waitMs = retryAfterMs(response?.headers?.get?.("retry-after") || "", { fallbackMs: 350 * attempt, maximumMs: 30_000 });
         await sleepMs(waitMs, signal);
         continue;

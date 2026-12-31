@@ -1,7 +1,8 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { getDataVersion, getUpNextVersion, bumpUpNextVersion, dataVersionTrigger, refreshDataVersion } from "../db.js";
-import { getActiveDataDir } from "./userContext.js";
+import { createPerUserState } from "./perUserState.js";
+import { getActiveDataDir, isFormerOwnerContext } from "./userContext.js";
 import { getUpNextFeedSourceVersion, listUpNextProviderFeedStates } from "./upNextRepository.js";
 import { getCanonicalPosterUrl } from "./mediaArtwork.js";
 import { publicUpNextItems } from "./upNextService.js";
@@ -18,8 +19,6 @@ const UP_NEXT_PROVIDERS = new Set(["plex", "emby", "jellyfin"]);
 const CACHE_RENAME_RETRIES = 5;
 const CACHE_RENAME_RETRY_MS = 20;
 
-const cacheStates = new Map();
-
 async function replaceCacheFile(tempFile, cacheFile) {
   for (let attempt = 0; ; attempt += 1) {
     try {
@@ -34,33 +33,25 @@ async function replaceCacheFile(tempFile, cacheFile) {
   }
 }
 
-function cacheState(dataDir = getActiveDataDir()) {
-  const directory = path.resolve(dataDir);
-  let state = cacheStates.get(directory);
-  if (!state) {
-    state = {
-      directory,
-      memoryCache: null,
-      memoryMtimeMs: 0,
-      writeChain: Promise.resolve(),
-      buildInFlight: null,
-      buildInFlightVersion: "",
-      buildInFlightLabel: "",
-      lastRevalidateAt: 0,
-    };
-    cacheStates.set(directory, state);
-  }
-  return state;
-}
+const cacheState = createPerUserState(() => ({
+  directory: path.resolve(getActiveDataDir()),
+  memoryCache: null,
+  memoryMtimeMs: 0,
+  writeChain: Promise.resolve(),
+  buildInFlight: null,
+  buildInFlightVersion: "",
+  buildInFlightLabel: "",
+  lastRevalidateAt: 0,
+  repairHistoryVersion: null,
+}));
 
 // The identity repair writes history rows and then invalidates the caches. A
 // projection built from the generation that repair produced is a side effect of
 // the repair, so it must not queue a provider push. Any later history write moves
-// the generation, and automatic sync resumes for it.
-let repairHistoryVersion = null;
-
+// the generation, and automatic sync resumes for it. Kept per user: another user
+// whose history stands at the same number must still get their push.
 export function markIdentityRepairGeneration(historyVersion) {
-  repairHistoryVersion = Number(historyVersion);
+  cacheState().repairHistoryVersion = Number(historyVersion);
 }
 
 function queueAutomaticUpNextSync(reason) {
@@ -234,6 +225,11 @@ async function storeCache(result, fallbackSourceVersion, builtFrom = null, state
     };
     const cacheFile = path.join(state.directory, "up-next-cache.json");
     const tempFile = `${cacheFile}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`;
+    // The folder may already belong to a new account with this name.
+    if (isFormerOwnerContext()) {
+      stored = { ...next, changed: false };
+      return;
+    }
     await fs.mkdir(state.directory, { recursive: true });
     await fs.writeFile(tempFile, JSON.stringify(next), "utf8");
     try {
@@ -252,8 +248,8 @@ async function storeCache(result, fallbackSourceVersion, builtFrom = null, state
   });
   await state.writeChain;
   if (stored?.changed) {
-    const fromRepairGeneration = Boolean(builtFrom) && repairHistoryVersion !== null
-      && Number(builtFrom.historyVersion) === repairHistoryVersion;
+    const fromRepairGeneration = Boolean(builtFrom) && state.repairHistoryVersion !== null
+      && Number(builtFrom.historyVersion) === state.repairHistoryVersion;
     if (fromRepairGeneration) console.log("Up Next projection changed after the identity repair; provider auto-sync not queued.");
     else queueAutomaticUpNextSync("Up Next projection changed");
   }

@@ -9,8 +9,9 @@ import { getCanonicalWatchState, invalidateHistoryDerivedCaches, listRecentTrack
 import { isTargetFulfilled, parseDispatchTelemetry, recordSyncHistory } from "./syncHistoryTelemetry.js";
 import { getManualWatchReview, listPendingManualWatchReviews, manualWatchReviewMedia, setManualWatchReviewStatus } from "./manualWatchReview.js";
 import { createPerUserState } from "./perUserState.js";
+import { storedOrderFields } from "./playbackProgressRepository.js";
 import { plexHeldStoredResume } from "./plexWatchstate.js";
-import { isAlternateOrderEpisodeRow, plexUnwatchCheckTarget } from "./episodeOrderWatch.js";
+import { episodeOrderSkipResult, isAlternateOrderEpisodeRow, isOrderProgress, plexUnwatchCheckTarget, prepareEpisodeOrderTarget } from "./episodeOrderWatch.js";
 import { filterAuthorizedTargetItems, getProviderLibrarySelection, resolveItemLibraryMembership } from "./librarySelection.js";
 import { excludeConnections, listEffectiveServerConnections } from "./connectionConfig.js";
 import { attachNativeProviderItemId } from "./providerItemIds.js";
@@ -162,6 +163,12 @@ function progressBelongsToPlexConnection(progress, conn, totalPlexConnections) {
   return plexHeldStoredResume(progress, { connectionId: realConnId });
 }
 
+// The Plex items that carry the episode's TVDB ID, one for each library it is in. A read error is thrown.
+async function exactPlexItems(media, plexConn, config, connectionId) {
+  const target = await prepareEpisodeOrderTarget(media, "plex", plexConn, "progress", { config, connectionId });
+  return episodeOrderSkipResult(target, "plex", plexConn) ? [] : [].concat(target.providerItems?.plex || []);
+}
+
 // A missed notification must also be recoverable when there was never a watch
 // row or a pending review. Only positions that specific Plex server actually
 // held authorize a clear.
@@ -175,6 +182,10 @@ async function checkPlexResumeUnwatches(config, plexConn, loopStore, totalPlexCo
   const rows = await listPlaybackProgressRowsForReplay({ limit: 30, offset: start });
   cursor.next = (start + rows.length) % count;
   for (const progress of rows.filter((row) => progressBelongsToPlexConnection(row, plexConn, totalPlexConnections))) {
+    // A show in another episode order: the numbers can name another episode on Plex, so only the exact item counts.
+    const ordered = isOrderProgress(progress);
+    const proof = ordered ? storedOrderFields(progress) : {};
+    if (ordered && !proof.watch_provenance) continue;
     try {
       const media = {
         title: progress.title, type: progress.media_type, source: "plex", isValid: true,
@@ -182,13 +193,17 @@ async function checkPlexResumeUnwatches(config, plexConn, loopStore, totalPlexCo
         sourceServerId: serverId,
         ids: { imdb: progress.imdb_id, tmdb: progress.tmdb_id, tvdb: progress.tvdb_id },
         season: progress.season, episode: progress.episode,
+        ...(ordered ? { watchProvenance: proof.watch_provenance } : {}),
       };
-      const match = await findPlexItem(plexConn, media);
-      const key = match?.ratingKey || match?.key;
+      const cleared = (item) => item && item.type === media.type && Number(item.viewCount || 0) === 0
+        && Number(item.viewOffset || 0) === 0 && (ordered || plexItemMatchesProgress(item, progress));
+      const match = ordered ? null : await findPlexItem(plexConn, media);
+      const [key, ...copies] = ordered ? await exactPlexItems(media, plexConn, config, realConnId) : [match?.ratingKey || match?.key];
       if (!key) continue;
       const item = await fetchPlexMetadataItem(plexConn, key);
-      if (!item || item.type !== media.type || Number(item.viewCount || 0) !== 0
-        || Number(item.viewOffset || 0) !== 0 || !plexItemMatchesProgress(item, progress)) continue;
+      if (!cleared(item)) continue;
+      // A copy in another library can still hold the position.
+      if (copies.length && !(await Promise.all(copies.map((copy) => fetchPlexMetadataItem(plexConn, copy)))).every(cleared)) continue;
       if (unwatchLibraryEnforced(config, "plex", plexConn)
         && !(await resolveItemLibraryMembership("plex", config, item, { ...(realConnId ? { connectionId: realConnId } : {}), lane: "sync" })).allowed) continue;
       const plexMedia = attachNativeProviderItemId(

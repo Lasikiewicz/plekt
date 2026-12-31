@@ -32,9 +32,16 @@ export function runToEnd(steps) {
   }
 }
 
-export async function runInSlices(steps, sliceMs = LOOP_SLICE_MS) {
+export async function runInSlices(steps, sliceMs = LOOP_SLICE_MS, { signal = null } = {}) {
   let sliceStart = performance.now();
   for (;;) {
+    if (signal?.aborted) {
+      steps.return?.();
+      const error = new Error("Operation aborted");
+      error.name = "AbortError";
+      error.code = "ABORT_ERR";
+      throw error;
+    }
     const { value, done } = steps.next();
     if (done) return value;
     if (performance.now() - sliceStart < sliceMs) continue;

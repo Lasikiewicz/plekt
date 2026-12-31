@@ -5,6 +5,7 @@ import { PUBLIC_DIR } from "../paths.js";
 import { fetchWithTimeout } from "./outbound.js";
 import { isDemoMode } from "./demoMode.js";
 import { brandEnv } from "./brandEnv.js";
+import { getOnboardingState } from "./onboardingStore.js";
 
 // The opt-in anonymous daily check that lets the maintainer count active
 // installs. At most one POST per UTC day, with no identifier, token, account or
@@ -151,6 +152,9 @@ export function previewInstallCheckBody(now = new Date(), state = readInstallChe
   });
 }
 
+// An install claimed from ADMIN_PASSWORD never turns "in_progress", so a wizard moved past Overview counts too.
+const isSetupPending = ({ runState, currentStep }) => runState === "in_progress" || (runState !== "completed" && currentStep !== "overview");
+
 export function installCheckStatus(now = new Date()) {
   const state = readInstallCheckState();
   const url = installCheckUrl();
@@ -160,6 +164,8 @@ export function installCheckStatus(now = new Date()) {
     // choice is still stored; the stored choice is kept.
     enabled: state.enabled && !demo,
     asked: state.asked,
+    // The one-time question waits until guided setup is finished.
+    setupPending: isSetupPending(getOnboardingState()),
     needsAnswer: installCheckNeedsAnswer(state),
     lastSentAt: state.lastSentAt,
     collectorConfigured: Boolean(url),

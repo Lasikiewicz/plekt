@@ -47,7 +47,7 @@ Quick Connect, then library selection; API-key steps live under Optional manual 
 setup with fallback username/password when Quick Connect is disabled) and is stored as an
 independent `connectionId` with its own `serverId`, `userId`, encrypted user-scoped
 token, and per-server settings (sync role, `Fast Local-Network Sync`,
-`Mirror Continue Watching / Next Up`, `Include in Seerr`, and Monitored Libraries).
+`Mirror Jellyfin Next Up` on the main Jellyfin server, `Include in Seerr`, and Monitored Libraries).
 Passwords are never persisted.
 
 When connecting or refreshing a non-admin (friend) account:

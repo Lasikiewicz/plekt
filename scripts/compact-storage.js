@@ -87,6 +87,7 @@ async function main() {
       compressedRows: sharedResult.compressedRows,
       before: fmtMB(sharedResult.vacuum?.beforeBytes || 0),
       after: fmtMB(sharedResult.vacuum?.afterBytes || 0),
+      ...(sharedResult.vacuum?.reason ? { rewriteSkipped: sharedResult.vacuum.reason } : {}),
     },
     userDatabases: userResults.map((r) => ({
       db: r.db,
@@ -94,6 +95,7 @@ async function main() {
       prunedPlans: r.prunedPlans,
       before: fmtMB(r.vacuum?.beforeBytes || 0),
       after: fmtMB(r.vacuum?.afterBytes || 0),
+      ...(r.vacuum?.reason ? { rewriteSkipped: r.vacuum.reason } : {}),
     })),
     orphanArtwork,
     artwork: artworkResult.skipped

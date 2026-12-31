@@ -13,7 +13,7 @@ export const historyCaches = createPerUserState(() => ({
   // artwork and series identity from its show. Build that lookup once per
   // history generation instead of regrouping the entire episode library for
   // every page, filter, or pagination request.
-  historyArtworkCache: { version: null, byId: null, byMediaKey: null, byCoordinate: null },
+  historyArtworkCache: { version: null, groups: null, byId: null, byMediaKey: null, byCoordinate: null },
   historyArtworkBuilds: new Map(),
   showCache: { version: null, shows: [] },
   detailEpisodes: null,
@@ -26,6 +26,7 @@ export const historyCaches = createPerUserState(() => ({
   movieCache: { version: null, rows: null },
   movieSummaryCache: { version: null, rows: null },
   statsCache: { version: null, stats: null },
+  statsProjection: null,
   // A cache invalidation can wake several API requests at once (for example while
   // a Plex season notification is updating sibling episodes). Keep one rebuild in
   // flight per show-set variant so those requests share the expensive synchronous
@@ -65,6 +66,39 @@ function previewRunShowKey(row = {}) {
   return title ? `title:${title}` : "";
 }
 
+// Finds the show of a preview row. Same-title series must be enriched from the
+// provider-aware episode group, not a title map whose last entry wins. The
+// show_* fields taken from it let dashboard history links use the same
+// unambiguous route as the TV Shows library cards.
+export function previewShowLookup(groups = [], titleAliasKey) {
+  const identified = groups.filter((group) => group.tvdb_id || group.tmdb_id || group.imdb_id);
+  const byEpisodeId = new Map();
+  for (const group of identified) {
+    for (const episode of group.episodes) if (episode.id) byEpisodeId.set(String(episode.id), group);
+  }
+  // Only a row whose own group has no provider ids needs this, so it is built
+  // when the first such row is reached.
+  let byAliasCoordinate = null;
+  const buildAliases = () => {
+    byAliasCoordinate = new Map();
+    for (const group of identified) {
+      const alias = titleAliasKey(group.title);
+      for (const { season, episode } of group.episodes) {
+        if (season == null || episode == null) continue;
+        const key = `${alias}|${season}|${episode}`;
+        const existing = byAliasCoordinate.get(key);
+        byAliasCoordinate.set(key, existing === undefined || existing === group ? group : null);
+      }
+    }
+  };
+  return (row) => {
+    const direct = byEpisodeId.get(String(row.id));
+    if (direct || row.season == null || row.episode == null) return direct || null;
+    if (!byAliasCoordinate) buildAliases();
+    return byAliasCoordinate.get(`${titleAliasKey(row.show_title || row.title)}|${row.season}|${row.episode}`) || null;
+  };
+}
+
 // rows: deduped episode rows in any order. Returns the rows to send, newest
 // first. Every row of the newest `limit` is kept (the previous fixed window);
 // past that, each run keeps at most TV_PREVIEW_RUN_ENTRY_CAP entries and the
@@ -73,14 +107,16 @@ function previewRunShowKey(row = {}) {
 // run badge still shows the real length of the run.
 // Shows with an active rewatch run that has no completed or part-watched episode
 // yet are left out (recentWatchedRewatch.js): their history rows do not count.
+// `toEntry` turns a row into the entry to send. It runs only for the rows the scan
+// reaches, so it must leave watched_at alone; the scan order depends on it.
 export function selectTvPreviewRows(rows = [], limit = 120, {
   minRuns = TV_PREVIEW_MIN_RUNS,
   runEntryCap = TV_PREVIEW_RUN_ENTRY_CAP,
   keyFor = previewRunShowKey,
   exclude = rewatchRecentExclusion({ showTitleOf: (row) => previewShowName(row.show_title || row.title) }),
+  toEntry = (row) => ({ ...row }),
 } = {}) {
-  const visible = exclude ? rows.filter((row) => !exclude(row)) : rows;
-  const newestFirst = [...visible].sort((a, b) => String(b.watched_at || "").localeCompare(String(a.watched_at || "")));
+  const newestFirst = [...rows].sort((a, b) => String(b.watched_at || "").localeCompare(String(a.watched_at || "")));
   const selected = [];
   let run = null;
   let runCount = 0;
@@ -88,7 +124,9 @@ export function selectTvPreviewRows(rows = [], limit = 120, {
     if (run && run.total > run.sent) run.head.run_episode_total = run.total;
   };
   for (const row of newestFirst) {
-    const key = keyFor(row);
+    const entry = toEntry(row);
+    if (exclude?.(entry)) continue;
+    const key = keyFor(entry);
     const continuesRun = Boolean(run && key && run.key === key);
     if (!continuesRun) {
       if (runCount >= minRuns && selected.length >= limit) break;
@@ -98,10 +136,9 @@ export function selectTvPreviewRows(rows = [], limit = 120, {
     }
     run.total += 1;
     if (selected.length < limit || run.sent < runEntryCap) {
-      const copy = { ...row };
-      if (!run.head) run.head = copy;
+      if (!run.head) run.head = entry;
       run.sent += 1;
-      selected.push(copy);
+      selected.push(entry);
     }
   }
   closeRun();

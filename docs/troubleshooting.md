@@ -130,8 +130,8 @@ Only `/media/posters/` and `/media/backdrops/` URLs are treated as "cached"
   underneath SQLite, not by a Plekt query. The first large burst of writes (often the
   first Trakt sync on a fresh database) is where it surfaces, not what causes it.
 - Docker Desktop on macOS or Windows with `/data` on a folder bind mount is the known
-  cause (#38). Move `/data` to a named volume (`plekt-data:/data`) and restore a backup
-  into it. Linux hosts are not affected.
+  cause (#38). Move to a named volume (`PLEKT_DATA=plekt-data` in `.env` with the current Compose
+  file, or `plekt-data:/data` in an older one) and restore a backup into it. Linux hosts are not affected.
 - Never open either `plekt.db` or `plembfin.db` from the host (a `sqlite3` shell, a DB browser) while the
   container is running.
 

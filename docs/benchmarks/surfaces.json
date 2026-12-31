@@ -3,7 +3,7 @@
   "generatedAt": "2026-12-09T17:52:09.624Z",
   "durationMs": 2579,
   "workload": {
-    "dataDir": "C:\\Users\\lasik\\AppData\\Local\\Temp\\claude\\25accef1aeb00aac\\aca71e1f-1c87-4301-91b2-a1d4e1e2e05e\\scratchpad\\bench-seed1",
+    "dataDir": "<temp>/bench-seed1",
     "runsPerSurface": 10,
     "explorerPageSize": 240,
     "dashboardPreviewLimit": 120,

@@ -1,6 +1,6 @@
 import { cleanString, normalizeKeyPart, canonicalTitleKey, showTitleFrom } from "./mediaRecordIdentity.js";
 import { getCanonicalPosterUrl } from "./mediaArtwork.js";
-import { LOOP_SLICE_MS, runInSlices, runToEnd, yieldToEventLoop } from "./eventLoop.js";
+import { batches, LOOP_SLICE_MS, runInSlices, runToEnd, yieldToEventLoop } from "./eventLoop.js";
 
 // Library cards and sync retry groups must agree on which rows represent
 // one title. Keep provider aliases and same-title disambiguation together.
@@ -8,6 +8,7 @@ export function createLibraryGrouping({
   filterSameEventDuplicateRows, playHistoryEntry, isWatchedAction,
   cachedShowTvdbId, preferredShowTitle,
 }) {
+  const statsArtworkLookups = new WeakMap();
   // Collapse a cluster of watch_history rows for one film into a single card:
   // newest watched record as the base, every play date gathered into playHistory,
   // and any missing id/poster backfilled from a sibling row.
@@ -49,7 +50,11 @@ export function createLibraryGrouping({
   // only imports) fold into the unique id cluster sharing their canonical title;
   // when two distinct films share a title (remakes), there is no unique target so
   // the id-less row keeps its own cluster rather than guessing.
-  function movieGroupKeys(rows = []) {
+  function movieGroupKeys(rows = []) { return runToEnd(movieGroupKeySteps(rows)); }
+
+  function* movieGroupKeySteps(rows = []) {
+    let seen = 0;
+    const sliceEnds = () => ++seen % 256 === 0;
     const parent = new Map();
     const find = (x) => {
       while (parent.get(x) !== x) {
@@ -69,6 +74,7 @@ export function createLibraryGrouping({
     };
 
     for (const row of rows) {
+      if (sliceEnds()) yield;
       const nodes = idNodesFor(row);
       nodes.forEach(ensure);
       for (let i = 1; i < nodes.length; i += 1) union(nodes[0], nodes[i]);
@@ -76,6 +82,7 @@ export function createLibraryGrouping({
 
     const titleClusterKeys = new Map();
     for (const row of rows) {
+      if (sliceEnds()) yield;
       const nodes = idNodesFor(row);
       if (!nodes.length) continue;
       const clusterKey = find(nodes[0]);
@@ -88,6 +95,7 @@ export function createLibraryGrouping({
 
     const keys = new Map();
     for (const row of rows) {
+      if (sliceEnds()) yield;
       const nodes = idNodesFor(row);
       if (nodes.length) {
         keys.set(row, find(nodes[0]));
@@ -141,23 +149,38 @@ export function createLibraryGrouping({
 
     let seen = 0;
     const sliceEnds = () => ++seen % 256 === 0;
+    // Rows with the same ids and title always land in the same group, and a
+    // show's episodes mostly share them. So each different combination is worked
+    // out once, in order of first appearance, with the number of rows behind it.
+    const identities = new Map();
+    const keys = new Map();
     for (const row of rows) {
-      const nodes = idNodesFor(row);
+      const title = row.show_title || row.title;
+      const signature = `${row.show_imdb_id || row.imdb_id || ""}\u0000${row.show_tmdb_id || row.tmdb_id || ""}\u0000${row.show_tvdb_id || row.tvdb_id || ""}\u0000${title || ""}`;
+      let identity = identities.get(signature);
+      if (!identity) identities.set(signature, identity = { nodes: idNodesFor(row), title, rows: 0, key: "" });
+      identity.rows += 1;
+      keys.set(row, identity);
+      if (sliceEnds()) yield;
+    }
+    const titleKeyOf = ({ title: rawTitle }) => {
+      const title = showTitleFrom(rawTitle);
+      return canonicalTitleKey(title) || normalizeKeyPart(title);
+    };
+    const identified = [...identities.values()].filter(({ nodes }) => nodes.length);
+    for (const { nodes } of identified) {
       nodes.forEach(ensure);
       for (let i = 1; i < nodes.length; i += 1) union(nodes[0], nodes[i]);
       if (sliceEnds()) yield;
     }
 
     const titleRoots = new Map();
-    for (const row of rows) {
-      const nodes = idNodesFor(row);
-      if (!nodes.length) continue;
-      const title = showTitleFrom(row.show_title || row.title);
-      const titleKey = canonicalTitleKey(title) || normalizeKeyPart(title);
+    for (const identity of identified) {
+      const titleKey = titleKeyOf(identity);
       if (!titleRoots.has(titleKey)) titleRoots.set(titleKey, new Map());
       const counts = titleRoots.get(titleKey);
-      const root = find(nodes[0]);
-      counts.set(root, (counts.get(root) || 0) + 1);
+      const root = find(identity.nodes[0]);
+      counts.set(root, (counts.get(root) || 0) + identity.rows);
       if (sliceEnds()) yield;
     }
 
@@ -167,9 +190,7 @@ export function createLibraryGrouping({
     // joined the reboot's cluster, took its IMDb id, and the Recently Watched
     // preview merged the two shows' S01E05 watches into one row.
     const rootIds = new Map();
-    for (const row of rows) {
-      const nodes = idNodesFor(row);
-      if (!nodes.length) continue;
+    for (const { nodes } of identified) {
       const root = find(nodes[0]);
       if (!rootIds.has(root)) rootIds.set(root, new Set());
       for (const node of nodes) rootIds.get(root).add(node.toLowerCase());
@@ -194,28 +215,23 @@ export function createLibraryGrouping({
     }
 
     const titleClusterKeys = new Map();
-    for (const row of rows) {
-      const nodes = idNodesFor(row);
-      if (!nodes.length) continue;
-      const title = showTitleFrom(row.show_title || row.title);
-      const titleKey = canonicalTitleKey(title) || normalizeKeyPart(title);
+    for (const identity of identified) {
+      const titleKey = titleKeyOf(identity);
       if (!titleClusterKeys.has(titleKey)) titleClusterKeys.set(titleKey, new Set());
-      titleClusterKeys.get(titleKey).add(find(nodes[0]));
+      titleClusterKeys.get(titleKey).add(find(identity.nodes[0]));
       if (sliceEnds()) yield;
     }
 
-    const keys = new Map();
-    for (const row of rows) {
+    for (const [row, identity] of keys) {
       if (sliceEnds()) yield;
-      const nodes = idNodesFor(row);
-      if (nodes.length) {
-        keys.set(row, find(nodes[0]));
-        continue;
+      if (!identity.key) {
+        const titleKey = identity.nodes.length ? "" : titleKeyOf(identity);
+        const matches = titleClusterKeys.get(titleKey);
+        identity.key = identity.nodes.length
+          ? find(identity.nodes[0])
+          : matches?.size === 1 ? [...matches][0] : `title:${titleKey || "unknown-show"}`;
       }
-      const title = showTitleFrom(row.show_title || row.title);
-      const titleKey = canonicalTitleKey(title) || normalizeKeyPart(title);
-      const matches = titleClusterKeys.get(titleKey);
-      keys.set(row, matches?.size === 1 ? [...matches][0] : `title:${titleKey || "unknown-show"}`);
+      keys.set(row, identity.key);
     }
     return keys;
   }
@@ -243,14 +259,16 @@ export function createLibraryGrouping({
   }
 
   function groupShowRows(rows = []) {
-    return [...runToEnd(collectShowGroupSteps(rows)).values()].map(finishShowGroup);
+    return [...runToEnd(collectShowGroupSteps(rows)).values()].map((group) => finishShowGroup(group));
   }
 
   // The same result as groupShowRows, for cache builds that can run in the
   // background. The per-show pass reads and parses cached metadata for every
   // show (about 0.5 s on a real library), so it runs in short slices with the
   // event loop free between them instead of stalling every other request.
-  async function groupShowRowsYielding(rows = []) {
+  // `ownEpisodes: false` leaves `episodes` as the caller's own rows, neither
+  // copied nor sorted, for a caller that only looks up which show a row is in.
+  async function groupShowRowsYielding(rows = [], { ownEpisodes = true, keepArtworkLookup = false } = {}) {
     await yieldToEventLoop();
     const groups = [...(await runInSlices(collectShowGroupSteps(rows))).values()];
     await yieldToEventLoop();
@@ -261,7 +279,7 @@ export function createLibraryGrouping({
         await yieldToEventLoop();
         sliceStart = performance.now();
       }
-      finished.push(finishShowGroup(group));
+      finished.push(finishShowGroup(group, ownEpisodes, keepArtworkLookup));
     }
     return finished;
   }
@@ -296,7 +314,7 @@ export function createLibraryGrouping({
         tvdbIdsByTmdb: new Map(),
       };
       group.title = preferredShowTitle(group.title, title);
-      group.episodes.push({ ...row, show_title: group.title });
+      group.episodes.push(row);
       // Identity/artwork are watched-state agnostic - pull from any row so a
       // fully-unwatched show still has a poster and provider id.
       if (row.poster_url && !group.poster_url) {
@@ -337,7 +355,7 @@ export function createLibraryGrouping({
         if (!group.latest_watched_at || row.watched_at > group.latest_watched_at) group.latest_watched_at = row.watched_at;
         if (!group.earliest_watched_at || row.watched_at < group.earliest_watched_at) group.earliest_watched_at = row.watched_at;
         if (!group.representative_episode || row.watched_at > group.representative_episode.watched_at) {
-          group.representative_episode = { ...row, show_title: group.title };
+          group.representative_episode = row;
         }
       }
       groups.set(key, group);
@@ -345,7 +363,35 @@ export function createLibraryGrouping({
     return groups;
   }
 
-  function finishShowGroup(group) {
+  function showArtwork({ title, tmdbId, tvdbCandidates, imdbId }) {
+    const tvdbId = cachedShowTvdbId(...tvdbCandidates) || null;
+    const posterUrl = getCanonicalPosterUrl({
+      media_type: "tv",
+      title,
+      tmdb_id: tmdbId,
+      // Unverified candidates can supply artwork if cached series metadata proves their identity.
+      tvdb_id: tvdbId || tvdbCandidates[0] || "",
+      imdb_id: imdbId,
+    });
+    return { tvdbId, posterUrl: posterUrl || null };
+  }
+
+  // The history rows can stay the same across a metadata write. Recheck only
+  // the lookups that supply show IDs and posters before reusing stats artwork.
+  function* checkShowArtwork(groups) {
+    for (const batch of batches(groups, 32)) {
+      for (const group of batch) {
+        const lookup = statsArtworkLookups.get(group);
+        if (!lookup) return false;
+        const { tvdbId, posterUrl } = showArtwork(lookup);
+        if (tvdbId !== group.tvdb_id || posterUrl !== group.canonical_poster_url) return false;
+      }
+      yield;
+    }
+    return true;
+  }
+
+  function finishShowGroup(group, ownEpisodes = true, keepArtworkLookup = false) {
     const watchedEpisodes = group.episodes.filter(isWatchedAction);
     const totalWatches = watchedEpisodes.reduce((total, episode) => (
       total + (Array.isArray(episode.playHistory) && episode.playHistory.length ? episode.playHistory.length : 1)
@@ -363,18 +409,14 @@ export function createLibraryGrouping({
     const tvdbCandidates = topTmdbId
       ? [...(group.tvdbIdsByTmdb.get(topTmdbId) || []), ...(group.tvdbIdsByTmdb.get("") || [])]
       : [...group.tvdbIdCandidates];
-    const topTvdbId = cachedShowTvdbId(...tvdbCandidates) || null;
-    const canonicalPosterUrl = getCanonicalPosterUrl({
-      media_type: "tv",
+    const artworkLookup = {
       title: group.title,
-      tmdb_id: topTmdbId || group.representative_episode?.tmdb_id || "",
-      // Keep an unverified candidate available for artwork lookup. The
-      // media-artwork resolver only accepts it when a cached TVDB/TMDB record
-      // proves it is a series id, so episode-level ids remain harmless.
-      tvdb_id: topTvdbId || tvdbCandidates[0] || "",
-      imdb_id: topImdbId || group.representative_episode?.imdb_id || "",
-    });
-    return {
+      tmdbId: topTmdbId || group.representative_episode?.tmdb_id || "",
+      tvdbCandidates,
+      imdbId: topImdbId || group.representative_episode?.imdb_id || "",
+    };
+    const { tvdbId: topTvdbId, posterUrl: canonicalPosterUrl } = showArtwork(artworkLookup);
+    const result = {
       ...group,
       season_count: group.seasons.size,
       seasons: undefined,
@@ -396,10 +438,14 @@ export function createLibraryGrouping({
       tmdbIdCounts: undefined,
       imdbIdCounts: undefined,
       representative_episode: group.representative_episode ? { ...group.representative_episode, show_title: group.title } : null,
-      episodes: group.episodes
-        .map((episode) => ({ ...episode, show_title: group.title }))
-        .sort((a, b) => Number(a.season || 0) - Number(b.season || 0) || Number(a.episode || 0) - Number(b.episode || 0)),
+      episodes: ownEpisodes
+        ? group.episodes
+          .map((episode) => ({ ...episode, show_title: group.title }))
+          .sort((a, b) => Number(a.season || 0) - Number(b.season || 0) || Number(a.episode || 0) - Number(b.episode || 0))
+        : group.episodes,
     };
+    if (keepArtworkLookup) statsArtworkLookups.set(result, artworkLookup);
+    return result;
   }
 
   function showSummaryIdentityKey(show = {}) {
@@ -438,8 +484,9 @@ export function createLibraryGrouping({
   }
 
   return {
-    collapseMovieCluster, movieGroupKeys, dedupeMovies,
+    collapseMovieCluster, movieGroupKeys, movieGroupKeySteps, dedupeMovies,
     showGroupKeys, showGroupKeySteps, groupShowRows, groupShowRowsYielding,
+    isShowArtworkCurrent: (groups) => runInSlices(checkShowArtwork(groups)),
     mostRecentShowFirst, showSummaryIdentityKey, dedupeShowSummaries,
   };
 }

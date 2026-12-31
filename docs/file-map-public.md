@@ -29,6 +29,7 @@ Part of the file map (with [file-map-server.md](file-map-server.md) and [file-ma
 | `supervisor-switch.js` | In-app user switcher for the install administrator: lists accounts in the sidebar menu (between Appearance and About) and at the foot of `/setup`, and switches active user via `POST /api/users/manage { action: "open", name }`. |
 | `settings-users.js` | Settings → Users panel and non-admin self-service password change; admin add-user and per-user management controls (open/start/stop/restart, sign-out/disable/enable, rename, password reset, and two-step remove with optional data deletion); each user card is a collapsed disclosure whose heading columns (state, detail, role, access) line up across cards. |
 | `onboarding.js`, `onboarding-sections.js`, `setup-migration.js`, `onboarding-backups.js`, `onboarding-trackers.js`, `onboarding-watchlist.js` (the Plex watchlist choice), `onboarding-options.js` (Options choices, saved when changed; the Up Next draft) | The `/setup` page orchestration, section rendering, backup setup and registry-driven tracker grid with independent authorization/import choices; account-claim handlers and the Finish Setup sidebar reminder remain in `onboarding.js`. See [onboarding.md](onboarding.md). |
+| `tracker-direction.js` | The Two-way or Import only choice shared by setup, the connect forms and the tracker cards. |
 | `settings.js` | Shared connection-label formatting. |
 | `connection-check.js` | Saves connection details that are checked first, tests connections, and gives the Not working state. |
 | `settings-ui.js` | Reusable settings edit dialog, provider picker, and status-card grid primitives. |
@@ -37,6 +38,7 @@ Part of the file map (with [file-map-server.md](file-map-server.md) and [file-ma
 | `settings-servers.js` | Unified multi-server Settings UI (imported by `settings-services.js`): dynamic server cards, `+ Add Media Server` picker, Plex sign-in dialog listing each server with its libraries, and per-server editor modal (rename, sync role, local pacing, historical watched sync, Up Next mirroring, Seerr check, monitored libraries, connection/notification tests, disconnect). |
 | `plugin-update-notice.js` | Emby/Jellyfin plugin update state: sidebar notice above the sync status, per-connection plugin labels in the Media Servers row headers, per-server update matching and Recheck (`/api/plugin-updates`). |
 | `server-plugin-webhook.js` | Per-server "Plugin & webhook" section in each Emby/Jellyfin server editor (imported by `settings-servers.js`): plugin status, that server's update notice and Recheck, webhook URL with the secret, the shared webhook secret (show, copy, rotate), and the setup guide with per-server confirmations; the Plex card's Notifications note. |
+| `server-sync-switches.js` | Fast Local-Network Sync and Mirror switches of a media server (imported by `settings-servers.js` and `plex-shares.js`): which servers have Mirror, the note when it waits, and the preview dialog on save. |
 | `plex-shares.js` | Plex shares inside the main Plex server's Configure (imported by `settings-servers.js`): per-server list of the account's other Plex servers, tick-to-add libraries, per-share settings and Disconnect, and the Plex card's Shares row text. |
 | `server-source-badge.js` | Source badge that names the server when 2+ servers of a platform are connected; used by the Manual Watch review cards. |
 | `server-disambiguation.js` | Core graph leaf helper (zero module imports, preloaded in `index.html`): multi-server config normalization, Decision A4 server labels/tooltips, `/api/media-app-links` normalization, and per-target dispatch state parsing. |
@@ -79,7 +81,8 @@ Part of the file map (with [file-map-server.md](file-map-server.md) and [file-ma
 | `sync-activity-history.js` | Renders two-zone Recent Activity group rows, expanded group details (pinned issues, inline completed updates, conditional Earlier activity disclosure, Technical details spoilers), FLIP row patching, pagination controls, group-event cache/fetching, bulk retry queue/polling, and plain-text `.log` export. |
 | `sync-activity-attention.js` | Sync Attention data loading, client attention state, Fix match resolution, and restore/match/client repair, skip, and dismissal handlers used by `sync-activity.js`. |
 | `media-records.js` | Shared media identity and duplicate-record selection used by dashboard, explorer, detail, and watch-action route modules. |
-| `dashboard.js` | Dashboard rendering: Now Playing grid, completed recent-history rows, mixed Up Next cards, and compatibility-only Part Watched panels. See [dashboard.md](dashboard.md). |
+| `dashboard.js` | Dashboard rendering: Now Playing grid, completed recent-history rows, and mixed Up Next cards. See [dashboard.md](dashboard.md). |
+| `dashboard-app-badges.js` | Open-in-app buttons on part watched Up Next cards: server lookup, server picker, native app dialog, one delegated click handler for the rail and the Now Playing copies. |
 | `media-card.js` | Shared media-card normalization/rendering for Up Next, Discover, collection members, and later list/library surfaces. |
 | `card-art.js` | Backdrop artwork behind cards on every page (skipped while Card Art is off): `data-art` keys, lazy batched lookups with retry, and the injected `#modernArtStyles` sheet. See [frontend.md](frontend.md). |
 | `history-poster-overlay.js` | History with Posters only on: the episode name, watched date, and app overlaid on the bottom of each poster, over a blur. See [frontend.md](frontend.md). |
@@ -104,9 +107,18 @@ Part of the file map (with [file-map-server.md](file-map-server.md) and [file-ma
 | `upcoming.js` | Upcoming page: scrolling month calendar of historical and future TV episode air dates that opens on the current week, search, outside-month matches, poster hydration, and show navigation. See [upcoming.md](upcoming.md). |
 | `media-detail.js` | Detail-page entry points: open movie/show detail by id/slug/TMDB id, lookups, modal-close routing. |
 | `media-detail-context.js` | Detail-modal shell/context: init callbacks, `authHeaders`, modal DOM root, render token, debug modal, shared action markup (including Force Sync), and actions-menu state. |
-| `media-detail-shared.js` | Route-scoped shared TMDB/Seerr rendering fragments: rating pills, availability labels, Seerr request pills/controls, external ratings, app links, and primary-ready milestone. |
+| `media-detail-shared.js` | Route-scoped shared TMDB rendering fragments: rating pills, availability labels, external ratings, app links, and primary-ready milestone. |
+| `seerr-capabilities.js` | Core module: which Seerr the open account uses, and whether it can ask for 4K. Read on page load and after Seerr settings are saved. |
+| `seerr-requests.js` | Seerr on detail pages, watchlist cards and in the Discover menu: request and availability pills, per-title status and its stored copy, movie dialog, season picker, sending requests. |
+| `seerr-request-options.js` | What the request dialogs share: the frame, how many requests are left, and server, profile, folder and tags under Advanced. |
+| `next-season-offers.js` | Offers the next season of a finished show: the line on the show page and the "Next seasons" block on the Requests page, with dismiss. |
+| `next-season-setting.js` | The per-user switch for those offers, in Settings → General. |
+| `seerr-issues.js` | The dialog that reports a video, audio, subtitle or other problem to Seerr. |
+| `watchlist-requests.js` | Request state or button on watchlist cards: reads only cards on screen, in groups, from Seerr alone. |
+| `seerr-requests-page.js` | The Requests page: own requests and, for a request manager, everybody's, with cancel, approve, decline and retry. |
 | `media-detail-show.js` | Show detail orchestration and modal rendering. |
 | `show-seasons.js` | Season accordion and episode rows. |
+| `season-empty-tile.js` | Phone-only poster tile and strip label for a season with no listed episodes. |
 | `show-metadata.js` | Show hydration and history merging. |
 | `show-live-updates.js` | Live episode progress and saving controls. |
 | `episode-order.js` | Admin-only Episode order dialog in the show detail: choose Aired/DVD order, review and save or remove DVD-to-aired links using a revision-checked preview. |
@@ -131,6 +143,7 @@ Part of the file map (with [file-map-server.md](file-map-server.md) and [file-ma
 | `managed-move-panel.js` | Settings → Users **Move a managed profile** (install administrator only): runs the stages through `/api/managed-profile-moves/`, polls while visible, and reopens a move where it was left. |
 | `managed-move-view.js` | The HTML of each stage of that move, its questions, and the reason shown for each title that did not move. No requests. |
 | `user-setup-panel.js` | Settings → Users **Add from server** panel (install administrator only): people on the administrator's Emby, Jellyfin and Tautulli shown one row per person (a tick column per server, one editable Plekt username per row), ticked accounts with the same username combined into one user, `POST /api/users/add-from-server`. |
+| `user-seerr-match.js` | "Seerr account" section on each user's card in Settings → Users (install administrator only). |
 | `user-send-history.js` | "Send history to their servers" option and window on each user's card (install administrator only). |
 | `user-setup-cards.js` | Additions to the cards of users added from the server: links with Unlink (Plex state as a coloured dot and plain text), Link Emby / Link Jellyfin picker for existing users, history import status, "No password yet" with Set password, and the Link Plex sign-in, from `GET /api/users/setup-status` and `/api/users/:name/plex/link`. |
 | `user-setup-logic.js` | Pure helpers for the two modules above: one-row-per-person grouping (`groupPeopleByName`, `selectionFromRows`), add-from-server payload and "Will create" summary, import status text, and plain messages for setup error codes. |

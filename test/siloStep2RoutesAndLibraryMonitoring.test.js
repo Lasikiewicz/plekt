@@ -308,7 +308,7 @@ test.after(() => {
   try {
     fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   } catch (error) {
-    if (error?.code !== "EBUSY") throw error;
+    if (!["EBUSY", "ENOTEMPTY", "EPERM"].includes(error?.code)) throw error;
   }
 });
 

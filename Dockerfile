@@ -3,7 +3,8 @@ FROM node:25-trixie-slim
 
 LABEL org.opencontainers.image.title="Plekt" \
     org.opencontainers.image.url="https://plekt.net" \
-    org.opencontainers.image.source="https://github.com/Lasikiewicz/plekt"
+    org.opencontainers.image.source="https://github.com/Lasikiewicz/plekt" \
+    net.unraid.docker.icon="https://raw.githubusercontent.com/Lasikiewicz/plekt/main/public/icon-512.png"
 
 WORKDIR /app
 ARG BUILD_CHANNEL=release

@@ -1,8 +1,9 @@
 import {
   fetchPlexMetadataItem,
-  fetchPlexSeriesEpisodes,
   findPlexItem,
+  plexSectionMonitored,
 } from "./plexClient.js";
+import { fetchEveryPlexCopyEpisodes } from "./plexSeriesCopies.js";
 import {
   fetchEmbyItemRuntimeMs,
   fetchEmbySeriesEpisodes,
@@ -216,11 +217,14 @@ export async function resolveUpNextProviderItemId(provider, config, item) {
     : provider === "jellyfin"
       ? (await findJellyfinItems(config, media))[0]
       : (await findEmbyItems(config, media))[0];
+  // The episode in a monitored library, as the lists of the show leave the other libraries out.
+  const plexItem = provider === "plex"
+    && (result?.__compoundItems || [result]).find((copy) => plexSectionMonitored(config, copy?.librarySectionID));
   const providerItemId = provider === "plex"
-    ? text(result?.ratingKey)
+    ? text(plexItem?.ratingKey)
     : text(result?.Id || result?.id);
   if (!providerItemId) return { providerItemId: "", reason: "The item was not found in the provider library." };
-  return { providerItemId, direct: false, runtimeMs: runtimeMsOf(provider, result) };
+  return { providerItemId, direct: false, runtimeMs: runtimeMsOf(provider, plexItem || result) };
 }
 
 // An item resolved straight from a stored provider id never passes through a
@@ -450,15 +454,18 @@ function providerEpisodeAirDate(provider, episode = {}) {
     : episode.PremiereDate || episode.PremiereDateUtc || episode.premiereDate);
 }
 
-export function providerSeriesEpisodes(provider, config, media) {
-  if (provider === "plex") return fetchPlexSeriesEpisodes(config.plex, media);
+// Every copy of the show in a monitored library, so an episode in two libraries is listed twice. A Plex copy that cannot
+// be read throws, or with `partial` leaves the list marked `incomplete`.
+export function providerSeriesEpisodes(provider, config, media, { partial = false } = {}) {
+  if (provider === "plex") return fetchEveryPlexCopyEpisodes(config.plex, media, { strict: !partial, monitoredOnly: true });
   if (provider === "emby") return fetchEmbySeriesEpisodes(config.emby, media);
   return fetchJellyfinSeriesEpisodes(config.jellyfin, media);
 }
 
 function providerInventoryKey(provider, config, show = {}) {
   const ids = [show.imdb_id, show.tmdb_id, show.tvdb_id].map((value) => text(value).toLowerCase()).join("|");
-  return `${provider}:${text(config?.[provider]?.baseUrl).toLowerCase()}:${providerAccountScope(provider, config)}:${ids}:${text(show.title).toLowerCase()}${upNextOrderRevision(show) ? `:order:${upNextOrderRevision(show)}` : ""}`;
+  const libraries = (config?.[provider]?.monitoredLibraryIds || []).join(",");
+  return `${provider}:${text(config?.[provider]?.baseUrl).toLowerCase()}:${providerAccountScope(provider, config)}:${libraries}:${ids}:${text(show.title).toLowerCase()}${upNextOrderRevision(show) ? `:order:${upNextOrderRevision(show)}` : ""}`;
 }
 
 // A new episode can exist in a configured media-server library before the
@@ -498,7 +505,7 @@ export function createUpNextLibraryEpisodeLookup(config = {}, { stats = null, re
       if (providerInOutage(provider, config)) return [];
       if (stats) stats.inventoryFetched = (stats.inventoryFetched || 0) + 1;
       try {
-        const rawEpisodes = await providerSeriesEpisodes(provider, config, media);
+        const rawEpisodes = await providerSeriesEpisodes(provider, config, media, { partial: true });
         clearProviderOutage(provider, config);
         const episodes = (Array.isArray(rawEpisodes) ? rawEpisodes : [])
           .map((episode) => {
@@ -525,6 +532,8 @@ export function createUpNextLibraryEpisodeLookup(config = {}, { stats = null, re
             };
           })
           .filter(Boolean);
+        // Not kept when a copy could not be read, so the next build asks again.
+        if (rawEpisodes?.incomplete) return episodes;
         if (episodeInventoryCache.size >= MAX_CACHE_ENTRIES) {
           const oldest = episodeInventoryCache.keys().next().value;
           if (oldest !== undefined) episodeInventoryCache.delete(oldest);

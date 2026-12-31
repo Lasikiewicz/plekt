@@ -406,6 +406,10 @@ html.light-mode .settings-segmented-control .sidebar-segmented-btn:hover {
   font-variant-numeric: tabular-nums;
 }
 
+html.light-mode .activity-log-state {
+  color: #475569;
+}
+
 .sync-progress {
   display: grid;
   gap: var(--space-2);

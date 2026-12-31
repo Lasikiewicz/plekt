@@ -1,16 +1,12 @@
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.1";
-import { state, elements } from "./state.js?v=2.8.0.0.1";
-import { escapeHtml, escapeAttribute, safeHttpUrl, slug, showTitleFrom, showName, movieHref, movieTmdbHref, tvShowBaseHrefFromEpisode, sourceBadgeHtml, formatDate, resolveEpisodeTitle, episodeTitle, episodeCode, normalizePlatformSource, platformBadge, sourceClass, platformIconMarkup, platformSourceValues, computeProgress, formatRemainingDuration, isDemoMode } from "./utils.js?v=2.8.0.0.1";
-import { posterMarkup, posterOverflowMenu, hydratePosters, lookupPosterUrl, bindPosterImageErrorHandler, safePosterElementUrl, isLocalArtworkUrl } from "./images.js?v=2.8.0.0.1";
-import { dedupeMediaRecords } from "./media-records.js?v=2.8.0.0.1";
-import { bindDashboardRuns, dashboardTvRowUnits, renderDashboardTvRowUnit, createDashboardHistoryLiveRefresh } from "./dashboard-modern.js?v=2.8.0.0.1";
-import { cardArtAttribute } from "./card-art.js?v=2.8.0.0.1";
-import { droppedTitleActionHtml } from "./dropped-titles.js?v=2.8.0.0.1";
-import { upNextCardBannerHtml, upNextCardCuesHtml, withoutLiveNowItems } from "./up-next-shared.js?v=2.8.0.0.1";
-
-const PART_WATCHED_DASHBOARD_LIMIT = 30;
-const EXPLORER_PAGE_SIZE = 240;
-const PART_WATCHED_REQUEST_TIMEOUT_MS = 15000;
+import { initDashboardAppBadges, resumeAppBadges } from "./dashboard-app-badges.js?v=2.8.0.0.2";
+import { state, elements } from "./state.js?v=2.8.0.0.2";
+import { escapeHtml, escapeAttribute, slug, showTitleFrom, showName, movieHref, movieTmdbHref, tvShowBaseHrefFromEpisode, sourceBadgeHtml, formatDate, resolveEpisodeTitle, episodeTitle, episodeCode, platformSourceValues, computeProgress, formatRemainingDuration, isDemoMode } from "./utils.js?v=2.8.0.0.2";
+import { posterMarkup, posterOverflowMenu, hydratePosters, lookupPosterUrl, bindPosterImageErrorHandler, safePosterElementUrl, isLocalArtworkUrl } from "./images.js?v=2.8.0.0.2";
+import { dedupeMediaRecords } from "./media-records.js?v=2.8.0.0.2";
+import { bindDashboardRuns, dashboardTvRowUnits, renderDashboardTvRowUnit, createDashboardHistoryLiveRefresh } from "./dashboard-modern.js?v=2.8.0.0.2";
+import { cardArtAttribute } from "./card-art.js?v=2.8.0.0.2";
+import { droppedTitleActionHtml } from "./dropped-titles.js?v=2.8.0.0.2";
+import { upNextCardBannerHtml, upNextCardCuesHtml, withoutLiveNowItems } from "./up-next-shared.js?v=2.8.0.0.2";
 
 let _cb = {};
 const dashboardEpisodeTitleCache = new Map();
@@ -19,6 +15,7 @@ export const refreshDashboardHistoryFromLive = createDashboardHistoryLiveRefresh
 
 export function initDashboard(callbacks) {
   _cb = callbacks;
+  initDashboardAppBadges(callbacks);
 }
 
 function dashboardEpisodeTitleKey(entry = {}) {
@@ -72,10 +69,6 @@ function scheduleDashboardEpisodeTitleResolution(entry = {}) {
   dashboardEpisodeTitleInflight.set(key, request);
 }
 
-function authHeaders() {
-  return buildAuthHeaders(state.token);
-}
-
 export function getRowFitLimit(rowElement) {
   // Dashboard history rows scroll horizontally - render more cards than fit on
   // screen so the row scrolls rather than cutting off content.
@@ -111,34 +104,6 @@ export function progressRecordIdentity(record = {}) {
   }
 
   return `unknown|${slug(record.title)}|${record.updated_at || ""}`;
-}
-
-export function dedupePlaybackProgress(items = []) {
-  const map = new Map();
-  for (const item of items) {
-    const key = progressRecordIdentity(item);
-    const existing = map.get(key);
-    if (!existing) {
-      map.set(key, { ...item, sources: [item.source].filter(Boolean) });
-      continue;
-    }
-    const existingTime = Number(existing.updated_at || 0);
-    const itemTime = Number(item.updated_at || 0);
-    if (itemTime > existingTime) {
-      Object.assign(existing, item);
-      // The badge describes the app that supplied the progress row currently
-      // being displayed. Do not retain sources from older duplicate rows: a
-      // stale match from another server can otherwise make Part Watched claim
-      // that playback came from multiple apps.
-      existing.sources = [item.source].filter(Boolean);
-    } else if (itemTime === existingTime) {
-      if (partWatchedProgress(item) > partWatchedProgress(existing)) {
-        Object.assign(existing, item);
-        existing.sources = [item.source].filter(Boolean);
-      }
-    }
-  }
-  return [...map.values()];
 }
 
 export function partWatchedProgress(entry = {}) {
@@ -236,9 +201,13 @@ function historySourceBadges(entry = {}, options = {}) {
 function tvShowHrefFromHistoryEntry(entry = {}, title = "") {
   const href = tvShowBaseHrefFromEpisode(entry, title);
   const season = Number(entry.season ?? entry.seasonNumber ?? entry.season_number ?? entry.parentIndexNumber ?? entry.ParentIndexNumber);
-  return Number.isInteger(season) && season >= 0
-    ? `${href}#season${season}`
-    : href;
+  const episode = Number(entry.episode ?? entry.episodeNumber ?? entry.episode_number ?? entry.indexNumber ?? entry.IndexNumber);
+  if (Number.isInteger(season) && season >= 0) {
+    return Number.isInteger(episode) && episode >= 1
+      ? `${href}#season${season}ep${episode}`
+      : `${href}#season${season}`;
+  }
+  return href;
 }
 
 function dashboardCardIdentity(entry = {}) {
@@ -324,19 +293,18 @@ function findKnownSeasonPoster(entry = {}) {
 }
 
 export function renderDashboardHistoryPageCard(entry, options = {}) {
-  const isPartWatched = Boolean(options.partWatched || entry.isPartWatched || entry.part_watched);
   const isUpNext = Boolean(options.upNext || entry.isUpNext || entry.up_next);
   // Search results are not watch records: no menu, watch dates, or app badges.
   const searchResult = Boolean(options.searchResult);
   const isPendingRemoval = isUpNext && entry.pending_removal === true;
   const isSaving = isUpNext && entry.saving === true;
   const isEpisode = entry.media_type === "episode";
-  const isResume = isPartWatched || (isUpNext && String(entry.queue_kind || "") === "resume");
+  const isResume = isUpNext && String(entry.queue_kind || "") === "resume";
   const playbackPositionKnown = !isUpNext || upNextPlaybackPositionKnown(entry);
   let displayTitle = entry.title;
   let epTitle = "";
   let href = "";
-  const cardId = isPartWatched ? partWatchedCardIdentity(entry) : dashboardCardIdentity(entry);
+  const cardId = dashboardCardIdentity(entry);
 
   if (isEpisode) {
     displayTitle = entry.show_title || showTitleFrom(entry.title);
@@ -353,15 +321,8 @@ export function renderDashboardHistoryPageCard(entry, options = {}) {
 
   const sources = platformSourceValues(entry);
   const iconOnlyBadges = !options.explorer;
-  const sourceBadge = isPartWatched
-    ? (sources.map((source) => renderPartWatchedAppBadge(source, entry, isEpisode ? displayTitle : entry.title, { iconOnly: iconOnlyBadges })).join(" ") || "None")
-    : historySourceBadges(entry, { iconOnly: iconOnlyBadges });
-  const isInteractive = isPartWatched || isUpNext;
+  const sourceBadge = isResume ? resumeAppBadges(entry) : historySourceBadges(entry, { iconOnly: iconOnlyBadges });
   const posterLabel = `View ${displayTitle || "media"}`;
-  // Playback-progress rows use their stable media key as the identity that
-  // /api/poster can resolve. A progress row's generic `id` can be a watch
-  // record id (or another source-specific identifier), which leaves the new
-  // Part Watched card on the placeholder even when artwork is available.
   const suppliedShowPoster = entry.show_poster_url || entry.canonical_poster_url || entry.canonicalPosterUrl || "";
   const knownShowPoster = (isEpisode && (!suppliedShowPoster || suppliedShowPoster.startsWith("/api/poster")))
     ? findKnownShowPoster(entry)
@@ -376,7 +337,7 @@ export function renderDashboardHistoryPageCard(entry, options = {}) {
   const effectiveEpisodePoster = knownSeasonPoster || effectiveShowPoster;
   const posterIdentity = entry.id ?? entry.media_key ?? "";
   const hasLocalArtwork = isLocalArtworkUrl(knownSeasonPoster) || isLocalArtworkUrl(entry.poster_url) || isLocalArtworkUrl(effectiveShowPoster);
-  const directPosterUrl = !searchResult && !isPartWatched && !isUpNext && posterIdentity && !hasLocalArtwork
+  const directPosterUrl = !searchResult && !isUpNext && posterIdentity && !hasLocalArtwork
     ? `/api/poster?format=image&id=${encodeURIComponent(String(posterIdentity))}`
     : "";
   const posterEntry = {
@@ -398,47 +359,37 @@ export function renderDashboardHistoryPageCard(entry, options = {}) {
       : {}),
     ...(directPosterUrl ? { poster_url: directPosterUrl, show_poster_url: "", prefer_raw_poster: true } : {}),
     cache_only_artwork: !searchResult && !directPosterUrl,
-    ...(isPartWatched && entry.media_key ? { id: entry.media_key } : {}),
     // Search results with no artwork say so on the card instead of staying blank.
     ...(searchResult ? { no_poster_label: "No poster available" } : {}),
   };
   const posterHtml = posterMarkup(posterEntry, "history-page-poster");
-  const posterLink = isInteractive
-    ? `<a class="history-card-poster-link" href="${escapeAttribute(href)}" ${isUpNext ? `data-media-card-href="${escapeAttribute(href)}"` : `data-part-watched-href="${escapeAttribute(href)}"`} aria-label="${escapeAttribute(posterLabel)}">${posterHtml}</a>`
+  const posterLink = isUpNext
+    ? `<a class="history-card-poster-link" href="${escapeAttribute(href)}" data-media-card-href="${escapeAttribute(href)}" aria-label="${escapeAttribute(posterLabel)}">${posterHtml}</a>`
     : posterHtml;
-  const titleHtml = isInteractive
-    ? `<a class="history-card-title history-card-title-link" href="${escapeAttribute(href)}" ${isUpNext ? `data-media-card-href="${escapeAttribute(href)}"` : `data-part-watched-href="${escapeAttribute(href)}"`} title="${escapeAttribute(displayTitle)}">${escapeHtml(displayTitle)}</a>`
+  const titleHtml = isUpNext
+    ? `<a class="history-card-title history-card-title-link" href="${escapeAttribute(href)}" data-media-card-href="${escapeAttribute(href)}" title="${escapeAttribute(displayTitle)}">${escapeHtml(displayTitle)}</a>`
     : `<b class="history-card-title" title="${escapeAttribute(displayTitle)}">${escapeHtml(displayTitle)}</b>`;
   const titleRowHtml = isUpNext
     ? `<div class="history-card-title-row">${titleHtml}${options.upNextChecking ? `<span class="up-next-checking-status" role="status">Checking…</span>` : ""}</div>`
     : titleHtml;
   const menuHtml = searchResult ? "" : options.menuHtml ?? (isUpNext
     ? `${posterOverflowMenu(entry, { menuMode: "up-next", showTitle: displayTitle, title: displayTitle, label: displayTitle, mediaType: isEpisode ? "tv" : "movie", kind: isEpisode ? "episode" : "movie", queueKind: entry.queue_kind })}${droppedTitleActionHtml(isEpisode ? { media_type: "show", title: entry.show_title || displayTitle, tmdb_id: entry.show_tmdb_id || "", tvdb_id: entry.show_tvdb_id || "", imdb_id: entry.show_imdb_id || "", year: entry.show_year || "", poster_url: effectiveShowPoster || "" } : { media_type: "movie", title: entry.title || displayTitle, tmdb_id: entry.tmdb_id || "", tvdb_id: entry.tvdb_id || "", imdb_id: entry.imdb_id || "", year: entry.year || entry.release_date || "" }, { card: true })}`
-    : (!isPartWatched ? posterOverflowMenu(entry, isEpisode ? { showTitle: displayTitle, label: displayTitle } : {}) : ""));
+    : posterOverflowMenu(entry, isEpisode ? { showTitle: displayTitle, label: displayTitle } : {}));
   const cardClass = [
     "history-page-card",
     "dashboard-history-page-card",
-    isPartWatched ? "dashboard-part-watched-card" : "dashboard-up-next-card",
+    "dashboard-up-next-card",
     options.explorer ? "explorer-history-card" : "",
     options.explorerClass || "",
     isSaving ? "up-next-card-saving" : "",
     isPendingRemoval ? "up-next-card-removing" : "",
   ].filter(Boolean).join(" ");
-  const cardOpen = isPartWatched
-    ? `<article class="${cardClass}"${cardArtAttribute(entry)} data-part-watched-card-id="${escapeAttribute(cardId)}" data-part-watched-media-key="${escapeAttribute(entry.media_key || "")}">`
-    : isUpNext
-      ? `<article class="${cardClass}"${cardArtAttribute(entry)}${isSaving ? ` aria-busy="true"` : ""} data-up-next-card-id="${escapeAttribute(cardId)}" data-up-next-queue-kind="${isResume ? "resume" : "next_up"}">`
-      : `<a class="${cardClass}"${cardArtAttribute(entry)} data-history-id="${escapeAttribute(cardId)}"${options.explorerAttributes || ""} href="${escapeAttribute(options.explorerHref || href)}">`;
-  const cardClose = isInteractive ? "</article>" : "</a>";
-  const watchedAt = isPartWatched ? entry.updated_at : entry.watched_at;
-  const showProgress = isResume && playbackPositionKnown && (!isUpNext || hasActualResumeProgress(entry));
+  const cardOpen = isUpNext
+    ? `<article class="${cardClass}"${cardArtAttribute(entry)}${isSaving ? ` aria-busy="true"` : ""} data-up-next-card-id="${escapeAttribute(cardId)}" data-up-next-queue-kind="${isResume ? "resume" : "next_up"}">`
+    : `<a class="${cardClass}"${cardArtAttribute(entry)} data-history-id="${escapeAttribute(cardId)}"${options.explorerAttributes || ""} href="${escapeAttribute(options.explorerHref || href)}">`;
+  const cardClose = isUpNext ? "</article>" : "</a>";
+  const showProgress = isResume && playbackPositionKnown && hasActualResumeProgress(entry);
   const partProgress = showProgress ? partWatchedProgress(entry) : 0;
-  const partActions = isPartWatched ? `
-        <div class="part-watched-card-actions history-card-actions">
-          <button class="button-primary part-watched-action-btn" type="button" data-action-watch="${escapeAttribute(entry.media_key || "")}" data-title="${escapeAttribute(entry.title || displayTitle)}">Watched</button>
-          <button class="button-ghost part-watched-action-btn" type="button" data-action-unwatch="${escapeAttribute(entry.media_key || "")}" data-title="${escapeAttribute(entry.title || displayTitle)}">Clear</button>
-        </div>
-      ` : "";
   const footerHtml = `
         <div class="history-card-footer">
           <span class="meta-label">${sources.length > 1 ? "Apps Used:" : "App Used:"}</span>
@@ -459,9 +410,9 @@ export function renderDashboardHistoryPageCard(entry, options = {}) {
     !isUpNext ? `
           <div class="history-card-meta-row">
             <span class="meta-label">Last Played:</span>
-            <span class="meta-value ${isPartWatched ? "part-watched-last-played-value" : ""}">${formatDate(watchedAt)}</span>
+            <span class="meta-value">${formatDate(entry.watched_at)}</span>
           </div>` : "",
-    !isPartWatched && !isUpNext && options.explorer && actualWatchLabel(entry) ? `
+    !isUpNext && options.explorer && actualWatchLabel(entry) ? `
           <div class="history-card-meta-row">
             <span class="meta-value history-card-watch-count">${escapeHtml(actualWatchLabel(entry))}</span>
           </div>` : "",
@@ -475,14 +426,12 @@ export function renderDashboardHistoryPageCard(entry, options = {}) {
     : "";
   const progressCopyHtml = `<span class="up-next-progress-copy"><span class="part-watched-progress-text">${partProgress}% watched</span>${remainingText ? `<span class="up-next-remaining-text">· ${escapeHtml(remainingText)}</span>` : ""}</span>`;
   const progressHtml = showProgress ? `
-          <div class="part-watched-progress-container${isUpNext ? " up-next-progress-container" : ""}">
+          <div class="part-watched-progress-container up-next-progress-container">
             <div class="part-watched-progress-bar"><div class="part-watched-progress-fill" style="width: ${partProgress}%;"></div></div>
-            ${isUpNext
-              ? `<div class="up-next-progress-row">
-                  ${progressCopyHtml}
-                  <button class="icon-button up-next-clear-button" type="button" aria-label="Clear progress" title="Clear progress" data-up-next-clear="${escapeAttribute(cardId)}">Clear</button>
-                </div>`
-              : progressCopyHtml}
+            <div class="up-next-progress-row">
+              ${progressCopyHtml}
+              <button class="icon-button up-next-clear-button" type="button" aria-label="Clear progress" title="Clear progress" data-up-next-clear="${escapeAttribute(cardId)}">Clear</button>
+            </div>
           </div>
         ` : "";
   const cuesHtml = isUpNext ? upNextCardCuesHtml(entry) : "";
@@ -504,10 +453,8 @@ export function renderDashboardHistoryPageCard(entry, options = {}) {
           ${options.searchActionsHtml || ""}
         </div>
         ${metaHtml}
-        ${isUpNext ? progressHtml : ""}
+        ${progressHtml}
         ${searchResult ? "" : footerHtml}
-        ${isUpNext ? "" : progressHtml}
-        ${partActions}
         ${isUpNext ? entry.orderControls || "" : ""}
       </div>
     ${cardClose}
@@ -566,8 +513,6 @@ export function observeDashboardPosters() {
   const rows = [
     tvRow,
     movieRow,
-    elements.partWatchedTvRow,
-    elements.partWatchedMovieRow,
   ].filter(Boolean);
   for (const row of rows) {
     for (const fallback of row.querySelectorAll("[data-poster-id].poster-fallback")) {
@@ -590,7 +535,7 @@ function dashboardMotionReduced() {
 function dashboardRowCards(row) {
   if (!row) return [];
   return [...row.children].filter((node) => node.matches?.(
-    "[data-history-id], [data-collapsed-run-key], [data-part-watched-card-id], [data-up-next-card-id], [data-now-playing-card-id], .shared-media-card",
+    "[data-history-id], [data-collapsed-run-key], [data-up-next-card-id], [data-now-playing-card-id], .shared-media-card",
   ));
 }
 
@@ -598,7 +543,6 @@ function dashboardRowCardKey(node) {
   return String(
     node?.dataset?.historyId
       || node?.dataset?.collapsedRunKey
-      || node?.dataset?.partWatchedCardId
       || node?.dataset?.upNextCardId
       || node?.dataset?.nowPlayingCardId
       || node?.dataset?.mediaCardKey
@@ -610,40 +554,6 @@ function clearDashboardMotionStyles(node) {
   node.classList.remove("dashboard-card-motion", "dashboard-card-enter");
   node.style.removeProperty("transition");
   node.style.removeProperty("transform");
-}
-
-// Resume progress is the only part of a Part Watched card that normally
-// changes while the item remains in the same place. Ignore those values when
-// comparing the row's generated markup so the existing card (and hydrated
-// poster image) can be patched instead of recreated.
-function dashboardRowHtmlWithoutPartWatchedProgress(html = "") {
-  return String(html)
-    .replace(/(<div class="part-watched-progress-fill" style="width:\s*)[^"]+(;"><\/div>)/g, "$1__part_progress__$2")
-    .replace(/(<span class="part-watched-progress-text">)[^<]*(<\/span>)/g, "$1__part_progress_text__$2")
-    .replace(/(<span class="up-next-remaining-text">)[^<]*(<\/span>)/g, "$1__remaining_text__$2")
-    .replace(/(<span class="meta-value part-watched-last-played-value">)[^<]*(<\/span>)/g, "$1__part_last_played__$2");
-}
-
-function patchDashboardPartWatchedProgress(row, nextHtml, visibleItems = []) {
-  const previousHtml = row?.dataset?.renderedHtml || "";
-  const partWatchedItems = visibleItems.filter((entry) => entry?.isPartWatched || entry?.part_watched);
-  if (!previousHtml || !partWatchedItems.length) return false;
-  if (dashboardRowHtmlWithoutPartWatchedProgress(previousHtml) !== dashboardRowHtmlWithoutPartWatchedProgress(nextHtml)) {
-    return false;
-  }
-
-  const existingCards = [...row.querySelectorAll("[data-part-watched-card-id]")];
-  const expectedIds = partWatchedItems.map(partWatchedCardIdentity);
-  const existingIds = existingCards.map((card) => card.dataset.partWatchedCardId);
-  if (existingIds.length !== expectedIds.length || existingIds.some((id, index) => id !== expectedIds[index])) {
-    return false;
-  }
-
-  const cardsById = new Map(existingCards.map((card) => [card.dataset.partWatchedCardId, card]));
-  for (const entry of partWatchedItems) {
-    patchPartWatchedCardProgress(cardsById.get(partWatchedCardIdentity(entry)), entry);
-  }
-  return true;
 }
 
 function dashboardCardPosterElement(card) {
@@ -679,9 +589,6 @@ function dashboardCardRenderSignature(card) {
   for (const remainingText of clone.querySelectorAll(".up-next-remaining-text")) {
     remainingText.textContent = "__remaining_text__";
   }
-  for (const lastPlayed of clone.querySelectorAll(".part-watched-last-played-value")) {
-    lastPlayed.textContent = "__last_played__";
-  }
   return clone.outerHTML;
 }
 
@@ -702,7 +609,7 @@ export function reconcileDashboardCardRow(row, html) {
   if (!row) return;
   const template = document.createElement("template");
   template.innerHTML = html;
-  const CARD_SELECTOR = "[data-history-id], [data-collapsed-run-key], [data-part-watched-card-id], [data-up-next-card-id], [data-now-playing-card-id], .shared-media-card";
+  const CARD_SELECTOR = "[data-history-id], [data-collapsed-run-key], [data-up-next-card-id], [data-now-playing-card-id], .shared-media-card";
   const nextChildren = [...template.content.children];
   const nextCards = nextChildren.filter((node) => node.matches?.(CARD_SELECTOR));
   const nextNonCards = nextChildren.filter((node) => !node.matches?.(CARD_SELECTOR));
@@ -750,18 +657,12 @@ export function reconcileDashboardCardRow(row, html) {
 
 function renderDashboardHistoryRow(row, nextHtml, visibleItems = []) {
   if (!row || row.dataset.renderedHtml === nextHtml) return;
-  if (patchDashboardPartWatchedProgress(row, nextHtml, visibleItems)) {
-    row.dataset.renderedHtml = nextHtml;
-    return;
-  }
-
   row.dataset.renderedHtml = nextHtml;
   updateDashboardRowWithMotion(row, nextHtml, {
     onCommitted: () => {
-      bindPartWatchedAppBadges(row);
       hydratePosters(row, { allowNetwork: true });
       for (const entry of visibleItems) {
-        if (entry?.media_type === "episode" && !entry.isPartWatched && !entry.part_watched) {
+        if (entry?.media_type === "episode") {
           scheduleDashboardEpisodeTitleResolution(entry);
         }
       }
@@ -840,6 +741,11 @@ if (typeof document !== "undefined") {
   });
 }
 
+function emptyArchiveText() {
+  const text = "Watches appear here after you connect a media server or watch tracker, import your history, or mark a title as watched.";
+  return isDemoMode() ? text : `${text} <a href="/setup" data-empty-setup-link>Open setup</a>`;
+}
+
 function renderDashboardHistoryRows() {
   if (state.historyLoading || state.historyLoadError) {
     const title = state.historyLoading ? "Loading watch history…" : "Watch history is unavailable";
@@ -866,7 +772,7 @@ function renderDashboardHistoryRows() {
       elements.tvHistoryRow.innerHTML = `
         <div class="empty-log">
           <b>${state.history.length ? "No TV history in this preview" : "No watch history yet"}</b>
-          <span>${state.history.length ? "New watched episodes will appear here." : "Import a Trakt export or send watched webhooks to start building the archive."}</span>
+          <span>${state.history.length ? "New watched episodes will appear here." : emptyArchiveText()}</span>
         </div>
       `;
       delete elements.tvHistoryRow.dataset.renderedHtml;
@@ -886,7 +792,7 @@ function renderDashboardHistoryRows() {
       elements.movieHistoryRow.innerHTML = `
         <div class="empty-log">
           <b>${state.history.length ? "No movie history in this preview" : "No watch history yet"}</b>
-          <span>${state.history.length ? "New watched movies will appear here." : "Import a Trakt export or send watched webhooks to start building the archive."}</span>
+          <span>${state.history.length ? "New watched movies will appear here." : emptyArchiveText()}</span>
         </div>
       `;
       delete elements.movieHistoryRow.dataset.renderedHtml;
@@ -908,12 +814,10 @@ bindDashboardRuns(renderDashboardHistoryRows);
 // background fetch. The rest of the dashboard stays untouched, including
 // Now Playing, scroll positions, and any open controls.
 export function refreshDashboardHistoryInPlace() {
-  if (partWatchedTargets().length) renderPartWatched({ renderInline: false });
   renderDashboardHistoryRows();
 }
 
 export function renderDashboard() {
-  if (partWatchedTargets().length) renderPartWatched({ renderInline: false });
   setDashboardHistoryRowMode(elements.tvHistoryRow);
   setDashboardHistoryRowMode(elements.movieHistoryRow);
   renderDashboardHistoryRows();
@@ -925,291 +829,7 @@ export function updateDashboardSplitState() {
   elements.timelineView.dataset.dashState = playing ? "playing" : "idle";
 }
 
-function applyPartWatchedPosterWidth() {
-  document.documentElement.style.setProperty("--part-watched-poster-width", "128px");
-}
-
-export function resetPartWatchedView(key = "", { preserveItems = false } = {}) {
-  // A dashboard live refresh can reset this view while its previous request is
-  // still pending. Abort and invalidate that request before clearing loading;
-  // otherwise its late finally block can own the new generation and leave the
-  // panel stuck on "Loading partly watched items…" indefinitely. Automatic
-  // refreshes pass preserveItems so the last successful snapshot remains
-  // visible until the replacement snapshot is ready.
-  state.partWatchedRequestVersion += 1;
-  state.partWatchedAbortController?.abort();
-  state.partWatchedAbortController = null;
-  if (!preserveItems) state.partWatchedRaw = [];
-  state.partWatchedOffset = 0;
-  state.partWatchedHasMore = true;
-  state.partWatchedLoading = false;
-  state.partWatchedQueryKey = key;
-  state.partWatchedScrollArmed = false;
-}
-
-function partWatchedCardIdentity(entry = {}) {
-  return String(entry.media_key || progressRecordIdentity(entry));
-}
-
-export function renderPartWatchedCard(entry) {
-  return renderDashboardHistoryPageCard({
-    ...entry,
-    isPartWatched: true,
-  }, { partWatched: true });
-}
-
-function renderPartWatchedAppBadge(source, entry, mediaTitle, { iconOnly = false } = {}) {
-  const target = normalizePlatformSource(source);
-  const label = platformBadge(source);
-  const icon = platformIconMarkup(source);
-  const iconOnlyBadge = iconOnly && Boolean(icon);
-  return `
-    <button class="source-badge source-badge--icon${iconOnlyBadge ? " source-badge--icon-only" : ""} ${sourceClass(source)} part-watched-app-badge" type="button"
-      data-part-watched-app-target="${escapeAttribute(target)}"
-      data-part-watched-app-type="${entry.media_type === "episode" ? "tv" : "movie"}"
-      data-part-watched-app-title="${escapeAttribute(mediaTitle || "")}"
-      data-part-watched-app-tmdb="${escapeAttribute(entry.tmdb_id || "")}"
-      data-part-watched-app-imdb="${escapeAttribute(entry.imdb_id || "")}"
-      data-part-watched-app-tvdb="${escapeAttribute(entry.tvdb_id || "")}"
-      aria-label="Open ${escapeAttribute(label)}"
-      title="Open in ${escapeAttribute(label)}">
-      ${icon}${iconOnlyBadge ? "" : `
-      <span>${escapeHtml(label)}</span>`}
-    </button>
-  `;
-}
-
-function bindPartWatchedAppBadges(root) {
-  for (const button of root.querySelectorAll("[data-part-watched-app-target]")) {
-    button.addEventListener("click", async () => {
-      const target = button.dataset.partWatchedAppTarget;
-      const popup = window.open("about:blank", "_blank");
-      if (!popup) {
-        _cb.setMessage?.("Allow pop-ups to open the media app.", "error");
-        return;
-      }
-      popup.opener = null;
-
-      try {
-        const params = new URLSearchParams({
-          mediaType: button.dataset.partWatchedAppType || "movie",
-          title: button.dataset.partWatchedAppTitle || "",
-        });
-        for (const [key, datasetKey] of [["tmdbId", "partWatchedAppTmdb"], ["imdbId", "partWatchedAppImdb"], ["tvdbId", "partWatchedAppTvdb"]]) {
-          if (button.dataset[datasetKey]) params.set(key, button.dataset[datasetKey]);
-        }
-
-        const response = await fetch(`/api/media-app-links?${params.toString()}`, { headers: authHeaders(), cache: "no-store" });
-        const body = await response.json().catch(() => ({}));
-        const link = Array.isArray(body.links)
-          ? body.links.find((candidate) => normalizePlatformSource(candidate?.target) === target)
-          : null;
-        const safeUrl = safeHttpUrl(link?.url);
-        if (!response.ok || !safeUrl) throw new Error(`Could not open ${platformBadge(target)}.`);
-        popup.location.href = safeUrl;
-      } catch (error) {
-        popup.close();
-        _cb.setMessage?.(error.message, "error");
-      }
-    });
-  }
-}
-
-// Patches only the parts of an already-rendered part-watched card that resume
-// progress actually changes (the progress bar and the last-played time),
-// leaving its poster/title/badges DOM nodes completely untouched. The SSE
-// live-update stream only reports "something changed" (a shared history
-// version bump), not which item - and on the dashboard the overwhelmingly
-// common cause while something is playing is this same row's own resume
-// position ticking forward, not a new item starting or its poster changing.
-// Rebuilding the row's whole innerHTML for that recreated every poster
-// <img> in it, which is what looked like posters "refreshing" during
-// playback (see KNOWN_ISSUES.md).
-function patchPartWatchedCardProgress(node, entry) {
-  if (!node) return;
-  const progressPercent = partWatchedProgress(entry);
-  const fill = node.querySelector(".part-watched-progress-fill");
-  if (fill) fill.style.width = `${progressPercent}%`;
-  const text = node.querySelector(".part-watched-progress-text");
-  if (text) text.textContent = `${progressPercent}% watched`;
-  const remainingEl = node.querySelector(".up-next-remaining-text");
-  if (remainingEl) {
-    const remainingText = formatRemainingDuration(entry.position_ms ?? entry.positionMs, entry.duration_ms ?? entry.durationMs);
-    remainingEl.textContent = remainingText ? `· ${remainingText}` : "";
-    remainingEl.classList.toggle("hidden", !remainingText);
-  }
-  const lastPlayed = node.querySelector(".part-watched-last-played-value");
-  if (lastPlayed) lastPlayed.textContent = entry.updated_at ? formatDate(entry.updated_at) : "";
-}
-
-function partWatchedTargets() {
-  if (elements.partWatchedTvRow || elements.partWatchedMovieRow) {
-    return [
-      { type: "episode", row: elements.partWatchedTvRow, section: elements.partWatchedTvSection },
-      { type: "movie", row: elements.partWatchedMovieRow, section: elements.partWatchedMovieSection },
-    ].filter((target) => target.row);
-  }
-  return elements.partWatchedPanel
-    ? [{ type: "all", row: elements.partWatchedPanel, section: elements.partWatchedSection }]
-    : [];
-}
-
-function enrichPartWatchedEntry(entry = {}) {
-  if (entry.media_type !== "episode") return { ...entry };
-  const matchingHistory = state.history.find((historyEntry) => (
-    (entry.media_key && historyEntry.media_key === entry.media_key)
-    || (entry.tmdb_id && historyEntry.tmdb_id === entry.tmdb_id && historyEntry.season === entry.season && historyEntry.episode === entry.episode)
-    || (entry.tvdb_id && historyEntry.tvdb_id === entry.tvdb_id && historyEntry.season === entry.season && historyEntry.episode === entry.episode)
-  ));
-  if (!matchingHistory) return { ...entry };
-  return {
-    ...matchingHistory,
-    ...entry,
-    show_title: entry.show_title || matchingHistory.show_title || showTitleFrom(matchingHistory.title),
-    poster_url: entry.poster_url || matchingHistory.poster_url,
-    show_tmdb_id: entry.show_tmdb_id || matchingHistory.show_tmdb_id,
-    show_tvdb_id: entry.show_tvdb_id || matchingHistory.show_tvdb_id,
-  };
-}
-
-function renderPartWatchedBucket(target, items) {
-  if (!target.row) return;
-  if (!items.length) {
-    target.section?.classList.add("hidden");
-    target.row.innerHTML = "";
-    delete target.row.dataset.renderedHtml;
-    return;
-  }
-
-  target.section?.classList.remove("hidden");
-  const visibleItems = items.slice(0, PART_WATCHED_DASHBOARD_LIMIT);
-  const currentIds = visibleItems.map(partWatchedCardIdentity);
-  const existingCards = [...target.row.querySelectorAll("[data-part-watched-card-id]")];
-  const existingIds = existingCards.map((el) => el.dataset.partWatchedCardId);
-  const sameMembership = existingIds.length === currentIds.length && existingIds.every((id, index) => id === currentIds[index]);
-
-  if (!sameMembership) {
-    const nextHtml = visibleItems.map((entry, index) => renderPartWatchedCard({
-      ...entry,
-      eager_poster: index < 6,
-      prefer_raw_poster: true,
-    })).join("");
-    target.row.innerHTML = nextHtml;
-    bindPartWatchedAppBadges(target.row);
-    hydratePosters(target.row, { allowNetwork: false });
-  } else {
-    const nodesById = new Map(existingCards.map((el) => [el.dataset.partWatchedCardId, el]));
-    for (const entry of visibleItems) patchPartWatchedCardProgress(nodesById.get(partWatchedCardIdentity(entry)), entry);
-  }
-}
-
-export function renderPartWatched({ renderInline = true } = {}) {
-  const targets = partWatchedTargets();
-  const inline = !targets.length && Boolean(elements.tvHistoryRow || elements.movieHistoryRow);
-  if (!targets.length && !inline) return;
-  const key = "default";
-  if (state.partWatchedQueryKey !== key) resetPartWatchedView(key);
-
-  if (!state.partWatchedRaw.length && state.partWatchedHasMore && !state.partWatchedLoading && state.token) {
-    loadPartWatched().catch((error) => _cb.setMessage?.(error.message, "error"));
-  }
-
-  applyPartWatchedPosterWidth();
-
-  if (inline) {
-    // The dashboard renderer owns the TV/movie rows in the current shell. A
-    // caller such as the Clear Progress action can request an immediate
-    // redraw after resetting the progress cache; the fetch completion then
-    // redraws the row again with the new first card in place.
-    if (renderInline) renderDashboard();
-    return;
-  }
-
-  const wrapper = elements.partWatchedRows;
-  if (!state.partWatchedRaw.length) {
-    if (state.partWatchedLoading) {
-      // A first load has no cards to preserve, so show a placeholder. Live
-      // refreshes keep their last successful snapshot in partWatchedRaw and
-      // therefore leave the existing cards painted while this request runs.
-      const firstTarget = targets[0];
-      const hasCards = targets.some((target) => target.row.querySelectorAll("[data-part-watched-card-id]").length);
-      if (!hasCards && firstTarget.row) {
-        wrapper?.classList.remove("hidden");
-        firstTarget.section?.classList.remove("hidden");
-        firstTarget.row.innerHTML = `<div class="empty-log"><b>Loading partly watched items…</b></div>`;
-      }
-    } else {
-      wrapper?.classList.add("hidden");
-      for (const target of targets) {
-        target.section?.classList.add("hidden");
-        target.row.innerHTML = "";
-        delete target.row.dataset.renderedHtml;
-      }
-      // Legacy test and embedding fallback: the old section is the wrapper.
-      if (!wrapper) elements.partWatchedSection?.classList.add("hidden");
-    }
-    updateDashboardSplitState();
-    return;
-  }
-
-  wrapper?.classList.remove("hidden");
-  const items = state.partWatchedRaw.map(enrichPartWatchedEntry);
-  for (const target of targets) {
-    const bucket = target.type === "all"
-      ? items
-      : items.filter((entry) => target.type === "episode" ? entry.media_type === "episode" : entry.media_type === "movie");
-    renderPartWatchedBucket(target, bucket);
-  }
-  if (!wrapper) elements.partWatchedSection?.classList.remove("hidden");
-  updateDashboardSplitState();
-}
-
-export async function loadPartWatched({ silent = false } = {}) {
-  if (state.partWatchedLoading || !state.partWatchedHasMore) return;
-  const requestVersion = state.partWatchedRequestVersion + 1;
-  state.partWatchedRequestVersion = requestVersion;
-  const controller = new AbortController();
-  state.partWatchedAbortController = controller;
-  state.partWatchedLoading = true;
-  const timeout = setTimeout(() => controller.abort(), PART_WATCHED_REQUEST_TIMEOUT_MS);
-
-  try {
-    const url = new URL("/api/playback-progress", window.location.origin);
-    url.searchParams.set("limit", String(EXPLORER_PAGE_SIZE));
-    url.searchParams.set("offset", String(state.partWatchedOffset));
-
-    const res = await fetch(url, { headers: authHeaders(), cache: "no-store", signal: controller.signal });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(body.error || `Progress load failed ${res.status}`);
-    if (requestVersion !== state.partWatchedRequestVersion) return;
-
-    const items = Array.isArray(body.progress) ? body.progress : [];
-    // A reset starts a new first page. When that reset preserved the previous
-    // snapshot for a live refresh, the response is authoritative and must
-    // replace it rather than merge removed rows back into the list.
-    const pageOffset = state.partWatchedOffset;
-    state.partWatchedRaw = dedupePlaybackProgress(pageOffset === 0 ? items : [...state.partWatchedRaw, ...items]);
-    state.partWatchedOffset = pageOffset + items.length;
-    state.partWatchedHasMore = false;
-  } catch (error) {
-    // A reset intentionally aborts the old generation; it must not change or
-    // render the replacement request's state.
-    if (requestVersion !== state.partWatchedRequestVersion) return;
-    state.partWatchedHasMore = false;
-    if (error?.name === "AbortError") throw new Error("Part Watched request timed out");
-    throw error;
-  } finally {
-    clearTimeout(timeout);
-    if (requestVersion === state.partWatchedRequestVersion) {
-      state.partWatchedAbortController = null;
-      state.partWatchedLoading = false;
-      if (!silent) {
-        if (!partWatchedTargets().length && (elements.tvHistoryRow || elements.movieHistoryRow)) {
-          renderDashboard();
-        } else {
-          renderPartWatched();
-        }
-      }
-    }
-  }
+// Forgets the resume positions media detail pages added since the last visit.
+export function resetPartWatchedView() {
+  state.partWatchedRaw = [];
 }

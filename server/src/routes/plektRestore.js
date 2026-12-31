@@ -1,4 +1,6 @@
-import { requireInstallAdmin } from "../utils/auth.js";
+import { DATA_DIR } from "../paths.js";
+import { isInstallAdminPrincipal, requireInstallAdmin } from "../utils/auth.js";
+import { isNonAdminTenantContext } from "../utils/userContext.js";
 import { readJson } from "../utils/requestBody.js";
 import { methodNotAllowed, sendJson, sendOptions } from "../utils/http.js";
 import { plektBackupFilePath } from "../utils/plektBackups.js";
@@ -14,7 +16,8 @@ import { getPlektRestoreJob, saveUploadedBackup, startPlektRestore, uploadedBack
 //      for this restore and is never logged or stored.
 export async function handlePlektRestore(req, res) {
   if (req.method === "OPTIONS") return sendOptions(res);
-  if (!(await requireInstallAdmin(req, res))) return;
+  const principal = await requireInstallAdmin(req, res);
+  if (!principal) return;
   if (req.method === "GET") return sendJson(res, { ok: true, job: getPlektRestoreJob() });
   if (req.method !== "POST") return methodNotAllowed(res);
 
@@ -34,6 +37,8 @@ export async function handlePlektRestore(req, res) {
       passphrase: String(body.passphrase || "").trim(),
       label: filename || "Uploaded backup",
       removeAfter: Boolean(uploadId),
+      // A "Make admin" user can restore too, but may not choose who requests as whom on Seerr.
+      seerrMatches: isInstallAdminPrincipal(principal) && !isNonAdminTenantContext(DATA_DIR),
     });
     return sendJson(res, { ok: true, job }, 202);
   } catch (error) {

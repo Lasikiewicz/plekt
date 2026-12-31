@@ -183,7 +183,8 @@ CREATE TABLE IF NOT EXISTS playback_progress (
   sync_dispatch_telemetry TEXT,
   sync_dispatch_json TEXT,
   source_connection_id TEXT NOT NULL DEFAULT '',
-  source_server_id TEXT NOT NULL DEFAULT ''
+  source_server_id TEXT NOT NULL DEFAULT '',
+  episode_order TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_playback_progress_updated ON playback_progress(updated_at DESC);
 
@@ -204,7 +205,6 @@ CREATE TABLE IF NOT EXISTS live_change_events (
   episode INTEGER,
   created_at INTEGER NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_live_change_events_cursor ON live_change_events(id);
 CREATE INDEX IF NOT EXISTS idx_live_change_events_created ON live_change_events(created_at, id);
 
 -- Provider feed observations used to explain and rebuild the unified Up Next
@@ -864,6 +864,15 @@ CREATE TABLE IF NOT EXISTS recommendation_exclusions (
 );
 CREATE INDEX IF NOT EXISTS idx_recommendation_exclusions_excluded_at
   ON recommendation_exclusions(excluded_at DESC);
+
+-- Next seasons this user does not want offered again (seasonDismissals.js).
+CREATE TABLE IF NOT EXISTS season_offer_dismissals (
+  id TEXT PRIMARY KEY,
+  tmdb_id INTEGER NOT NULL,
+  season INTEGER NOT NULL CHECK (season > 0),
+  title TEXT NOT NULL DEFAULT '',
+  dismissed_at INTEGER NOT NULL
+);
 INSERT OR IGNORE INTO cache_versions (id, version, updated_at) VALUES ('history', 1, 0);
 INSERT OR IGNORE INTO cache_versions (id, version, updated_at) VALUES ('discover', 1, 0);
 INSERT OR IGNORE INTO cache_versions (id, version, updated_at) VALUES ('up_next', 1, 0);
@@ -1000,6 +1009,25 @@ CREATE TABLE IF NOT EXISTS tracker_connections (
   -- Durable progress for the first import and the optional full sync (JSON).
   initial_sync_json TEXT,
   full_sync_json TEXT,
+  -- two_way or import_only; any other value blocks writes (trackers/direction.js).
+  sync_direction TEXT NOT NULL DEFAULT 'two_way',
+  writes_allowed_since INTEGER,
+  import_only_since INTEGER,
+  direction_epoch INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+-- Work that removes plays from a tracker and then adds them back. A row left by a crash is repaired before the
+-- tracker's direction can change.
+CREATE TABLE IF NOT EXISTS tracker_replays (
+  id TEXT PRIMARY KEY,
+  provider TEXT NOT NULL,
+  connection_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  stage TEXT NOT NULL,
+  items_json TEXT NOT NULL DEFAULT '[]',
+  lease_until INTEGER NOT NULL,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
@@ -1020,6 +1048,7 @@ CREATE TABLE IF NOT EXISTS tracker_auth_flows (
   interval_seconds INTEGER NOT NULL,
   initial_sync_mode TEXT NOT NULL DEFAULT 'baseline',
   prefer_earlier_watched_date INTEGER NOT NULL DEFAULT 1,
+  sync_direction TEXT,
   status TEXT NOT NULL CHECK (status IN ('pending', 'completed', 'expired', 'denied')),
   expires_at INTEGER NOT NULL,
   last_polled_at INTEGER,
@@ -1621,6 +1650,28 @@ CREATE TABLE IF NOT EXISTS user_server_links (
   UNIQUE (provider, server_id, remote_user_id)
 );
 CREATE INDEX IF NOT EXISTS idx_user_server_links_user ON user_server_links(plekt_user);
+-- Which Seerr account each Plekt user is matched to, and whether something in front of Seerr drops the
+-- user from a request (migration 89). Only the administrator's database holds rows.
+CREATE TABLE IF NOT EXISTS seerr_matches (
+  account_id TEXT PRIMARY KEY,
+  server_url TEXT NOT NULL,
+  seerr_user_id INTEGER NOT NULL CHECK (seerr_user_id > 1),
+  seerr_name TEXT NOT NULL DEFAULT '',
+  seerr_created_at INTEGER NOT NULL DEFAULT 0,
+  user_type INTEGER NOT NULL DEFAULT 0,
+  plex_id TEXT NOT NULL DEFAULT '',
+  media_user_id TEXT NOT NULL DEFAULT '',
+  state TEXT NOT NULL CHECK (state IN ('confirmed', 'broken')),
+  revision TEXT NOT NULL,
+  updated_at INTEGER NOT NULL,
+  UNIQUE (server_url, seerr_user_id)
+);
+CREATE TABLE IF NOT EXISTS seerr_proxy_problem (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  server_url TEXT NOT NULL,
+  stopped INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
 
 -- Show rewatch mode (migration 79, server/src/utils/rewatchSchema.js holds the
 -- same definitions). Runs, frozen episode lists and per-connection targets.

@@ -202,9 +202,9 @@ test("approving a Silo review of a DVD-order show records the aired episode with
   assert.equal(JSON.parse(row.watch_provenance).episode_order.airedId, 31);
 });
 
-// Step 6 (18 December 2026): when a destination cannot match the exact episode of a DVD-order
-// show, Dismiss is refused as a 409 with the reason (it was a bare 500) and nothing changes.
-test("a Silo Dismiss that a destination cannot map is a 409 with the reason and stays pending", async (t) => {
+// A destination of a DVD-order show that cannot be read fails like any unreachable server:
+// Dismiss names it with its reason (a 409, not a bare 500) and the review stays pending.
+test("a Silo Dismiss with a destination that cannot be read is a 409 with the reason and stays pending", async (t) => {
   const originalFetch = globalThis.fetch;
   t.after(() => { globalThis.fetch = originalFetch; });
   globalThis.fetch = async () => new Response("Server Error", { status: 503 });
@@ -219,7 +219,7 @@ test("a Silo Dismiss that a destination cannot map is a 409 with the reason and 
   }, { releaseDate: "1999-10-01T00:00:00.000Z", sourceFingerprint: "silo|order-dismiss|5" }).review;
   const result = await callDismiss(review.id);
   assert.equal(result.status, 409, JSON.stringify(result.body));
-  assert.match(result.body.error, /DVD order mapping warning: emby .*remains pending/);
+  assert.match(result.body.error, /Emby was not changed, because .*Retry it later.*remains pending/);
   assert.equal(getManualWatchReview(review.id).status, "pending");
 });
 

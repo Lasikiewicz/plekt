@@ -5,6 +5,7 @@ import { trackerMediaIdentityKeys, trackerMediaMatches } from "./traktClient.js"
 
 import { assertTrackerEnabled, isTrackerProvider, trackerProviderIds } from "./trackers/registry.js";
 import { assertTrackerAuthProvider, isTrackerAuthProvider } from "./trackers/authProviders.js";
+import { trackerDirectionOf, TWO_WAY, IMPORT_ONLY } from "./trackers/direction.js";
 import { assertTrackerGeneration, currentTrackerGeneration, StaleTrackerConnectionError, trackerGenerationFence } from "./trackers/generation.js";
 const SERVER_CREDENTIAL_SENTINEL = "plembfin:server-configured";
 const providerName = (value) => {
@@ -29,6 +30,8 @@ function publicConnection(row) {
     lastPolledAt: row.last_polled_at, lastValidatedAt: row.last_validated_at,
     lastError: row.last_error || "", historySyncedAt: row.history_synced_at || 0,
     connectedAt: row.connected_at || row.created_at,
+    syncDirection: trackerDirectionOf(row.sync_direction), directionEpoch: row.direction_epoch || 0,
+    writesAllowedSince: row.writes_allowed_since || 0, importOnlySince: row.import_only_since || 0,
     initialSync: parseProgress(row.initial_sync_json), fullSync: parseProgress(row.full_sync_json),
     createdAt: row.created_at, updatedAt: row.updated_at,
   };
@@ -90,7 +93,7 @@ export function saveTrackerConnection(input) {
   const accessToken = encrypted(input.accessToken);
   const refreshToken = encrypted(input.refreshToken);
   const timestamp = Date.now();
-  const existing = db.prepare("SELECT id, created_at, remote_user_id FROM tracker_connections WHERE provider=?").get(provider);
+  const existing = db.prepare("SELECT id, created_at, remote_user_id, sync_direction FROM tracker_connections WHERE provider=?").get(provider);
   const accountChanged = existing && existing.remote_user_id !== String(input.remoteUserId || "");
   const row = {
     id: !accountChanged && existing?.id || crypto.randomUUID(), provider, status: input.status || "connected",
@@ -104,6 +107,9 @@ export function saveTrackerConnection(input) {
     last_polled_at: input.lastPolledAt || null, last_validated_at: input.lastValidatedAt || timestamp,
     last_error: input.lastError || null, created_at: existing?.created_at || timestamp, updated_at: timestamp,
     connected_at: timestamp,
+    // The choice only applies to a new connection. Signing in again, or to another account, keeps the stored direction,
+    // so a change made in Settings while the sign-in waited wins.
+    sync_direction: input.syncDirection ?? TWO_WAY, import_only_since: input.syncDirection === IMPORT_ONLY ? timestamp : null,
   };
   db.transaction(() => {
   if (input.authFlowId && !markTrackerAuthFlow(input.authFlowId, "completed")) throw new TrackerAuthFlowClosedError();
@@ -115,6 +121,8 @@ export function saveTrackerConnection(input) {
   if (accountChanged) {
     clearTrackerAccountState(provider);
     row.baseline_complete = 0;
+    db.prepare(`UPDATE tracker_connections SET writes_allowed_since=NULL,direction_epoch=direction_epoch+1,
+      import_only_since=CASE WHEN sync_direction=? THEN ? END WHERE provider=?`).run(IMPORT_ONLY, timestamp, provider);
   }
   db.prepare(`INSERT INTO tracker_connections (${Object.keys(row).join(",")}) VALUES (${Object.keys(row).map((key) => `@${key}`).join(",")})
     ON CONFLICT(provider) DO UPDATE SET id=excluded.id,status=excluded.status,remote_user_id=excluded.remote_user_id,remote_username=excluded.remote_username,
@@ -135,7 +143,7 @@ export function saveTrackerConnection(input) {
 // replacement and disconnect both clear it so a new account re-baselines
 // instead of inheriting the old account's snapshot, plays, writes or ratings
 // (a stale rating baseline would read the old account's ratings as clears).
-const ACCOUNT_SCOPED_TABLES = ["tracker_item_state", "tracker_play_history", "tracker_write_intents", "tracker_observation_cursors", "tracker_observations", "personal_rating_sources", "personal_rating_sync_queue", "personal_rating_sync_runs"];
+const ACCOUNT_SCOPED_TABLES = ["tracker_item_state", "tracker_play_history", "tracker_write_intents", "tracker_observation_cursors", "tracker_observations", "personal_rating_sources", "personal_rating_sync_queue", "personal_rating_sync_runs", "tracker_replays"];
 function clearTrackerAccountState(name) {
   for (const table of ACCOUNT_SCOPED_TABLES) db.prepare(`DELETE FROM ${table} WHERE provider=?`).run(name);
   // Local canonical actions remain useful conflict evidence after an account
@@ -199,7 +207,7 @@ export function createTrackerAuthFlow(input) {
     prefer_earlier_watched_date: input.preferEarlierWatchedDate === false ? 0 : 1,
     status: "pending", expires_at: Number(input.expiresAt), last_polled_at: null, created_at: timestamp, updated_at: timestamp,
     expected_connection_id: input.expectedConnectionId ?? currentTrackerGeneration(provider),
-    owner_session: input.ownerSession || null,
+    owner_session: input.ownerSession || null, sync_direction: input.syncDirection || null,
   };
   db.prepare(`INSERT INTO tracker_auth_flows (${Object.keys(row).join(",")}) VALUES (${Object.keys(row).map((key) => `@${key}`).join(",")})`).run(row);
   return { id: row.id, provider, userCode: row.user_code, verificationUrl: row.verification_url, intervalSeconds: row.interval_seconds, expiresAt: row.expires_at, status: row.status };
@@ -208,7 +216,7 @@ export function createTrackerAuthFlow(input) {
 export function getTrackerAuthFlow(id, { includeCredentials = false } = {}) {
   const row = db.prepare("SELECT * FROM tracker_auth_flows WHERE id=?").get(String(id || ""));
   if (!row) return null;
-  const result = { id: row.id, provider: row.provider, clientId: row.client_id, userCode: row.user_code, verificationUrl: row.verification_url, intervalSeconds: row.interval_seconds, initialSyncMode: row.initial_sync_mode, preferEarlierWatchedDate: Boolean(row.prefer_earlier_watched_date), status: row.status, expiresAt: row.expires_at, lastPolledAt: row.last_polled_at, expectedConnectionId: row.expected_connection_id ?? null, ownerSession: row.owner_session || "" };
+  const result = { id: row.id, provider: row.provider, clientId: row.client_id, userCode: row.user_code, verificationUrl: row.verification_url, intervalSeconds: row.interval_seconds, initialSyncMode: row.initial_sync_mode, preferEarlierWatchedDate: Boolean(row.prefer_earlier_watched_date), status: row.status, expiresAt: row.expires_at, lastPolledAt: row.last_polled_at, expectedConnectionId: row.expected_connection_id ?? null, ownerSession: row.owner_session || "", syncDirection: row.sync_direction || null };
   if (includeCredentials) {
     const clientSecret = decrypted(row, "client_secret");
     result.clientSecret = clientSecret === SERVER_CREDENTIAL_SENTINEL ? "" : clientSecret;

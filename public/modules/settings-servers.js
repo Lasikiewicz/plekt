@@ -7,26 +7,27 @@
 // card's plugin status, webhook URL, shared secret, and setup guide live in its
 // "Plugin & webhook" section (server-plugin-webhook.js).
 
-import { state } from "./state.js?v=2.8.0.0.1";
-import { loadRouteModule } from "./route-modules.js?v=2.8.0.0.1";
-import { buildAuthHeaders, isUserRoleSession } from "./auth.js?v=2.8.0.0.1";
-import { escapeAttribute, escapeHtml, openConfirmDialog, platformIconMarkup, serviceIconMarkup, trapDialogKey } from "./utils.js?v=2.8.0.0.1";
-import { notWorking, testConnectionById, testPlexNotificationsById } from "./connection-check.js?v=2.8.0.0.1";
-import { setupWatchlistChecked } from "./onboarding-watchlist.js?v=2.8.0.0.1";
-import { openSettingsEditModal, openSettingsPickerModal } from "./settings-ui.js?v=2.8.0.0.1";
-import { linkedConnectionCardNote } from "./user-role-settings.js?v=2.8.0.0.1";
-import { formatLibraryDisambiguator, monitoringStateForTarget, renderLibraryMonitoringForConnection } from "./library-monitoring.js?v=2.8.0.0.1";
-import { plexAccountGuide, plexCredentialGuide, plexLibraryPickerGuide, embyAccountGuide, embyCredentialGuide, embyLikeLibraryPickerGuide, jellyfinCredentialGuide, jellyfinQuickConnectGuide, siloCredentialGuide, siloFieldCopy, SILO_MAPPING_NOTICE, savedCredentialNote } from "./help-content.js?v=2.8.0.0.1";
-import { serverPluginLabel } from "./plugin-update-notice.js?v=2.8.0.0.1";
-import { mountServerPluginSection, renderServerPluginSection, serverPluginSectionVisible } from "./server-plugin-webhook.js?v=2.8.0.0.1";
-import { PLEX_HISTORICAL_SYNC_HELP_HTML, PROVIDER_DATE_NOTE_HTML, plexHistoricalSyncEnabled } from "./plex-history-policy.js?v=2.8.0.0.1";
+import { state } from "./state.js?v=2.8.0.0.2";
+import { loadRouteModule } from "./route-modules.js?v=2.8.0.0.2";
+import { buildAuthHeaders, isUserRoleSession } from "./auth.js?v=2.8.0.0.2";
+import { escapeAttribute, escapeHtml, openConfirmDialog, platformIconMarkup, serviceIconMarkup, trapDialogKey } from "./utils.js?v=2.8.0.0.2";
+import { notWorking, testConnectionById, testPlexNotificationsById } from "./connection-check.js?v=2.8.0.0.2";
+import { setupWatchlistChecked } from "./onboarding-watchlist.js?v=2.8.0.0.2";
+import { openSettingsEditModal, openSettingsPickerModal } from "./settings-ui.js?v=2.8.0.0.2";
+import { linkedConnectionCardNote } from "./user-role-settings.js?v=2.8.0.0.2";
+import { discardLibraryDraft, formatLibraryDisambiguator, monitoringStateForTarget, renderLibraryMonitoringForConnection, savePendingLibrarySelection } from "./library-monitoring.js?v=2.8.0.0.2";
+import { plexAccountGuide, plexCredentialGuide, plexLibraryPickerGuide, embyAccountGuide, embyCredentialGuide, embyLikeLibraryPickerGuide, jellyfinCredentialGuide, jellyfinQuickConnectGuide, siloCredentialGuide, siloFieldCopy, SILO_MAPPING_NOTICE, savedCredentialNote } from "./help-content.js?v=2.8.0.0.2";
+import { serverPluginLabel } from "./plugin-update-notice.js?v=2.8.0.0.2";
+import { mountServerPluginSection, renderServerPluginSection, serverPluginSectionVisible } from "./server-plugin-webhook.js?v=2.8.0.0.2";
+import { PLEX_HISTORICAL_SYNC_HELP_HTML, PROVIDER_DATE_NOTE_HTML, plexHistoricalSyncEnabled } from "./plex-history-policy.js?v=2.8.0.0.2";
 import {
   connectionOwnershipTag, findConnection,
   formatServerLabel,
   formatServerTooltip,
   listConfiguredConnections,
   providerDisplayName,
-} from "./server-disambiguation.js?v=2.8.0.0.1";
+} from "./server-disambiguation.js?v=2.8.0.0.2";
+import { bindMirrorPreview, fastLocalOn, fastLocalPatch, mirrorSavePatch, renderMirrorSwitch } from "./server-sync-switches.js?v=2.8.0.0.2";
 import {
   collectShareConnectionPatches,
   isPlexMainConnection,
@@ -41,13 +42,13 @@ import {
   monitoredLibraryNames,
   plexSharesLines,
   renderPlexSharesSection,
-} from "./plex-shares.js?v=2.8.0.0.1";
+} from "./plex-shares.js?v=2.8.0.0.2";
 
 const SYNC_ROLE_OPTIONS = [
-  { value: "bidirectional", label: "Two-way (watched, unwatched and progress sync both ways)" },
-  { value: "source_only", label: "Send only (watched, unwatched and progress go out, nothing comes in)" },
-  { value: "destination_only", label: "Receive only (watched, unwatched and progress come in, nothing goes out)" },
-  { value: "monitor", label: "Monitor only (nothing syncs in either direction)" },
+  { value: "bidirectional", label: "Two-way" },
+  { value: "source_only", label: "Plekt reads from this server only" },
+  { value: "destination_only", label: "Plekt writes to this server only" },
+  { value: "monitor", label: "Monitor only" },
 ];
 
 const ADD_SERVER_ITEMS = [
@@ -1006,7 +1007,7 @@ export function openAddServerModal(provider, { existingBaseUrl = "", existingCon
           if (siloSetup.needsManualWebhook && syncNeedsWriteback(values.syncPreset)) {
             if (!String(values.webhookUrl || "").trim()) {
               modalUi?.dialog?.querySelector('[data-modal-field="webhookUrl"]')?.focus();
-              throw new Error("Paste the webhook URL from Silo Settings → Webhook Sync. To skip it, set Sync role to Send only or Monitor only under Optional settings.");
+              throw new Error("Paste the webhook URL from Silo Settings → Webhook Sync. To skip it, set Sync role to Plekt reads from this server only, or Monitor only, under Optional settings.");
             }
             if (!String(values.externalUserId || "").trim()) {
               modalUi?.dialog?.querySelector('[data-modal-field="externalUserId"]')?.focus();
@@ -1143,14 +1144,14 @@ export function openAddServerModal(provider, { existingBaseUrl = "", existingCon
     leadingAction = { label: "Connect Plex account", onClick: connectPlexAccount };
   } else if (normalized === "plex") {
     fields = [
-      { key: "baseUrl", label: "Server URL", type: "url", value: existingBaseUrl, placeholder: "http://127.0.0.1:32400", help: "Address Plekt uses to reach Plex.", optionalGroup: accountFlow },
+      { key: "baseUrl", label: "Server URL", type: "url", value: existingBaseUrl, placeholder: "http://192.168.1.50:32400", help: "Address Plekt uses to reach Plex. In Docker, localhost means the Plekt container itself.", optionalGroup: accountFlow },
       { key: "token", label: "Token", secret: true, placeholder: "Plex token", optionalGroup: accountFlow },
       { key: "username", label: "Username", value: "", help: "Your Plex account name. Plekt needs it to pick out your plays from other people's.", optionalGroup: accountFlow },
     ];
     if (accountFlow) leadingAction = { label: "Connect Plex account", onClick: connectPlexAccount };
   } else if (normalized === "emby") {
     fields = [
-      { key: "baseUrl", label: "Server URL", type: "url", value: existingBaseUrl, placeholder: "http://127.0.0.1:8096", help: "Address Plekt uses to reach Emby." },
+      { key: "baseUrl", label: "Server URL", type: "url", value: existingBaseUrl, placeholder: "http://192.168.1.50:8096", help: "Address Plekt uses to reach Emby. In Docker, localhost means the Plekt container itself." },
       { key: "accountUsername", label: "Emby username", value: "", autocomplete: "username", help: "Used once to obtain a user-scoped access token." },
       { key: "accountPassword", label: "Emby password", secret: true, value: "", autocomplete: "current-password", placeholder: "Not stored by Plekt" },
       { key: "apiKey", label: "API Key", secret: true, placeholder: "Emby API key", optionalGroup: true },
@@ -1159,7 +1160,7 @@ export function openAddServerModal(provider, { existingBaseUrl = "", existingCon
     if (accountFlow) leadingAction = { label: "Connect Emby", onClick: (ui) => loginEmbyLikeAccount(ui, "emby", ui.collect(), Boolean(existingConn)) };
   } else if (normalized === "jellyfin") {
     fields = [
-      { key: "baseUrl", label: "Server URL", type: "url", value: existingBaseUrl, placeholder: "http://127.0.0.1:8096", help: "Address Plekt uses to reach Jellyfin." },
+      { key: "baseUrl", label: "Server URL", type: "url", value: existingBaseUrl, placeholder: "http://192.168.1.50:8096", help: "Address Plekt uses to reach Jellyfin. In Docker, localhost means the Plekt container itself." },
       { key: "accountUsername", label: "Fallback username", value: "", autocomplete: "username", optional: true, help: "Only used if Quick Connect is disabled.", optionalGroup: true },
       { key: "accountPassword", label: "Fallback password", secret: true, value: "", autocomplete: "current-password", placeholder: "Not stored by Plekt", optional: true, optionalGroup: true },
       { key: "apiKey", label: "API Key", secret: true, placeholder: "Jellyfin API key", optionalGroup: true },
@@ -1234,9 +1235,8 @@ export function openServerEditor(connectionId) {
   mountServerEditor(connectionId, visibleRow);
 }
 
-// The guided setup wizard mounts the same editor with { onboarding: true }: its
-// webhook/plugin section is left out (the wizard's Plugins step owns it)
-// and its monitored-libraries checklist offers Select all beside Save libraries.
+// Guided setup mounts this editor with { onboarding: true }: no webhook/plugin section
+// (its Plugins step owns that), and the library checklist offers Select all.
 export function mountServerEditor(connectionId, details, { onboarding = false } = {}) {
   const inline = Boolean(details);
   const host = inline ? details.querySelector("[data-server-editor-host]") : document.body;
@@ -1258,21 +1258,12 @@ export function mountServerEditor(connectionId, details, { onboarding = false } 
   const supportsWatchedSync = isSilo ? Boolean(caps.watchedSync) : true;
   const supportsHistoryImport = isSilo && Boolean(caps.historyExportImport);
   const supportsHistoricalSync = conn.provider === "plex" && caps.historicalWatchedSync !== false;
-  const supportsUpNextMirror = !isSilo;
   const supportsSeerrCheck = !isSilo;
   const supportsWatchlistSync = conn.provider === "plex";
-  const fastLocalChecked = conn.pacing?.fastLocal === true
-    || (conn.pacing?.fastLocal == null && conn.pacing?.profile === "fast");
   const historicalChecked = conn.historicalWatchedSync !== null
     ? Boolean(conn.historicalWatchedSync)
     : plexHistoricalSyncEnabled(config);
-  const mirrorChecked = conn.upNextMirror !== null
-    ? Boolean(conn.upNextMirror)
-    : Boolean(config.upNextSync?.mirror?.[conn.provider]);
   const seerrChecked = conn.seerrInclude !== false;
-  const mirrorLabel = conn.provider === "jellyfin"
-    ? "Mirror Jellyfin Next Up (order only)"
-    : `Mirror ${platformLabel} Continue Watching`;
 
   const overlay = document.createElement("div");
   overlay.className = inline ? "server-editor-inline" : "edit-dialog-overlay settings-modal-overlay";
@@ -1327,7 +1318,7 @@ export function mountServerEditor(connectionId, details, { onboarding = false } 
             </label>` : `<p class="settings-field-help">Ongoing Silo watched-state, progress, playlist, and ratings sync is not enabled yet. You can connect your profile, test the connection, rename this server, and choose monitored libraries now.</p>`}
           </div>
 
-          ${supportsWatchedSync || supportsHistoricalSync || supportsUpNextMirror || supportsSeerrCheck || supportsWatchlistSync ? `
+          ${supportsWatchedSync || supportsHistoricalSync || supportsSeerrCheck || supportsWatchlistSync ? `
           <div class="server-editor-section server-editor-toggles">
             ${supportsWatchedSync ? `
             <label class="settings-modal-field settings-modal-field--checkbox">
@@ -1336,7 +1327,7 @@ export function mountServerEditor(connectionId, details, { onboarding = false } 
                 <span class="settings-field-help">Removes most outbound pacing delays during bulk sync. Only enable when this server is on your trusted local network.</span>
               </span>
               <span class="settings-modal-field-control">
-                <input type="checkbox" data-editor-field="fastLocal" ${fastLocalChecked ? "checked" : ""} />
+                <input type="checkbox" data-editor-field="fastLocal" ${fastLocalOn(conn, config) ? "checked" : ""} />
               </span>
             </label>` : ""}
 
@@ -1352,16 +1343,7 @@ export function mountServerEditor(connectionId, details, { onboarding = false } 
               </label>
             ` : ""}
 
-            ${supportsUpNextMirror ? `
-            <label class="settings-modal-field settings-modal-field--checkbox">
-              <span class="settings-modal-field-label">
-                <span class="settings-modal-field-title">${escapeHtml(mirrorLabel)}</span>
-                <span class="settings-field-help">${conn.provider === "jellyfin" ? "Aligns Jellyfin Next Up display order with Plekt without hiding items or altering genuine resumes." : `Aligns ${escapeHtml(platformLabel)} Continue Watching display order with Plekt and can hide dismissed, dropped, or finished items without altering genuine resumes.`}</span>
-              </span>
-              <span class="settings-modal-field-control">
-                <input type="checkbox" data-editor-field="upNextMirror" ${mirrorChecked ? "checked" : ""} />
-              </span>
-            </label>` : ""}
+            ${renderMirrorSwitch(conn, config)}
 
             ${supportsSeerrCheck ? `
             <label class="settings-modal-field settings-modal-field--checkbox">
@@ -1423,7 +1405,7 @@ export function mountServerEditor(connectionId, details, { onboarding = false } 
     statusEl.dataset.tone = tone;
   };
   const setBusy = (busy) => {
-    dialog.querySelectorAll("[data-editor-save], [data-editor-test], [data-editor-test-plex-ws], [data-silo-history-import], [data-silo-writeback-configure], [data-editor-disconnect], [data-editor-reauth]")
+    dialog.querySelectorAll("[data-editor-save], [data-editor-test], [data-editor-test-plex-ws], [data-silo-history-import], [data-silo-writeback-configure], [data-editor-disconnect], [data-editor-reauth], [data-mirror-preview]")
       .forEach((btn) => { btn.disabled = busy; });
   };
 
@@ -1534,6 +1516,8 @@ export function mountServerEditor(connectionId, details, { onboarding = false } 
     });
   }
 
+  bindMirrorPreview(overlay, conn, { sessionKey: settingsSessionKey, setStatus, setBusy });
+
   overlay.querySelector("[data-editor-disconnect]")?.addEventListener("click", async () => {
     const disconnected = await confirmAndDisconnect(conn.connectionId);
     if (disconnected) close();
@@ -1542,20 +1526,20 @@ export function mountServerEditor(connectionId, details, { onboarding = false } 
   overlay.querySelector("[data-editor-save]")?.addEventListener("click", async () => {
     const serverName = String(overlay.querySelector('[data-editor-field="serverName"]')?.value || "").trim();
     const syncPresetEl = overlay.querySelector('[data-editor-field="syncPreset"]');
-    const fastLocalEl = overlay.querySelector('[data-editor-field="fastLocal"]');
-    const upNextMirrorEl = overlay.querySelector('[data-editor-field="upNextMirror"]');
     const seerrIncludeEl = overlay.querySelector('[data-editor-field="seerrInclude"]');
     const historicalEl = overlay.querySelector('[data-editor-field="historicalWatchedSync"]');
 
     setBusy(true);
     setStatus("Saving server settings…", "muted");
     try {
+      await savePendingLibrarySelection(conn.connectionId);
+      const mirror = await mirrorSavePatch(overlay.querySelector('[data-editor-field="upNextMirror"]'), conn, { sessionKey: settingsSessionKey });
       const connPatch = {
         provider: conn.provider,
         ...(serverName ? { serverName } : {}),
         ...(syncPresetEl ? { sync: { preset: String(syncPresetEl.value || "bidirectional").trim() } } : {}),
-        ...(fastLocalEl ? { pacing: { profile: fastLocalEl.checked ? "fast" : "standard", fastLocal: Boolean(fastLocalEl.checked) } } : {}),
-        ...(upNextMirrorEl ? { upNextMirror: Boolean(upNextMirrorEl.checked) } : {}),
+        ...fastLocalPatch(overlay.querySelector('[data-editor-field="fastLocal"]')),
+        ...mirror.connection,
         ...(seerrIncludeEl ? { seerrInclude: Boolean(seerrIncludeEl.checked) } : {}),
         ...(supportsHistoricalSync && historicalEl ? { historicalWatchedSync: Boolean(historicalEl.checked) } : {}),
       };
@@ -1574,7 +1558,7 @@ export function mountServerEditor(connectionId, details, { onboarding = false } 
         const response = await fetch("/api/config", {
           method: "POST",
           headers: authHeaders(),
-          body: JSON.stringify({ connections: { ...sharePatches, [conn.connectionId]: connPatch } }),
+          body: JSON.stringify({ connections: { ...sharePatches, [conn.connectionId]: connPatch }, ...mirror.root }),
         });
         const body = await response.json().catch(() => ({}));
         if (!response.ok) {
@@ -1583,7 +1567,7 @@ export function mountServerEditor(connectionId, details, { onboarding = false } 
         }
       }
       await reloadSettingsConfig?.();
-      setMessage(`Saved settings for ${serverName || label}.`, "success");
+      setMessage(`Saved settings for ${serverName || label}.${mirror.problem ? ` ${mirror.problem}` : ""}`, mirror.problem ? "error" : "success");
       close();
     } catch (error) {
       setStatus(error?.message || "Save failed.", "error");
@@ -1596,7 +1580,7 @@ export function mountServerEditor(connectionId, details, { onboarding = false } 
   if (!onboarding) mountServerPluginSection(overlay);
   const libHost = overlay.querySelector("[data-editor-libraries]");
   if (libHost) {
-    // The Libraries section contains the checklist directly.
+    discardLibraryDraft(conn.connectionId);
     if (onboarding) libHost.setAttribute("data-library-monitoring-select-all", "");
     renderLibraryMonitoringForConnection(libHost, conn.connectionId, config, { autoLoad: true, mode: "inline" });
   }

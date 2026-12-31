@@ -231,7 +231,7 @@ test("tracker card copy describes progress and offers only meaningful actions", 
   assert.match(initialSyncText({ provider: "simkl" }), /Check now/);
   assert.match(
     initialSyncText({ provider: "trakt", baselineComplete: true, initialSync: { status: "completed", mode: "baseline", finishedAt: "2026-10-23T12:00:00Z" } }),
-    /starting point; nothing was copied into Plekt yet/i,
+    /starting point; the check itself copied nothing into Plekt/i,
   );
   assert.doesNotMatch(
     initialSyncText({ provider: "trakt", baselineComplete: true, initialSync: { status: "completed", mode: "baseline" } }),

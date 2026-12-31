@@ -1,8 +1,9 @@
-import { requireAdmin } from "../utils/auth.js";
+import { DATA_DIR } from "../paths.js";
+import { isInstallAdminPrincipal, requireAdmin } from "../utils/auth.js";
 import { createPerUserState } from "../utils/perUserState.js";
 import { readJson } from "../utils/requestBody.js";
 import { sendJson, sendOptions, methodNotAllowed } from "../utils/http.js";
-import { fetchWithTimeout, assertSafeOutboundUrl, sameServerUrl } from "../utils/outbound.js";
+import { assertSafeOutboundUrl, sameServerUrl } from "../utils/outbound.js";
 import { db, parseJson, toJson, writeAuditLog } from "../db.js";
 import { withInheritedLibraryMonitoring } from "../utils/linkedProviderConfig.js";
 import { loadMediaConfig, mergeIncomingConfig, publicMediaConfig, saveMediaConfig, validateConfig, getSyncHistory, loadRuntimeState } from "../utils/configStore.js";
@@ -12,18 +13,19 @@ import { getConnectionConfig } from "../utils/connectionConfig.js";
 import { getMediaConnectionById, resolveConnectedConfigById } from "../utils/mediaConnectionRepo.js";
 import { probePlexNotificationSocket } from "../utils/plexNotificationListener.js";
 import { jellyfinCredential } from "../utils/jellyfinAuth.js";
+import { publicSeerrAccess, resolveSeerr } from "../utils/seerrAccess.js";
+import { clearSeerrProxyProblem, readSeerrProxyProblem } from "../utils/seerrMatches.js";
 import { probeSiloMonitoringAccess, verifySiloMonitoringKey, verifySiloProfileKey } from "../utils/siloClient.js";
 import { probeSiloWebhookAutoConfigureAccess } from "../utils/siloSyncClient.js";
 import { pinUnrecordedSeasonSources, readGlobalSeasonSource } from "../utils/seasonSource.js";
-import { checkUpNextMirrorEnable, commitUpNextMirrorEnable } from "../utils/upNextMirror.js";
+import { checkUpNextMirrorEnable, commitUpNextMirrorEnable, publicUpNextMirrors } from "../utils/upNextMirror.js";
 import { getCachedShows } from "../utils/dataRepo.js";
 import { clearUpNextSyncDraft } from "../utils/onboardingStore.js";
+import { isNonAdminTenantContext } from "../utils/userContext.js";
 import {
   __resetAppLinkProviderDown,
   clearSeerrMediaStatusCache,
   fetchConfiguredAppLinks,
-  handleSeerrMediaStatus as serveSeerrMediaStatus,
-  invalidateSeerrMediaStatus,
   mediaFromAppLinksRequest,
   plexMachineIdentifier,
   requestedAppLinkTargets,
@@ -37,16 +39,27 @@ export {
 
 const USER_EDITABLE_CONFIG_SECTIONS = new Set([
   "plex", "emby", "jellyfin", "connections", "seerr", "tautulli", "watchlistSync",
-  "nowPlaying", "upNextSync", "ratingSync", "upNextMirrorPreview",
+  "nowPlaying", "requests", "upNextSync", "ratingSync", "upNextMirrorPreview",
 ]);
 
 const METADATA_KEY_SECTIONS = ["tmdb", "omdb", "youtube"];
+const mayManageSeerr = (principal) => isNonAdminTenantContext(DATA_DIR) || isInstallAdminPrincipal(principal);
+const SEERR_OWNER_ONLY = { ok: false, error: "Only the original administrator can see, change or test this Seerr connection.", code: "INSTALL_ADMIN_ONLY" };
+/** The settings as this person may see them. Of the shared Seerr, a user given "Make admin" sees only its state. */
+function visibleConfig(principal, storedConfig, runtime) {
+  const config = { ...publicMediaConfig(storedConfig), upNextMirrors: publicUpNextMirrors(storedConfig, runtime) };
+  if (mayManageSeerr(principal)) return config;
+  const { configured, disabled, check } = config.seerr;
+  return { ...config, seerr: { configured, disabled, statusOnly: true, ...(check ? { check: { ok: check.ok } } : {}) } };
+}
 const adminOnly = (res) => sendJson(res, { error: "Only the administrator can change shared application settings.", code: "ADMIN_ONLY" }, 403);
 
 /** Runs the check and remembers the result for exactly these details. */
 async function checkAndRecord(section, details) {
   const result = await runConnectionCheck(section, details);
   recordConnectionCheck(section, details, result);
+  // Testing the administrator's Seerr is how requests for matched users start again after a proxy problem.
+  if (section === "seerr" && result.ok && !isNonAdminTenantContext(DATA_DIR)) clearSeerrProxyProblem(details.baseUrl, { evenStopped: true });
   return result;
 }
 
@@ -134,8 +147,13 @@ export async function handleConfig(req, res) {
     const runtime = await loadRuntimeState();
     // A linked user's inherited library choice is shown as enforced.
     const storedConfig = await withInheritedLibraryMonitoring(await loadMediaConfig({ resolveConnections: false }), loadMediaConfig);
+    const access = await resolveSeerr(principal);
+    const config = visibleConfig(principal, storedConfig, runtime);
+    // Only the owner of the shared Seerr can do something about the proxy in front of it.
+    if (access.mode === "own" && !isNonAdminTenantContext(DATA_DIR)) config.seerr.proxyProblem = readSeerrProxyProblem(access.seerr.baseUrl);
     return sendJson(res, {
-      config: publicMediaConfig(storedConfig),
+      config,
+      seerr: publicSeerrAccess(access),
       history: await getSyncHistory(),
       lastCron: runtime.lastCronExecution || null,
       lastWebhook: runtime.lastWebhookReceived || null,
@@ -150,6 +168,7 @@ export async function handleConfig(req, res) {
         return adminOnly(res);
       }
     }
+    if (config.seerr !== undefined && !mayManageSeerr(principal)) return sendJson(res, SEERR_OWNER_ONLY, 403);
     // Validate the merged result (stored + incoming) so a save that leaves a key
     // field blank — because the browser never receives stored secrets — still
     // satisfies required-credential checks. Only sections present in the request
@@ -162,7 +181,7 @@ export async function handleConfig(req, res) {
     const errors = validateConfig(toValidate);
     if (errors.length) return sendJson(res, { error: "Invalid configuration", details: errors }, 400);
     const mirrorApproval = await checkUpNextMirrorEnable(config);
-    if (!mirrorApproval.ok) return sendJson(res, { error: "Preview Mirror before enabling it for this app." }, 409);
+    if (!mirrorApproval.ok) return sendJson(res, { error: "Mirror needs an accepted preview for this server. A preview is valid for 5 minutes, so save again to see a new one.", code: "MIRROR_PREVIEW_REQUIRED" }, 409);
     if (["required", "save_anyway"].includes(connectionCheck)) {
       const stopped = await checkBeforeSave(config, merged, await loadMediaConfig({ resolveConnections: false }), connectionCheck);
       if (stopped) return sendJson(res, stopped.body, stopped.status);
@@ -170,7 +189,7 @@ export async function handleConfig(req, res) {
     const previousSeasonSource = readGlobalSeasonSource();
     await saveMediaConfig(config);
     syncConnectionNamesToRepo(config.connections);
-    await commitUpNextMirrorEnable(mirrorApproval.enabling, mirrorApproval.current);
+    await commitUpNextMirrorEnable(mirrorApproval.enabling, mirrorApproval.current, mirrorApproval.disabling);
     // Connecting or re-pointing a media server changes what can be found, so a
     // remembered "not in any library" answer must not outlive the change.
     clearEmptyAppLinksCache();
@@ -183,90 +202,10 @@ export async function handleConfig(req, res) {
     }
     writeAuditLog("settings.saved", { ip: req.ip || req.socket?.remoteAddress });
     const storedConfig = await withInheritedLibraryMonitoring(await loadMediaConfig({ resolveConnections: false }), loadMediaConfig);
-    return sendJson(res, { ok: true, config: publicMediaConfig(storedConfig) });
+    return sendJson(res, { ok: true, config: visibleConfig(principal, storedConfig, await loadRuntimeState()) });
   }
 
   return methodNotAllowed(res);
-}
-
-export async function handleSeerrStatus(req, res) {
-  if (req.method === "OPTIONS") return sendOptions(res);
-  if (req.method !== "GET") return methodNotAllowed(res);
-  if (!(await requireAdmin(req, res))) return;
-
-  const config = await loadMediaConfig();
-  const { baseUrl, apiKey, disabled } = config.seerr || {};
-
-  // These answer 200 with ok: false, because the message of a 5xx answer is always hidden.
-  if (disabled || !baseUrl || !apiKey) {
-    return sendJson(res, { ok: false, configured: false, code: "not_configured", error: "Seerr is not configured or disabled." });
-  }
-  const { ok, code, error, applicationTitle, capabilities } = await runConnectionCheck("seerr", config.seerr);
-  if (!ok) return sendJson(res, { ok: false, configured: true, code, error });
-  // This runs when pages load, so a Seerr that is back stops showing as not working.
-  if (storedConnectionCheck("seerr", config.seerr)?.ok === false) recordConnectionCheck("seerr", config.seerr, { ok: true });
-  return sendJson(res, { ok: true, configured: true, applicationTitle, capabilities });
-}
-
-export async function handleSeerrRequest(req, res) {
-  if (req.method === "OPTIONS") return sendOptions(res);
-  if (req.method !== "POST") return methodNotAllowed(res);
-  if (!(await requireAdmin(req, res))) return;
-
-  const config = await loadMediaConfig();
-  const { baseUrl, apiKey, disabled } = config.seerr || {};
-
-  if (disabled || !baseUrl || !apiKey) {
-    return sendJson(res, { ok: false, error: "Seerr is not configured or disabled." }, 503);
-  }
-
-  const body = await readJson(req);
-  const mediaType = String(body.mediaType || "").trim();
-  const mediaId = Number(body.mediaId);
-
-  if (!mediaType || !mediaId) {
-    return sendJson(res, { ok: false, error: "mediaType and mediaId are required." }, 400);
-  }
-
-  try {
-    assertSafeOutboundUrl(baseUrl, { label: "Seerr baseUrl" });
-  } catch (error) {
-    return sendJson(res, { ok: false, error: error.message || "Invalid Seerr baseUrl" }, 400);
-  }
-
-  try {
-    const payload = { mediaType, mediaId };
-    if (body.is4k) payload.is4k = true;
-    if (mediaType === "tv") {
-      const seasons = Array.isArray(body.seasons)
-        ? body.seasons
-            .map((season) => Number(typeof season === "object" ? season?.seasonNumber : season))
-            .filter((season) => Number.isInteger(season) && season > 0)
-        : [];
-      // Seerr's request handler expects `seasons` to be either an array of season
-      // numbers or the string "all" — anything else (including a missing field)
-      // throws server-side, so always send one of those two shapes.
-      payload.seasons = seasons.length ? [...new Set(seasons)] : "all";
-    }
-
-    const seerrRes = await fetchWithTimeout(`${baseUrl}/api/v1/request`, {
-      method: "POST",
-      headers: { "X-Api-Key": apiKey, "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify(payload),
-    }, 10000);
-
-    const responseBody = await seerrRes.json().catch(() => ({}));
-
-    if (!seerrRes.ok) {
-      const errMsg = responseBody?.message || responseBody?.error || `Seerr returned ${seerrRes.status}`;
-      return sendJson(res, { ok: false, error: errMsg }, 502);
-    }
-
-    invalidateSeerrMediaStatus(mediaType, mediaId);
-    return sendJson(res, { ok: true, requestId: responseBody?.id || null });
-  } catch (err) {
-    return sendJson(res, { ok: false, error: err.message || "Connection to Seerr failed" }, 502);
-  }
 }
 
 // Only an empty app-link result is cached, and only briefly. A positive result
@@ -329,13 +268,6 @@ export async function handleMediaAppLinks(req, res) {
   return sendJson(res, { ok: true, links }, 200, { "Cache-Control": "no-store" });
 }
 
-export async function handleSeerrMediaStatus(req, res) {
-  if (req.method === "OPTIONS") return sendOptions(res);
-  if (req.method !== "GET") return methodNotAllowed(res);
-  if (!(await requireAdmin(req, res))) return;
-  return serveSeerrMediaStatus(req, res);
-}
-
 function credentialForTarget(type, source = {}) {
   if (type === "plex") return String(source?.token || source?.serverCredential || source?.credential || "");
   if (type === "jellyfin") return jellyfinCredential(source);
@@ -357,6 +289,7 @@ export async function handleTestConnection(req, res) {
   let savedSource = null;
   const serviceCheck = !connectionId && CHECKED_SECTIONS.includes(type) && !["plex", "emby", "jellyfin"].includes(type);
   if (serviceCheck && METADATA_KEY_SECTIONS.includes(type) && principal.role !== "admin") return adminOnly(res);
+  if (type === "seerr" && !mayManageSeerr(principal)) return sendJson(res, SEERR_OWNER_ONLY, 403);
 
   // The browser never receives stored secrets, so the settings form may submit a
   // blank token for an already-configured server — fall back to the saved credential.

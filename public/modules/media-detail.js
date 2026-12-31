@@ -1,31 +1,31 @@
-import { state, elements } from "./state.js?v=2.8.0.0.1";
-import { slug, movieSlug, showTitleFrom } from "./utils.js?v=2.8.0.0.1";
-import { dedupeMediaRecords } from "./media-records.js?v=2.8.0.0.1";
-import { isWatchedHistoryAction } from "./sync.js?v=2.8.0.0.1";
+import { state, elements } from "./state.js?v=2.8.0.0.2";
+import { slug, movieSlug, showTitleFrom } from "./utils.js?v=2.8.0.0.2";
+import { dedupeMediaRecords } from "./media-records.js?v=2.8.0.0.2";
+import { isWatchedHistoryAction } from "./sync.js?v=2.8.0.0.2";
 import {
   initMediaDetail, authHeaders, mediaDetailRoot, mediaDetailLoaderHtml, setMediaDetailActions,
   prepareInlineMediaDetail, syncMediaActionsMenuState, syncTopbarControlsMenuState,
   openDebugModal, closeDebugModal, clearMediaDetailState, closeMediaDetail,
   openMediaInfoModal, closeMediaInfoModal,
   bumpMediaRenderToken, currentMediaRenderToken,
-} from "./media-detail-context.js?v=2.8.0.0.1";
+} from "./media-detail-context.js?v=2.8.0.0.2";
 import {
   openShowImmersiveModalByTitle, openShowImmersiveModalByTmdbId, openShowImmersiveModalByTvdbId, openShowInlineDetail,
   renderImmersiveShowModal, renderShowModalContent, ensureAllShowEpisodeDetailsForWatch, patchShowModalEpisodeFromLive, patchShowModalEpisodesSavingState, syncShowModalWatchActionControls, scrollSeasonAccordionIntoView,
-} from "./media-detail-show.js?v=2.8.0.0.1";
+} from "./media-detail-show.js?v=2.8.0.0.2";
 import {
   renderMovieImmersiveModalContent, openMovieImmersiveModalByTmdbId, patchMovieWatchedState, syncMovieWatchActionControls,
-} from "./media-detail-movie.js?v=2.8.0.0.1";
-import { fetchSeerrMediaStatus, refreshActiveMediaDetailAfterSeerrStatus } from "./media-detail-shared.js?v=2.8.0.0.1";
-import "./episode-progress-clear.js?v=2.8.0.0.1"; // wires the red X on part watched episodes
-import { movieById, movieBySlugOrId, nowPlayingHref } from "./media-routing.js?v=2.8.0.0.1";
+} from "./media-detail-movie.js?v=2.8.0.0.2";
+import "./episode-progress-clear.js?v=2.8.0.0.2"; // wires the red X on part watched episodes
+import { movieById, movieBySlugOrId, nowPlayingHref } from "./media-routing.js?v=2.8.0.0.2";
 // Lookup helpers live in the core graph so the dashboard (Now Playing links)
 // can use them without loading media detail; re-exported for existing importers.
 export { movieById, movieBySlugOrId, nowPlayingHref };
-import { fetchTmdbDetails } from "./tmdb.js?v=2.8.0.0.1";
+import { fetchTmdbDetails } from "./tmdb.js?v=2.8.0.0.2";
 
 export {
   initMediaDetail,
+  currentMediaRenderToken,
   mediaDetailRoot,
   mediaDetailLoaderHtml,
   syncMediaActionsMenuState,
@@ -49,8 +49,6 @@ export {
   openMovieImmersiveModalByTmdbId,
   patchMovieWatchedState,
   syncMovieWatchActionControls,
-  fetchSeerrMediaStatus,
-  refreshActiveMediaDetailAfterSeerrStatus,
 };
 
 export function syncActiveMediaDetailState() {
@@ -136,7 +134,7 @@ export async function openImmersiveModal(id) {
       <div class="immersive-container">
         ${!state.mediaDetailInline ? '<button class="immersive-back-button" type="button">← Back</button>' : ''}
         <div style="display: flex; justify-content: center; align-items: center; min-height: 200px; flex-direction: column; gap: var(--space-2);">
-          <span style="color: var(--danger); font-size: 1.1rem; font-weight: bold;">Content not found</span>
+          <span style="color: var(--red); font-size: 1.1rem; font-weight: bold;">Content not found</span>
           <span style="color: var(--muted); font-size: 0.9rem;">Could not locate this watch history record.</span>
         </div>
       </div>

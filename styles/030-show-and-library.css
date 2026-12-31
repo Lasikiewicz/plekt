@@ -573,6 +573,27 @@ html #settings-view .settings-pane details.library-check-result:not([open]):is(:
   border-color: rgba(0, 168, 225, 0.55);
 }
 
+.source-trakt {
+  border-color: rgba(237, 28, 36, 0.5);
+}
+
+.source-simkl {
+  border-color: rgba(20, 184, 166, 0.5);
+}
+
+.source-tautulli {
+  border-color: rgba(219, 120, 40, 0.5);
+}
+
+.source-seerr {
+  border-color: rgba(99, 102, 241, 0.5);
+}
+
+.source-plektvr,
+.source-other {
+  border-color: rgba(139, 149, 165, 0.5);
+}
+
 .source-companion,
 .source-plembfin {
   border-color: rgba(59, 130, 246, 0.55);
@@ -613,6 +634,33 @@ html #settings-view .settings-pane details.library-check-result:not([open]):is(:
 .timeline-event.source-companion::before,
 .timeline-event.source-plembfin::before {
   background: #3b82f6;
+}
+
+.source-meter .source-trakt,
+.timeline-event.source-trakt::before {
+  background: #ed1c24;
+}
+
+.source-meter .source-simkl,
+.timeline-event.source-simkl::before {
+  background: #14b8a6;
+}
+
+.source-meter .source-tautulli,
+.timeline-event.source-tautulli::before {
+  background: #db7828;
+}
+
+.source-meter .source-seerr,
+.timeline-event.source-seerr::before {
+  background: #6366f1;
+}
+
+.source-meter .source-plektvr,
+.timeline-event.source-plektvr::before,
+.source-meter .source-other,
+.timeline-event.source-other::before {
+  background: #8b95a5;
 }
 
 .now-playing-grid {

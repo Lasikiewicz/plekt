@@ -137,7 +137,8 @@ test("createPlexAdaptivePoller detects newly watched items and passes them to on
 
 test("Plex fallback reads a burst across pages and retries a failed later page", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_700_000_000_000 });
-  resetOutboundGovernor();
+  // The 503 below starts a cooldown, which has to pass in this test's own time.
+  resetOutboundGovernor({ clock: () => Date.now() });
   configureOutboundGovernor("fast");
   t.after(resetOutboundGovernor);
   const events = [];

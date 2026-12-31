@@ -7,6 +7,7 @@ import { db, parseJson, toJson } from "../db.js";
 import { assertOrderInsert } from "./episodeOrder.js";
 import { recordWatchAuditEvent } from "./watchAudit.js";
 import { decodeStoredWatchTitle as decodeBasicHtmlEntities } from "./watchDerivedFields.js";
+import { playstateRowsForShowKey } from "./titleCandidates.js";
 import { episodeRecordsNameDifferentShows, mediaIdsForShowMatch, seriesIdsForEpisodeMedia } from "./historySeriesIdentity.js";
 
 export function createPlaystateRepository({
@@ -18,7 +19,6 @@ export function createPlaystateRepository({
   const selectPlaystateByImdbStmt = db.prepare("SELECT * FROM playstate WHERE media_type = ? AND imdb_id = ?");
   const selectPlaystateByTmdbStmt = db.prepare("SELECT * FROM playstate WHERE media_type = ? AND tmdb_id = ?");
   const selectPlaystateByTvdbStmt = db.prepare("SELECT * FROM playstate WHERE media_type = ? AND tvdb_id = ?");
-  const selectPlaystateBySeasonEpisodeStmt = db.prepare("SELECT * FROM playstate WHERE media_type = 'episode' AND season = ? AND episode = ?");
   const upsertPlaystateStmt = db.prepare(
     `INSERT INTO playstate (media_key, title, title_lower, media_type, state, watched_at, last_source, sources, imdb_id, tmdb_id, tvdb_id, season, episode, poster_url, updated_at)
      VALUES (@media_key, @title, @title_lower, @media_type, @state, @watched_at, @last_source, @sources, @imdb_id, @tmdb_id, @tvdb_id, @season, @episode, @poster_url, @updated_at)
@@ -200,8 +200,7 @@ export function createPlaystateRepository({
       .forEach(add);
     if (record.media_type === "episode" && record.season != null && record.episode != null) {
       const showKey = canonicalShowTitleKey(showTitleFrom(record.title));
-      selectPlaystateBySeasonEpisodeStmt
-        .all(record.season, record.episode)
+      playstateRowsForShowKey(record.season, record.episode, showKey)
         .filter((row) => canonicalShowTitleKey(showTitleFrom(row.title)) === showKey && sameShow(row))
         .forEach(add);
     }
@@ -290,10 +289,10 @@ export function createPlaystateRepository({
     let identities;
     let byShowTitle = [];
     if (record.media_type === "episode" && record.season != null && record.episode != null) {
-      const rows = selectPlaystateBySeasonEpisodeStmt.all(record.season, record.episode);
       const showKey = canonicalShowTitleKey(showTitleFrom(record.title));
+      const rows = playstateRowsForShowKey(record.season, record.episode, showKey, record);
       byShowTitle = rows.filter(row => canonicalShowTitleKey(showTitleFrom(row.title)) === showKey && sameShow(row));
-      // The coordinate query already contains every possible ID match. Preserve
+      // That read already contains every possible ID match. Preserve
       // identityRows' provider priority for ties without loading whole series.
       identities = [];
       const seen = new Set();

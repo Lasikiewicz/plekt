@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkPlanLayouts } from "./plan-layout.js";
-import { hasOpenBugBacklogItems } from "./bug-backlog.js";
+import { completedTopLevelBugItems, hasOpenBugBacklogItems } from "./bug-backlog.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SECTIONS = ["hotfix", "remote", "post", "release", "future"];
@@ -89,9 +89,19 @@ function listEntries(entries) {
   return entries.flatMap((entry) => [...entryLines(entry), ""]);
 }
 
+function bugBacklogErrors(rootDir) {
+  const bugsPath = path.join(rootDir, "plan", "bugs.md");
+  if (!fs.existsSync(bugsPath)) return [];
+  const bugs = readSummary(bugsPath);
+  const bugSteps = bugs.split(/^## Steps\s*$/m)[1]?.split(/^## /m)[0] || "";
+  const completed = completedTopLevelBugItems(bugSteps);
+  if (!completed.length) return [];
+  return [`plan/bugs.md has ${completed.length} resolved [x] bug(s); remove fixed bugs immediately and move them to plan/bugs/history.md (or plan/bugs/fixed/)`];
+}
+
 // Renders todo.md from the entries. Returns the text and any plan errors.
 export function buildTodo(rootDir = root) {
-  const errors = [];
+  const errors = [...bugBacklogErrors(rootDir)];
   const entries = [];
   for (const file of openPlanFiles(rootDir)) {
     const result = readEntry(rootDir, file);

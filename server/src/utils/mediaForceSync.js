@@ -6,7 +6,8 @@
 // import the watched items found there, then replay the resulting canonical
 // state to the configured destinations.
 
-import { fetchPlexMetadataItem, fetchPlexSeriesEpisodes, findPlexItem } from "./plexClient.js";
+import { fetchPlexMetadataItem, findPlexItem } from "./plexClient.js";
+import { fetchEveryPlexCopyEpisodes } from "./plexSeriesCopies.js";
 import { fetchEmbySeriesEpisodes, fetchEmbyWatchedItems } from "./embyClient.js";
 import { fetchJellyfinSeriesEpisodes, fetchJellyfinWatchedItems } from "./jellyfinClient.js";
 import { collectServerWatchedItems, configuredSyncServers, SYNC_SERVERS } from "./forceSyncPlanner.js";
@@ -288,7 +289,7 @@ function dedupeMedia(items = []) {
   return [...byIdentity.values()].sort((a, b) => String(a.title).localeCompare(String(b.title)) || Number(a.season || 0) - Number(b.season || 0) || Number(a.episode || 0) - Number(b.episode || 0));
 }
 
-async function collectSourceItems(config, requested, source, now) {
+async function collectSourceItems(config, requested, source, now, logger = () => {}) {
   if (source === "silo") {
     const scan = await collectServerWatchedItems(config, { scope: { servers: [source] } });
     if (scan.scopeErrors.length) throw new Error(scan.scopeErrors[0].error || "Could not read selected Silo libraries");
@@ -310,11 +311,18 @@ async function collectSourceItems(config, requested, source, now) {
 
   if (source === "plex") {
     if (requested.type === "movie") {
-      const item = await findPlexItem(sourceConfig, lookup);
-      const fullItem = item?.ratingKey ? await fetchPlexMetadataItem(sourceConfig, item.ratingKey) : null;
-      rawItems = fullItem ? [fullItem] : item ? [item] : [];
+      const unreadCopies = [];
+      const item = await findPlexItem(sourceConfig, { ...lookup, unreadCopies });
+      // A movie in two libraries, such as one for 4K, has an item in each.
+      const copies = item ? item.__compoundItems || [item] : [];
+      const read = await Promise.allSettled(copies.map(async (copy) => (copy.ratingKey ? await fetchPlexMetadataItem(sourceConfig, copy.ratingKey) : null) || copy));
+      const failed = read.filter((result) => result.status === "rejected");
+      rawItems = read.filter((result) => result.status === "fulfilled").map((result) => result.value);
+      if (failed.length && !rawItems.length) throw failed[0].reason;
+      if (failed.length || unreadCopies.length) logger("[pull] plex: one of the copies of this movie could not be read, so a watch there may be missing.");
     } else {
-      rawItems = await fetchPlexSeriesEpisodes(sourceConfig, { ...lookup, type: "series" });
+      rawItems = await fetchEveryPlexCopyEpisodes(sourceConfig, { ...lookup, type: "series" }, { monitoredOnly: true });
+      if (rawItems.incomplete) logger("[pull] plex: one of the libraries with this show could not be read, so watched episodes may be missing.");
     }
   } else if (source === "emby") {
     rawItems = requested.type === "movie"
@@ -415,7 +423,7 @@ export async function collectMediaForceSyncItems(config = {}, requested, { now =
     }
     logger(`[pull] ${source}: looking for watched state for "${requested.title}".`);
     try {
-      const items = await collectSourceItems(config, requested, source, now);
+      const items = await collectSourceItems(config, requested, source, now, logger);
       collected.push(...items);
       logger(`[pull] ${source}: found ${items.length} watched item${items.length === 1 ? "" : "s"}.`);
       sourceResults.push({ source, status: items.length ? "success" : "not_watched", watchedCount: items.length });

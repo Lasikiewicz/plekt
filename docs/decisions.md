@@ -1700,6 +1700,16 @@ native rail items Plekt had never ingested or could not classify.
 
 The settings preview and `server/src/utils/upNextMirror.js` implement these rules.
 
+**Amended 2026-12-30 (user decision, bug item 155):** each app's main server has its own Mirror switch,
+which comes before the app-wide `upNextSync.mirror`. Earlier versions saved that switch without using it.
+Such a saved switch stays on but does nothing until its preview is accepted, and the settings say so.
+Every field that can switch Mirror on needs the preview token, and switching it off ends any
+stored approval. For a linked server the approval belongs to the connection, the server's own ID and the
+account, so it survives Plekt moving to another address of the same server. A server entered by hand has no
+proven ID, so its approval stays tied to the address. Approvals saved in the older, address-based form are
+still accepted for that address, or for another known address of the same linked Plex server.
+Extra servers and Plex shares have no switch, because Plekt never sends Up Next to them.
+
 ### 68. Remote backup destinations are shared, with a fixed folder per user
 
 **Date:** 2026-11-30  |  **Status:** Active
@@ -2348,3 +2358,93 @@ what has to be sent, and only the pending sweep sends it.
 
 **Enforced by:** `server/src/utils/companion/sources.js`, `companion/recorder.js`, `rewatchTrackerPolicy.js`;
 `test/companionHistorySending.test.js`.
+
+### 91. A watch in another episode order is kept when one server cannot take it, and its position needs the same proof
+**Date:** 2026-12-30  |  **Status:** Active (keeping the watch is user-approved)
+
+**Context:** A server can number a show in DVD order while Plekt stores aired numbers, so a write by numbers can mark the
+wrong episode. The first version (commit f97fbfe69) therefore refused the whole watch unless every connected server had
+exactly one item with the TVDB episode ID. Commit 18c445d64 let a server without the file be skipped, and 88d68abff and
+d3982b91b read every copy of the show. A server without the show at all still refused the watch, so one empty server
+lost plays that all others could take. Resume positions had no such check: they were stored and sent under the numbers
+of the server they came from.
+
+**Decision:** The source and the destinations are judged apart. An episode that is unclear on the server it was watched on
+is refused, as before. After that nothing on a destination can stop the watch: a server without the show or the file is
+skipped, an episode that cannot be told apart is not written there, and a server that cannot be read is a failed target
+that can be retried. The history and all other servers go on, and new item sync marks the episode when the server gets
+it. A resume position is given its aired episode by the same proof where it comes in, and `playback_progress.episode_order`
+keeps that proof. Without it a position is not stored, sent, shown in Up Next or used to clear another one.
+
+**Rejected:**
+- *Refusing the watch.* It protects the one server by losing the watch on every other one.
+- *Writing at the aired numbers when the ID is missing.* That is the wrong episode in the server's own order.
+- *Counting an unread server as one without the show.* The watch would be marked as finished there and never retried.
+- *Renumbering the stored positions.* A row does not say whose numbers it has, so it would be a guess.
+
+**Tradeoff:** An old position of such a show is not sent until the episode is played again. A server whose episodes have no
+TVDB ID gets neither watches nor positions of the show.
+
+**Enforced by:** `server/src/utils/episodeOrderTargets.js`, `episodeOrderWatch.js`, `episodeOrderProgress.js`,
+`playbackProgressRepository.js`; `test/episodeOrderKeepWatch.test.js`, `test/episode-order-targets.test.js`.
+
+### 92. A database file is rewritten only at startup, never by the daily maintenance
+**Date:** 2026-12-30  |  **Status:** Active (user-approved)
+
+**Context:** The daily maintenance ran `VACUUM` once 16 MiB and 15% of a file was free. SQLite does that in one call that
+nothing can interrupt, so the whole app stopped: 1.6 seconds for a 309 MiB file, 5 to 6 seconds and 1.3 GiB of memory
+for a 1.3 GiB file.
+
+**Decision:** Only the startup upgrade and `scripts/compact-storage.js` rewrite a file. The startup check uses the same
+thresholds and shows the upgrade screen while it works.
+
+**Rejected:**
+- *Rewriting small files daily.* It still stops the app, to save space nobody is short of.
+- *Rewriting in another process while the app runs.* Every write would have to wait or fail until it finished.
+
+**Tradeoff:** An installation that is never restarted keeps the larger file. SQLite reuses the free space, so it does not keep growing.
+
+**Enforced by:** `server/src/utils/dbMaintenance.js`, `storageUpgrade.js`; `test/dbMaintenance.test.js`.
+
+### 93. A deleted Silo watched mark returns only after a new action in Silo
+**Date:** 2026-12-30  |  **Status:** Active (user-approved)
+
+**Context:** A manual mark in Silo has no date in its catalog. With `WATCH_IMPORT_MODE=now` Plekt dates it at the scan,
+so deleting the watch in Plekt recorded a date that no later scan could match. If Silo still showed the mark, because
+the removal was not or could not be sent there, the next scan imported it again.
+
+**Decision:** While Silo still shows the old mark, a deleted watch stays deleted, and no review is queued for it. It is
+let in again when Silo's own date of the watched title is newer than the deletion (or than the last scan that held it
+back). Marking a title that is already marked does not renew that date; unmarking it first does. A date renewed by a
+partial replay does not count. In review mode the new mark asks again, although the earlier review was approved. The
+rule covers one watch date, one history row, a movie and a whole show.
+
+**Rejected:**
+- *Blocking the title for good.* Marking it again in Silo would be ignored without a word.
+- *Trusting the saved Silo state.* It can be lost, and clearing a resume position saves the title as unplayed.
+
+**Tradeoff:** While a deleted mark is held back, each scan reads Silo's list of watched titles back to the last scan. If
+that read fails, the scan stops and is tried again. Other sources keep the exact-date rule.
+
+**Enforced by:** `deletedMarkState` in `server/src/utils/siloStateReconciler.js`, `lastDeletedWatchAt` in
+`server/src/utils/watchDateRepository.js`, `rememberDeletedSiloWatches` in `server/src/utils/historyMutations.js`; `test/siloDeletedMark.test.js`.
+
+### 94. Import only is checked at the request, not only where work starts
+**Date:** 2026-12-30  |  **Status:** Active (user-approved)
+
+**Context:** Many features write to Trakt and Simkl, and queued or paced work can hold an old copy of the connection.
+A Trakt replay removes plays before it adds them back, so stopping between the two would lose a play.
+
+**Decision:** The stored direction and its change number are read fresh just before each write leaves the tracker client.
+Features also skip an import-only tracker earlier, so it shows as "Import only" instead of an error. A replay holds a
+stored lock, and the direction cannot change until the plays are back. Returning to Two-way sends only watches recorded
+from then on; older ones need an approved preview.
+
+**Rejected:**
+- *Checking only in each feature.* A missed or future caller would write.
+- *Blocking every POST.* Sign-in, token refresh and Simkl's watched lookup are POSTs that only read.
+
+**Tradeoff:** Each tracker write costs one extra local read, and a change can be refused for a moment during a replay.
+
+**Enforced by:** `server/src/utils/trackers/direction.js`, `writeGuard.js`, `traktReplay.js`, `replayRecovery.js`;
+`test/trackerImportOnly.test.js`.

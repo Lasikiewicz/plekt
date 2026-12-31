@@ -1,17 +1,18 @@
-import { state } from "./state.js?v=2.8.0.0.1";
-import { notWorking, serviceStatus } from "./connection-check.js?v=2.8.0.0.1";
-import { escapeHtml, escapeAttribute, platformIconMarkup, serviceIconMarkup, storageGet } from "./utils.js?v=2.8.0.0.1";
-import { getWebhookToken } from "./auth.js?v=2.8.0.0.1";
-import { SEASON_SOURCE_FIELD } from "./settings-services.js?v=2.8.0.0.1";
-import { renderFieldRow } from "./settings-ui.js?v=2.8.0.0.1";
-import { embyWebhookSetup, jellyfinWebhookSetup } from "./help-content.js?v=2.8.0.0.1";
-import { PLEX_HISTORICAL_SYNC_CHOICES, PLEX_HISTORICAL_SYNC_LABEL } from "./plex-history-policy.js?v=2.8.0.0.1";
-import { formatServerLabel, formatServerTooltip, listConfiguredConnections, providerDisplayName } from "./server-disambiguation.js?v=2.8.0.0.1";
-import { renderServerSummary } from "./settings-servers.js?v=2.8.0.0.1";
-import { isPlexShareConnection } from "./plex-shares.js?v=2.8.0.0.1";
+import { state } from "./state.js?v=2.8.0.0.2";
+import { notWorking, serviceStatus } from "./connection-check.js?v=2.8.0.0.2";
+import { escapeHtml, escapeAttribute, platformIconMarkup, serviceIconMarkup, storageGet } from "./utils.js?v=2.8.0.0.2";
+import { getWebhookToken } from "./auth.js?v=2.8.0.0.2";
+import { SEASON_SOURCE_FIELD, sharedSeerrNote } from "./settings-services.js?v=2.8.0.0.2";
+import { renderFieldRow } from "./settings-ui.js?v=2.8.0.0.2";
+import { embyWebhookSetup, jellyfinWebhookSetup } from "./help-content.js?v=2.8.0.0.2";
+import { PLEX_HISTORICAL_SYNC_CHOICES, PLEX_HISTORICAL_SYNC_LABEL } from "./plex-history-policy.js?v=2.8.0.0.2";
+import { formatServerLabel, formatServerTooltip, listConfiguredConnections, providerDisplayName } from "./server-disambiguation.js?v=2.8.0.0.2";
+import { renderServerSummary } from "./settings-servers.js?v=2.8.0.0.2";
+import { isPlexShareConnection } from "./plex-shares.js?v=2.8.0.0.2";
 
-import { createOnboardingBackups } from "./onboarding-backups.js?v=2.8.0.0.1";
-import { armedTransfer } from "./setup-migration.js?v=2.8.0.0.1";
+import { createOnboardingBackups } from "./onboarding-backups.js?v=2.8.0.0.2";
+import { armedTransfer } from "./setup-migration.js?v=2.8.0.0.2";
+import { nothingToImport, trackersReviewRow, updatesReviewRow } from "./setup-truth.js?v=2.8.0.0.2";
 
 // A server pull reports how many watched entries the server holds and what
 // happened to each one; `processed`/`total` count titles, not log lines.
@@ -34,11 +35,11 @@ export function serverImportText(info = {}, { includeReview = true } = {}) {
   let skippedLabel = "";
   if (skippedTotal > 0) {
     if (skippedUndated > 0 && skippedUnusable === 0) skippedLabel = `${n(skippedUndated)} without a play date`;
-    else if (skippedUnusable > 0 && skippedUndated === 0) skippedLabel = `${n(skippedUnusable)} could not be read`;
+    else if (skippedUnusable > 0 && skippedUndated === 0) skippedLabel = `${n(skippedUnusable)} with missing or invalid details`;
     else if (skippedUndated > 0 || skippedUnusable > 0) {
       skippedLabel = [
         skippedUndated > 0 ? `${n(skippedUndated)} without a play date` : "",
-        skippedUnusable > 0 ? `${n(skippedUnusable)} could not be read` : "",
+        skippedUnusable > 0 ? `${n(skippedUnusable)} with missing or invalid details` : "",
       ].filter(Boolean).join(" · ");
     } else {
       skippedLabel = `${n(skippedTotal)} without a play date`;
@@ -123,7 +124,7 @@ const OVERVIEW_STEPS = [
   },
   {
     title: "Metadata", tag: "Recommended",
-    detail: "A free TMDB key powers posters, cast, and episode details; TheTVDB and Fanart.tv work out of the box.",
+    detail: "A free TMDB key powers search, posters, cast and episode details. Without it some of these are missing; TheTVDB and Fanart.tv work out of the box and supply some artwork.",
   },
   {
     title: "Media Servers", tag: "Recommended",
@@ -142,12 +143,12 @@ const OVERVIEW_STEPS = [
     detail: "Encrypted local backups of your settings and watch history, with an optional off-server mirror.",
   },
   {
-    title: "Import & sync", tag: "Optional",
-    detail: "Import tracker and server history, plus optional Silo, Tautulli, or Netflix imports.",
-  },
-  {
     title: "Options", tag: "Recommended",
     detail: "Choose how app-marked watches are dated or reviewed, and optionally speed up trusted local-network sync.",
+  },
+  {
+    title: "Import & sync", tag: "Optional",
+    detail: "Import tracker and server history, plus optional Silo, Tautulli, or Netflix imports.",
   },
 ];
 
@@ -360,8 +361,9 @@ function renderMetadata() {
   const config = state.savedConfig || {};
   return `
     <div class="setup-season-source" data-setup-season-source>${renderFieldRow({ ...SEASON_SOURCE_FIELD, options: SEASON_SOURCE_FIELD.options.map((option) => ({ ...option, icon: option.value })), label: "Choose your default metadata provider", help: "Chooses where season and episode numbers come from.", id: "setup-season-source", value: seasonSourcePending() })}</div>
+    <p class="muted-copy setup-step-intro">TMDB is recommended. Without it, search, Discover, cast and some posters and episode details are missing. TheTVDB, Fanart.tv and your media servers still supply some artwork.</p>
     <div class="setup-service-rows">
-      ${setupServiceRow("tmdb", "TMDB", "Posters, backdrops, episode details, and search.", tmdbStatus, { requirement: "Required" })}
+      ${setupServiceRow("tmdb", "TMDB", "Posters, backdrops, episode details, and search.", tmdbStatus, { requirement: "Recommended" })}
       ${setupServiceRow("tvdb", "TheTVDB", "Episode ordering and air dates.", built.tvdb ? "Using built-in access" : "Not configured")}
       ${setupServiceRow("fanart", "Fanart.tv", "Fallback posters, backdrops, and logos.", built.fanart ? "Using built-in access" : "Not configured")}
       ${setupServiceRow("omdb", "OMDb", "IMDb ratings on movie pages.", serviceStatus(config.omdb), { requirement: "Not required" })}
@@ -468,8 +470,10 @@ function renderConnections() {
       <section class="setup-tautulli-live" aria-label="Tautulli">
         <div id="setupTautulliLiveHost" class="setup-one-time-imports-host"></div>
       </section>`;
+  const sharedNote = ["shared", "unmatched"].includes(state.seerrMode) ? `
+    <p class="muted-copy setup-step-intro">${sharedSeerrNote()}</p>` : "";
   return `
-    <p class="muted-copy setup-step-intro">Optional. Connect Seerr so movie and TV pages can show request status and a one-click Request action${nonAdmin ? "" : ", and Tautulli for Plex users, history and watch reviews"}. You can skip these and set them up later from Settings.</p>
+    <p class="muted-copy setup-step-intro">Optional. Connect Seerr so movie and TV pages can show request status and a one-click Request action${nonAdmin ? "" : ", and Tautulli for Plex users, history and watch reviews"}. You can skip these and set them up later from Settings.</p>${sharedNote}
     <div class="setup-options-fields">
       ${setupServiceRow("seerr", "Seerr", "Live request status and Request on Seerr on detail pages.", seerrStatus)}${tautulliSection}
     </div>`;
@@ -575,12 +579,15 @@ function renderImports() {
   // history already came through it at Settings > Users > Add from server, so
   // non-admin views offer Netflix only and no Tautulli connection.
   const nonAdmin = isNonAdminView();
+  const fresh = hasNothingToImport();
   const oneTimeCopy = nonAdmin
     ? "Optional. Import completed plays from your Netflix viewing activity. Skip it if you do not use Netflix."
     : "Optional. Copy past completed plays from Tautulli or Netflix viewing activity once. Skip either if you do not use them.";
   return `
-    <p class="muted-copy setup-step-intro setup-step-intro--nowrap">Import selected watch history. Optional one-time and Silo imports are below.</p>
-    <div class="guide-callout setup-import-note">${nonAdmin
+    <p class="muted-copy setup-step-intro setup-step-intro--nowrap">${fresh ? "You chose Start fresh, so no older history is imported. Optional one-time imports are below if you change your mind." : "Import selected watch history. Optional one-time and Silo imports are below."}</p>
+    <div class="guide-callout setup-import-note">${fresh && !armedTransfer()
+      ? "Nothing older is imported or sent. Continue moves on, and new plays sync according to your server roles and tracker choices."
+      : nonAdmin
       ? "Continue moves on to the next step. New plays sync automatically to your connected apps."
       : armedTransfer()
         ? (["waiting", "planning", "running", "waiting_quota"].includes(armedTransfer().status)
@@ -649,7 +656,7 @@ function renderOptions() {
       <section class="settings-card setup-options-card setup-options-policy" data-setup-unknown-watch-date-card>
         <div class="setup-options-heading">
           <b>When a watch date is not known</b>
-          <p class="muted-copy">Some history has no date, a placeholder date, or only the day it was imported. Choose the date the initial sync gives these when it sends them to your trackers and media servers.</p>
+          <p class="muted-copy">Some history has no date, a placeholder date, or only the day it was imported. Choose the date the initial sync gives these when it sends them to your trackers and media servers.${hasNothingToImport() ? " With Start fresh there is no older history to send unless you import some." : ""}</p>
         </div>
         <div class="settings-choice-grid setup-options-radio-grid" role="radiogroup" aria-label="When a watch date is not known">
           ${UNKNOWN_WATCH_DATE_CHOICES.map((option) => `
@@ -762,7 +769,9 @@ function siloImportStatusRow(entry, label, connectionId = "") {
     : (status === "importing" && Number(entry?.progress?.total) > 0
       ? { done: entry.progress.done, total: entry.progress.total }
       : null);
-  const bar = status === "preview_required" || status === "skipped"
+  // A row still waiting for the trackers has not started, so it shows no bar.
+  const waiting = detail === "Waiting for watch tracker imports to complete.";
+  const bar = status === "preview_required" || status === "skipped" || waiting
     ? ""
     : importProgressBar(status, barProgress);
   return `<div class="setup-import-row" data-setup-silo-import-status${connectionId ? ` data-setup-silo-import-connection="${escapeAttribute(connectionId)}"` : ""}>${importIcon("silo")}<div class="setup-import-source"><b>${escapeHtml(label)}</b><span>Silo profile</span></div><div class="setup-import-result"><div class="setup-import-result-head">${badge}<span class="muted-copy">${detail}</span></div>${bar}</div></div>`;
@@ -772,7 +781,7 @@ function siloImportStatusRow(entry, label, connectionId = "") {
 const IMPORT_ICON_PROVIDERS = new Set(["plex", "emby", "jellyfin", "silo", "trakt", "simkl", "tautulli", "netflix"]);
 
 function importIcon(provider) {
-  const icon = IMPORT_ICON_PROVIDERS.has(provider) ? `<img class="user-card-server-icon" src="/icons/${provider}.svg?v=2.8.0.0.1" alt="" />` : "";
+  const icon = IMPORT_ICON_PROVIDERS.has(provider) ? `<img class="user-card-server-icon" src="/icons/${provider}.svg?v=2.8.0.0.2" alt="" />` : "";
   return `<span class="setup-import-icon" aria-hidden="true">${icon}</span>`;
 }
 
@@ -781,6 +790,7 @@ function importProgressRow(provider, name, info, pending = false, connectionId =
   // A selected import can still be waiting for Continue (or a restart after cancel).
   // enabled=false alone is not "Not requested" when the setup intent is still selected.
   let status = "not_started";
+  let waiting = false;
   // Skip import disables a failed or interrupted import; it no longer holds Continue.
   if (info?.enabled === false && ["failed", "cancelled", "preview_required"].includes(info?.status)) status = "skipped";
   else if (info?.status && info.status !== "not_started" && info.status !== "cancelled") status = info.status;
@@ -799,7 +809,7 @@ function importProgressRow(provider, name, info, pending = false, connectionId =
     detail = info?.status === "cancelled" ? "Interrupted. Starting again." : "Starting.";
   } else if (status === "importing") {
     // A null count means the server pull has not started yet.
-    const waitingOnTrackers = MEDIA_SERVERS.includes(provider) && info?.itemCount == null && Object.values(getStatus().onboarding.backgroundImports.trackers || {}).some((entry) => entry?.enabled !== false && entry?.status === "importing");
+    const waitingOnTrackers = waiting = MEDIA_SERVERS.includes(provider) && info?.itemCount == null && Object.values(getStatus().onboarding.backgroundImports.trackers || {}).some((entry) => entry?.enabled !== false && entry?.status === "importing");
     badge = `<span class="badge badge-warning">${waitingOnTrackers ? "Waiting" : "Importing"}</span>`;
     detail = waitingOnTrackers
       ? "Waiting for watch tracker imports to complete."
@@ -851,9 +861,16 @@ function importProgressRow(provider, name, info, pending = false, connectionId =
         <div class="setup-import-result-head">${badge}<span class="muted-copy">${detail}</span></div>
         ${status === "complete" && MEDIA_SERVERS.includes(provider) && serverManualWatchReviewPending(info, connectionId, provider)
           ? ""
-          : importProgressBar(status, MEDIA_SERVERS.includes(provider) ? null : info?.progress)}
+          : waiting ? "" : importProgressBar(status, MEDIA_SERVERS.includes(provider) ? null : info?.progress)}
       </div>
     </div>`;
+}
+
+// Start fresh with nothing picked: see setup-truth.js.
+function hasNothingToImport() {
+  const status = getStatus();
+  return nothingToImport(status, () => status.trackers.some((tracker) => tracker.connected && trackerImportPending(tracker.provider))
+    || setupConnections(status).some((server) => server.tested && serverImportPending(serverChoiceKey(server), server.provider)));
 }
 
 function renderReview(hasTestedServer) {
@@ -886,18 +903,8 @@ function renderReview(hasTestedServer) {
       label: "Metadata", detail: tmdbFailed ? "TMDB is saved but not working. Check its key in Settings" : s.metadata.tmdbConfigured ? "TMDB is configured for artwork and discovery" : "TMDB has not been configured",
       status: tmdbFailed ? "Not working" : s.metadata.tmdbConfigured ? "Configured" : "Not configured", tone: tmdbFailed ? "warning" : s.metadata.tmdbConfigured ? "success" : "muted",
     },
-    {
-      label: "Updates", detail: webhooksReady
-        ? (testedServers.some((server) => server.provider === "silo") && !testedServers.some((server) => server.provider === "plex" || webhookSetupRequired(server.provider))
-          ? "Silo live playback uses its monitoring key; no plugin or webhook setup is required"
-          : "Plex automatic updates and configured server webhooks are ready")
-        : "An Emby or Jellyfin webhook still needs confirmation",
-      status: webhooksReady ? "Ready" : "Setup pending", tone: webhooksReady ? "success" : "warning",
-    },
-    {
-      label: "Trackers", detail: s.trackers.filter((tracker) => tracker.connected).map((tracker) => `${tracker.label}${tracker.username ? ` as ${tracker.username}` : ""}`).join(", ") || "Watch tracker connections were skipped",
-      status: s.trackers.some((tracker) => tracker.connected) ? "Connected" : "Optional", tone: s.trackers.some((tracker) => tracker.connected) ? "success" : "muted",
-    },
+    updatesReviewRow(testedServers, webhooksReady),
+    trackersReviewRow(s),
     {
       label: "Seerr",
       detail: seerrFailed ? "Seerr is saved but not working. Check its details in Settings" : s.seerr?.configured || state.savedConfig?.seerr?.configured
@@ -939,5 +946,5 @@ function renderReview(hasTestedServer) {
 }
 
 
-return { renderOverview, renderServers, renderMetadata, renderWebhooks, renderConnections, renderImports, importsSettled, siloImportNeedsStart, renderOptions, renderBackup, renderReview, updateBackupContinueAction, setPassphraseError, saveBackupSetup, remoteDestinations, hasEnabledDestination, renderRemoteDestinationsCard, mountBackupDestinations, webhookSetupRequired, importState, setupConnections, serverChoiceKey, webhookAckForServer };
+return { hasNothingToImport, renderOverview, renderServers, renderMetadata, renderWebhooks, renderConnections, renderImports, importsSettled, siloImportNeedsStart, renderOptions, renderBackup, renderReview, updateBackupContinueAction, setPassphraseError, saveBackupSetup, remoteDestinations, hasEnabledDestination, renderRemoteDestinationsCard, mountBackupDestinations, webhookSetupRequired, importState, setupConnections, serverChoiceKey, webhookAckForServer };
 }

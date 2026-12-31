@@ -7,7 +7,7 @@ import {
 } from "../utils/trackerConnectionRepo.js";
 import { currentTrackerGeneration } from "../utils/trackers/generation.js";
 import { sessionFingerprint } from "../utils/auth.js";
-import { settledSignIn } from "./trackerSignIns.js";
+import { missingDirection, settledSignIn } from "./trackerSignIns.js";
 import { createPerUserState } from "../utils/perUserState.js";
 import { BUNDLED_SIMKL_CLIENT_ID } from "../utils/simklAppConfig.js";
 import { startSimklDeviceAuth, pollSimklDeviceAuth, getSimklUser, simklDevicePollOutcome } from "../utils/trackers/simklAuth.js";
@@ -24,6 +24,7 @@ export async function handleSimklAuth(req, res, path) {
   if (path === "tracker-auth/simkl/start") {
     if (req.method !== "POST") return methodNotAllowed(res);
     const body = await readJson(req);
+    if (missingDirection(res, "simkl", body)) return;
     const clientId = BUNDLED_SIMKL_CLIENT_ID;
     const expectedConnectionId = currentTrackerGeneration("simkl");
     const device = await startSimklDeviceAuth(clientId);
@@ -31,7 +32,7 @@ export async function handleSimklAuth(req, res, path) {
       provider: "simkl", clientId, deviceCode: device.device_code, userCode: device.user_code,
       verificationUrl: device.verification_url, intervalSeconds: device.interval,
       expiresAt: Date.now() + device.expires_in * 1000, initialSyncMode: body.initialSyncMode,
-      preferEarlierWatchedDate: body.preferEarlierWatchedDate, expectedConnectionId,
+      preferEarlierWatchedDate: body.preferEarlierWatchedDate, syncDirection: body.syncDirection, expectedConnectionId,
       ownerSession: sessionFingerprint(req),
     });
     writeAuditLog("tracker-auth.simkl.started", { detail: { flowId: flow.id } });
@@ -73,7 +74,7 @@ export async function handleSimklAuth(req, res, path) {
       provider: "simkl", authFlowId: flow.id, expectedConnectionId: flow.expectedConnectionId, clientId: flow.clientId,
       accessToken: tokens.access_token, refreshToken: tokens.refresh_token,
       accessTokenExpiresAt: tokenReceivedAt + tokens.expires_in * 1000,
-      ...user, initialSyncMode: 'baseline', preferEarlierWatchedDate: flow.preferEarlierWatchedDate,
+      ...user, initialSyncMode: 'baseline', preferEarlierWatchedDate: flow.preferEarlierWatchedDate, syncDirection: flow.syncDirection ?? undefined,
       baselineComplete: false, lastValidatedAt: Date.now(),
     });
     writeAuditLog("tracker-auth.simkl.connected", { detail: { connectionId: connection.id, remoteUserId: connection.remoteUserId } });

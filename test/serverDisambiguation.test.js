@@ -115,8 +115,8 @@ test("tooltips, ownership tags, sync role labels, and findConnection", () => {
   );
 
   assert.equal(connectionSyncRoleLabel({ sync: { preset: "bidirectional" } }), "Two-way");
-  assert.equal(connectionSyncRoleLabel({ sync: { preset: "source_only" } }), "Send only");
-  assert.equal(connectionSyncRoleLabel({ sync: { preset: "destination_only" } }), "Receive only");
+  assert.equal(connectionSyncRoleLabel({ sync: { preset: "source_only" } }), "Plekt reads from this server only");
+  assert.equal(connectionSyncRoleLabel({ sync: { preset: "destination_only" } }), "Plekt writes to this server only");
   assert.equal(connectionSyncRoleLabel({}), "Two-way");
   assert.equal(connectionSyncRoleLabel({ sync: { preset: "monitor" } }), "Monitor only");
   assert.equal(connectionSyncRoleLabel({ sync: { preset: "custom" } }), "Custom");

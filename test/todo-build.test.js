@@ -93,3 +93,47 @@ test("detects a todo.md that is out of date", (t) => {
   fs.writeFileSync(path.join(root, "todo.md"), buildTodo(root).text);
   assert.deepEqual(checkTodo(root), []);
 });
+
+test("rejects top-level resolved [x] bugs in plan/bugs.md while allowing indented sub-checks", (t) => {
+  const root = fixture(t, {});
+  fs.mkdirSync(path.join(root, "plan", "bugs"), { recursive: true });
+  fs.writeFileSync(path.join(root, "plan", "bugs", "history.md"), "");
+  const bugsPath = path.join(root, "plan", "bugs.md");
+  const renderBugs = (steps) => [
+    "# Bug backlog",
+    "",
+    "Todo: release | wip | - | Open bugs.",
+    "",
+    "Standing list of reported bugs.",
+    "",
+    "## Steps",
+    "",
+    ...steps,
+    "",
+    "## Where we are",
+    "",
+    "Tracking open bugs.",
+    "",
+    "## Background and history",
+    "",
+    "[History](bugs/history.md)",
+    "",
+    "Last updated: 31 December 2026, 02:25",
+    "",
+  ].join("\n");
+
+  fs.writeFileSync(bugsPath, renderBugs(["- [x] Item 1: already fixed", "- [ ] Item 2: still open"]));
+  const { errors } = buildTodo(root);
+  assert.ok(errors.some((e) => /plan\/bugs\.md has 1 resolved \[x\] bug\(s\)/.test(e)));
+
+  fs.writeFileSync(bugsPath, renderBugs([
+    "- [-] [Dismiss card](bugs/dismiss.md) (Next release, v2.9.0)",
+    "  - [x] Fixed in code",
+    "  - [ ] Await retest <!-- push-awaiting-test: user retests Dismiss -->",
+    "- [ ] Item 2: still open",
+  ]));
+  const rebuilt = buildTodo(root);
+  assert.deepEqual(rebuilt.errors, []);
+  fs.writeFileSync(path.join(root, "todo.md"), rebuilt.text);
+  assert.deepEqual(checkTodo(root), []);
+});

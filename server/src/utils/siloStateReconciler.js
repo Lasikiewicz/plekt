@@ -5,7 +5,7 @@ import { excludeConnections, listEffectiveServerConnections } from "./connection
 import {
   deletePlaybackProgressSync, findWatchedByAnyMediaKey, getCachedHistory,
   getPlaybackProgressForMedia, getPlaystateForMedia, getPlaystateForMediaSync, invalidateHistoryDerivedCaches,
-  isDeletedWatchSuppressed, mediaKeyFor, mediaToPlaybackProgressRecord, upsertPlaybackProgress,
+  lastDeletedWatchAt, mediaKeyFor, mediaToPlaybackProgressRecord, upsertPlaybackProgress,
 } from "./dataRepo.js";
 import { getProviderLibrarySelection } from "./librarySelection.js";
 import { getMediaConnectionById } from "./mediaConnectionRepo.js";
@@ -48,6 +48,7 @@ import { applyConfirmedContinueWatchingRemoval, guardPlaybackProgressAgainstDism
 import { tryRewatchCompletion } from "./rewatchCompletion.js";
 import { setupImportIsPlektOnly } from "./initialSyncStore.js";
 import { keepOrderProvenance, resolveOrderMediaForPolling } from "./episodeOrderWatch.js";
+import { resolveOrderProgress } from "./episodeOrderProgress.js";
 
 const WRITEBACK_ECHO_WINDOW_MS = 10 * 60 * 1000;
 const OUTBOUND_PLAYED_GUARD_MS = 10 * 60 * 1000;
@@ -63,7 +64,7 @@ const DEFAULT_DEPS = Object.freeze({
   fetchSiloSeasonEpisodes, fetchSiloCompletedSince, fetchAllSiloProgress, fetchSiloContinueWatchingSection, fetchSiloHomeSectionItems, applyUnwatchedTransition, applyWatchedTransition,
   setupImportIsPlektOnly, syncMediaProgress, enqueueManualWatchReview, getPlaystateForMedia, getPlaystateForMediaSync, findWatchedByAnyMediaKey,
   getPlaybackProgressForMedia, upsertPlaybackProgress, deletePlaybackProgressSync, getCachedHistory,
-  invalidateHistoryDerivedCaches, isDeletedWatchSuppressed, recordSyncHistory, isAuthoritativeRestoreActive,
+  invalidateHistoryDerivedCaches, lastDeletedWatchAt, recordSyncHistory, isAuthoritativeRestoreActive,
   watchedPlayedSyncEnabled, watchImportMode, getSiloStateObservation, upsertSiloStateObservation,
   listSiloInProgressObservations, hasSiloPlaybackReceiptForItem, findRecentSiloWritebackDelivery,
   isRecentOutboundPlayedFlagEcho, isRecentOutboundUnplayedFlagEcho, isRecentOutboundProgressEcho,
@@ -459,7 +460,7 @@ async function reconcileObservedProgress(ctx, parsed, priorObservation, playstat
   const progressUpdatedAt = userState.progressUpdatedAt || nowIso;
   const saveProg = (src) => saveUnplayedObs(ctx, parsed, src, { positionSeconds, progressUpdatedAt });
 
-  const progressMedia = { ...media, positionMs, offsetMs: positionMs, durationMs, progress, updatedAt, playedAt: progressUpdatedAt };
+  let progressMedia = { ...media, positionMs, offsetMs: positionMs, durationMs, progress, updatedAt, playedAt: progressUpdatedAt };
   if (await isWritebackEcho({ action: "progress", media: progressMedia, contentId, mediaKey, priorObservation, observedPositionSeconds: positionSeconds, observedUpdatedAt: sourceUpdatedAt, scope, loopStore, nowMs, deps })) {
     stats.suppressedEchoes += 1; saveProg("writeback"); return { action: "writeback_echo" };
   }
@@ -467,6 +468,8 @@ async function reconcileObservedProgress(ctx, parsed, priorObservation, playstat
   if (!canSend || !deps.shouldSyncResumeProgress(progressMedia)) {
     saveProg(priorObservation?.lastSource || "baseline"); return { action: canSend ? "progress_below_threshold" : "send_disabled" };
   }
+  progressMedia = await resolveOrderProgress(progressMedia, effectiveConfig, (message) => console.warn(`Silo reconcile: ${message}`));
+  if (!progressMedia) return { action: "episode_order_unresolved" };
 
   return runSerializedForUpNextItem(progressMedia, async () => {
     const existingProgress = await deps.getPlaybackProgressForMedia(progressMedia).catch(() => null);
@@ -501,7 +504,8 @@ async function reconcileObservedProgress(ctx, parsed, priorObservation, playstat
 
 async function reconcileClearedProgress(ctx, parsed, priorObservation, playstate) {
   const { scope, effectiveConfig, loopStore, deps, nowMs, nowIso, lane, stats } = ctx;
-  const { media, contentId, mediaKey, userState } = parsed;
+  const { contentId, mediaKey, userState } = parsed;
+  let { media } = parsed;
   if (deps.setupImportIsPlektOnly()) return { action: "waiting_for_setup" };
   const clearedAtIso = userState.progressUpdatedAt || nowIso;
   const saveZero = (src) => saveUnplayedObs(ctx, parsed, src, { progressUpdatedAt: clearedAtIso });
@@ -511,6 +515,8 @@ async function reconcileClearedProgress(ctx, parsed, priorObservation, playstate
   if (isEcho) { stats.suppressedEchoes += 1; saveZero("writeback"); return { action: "writeback_echo" }; }
   if (playstate?.state === "watched" && !rewatchResumeEpisode(media, parseTimestampMs(userState.progressUpdatedAt) || nowMs)) { saveZero("baseline"); return { action: "skipped_watched_playstate" }; }
 
+  media = await resolveOrderProgress(media, effectiveConfig, (message) => console.warn(`Silo reconcile: ${message}`));
+  if (!media) return { action: "episode_order_unresolved" };
   const canSend = deps.canSourceSendState(effectiveConfig, roleMediaFor(scope), "progress");
   const storedProgress = await deps.getPlaybackProgressForMedia(media).catch(() => null);
   const clearAtMs = parseTimestampMs(userState.progressUpdatedAt) || nowMs;
@@ -540,14 +546,33 @@ async function watchedBeforeConnecting(ctx, parsed, priorObservation) {
   const { deps, scope } = ctx;
   const connectedAt = deps.siloConnectedAt(scope.connectionId);
   if (!connectedAt) return false;
-  // Silo's dates have whole seconds.
-  const sinceMs = Math.floor((keptOut ? parseTimestampMs(priorObservation.observedAt) : connectedAt) / 1000) * 1000;
-  if (!ctx.completed || sinceMs < ctx.completed.sinceMs) {
-    ctx.completed = { sinceMs, rows: await deps.fetchSiloCompletedSince(siloApiOpts(ctx, { sinceMs })) };
-  }
-  const row = ctx.completed.rows.get(parsed.contentId);
+  const row = await completedRowSince(ctx, parsed.contentId, keptOut ? parseTimestampMs(priorObservation.observedAt) : connectedAt);
   // Replaying part of an old title renews its Silo date without a new watch.
-  return !row || row.at < sinceMs || (keptOut && row.positionSeconds > 0);
+  return !row || (keptOut && row.positionSeconds > 0);
+}
+
+/** Silo's own dated row of a watched title, or null when Silo last changed it before `since`. The list is kept for the run. */
+async function completedRowSince(ctx, contentId, since) {
+  // Silo's dates have whole seconds.
+  const sinceMs = Math.floor(since / 1000) * 1000;
+  if (!ctx.completed || sinceMs < ctx.completed.sinceMs) {
+    ctx.completed = { sinceMs, rows: await ctx.deps.fetchSiloCompletedSince(siloApiOpts(ctx, { sinceMs })) };
+  }
+  const row = ctx.completed.rows.get(contentId);
+  return row && row.at >= sinceMs ? row : null;
+}
+
+/**
+ * For a title whose Silo watch was deleted in Plekt: "held" while it only still carries its old mark, which has no
+ * date to compare, "renewed" after a new mark or play, which renews Silo's date. "" when nothing was deleted
+ * (Decision 93). An unplayed observation proves nothing here: clearing a resume position saves one too.
+ */
+async function deletedMarkState(ctx, parsed, media, priorObservation) {
+  const deletedAt = ctx.deps.lastDeletedWatchAt(media);
+  if (!deletedAt) return "";
+  const heldAt = priorObservation?.lastSource === "suppressed_deleted" ? parseTimestampMs(priorObservation.observedAt) : 0;
+  const row = await completedRowSince(ctx, parsed.contentId, Math.max(deletedAt, heldAt));
+  return !row || row.positionSeconds > 0 ? "held" : "renewed";
 }
 
 async function reconcilePlayedItem(ctx, parsed, priorObservation, playstate, existingWatch, isExplicitEvent) {
@@ -589,6 +614,10 @@ async function reconcilePlayedItem(ctx, parsed, priorObservation, playstate, exi
   if (playstate?.state === "unwatched" && recentUnwatchBlocksLibraryImport(playstate, nowMs)) {
     stats.suppressedUnwatchGuard += 1; savePlayedObs(ctx, parsed, priorObservation, "suppressed_unwatch"); return { action: "blocked_recent_unwatch" };
   }
+  const deletedMark = playstate?.state === "unwatched" ? "" : await deletedMarkState(ctx, parsed, media, priorObservation);
+  if (deletedMark === "held") {
+    savePlayedObs(ctx, parsed, priorObservation, "suppressed_deleted"); return { action: "suppressed_deleted" };
+  }
   const isNewManualTransition = Boolean((priorObservation && !priorObservation.played) || isExplicitEvent);
   const dateChoice = resolveWatchImportDate({ mode: importMode, manualMark: true, sourceTimestamp: userState.playedAt || "", releaseDate: media.releaseDate || "", fallbackDate: nowIso, media, historyRows: timingHistory, now: nowMs });
   const decision = libraryHistoryDecision({ requiresReview: dateChoice.requiresReview, existing: existingWatch, playstate, now: nowMs });
@@ -608,7 +637,7 @@ async function reconcilePlayedItem(ctx, parsed, priorObservation, playstate, exi
       releaseDate: media.releaseDate || "", observedWatchedAt: userState.playedAt || "",
       sourceFingerprint: ["silo", scope.connectionId, scope.profileId, contentId, userState.playedAt || "", "played"].join("|"),
       reason: "silo_manual_watched", allowWhenUnwatched: playstate?.state === "unwatched" && isNewManualTransition,
-      connectionId: scope.connectionId, serverId: scope.serverId,
+      reopenDeleted: deletedMark === "renewed", connectionId: scope.connectionId, serverId: scope.serverId,
     });
     if (queued?.queued) stats.reviewsQueued += 1;
     savePlayedObs(ctx, parsed, priorObservation, "manual");
@@ -616,7 +645,6 @@ async function reconcilePlayedItem(ctx, parsed, priorObservation, playstate, exi
   }
   // Auto-import policy (never automatically overrides a local unwatch: Decision #64).
   if (playstate?.state === "unwatched") { stats.suppressedUnwatchGuard += 1; savePlayedObs(ctx, parsed, priorObservation, "suppressed_unwatch"); return { action: "blocked_local_unwatch" }; }
-  if (deps.isDeletedWatchSuppressed(media, dateChoice.watchedAt)) { savePlayedObs(ctx, parsed, priorObservation, "suppressed_deleted"); return { action: "suppressed_deleted" }; }
   const watchedMedia = {
     ...media, playedFlagOnly: true, watched_at: dateChoice.watchedAt,
     ...withProvenance(buildReconcileProvenance(ctx, contentId, { isExplicitEvent, phase: "completed", sourceTimestamp: userState.playedAt || dateChoice.watchedAt, note: `Silo manual watched state reconciled (${dateChoice.reason}).` })),

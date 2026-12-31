@@ -10,7 +10,7 @@ import { buildUpNextProjection } from "./upNextService.js";
 import { getUpNextCacheSnapshot } from "./upNextCache.js";
 import { refreshUpNextProviderFeeds, syncUpNextToProviders } from "./upNextProviderSync.js";
 import { listUpNextProviderFeedStates } from "./upNextRepository.js";
-import { createUpNextDestinationCheck, previewUpNextMirror } from "./upNextMirror.js";
+import { activeUpNextMirrors, createUpNextDestinationCheck, previewUpNextMirror } from "./upNextMirror.js";
 import { processPendingUpNextRemovalJobs } from "./upNextRemovalPropagation.js";
 import { setupImportIsPlektOnly } from "./initialSyncStore.js";
 
@@ -26,6 +26,11 @@ const LAST_SYNC_RUNTIME_KEY = "upNextAutoSyncAt";
 const LAST_SYNC_STATUS_RUNTIME_KEY = "upNextAutoSyncStatus";
 const RETRY_RUNTIME_KEY = "upNextAutoSyncRetry";
 const RETRY_MIN_MS = 60_000;
+// Pushes in a row that did not come to rest. The retry above belongs to one queue, so a push that changes the queue it
+// pushes (or its own echoes) would never wait. This count is kept for whatever queue comes next.
+const UNSETTLED_RUNTIME_KEY = "upNextAutoSyncUnsettled";
+const UNSETTLED_FREE_PUSHES = 3;
+const UNSETTLED_MAX_MS = 5 * 60_000;
 const PROVIDERS = ["plex", "emby", "jellyfin"];
 
 function text(value) {
@@ -102,12 +107,12 @@ function unreachableProviders(providers, feeds = []) {
 // The remembered fingerprint names the providers that were unreachable when it
 // was pushed. While one stays down the next run is "unchanged", and once its
 // feed read succeeds again the marker differs and the queue is pushed to it.
-function fingerprintForPush(items, config, unreachable = []) {
+function fingerprintForPush(items, config, mirrors, unreachable = []) {
   const destinations = configuredUpNextProviders(config).map((provider) => {
     const section = config[provider];
     return [provider, section.baseUrl, section.connectionId, section.remoteUserId || section.userId];
   });
-  return JSON.stringify([upNextQueueFingerprint(items), destinations, config.tuning?.plexHistoricalWatchedSync, config.upNextSync?.mirror, unreachable]);
+  return JSON.stringify([upNextQueueFingerprint(items), destinations, config.tuning?.plexHistoricalWatchedSync, mirrors, unreachable]);
 }
 
 export function upNextSyncCompleted(providers, summary = {}) {
@@ -290,18 +295,21 @@ export async function requestUpNextAutoSync(reason = "", { priority = false } = 
 }
 
 export async function requestDueUpNextRetry() {
-  const retry = (await loadRuntimeState())[RETRY_RUNTIME_KEY];
-  if (retry?.dueAt && retry.dueAt <= Date.now()) return requestUpNextAutoSync("Retry incomplete Up Next provider writes");
+  const { [RETRY_RUNTIME_KEY]: retry, [UNSETTLED_RUNTIME_KEY]: unsettled } = await loadRuntimeState();
+  const now = Date.now();
+  if ((retry?.dueAt && retry.dueAt <= now) || (unsettled?.waiting && unsettled.nextAt <= now)) return requestUpNextAutoSync("Retry incomplete Up Next provider writes");
   return null;
 }
 
 // Remember the reconciled snapshot and destination so unchanged pushes can coalesce.
-export async function rememberUpNextSync(items = [], { at = Date.now(), unreachable = [], config = null } = {}) {
-  const fingerprint = fingerprintForPush(items, config || await loadMediaConfig(), unreachable);
+export async function rememberUpNextSync(items = [], { at = Date.now(), unreachable = [], config = null, mirrors = null } = {}) {
+  const pushedConfig = config || await loadMediaConfig();
+  const fingerprint = fingerprintForPush(items, pushedConfig, mirrors || activeUpNextMirrors(pushedConfig, await loadRuntimeState()), unreachable);
   await setRuntimeState({
     [FINGERPRINT_RUNTIME_KEY]: fingerprint,
     [LAST_SYNC_RUNTIME_KEY]: Number(at) || Date.now(),
     [RETRY_RUNTIME_KEY]: null,
+    [UNSETTLED_RUNTIME_KEY]: null,
   });
   return fingerprint;
 }
@@ -347,21 +355,32 @@ export async function runAutomaticUpNextSync({ logger = () => {}, isCancelled = 
   const build = (ctx) => buildUpNextProjection({ mediaConfig: config, limit: 100, ...ctx });
   const projection = await getUpNextCacheSnapshot(build, { trigger: "auto-sync before push" });
   const items = Array.isArray(projection?.items) ? projection.items.slice(0, 100) : [];
+  const runtime = await loadRuntimeState();
+  const mirrors = activeUpNextMirrors(config, runtime);
   const fingerprint = fingerprintForPush(
-    items, config,
+    items, config, mirrors,
     unreachableProviders(providers, listUpNextProviderFeedStates()),
   );
-  const runtime = await loadRuntimeState();
   const retry = runtime[RETRY_RUNTIME_KEY];
-  const retryFingerprint = fingerprintForPush(items, config);
+  const retryFingerprint = fingerprintForPush(items, config, mirrors);
   const continuing = retry?.fingerprint === retryFingerprint;
   const priorComplete = continuing && Array.isArray(retry.completed) ? retry.completed : [];
   const pending = providers.filter((provider) => !priorComplete.includes(provider));
 
+  const unsettled = runtime[UNSETTLED_RUNTIME_KEY];
+  const endWait = () => (unsettled?.waiting ? setRuntimeState({ [UNSETTLED_RUNTIME_KEY]: { ...unsettled, waiting: false } }) : null);
   if (runtime[FINGERPRINT_RUNTIME_KEY] === fingerprint) {
+    await endWait();
     return { status: "unchanged", itemCount: items.length };
   }
-  if (continuing && retry.dueAt > Date.now()) return { status: "retry_pending", itemCount: items.length };
+  if (continuing && retry.dueAt > Date.now()) {
+    await endWait();
+    return { status: "retry_pending", itemCount: items.length };
+  }
+  if (unsettled?.nextAt > Date.now()) {
+    if (!unsettled.waiting) await setRuntimeState({ [UNSETTLED_RUNTIME_KEY]: { ...unsettled, waiting: true } });
+    return { status: "retry_pending", itemCount: items.length };
+  }
 
   if (await isCancelled() || isAuthoritativeRestoreActive()) {
     return { status: "skipped", aborted: true, reason: "cancelled" };
@@ -397,17 +416,16 @@ export async function runAutomaticUpNextSync({ logger = () => {}, isCancelled = 
   });
   await recordUpNextSyncStatus(syncStatus);
   const retryAttempt = (continuing ? retry.attempt : 0) + 1;
-  await setRuntimeState({
-    [RETRY_RUNTIME_KEY]: settled || pushedStale ? null : {
-      fingerprint: retryFingerprint,
-      completed,
-      attempt: retryAttempt,
-      dueAt: Date.now() + RETRY_MIN_MS * Math.min(30, 2 ** Math.min(retryAttempt - 1, 5)),
-    },
-  });
+  const nextRetry = settled ? null : {
+    fingerprint: retryFingerprint,
+    completed,
+    attempt: retryAttempt,
+    dueAt: Date.now() + RETRY_MIN_MS * Math.min(30, 2 ** Math.min(retryAttempt - 1, 5)),
+  };
+  await setRuntimeState({ [RETRY_RUNTIME_KEY]: pushedStale ? null : nextRetry });
   // Not remembered when skipped as stale, so an identical rebuilt queue is
   // still pushed rather than reported unchanged.
-  if (settled && !pushedStale) await rememberUpNextSync(items, { at: syncStatus.at, unreachable: complete ? [] : unreachable, config });
+  if (settled && !pushedStale) await rememberUpNextSync(items, { at: syncStatus.at, unreachable: complete ? [] : unreachable, config, mirrors });
 
   // The push's own rail restamps (unplay, then play) bump the versions, so a
   // version change alone is not a changed queue. Rebuild the queue and request
@@ -416,21 +434,34 @@ export async function runAutomaticUpNextSync({ logger = () => {}, isCancelled = 
   if (rerun) {
     const afterProjection = await getUpNextCacheSnapshot(build, { trigger: "auto-sync after push" });
     const afterItems = Array.isArray(afterProjection?.items) ? afterProjection.items.slice(0, 100) : [];
+    // Mirror may have been switched or approved while this push ran.
+    const afterMirrors = activeUpNextMirrors(await loadMediaConfig(), await loadRuntimeState());
     const afterFingerprint = fingerprintForPush(
-      afterItems, config,
+      afterItems, config, afterMirrors,
       unreachableProviders(providers, summary?.feeds),
     );
     if (afterFingerprint === fingerprint) {
       rerun = false;
+      // Only this push's own echoes made it stale, so an incomplete one waits like any other retry.
+      if (nextRetry && pushedStale) await setRuntimeState({ [RETRY_RUNTIME_KEY]: nextRetry });
       // The queue rebuilt after the push is the one that was pushed, so the
       // push's own echoes were all that moved the versions. Remember it:
       // otherwise the "projection changed" run that follows pushes the same
       // queue again and pays another build (plan/archive/up-next-build-speed/summary.md).
       if (settled && pushedStale) {
-        await rememberUpNextSync(items, { at: syncStatus.at, unreachable: complete ? [] : unreachable, config });
+        await rememberUpNextSync(items, { at: syncStatus.at, unreachable: complete ? [] : unreachable, config, mirrors });
       }
     }
   }
+  const unsettledCount = settled && !rerun ? 0 : Number(unsettled?.count || 0) + 1;
+  await setRuntimeState({
+    [UNSETTLED_RUNTIME_KEY]: unsettledCount ? {
+      count: unsettledCount,
+      nextAt: unsettledCount < UNSETTLED_FREE_PUSHES ? 0
+        : Date.now() + Math.min(UNSETTLED_MAX_MS, RETRY_MIN_MS * 2 ** Math.min(unsettledCount - UNSETTLED_FREE_PUSHES, 5)),
+      waiting: false,
+    } : null,
+  });
   return {
     status: complete ? "succeeded" : "partial",
     itemCount: items.length,

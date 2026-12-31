@@ -1,14 +1,16 @@
 // Per-connection normalization, runtime hydration, redaction, and lookup helpers.
 // Keeps multi-server connection logic out of configStore.js while preserving
 // 100% backwards compatibility with legacy config.plex/emby/jellyfin sections.
-import { normalizeSyncRoles, normalizeAuthority, serverSyncRoles } from "./syncRoles.js";
+import { SYNC_STATE_TYPES, normalizeSyncRoles, normalizeAuthority, serverSyncRoles } from "./syncRoles.js";
 import { normalizeLibraryMonitoringProvider } from "./librarySelection.js";
 import { normalizePlexHistoricalWatchedSync, plexHistoricalWatchedSyncDefault } from "./tuning.js";
 import { plexRolesByConnectionId } from "./plexAccountLayout.js";
 import { SILO_CAPABILITIES } from "./siloClient.js";
+import { pacingChoice, pacingProfile } from "./outboundGovernor.js";
 
 export const MEDIA_PROVIDERS = Object.freeze(["plex", "emby", "jellyfin", "silo"]);
 export const PACING_PROFILES = Object.freeze(["gentle", "standard", "fast"]);
+export const UP_NEXT_MIRROR_PROVIDERS = Object.freeze(["plex", "emby", "jellyfin"]);
 export const RATING_SYNC_DIRECTIONS = Object.freeze(["off", "send", "receive", "bidirectional"]);
 
 const DEFAULT_SERVER_CAPABILITIES = Object.freeze({
@@ -392,9 +394,6 @@ export function hydrateRuntimeConnections(config = {}, { activeConnections = [],
         ?? (typeof config?.upNextSync?.mirror?.[provider] === "boolean" ? config.upNextSync.mirror[provider] : null);
       const legacyRating = config?.ratingSync?.connections?.[conn.id]
         ?? normalizeConnectionRatingSync(config?.ratingSync?.providers?.[provider]);
-      const globalPacingProfile = PACING_PROFILES.includes(cleanString(config?.pacing?.profile))
-        ? cleanString(config.pacing.profile)
-        : null;
       normalized = normalizeConnectionEntry(
         {
           connectionId: conn.id,
@@ -404,10 +403,8 @@ export function hydrateRuntimeConnections(config = {}, { activeConnections = [],
           serverOwned: conn.serverOwned,
           disabled: Boolean(legacyProvider.disabled),
           sync: legacyProvider.sync || {},
-          pacing: {
-            profile: globalPacingProfile,
-            fastLocal: globalPacingProfile ? globalPacingProfile === "fast" : null,
-          },
+          // Any other app-wide profile is followed, not copied.
+          pacing: cleanString(config?.pacing?.profile) === "fast" ? { profile: "fast", fastLocal: true } : {},
           historicalWatchedSync: provider === "plex"
             ? normalizePlexHistoricalWatchedSync(config?.tuning?.plexHistoricalWatchedSync)
             : null,
@@ -475,6 +472,33 @@ export function hydrateRuntimeConnections(config = {}, { activeConnections = [],
   }
 
   return hydrated;
+}
+
+/**
+ * Settings saved for servers entered by hand (`legacy:<provider>`). They have no account row, so
+ * hydrateRuntimeConnections leaves them out and `config.manualServerSettings` carries them instead.
+ */
+export function manualServerSettings(config = {}) {
+  return Object.fromEntries(Object.entries(normalizeConnectionsMap(config.connections || {}))
+    .filter(([id]) => id.startsWith("legacy:"))
+    .map(([id, { sync, seerrInclude, pacing, upNextMirror, historicalWatchedSync }]) => (
+      [id, { sync, seerrInclude, pacing, upNextMirror, historicalWatchedSync }])));
+}
+
+// The sync direction of a server entered by hand is on its provider section and, once its settings window was saved,
+// on its own entry too. Saves now write both. Before that a new entry could start at two-way without the user
+// choosing it, so two-way there does not undo a direction set on the section.
+function manualServerSync(saved, section = {}) {
+  const chosen = saved?.sync && normalizeSyncRoles(saved.sync);
+  return chosen && SYNC_STATE_TYPES.some((type) => chosen[type] !== "send_receive") ? chosen : section.sync || {};
+}
+
+/** Puts the saved sync direction of servers entered by hand on their provider sections, where the sync code reads it. */
+export function applyManualServerSync(config = {}) {
+  for (const conn of listEffectiveServerConnections(config, { includeDisabled: true })) {
+    if (conn.isLegacy) config[conn.provider] = { ...config[conn.provider], sync: normalizeSyncRoles(conn.sync) };
+  }
+  return config;
 }
 
 /**
@@ -663,7 +687,7 @@ export function listEffectiveServerConnections(config = {}, { provider = null, i
     if (!includeDisabled && section.disabled) continue;
 
     const legacyId = `legacy:${p}`;
-    const storedOverride = connections[legacyId];
+    const storedOverride = connections[legacyId] || config?.manualServerSettings?.[legacyId];
     const normalized = normalizeConnectionEntry(
       {
         ...(storedOverride || {}),
@@ -673,7 +697,7 @@ export function listEffectiveServerConnections(config = {}, { provider = null, i
         serverName: section.serverName || storedOverride?.serverName || "",
         serverOwned: section.serverOwned ?? storedOverride?.serverOwned ?? null,
         disabled: Boolean(section.disabled),
-        sync: storedOverride?.sync || section.sync || {},
+        sync: manualServerSync(storedOverride, section),
         libraryMonitoring: storedOverride?.libraryMonitoring || (hasPersistedLibrarySelection(config?.libraryMonitoring?.[p]) ? config.libraryMonitoring[p] : null),
       },
       { providerHint: p, serverOwned: section.serverOwned ?? null, connectionIdHint: legacyId },
@@ -681,6 +705,7 @@ export function listEffectiveServerConnections(config = {}, { provider = null, i
     list.push({
       ...normalized,
       ...section,
+      sync: normalized.sync,
       connectionId: legacyId,
       provider: p,
       isPrimary: true,
@@ -753,19 +778,34 @@ export function getConnectionSyncRole(config = {}, connectionIdOrProvider = "") 
 
 export function getConnectionPacingProfile(config = {}, connectionIdOrProvider = "") {
   const conn = getConnectionConfig(config, connectionIdOrProvider);
-  if (conn?.pacing?.profile && PACING_PROFILES.includes(conn.pacing.profile)) {
-    return conn.pacing.profile;
+  return pacingProfile(pacingChoice(conn?.pacing), cleanString(config?.pacing?.profile));
+}
+
+/**
+ * The address and pacing choice of every server this user has set up, for setOutboundServers().
+ * An added user (`tenant`) has app-wide pacing of their own only once they changed it from "standard".
+ */
+export function outboundServerPacing(config = {}, { tenant = false } = {}) {
+  const own = tenant && config.pacing?.profile !== "standard" ? cleanString(config.pacing?.profile) : "";
+  const servers = [];
+  const add = (url, pacing) => {
+    const choice = pacingChoice(pacing);
+    servers.push({ url, choice: own && (!choice || choice === "not-fast") ? pacingProfile(choice, own) : choice });
+  };
+  const connections = config.connections || {};
+  for (const id in connections) {
+    const conn = connections[id];
+    if (conn?.baseUrl && !conn.disabled && conn.status !== "disabled") add(conn.baseUrl, conn.pacing);
   }
-  if (conn?.pacing?.fastLocal === true) return "fast";
-  const globalProfile = cleanString(config?.pacing?.profile);
-  const fallback = PACING_PROFILES.includes(globalProfile) ? globalProfile : "standard";
-  if (conn?.pacing?.fastLocal === false && fallback === "fast") return "standard";
-  return fallback;
+  for (const provider of MEDIA_PROVIDERS) {
+    const section = config[provider];
+    if (!section || section.disabled || section.linkedViaAdmin || connections[section.connectionId]) continue;
+    if (legacySectionHasCredentials(provider, section)) add(section.baseUrl, config.manualServerSettings?.[`legacy:${provider}`]?.pacing);
+  }
+  return servers;
 }
 
 export function isConnectionFastLocal(config = {}, connectionIdOrProvider = "") {
-  const conn = getConnectionConfig(config, connectionIdOrProvider);
-  if (typeof conn?.pacing?.fastLocal === "boolean") return conn.pacing.fastLocal;
   return getConnectionPacingProfile(config, connectionIdOrProvider) === "fast";
 }
 
@@ -776,16 +816,23 @@ export function isConnectionSeerrIncluded(config = {}, connectionIdOrProvider = 
   return conn.serverOwned === false ? false : true;
 }
 
-export function isConnectionUpNextMirrorEnabled(config = {}, connectionIdOrProvider = "") {
-  const conn = getConnectionConfig(config, connectionIdOrProvider);
-  if (conn && typeof conn.upNextMirror === "boolean") return conn.upNextMirror;
-  if (conn?.connectionId && typeof config?.upNextSync?.mirrorByConnection?.[conn.connectionId] === "boolean") {
-    return config.upNextSync.mirrorByConnection[conn.connectionId];
-  }
-  const provider = conn?.provider || normalizeProvider(connectionIdOrProvider);
-  if (!provider) return false;
-  if (conn && conn.isPrimary === false) return false;
-  return config?.upNextSync?.mirror?.[provider] === true;
+/** The one server per provider that Plekt sends Up Next to, so the only one Mirror can work on. */
+export function upNextMirrorServerId(config = {}, provider = "") {
+  const section = config?.[provider] || {};
+  if (section.connectionId) return section.connectionId;
+  return section.linkedViaAdmin ? `linked:${provider}:${section.serverId || ""}` : `legacy:${provider}`;
+}
+
+/**
+ * Whether Mirror is switched on for a provider's main server: its own choice first, then the app-wide one.
+ * On is not enough to change anything on the server, see upNextMirrorDestinationApproved().
+ */
+export function isUpNextMirrorOn(config = {}, provider = "") {
+  if (!UP_NEXT_MIRROR_PROVIDERS.includes(provider)) return false;
+  const id = upNextMirrorServerId(config, provider);
+  const saved = config?.connections?.[id] || config?.manualServerSettings?.[id];
+  const own = saved?.upNextMirror ?? config?.upNextSync?.mirrorByConnection?.[id];
+  return typeof own === "boolean" ? own : config?.upNextSync?.mirror?.[provider] === true;
 }
 
 export function getConnectionRatingSyncMode(config = {}, connectionIdOrProvider = "") {

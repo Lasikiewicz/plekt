@@ -15,7 +15,10 @@ authoritative module boundary:
 | --- | --- |
 | `media-detail.js` | Entry points: `openMovieInlineDetail`, `openShowInlineDetail`, `openMovieImmersiveModalByTmdbId`, `openShowImmersiveModalByTmdbId`, slug/id lookups, `nowPlayingHref`, history debug modal opener |
 | `media-detail-context.js` | Shell/context: init callbacks into `app.js`, `authHeaders()`, the modal DOM root (`mediaDetailRoot`), shared detail loading indicator, render token (stale-render guard), actions-menu state, `closeMediaDetail` / `clearMediaDetailState` |
-| `media-detail-shared.js` | Rendering fragments shared by movie + show pages: rating pills, external ratings (IMDb via OMDb), Seerr availability labels and request pills, app deep-links (`hydrateMediaAppLinks`) |
+| `media-detail-shared.js` | Rendering fragments shared by movie + show pages: rating pills, external ratings (IMDb via OMDb), availability labels, app deep-links (`hydrateMediaAppLinks`) |
+| `next-season-offers.js` | The offer to request the next season of a finished show, here and on the Requests page |
+| `seerr-issues.js` | The **Report an issue** dialog |
+| `seerr-requests.js` | Everything about Seerr on these pages: availability and request pills, the per-title status and its stored copy, the season picker, sending a request |
 | `media-detail-movie.js` | Movie page rendering (`renderMovieImmersiveModalContent`), watched-state patching, TMDB-id open path |
 | `media-detail-show.js` | Show page rendering: header, season accordion, episode rows with watch state, season/episode deep-linking (`renderImmersiveShowModal`, `renderShowModalContent`) |
 | `media-detail-events.js` | One delegated click handler for everything inside the detail root: cast → person page, trailer → lightbox, poster → photo lightbox, watch buttons, recommendation cards |
@@ -24,7 +27,7 @@ authoritative module boundary:
 
 Supporting modules: `tmdb.js` (frontend metadata fetch + cache), `edit-dialogs.js`
 (edit date / edit images / fix match / merge show), `watch-action.js` (mark watched/
-unwatched, delete, Seerr requests), `calendar-picker.js` (the shared calendar + time
+unwatched, delete), `calendar-picker.js` (the shared calendar + time
 picker every date/time control in the app is built on).
 
 ## How a detail page opens
@@ -67,7 +70,13 @@ metadata is ready, while leaving the page at the top. Specials are used only whe
 regular season exists. Later refreshes preserve a season the user has collapsed.
 
 Season rows omit the tall row poster when no episodes are listed yet so the compact card
-fits beside the empty-state detail box.
+fits beside the empty-state detail box. In the stacked layout (1023px and below) such a season still has a
+full tile: its own poster, or the show's poster, dimmed, with a strip reading the release date
+when a future one is known, **Coming soon** when no date is known, or **No episodes** for a past
+or invalid date (and for Specials with no future date). Without a poster, or when the image
+fails, the tile stays a plain dark 2:3 box. In a non-default episode order a season's date is
+the earliest air date among that order's own episodes. TMDB season dates are not borrowed,
+because an order can number seasons differently.
 
 Season 1 deep links expand Season 1 and start at the top of the page. Other season
 deep links wait for the details to load and smoothly scroll to the named season.
@@ -149,6 +158,10 @@ of a premature "no episodes" message.
   offers **When part watched** with its date and time, and Clear progress has **Mark watched at that
   time instead** (`public/modules/part-watched-time.js`). The time is when the media app reported the
   playback, so it is kept even when it falls before midday on the release day.
+- **Stacked layout** - movie and show pages use the phone layout (one column, facts under the
+  artwork, a season poster strip and sideways episode cards) up to 1023px wide, and the desktop
+  layout from 1024px. The width is `DETAIL_STACKED_MAX` in `public/modules/utils.js` and the matching
+  `max-width: 1023px` blocks in `styles/`. Person pages keep their own breakpoints.
 - **Responsive episode cards** - expanded TV seasons use a five-column desktop grid,
   narrowing with the available width and settling into two cards per row on phone-sized
   screens so episode artwork and actions remain scannable without making each tile fill
@@ -157,9 +170,8 @@ of a premature "no episodes" message.
   its edit action; older watch rows, source badges, and the watched-state action stay
   available on wider layouts without crowding the mobile tile.
 - **Mobile TV controls** - the phone navigation centers the Plekt mark with the menu
-  trigger at the left. Phone and compact-tablet detail pages center the Back/title row's
-  title independently of Back, with long titles ellipsized before the navigation target;
-  on phones the Options trigger sits to the right of the title, while compact tablets place
+  trigger at the left. Movie and show pages up to 1023px show Back, the Plekt mark and Options in
+  one row. Person pages between 761px and 980px center their title independently of Back and place
   the action row below it. TV season headers keep
   episode and watched counts inline, suppress
   redundant complete-season progress text, and place season options inline with the watched
@@ -397,19 +409,112 @@ of a premature "no episodes" message.
   moment it acts, so callers that hold an id for any length of time - the manual
   match queue in Settings → Sync → Sync Issues - send the key as well. Both endpoints
   also accept a media key supplied as the `id` itself.
-- **Seerr integration** - when Jellyseerr/Overseerr is configured, availability status
-  (`GET /api/seerr/media-status`) and request buttons (`POST /api/seerr/request`,
-  season-level for TV, optional 4K) render on the page. The last known status per
-  title is persisted in localStorage (`plembfin:seerrStatusCache:v1`), so availability
-  pills render instantly on page open; a silent background refresh re-renders the page
-  only when the status actually changed (`fetchSeerrMediaStatus` resolves `null` when
-  the fresh result matches the persisted one). That repaint only fires when the browser
-  still considers itself "on" the same title - a TV show opened via `/tvshow/tmdb/:id`
-  or `/tvshow/tvdb/:id` never sets `state.activeShowModalKey` (only the plain
-  `/tvshow/:key` route does), so a slug-only check there always failed for those two
-  routes and left a stale availability badge on screen indefinitely even once the
-  background fetch had already resolved correct data - fixed by also matching on
-  `state.activeShowTmdbId`/`activeShowTvdbId`. The "Available in <resolution>" wording
+- **Seerr integration** - what the media servers have (`GET /api/seerr/media-status`) is shown with or
+  without Seerr. With Overseerr, Jellyseerr or Seerr set up, request state and request buttons
+  (`POST /api/seerr/request`, season-level for TV, optional 4K) are added.
+  Both are also on watchlist cards.
+  - **Whose Seerr.** Decided on the server by the account that is open (`utils/seerrAccess.js`). The page only
+    gets a mode:
+
+    | Mode | Who | Requests go out as |
+    | --- | --- | --- |
+    | `own` | The install administrator in their own account, or a user with their own Seerr saved and on | The owner of that Seerr's key |
+    | `shared` | A user the administrator has matched to an account on their Seerr | That Seerr account |
+    | `unmatched` | A user without a confirmed match | Nobody. The page says to ask the administrator |
+    | `none` | No Seerr anywhere, or a "Make admin" user who has the administrator's account open | Nobody |
+
+  - **Somebody else's account open.** An administrator can request there. It goes out as that user, and each
+    button says so: **Request on Seerr as alice**.
+  - **Check before each write.** Plekt asks Seerr who it takes the matched user for and compares the ID, creation
+    time, account type and linked media accounts. A different or deleted account marks the match broken
+    and nothing is sent. A connection problem leaves the match alone.
+  - **Old pages.** Each write says which account and connection the page shows. If another tab has opened a
+    different account since, Plekt refuses and asks for a reload.
+  - **Request state.** For the title and each season, separately for standard and 4K, one label is
+    shown, in this order: available, partly available, **Downloading**, **Awaiting approval**,
+    **Approved on Seerr**, **Request failed**, **Already requested**, **Already in Seerr**, **Blocked on
+    Seerr**, **Request declined**. Only an open or declined one has a request button. A show with only
+    some seasons requested offers **Request more seasons**. Downloading is read from Seerr's download
+    list, not from its "processing" status.
+  - **Other people's requests.** A pending, approved or failed request by somebody else reads **Already
+    requested**, without a name. Their declined request is not shown.
+  - **Retry.** Who manages requests on Seerr gets **Retry request** on a failed one
+    (`POST /api/seerr/retry`). Others are told to ask their administrator. Plekt reads the title from
+    Seerr first and retries only requests that are still marked as failed, because a retry would also
+    approve a declined one.
+  - **Already in Seerr** means Seerr has or is getting a season nobody requested, so it takes no
+    request for it. **Blocked** is status 6 on Seerr and Jellyseerr. Overseerr uses 6 for deleted, and is
+    told apart by having no `mediaServerType` in its public settings. A status Plekt does not know
+    shows no label and stops nothing.
+  - **Open in Seerr** links to the title, only for the install administrator in their own view and for a
+    user with their own Seerr. An administrator viewing another account does not get the link, and nor does a
+    user on the administrator's Seerr, whose address and key never reach them.
+  - **Answers.** Plekt reports success only when Seerr created the request, and names the seasons
+    it took. Every refusal (request limit, already requested, not allowed, blocked, nothing to
+    request, wrong key, no answer) has its own message. Seerr's own text is never shown. The
+    route answers 200 with `ok: false`, `code` and `error`, because `sendJson` hides 5xx text.
+  - **Not known.** If a media server did not answer, a title no other server has shows
+    **Availability not known** instead of a request button. A server that is off for long can be
+    left out with **Include in Seerr "Available" checks**. The same goes for a film or show with a Plex copy whose
+    details could not be read, also when another copy was found. An answer with
+    such a gap is kept for 15 seconds instead of three minutes.
+  - **Seerr down.** Seerr and the media servers are asked at the same time, and either can fail without
+    hiding the other. Without Seerr the answer has `seerrReachable: false` and is never cached. The page
+    shows **Seerr is not answering** (or **Seerr check failed** for a wrong key or a sign-in page), the
+    fresh availability, and the request state last known in this browser marked **(last known)**.
+    Nothing can be requested until Seerr answers.
+  - **First answer.** Nothing is offered before the first answer, so a title you own never shows a
+    request button for a moment.
+  - **Aired episodes only.** Episodes that have not aired are not counted as missing, so an airing
+    season with every aired episode is available. A season that has not started can be requested.
+  - **4K** controls follow Seerr's own public settings (`movie4kEnabled`, `series4kEnabled`) and, for a matched
+    user, that account's 4K permission, movies and shows separately.
+  - **Discover.** The poster menu offers **Request on Seerr** only with Seerr set up and a TMDB
+    ID. For a show it opens the season picker for that show. A movie gets the full check first, as on the watchlist.
+  - **Watchlist.** Cards of movies and shows with a TMDB ID have the request state or button too, in standard
+    quality (`modules/watchlist-requests.js`). They show what Seerr alone says (`GET /api/seerr/title-states`), so a
+    long list never starts a scan of the media servers. Only cards on screen are read, up to 20 per call, and Plekt
+    asks Seerr for at most four titles at once for everybody together. An answer is kept for three minutes. Nothing
+    is shown for a title that Seerr has in the library, even in part. Pressing the button runs the full check first,
+    and a movie that a media server turns out to have, or could not be asked about, is not requested. A
+    title that a full check found in the library shows nothing on its card for a day, also when Seerr does not know of it.
+    - When Seerr cannot be read, a note above the cards says so. Cards then keep only the last known request state,
+      marked "(last known)", and offer nothing to press.
+  - **One press or a dialog.** A movie is requested with one press, unless the account has a request limit or may
+    choose a quality profile. Then a dialog opens first. The button on a season's own row, the specials included,
+    follows the same rule: its dialog is the season picker with only that season ticked. From everywhere else a show
+    always opens the season picker, with only the newest season ticked.
+    `GET /api/seerr/request-options` says which of these apply. If you have opened another page or dialog by the
+    time that is known, no dialog opens and a message says that nothing was requested.
+  - **What is left.** The dialogs say how many requests the account has left. Seerr counts a show by season, and
+    more seasons than are left cannot be sent. If the limit cannot be read, Seerr decides: an open dialog says so, and an account that
+    would not get a dialog otherwise still requests with one press.
+  - **Specials** are season 0. They are offered only when Seerr has **Allow Special Episodes Requests** on
+    (`enableSpecialEpisodes` in its public settings), last in the picker, ticked only when you came from their own row, and not included
+    in **Select all**. The Specials row on the show page has its own button and retry. When the setting is off or could not be read, they
+    are not offered and the server refuses them (`specials_off`). Overseerr takes specials but has no such
+    setting, so Plekt offers none there. Specials never count for the state of the show.
+  - **Advanced.** An account with Seerr's advanced or manage requests permission can choose the server, quality profile, root
+    folder and tags, folded under **Advanced** with Seerr's defaults filled in (`GET /api/seerr/server-choices`).
+    Standard and 4K servers are kept apart. Only what was changed is sent, so Seerr's own rules decide the
+    rest. The choices stay on the request through approval and retry.
+    - The server checks the permission of the acting account right before the request goes out, and that Seerr
+      offers what was chosen (`utils/seerrChoices.js`). Overseerr checks neither, and Seerr does not check that a profile
+      belongs to the server. Choices from an account that may not choose are dropped, and the page says that they were not used.
+      A choice Seerr does not offer is refused (`choice_not_offered`).
+    - Tags in which Seerr puts the number and name of who asked are hidden from users of the administrator's
+      Seerr. One that is a default stays on.
+    - Sonarr has defaults of its own for anime. When Seerr cannot say whether a show is anime, a default that
+      differs is shown as "Left to Seerr" instead of being guessed.
+  - **Server side.** All Seerr calls go through `server/src/utils/seerrClient.js`. Each call names
+    who it acts as, and each address states the answer it expects.
+
+  The last known status per title is persisted in localStorage (`plekt:seerrStatusCache:v3`) with the
+  connection it was read through. Another account, Seerr address or match drops it. This way,
+  availability pills render instantly on page open. `refreshSeerrStatus` runs on every render: it
+  checks again when the status is missing, stored, incomplete or over three minutes old, waits 10
+  seconds after a check that failed, and repaints only on a change. The repaint matches the open
+  show by TMDB ID, so it works on `/tvshow/:key`, `/tvshow/tmdb/:id` and `/tvshow/tvdb/:id`. The "Available in <resolution>" wording
   reflects the actual resolution found on the connected server(s): a TV show/season only
   states a resolution when every one of its available episodes shares it (the per-episode
   resolution pills already show a mixed season's real breakdown); a movie states whatever
@@ -419,8 +524,81 @@ of a premature "no episodes" message.
   standard and 4K counts render as one compact summary (e.g. "8 1080p · 8 4K") in the
   Seasons section header, to the right of the season count, instead of under the ratings
   row.
+  - **Requests page** (`/requests`, `modules/seerr-requests-page.js`, `routes/seerrRequests.js`). In the menu after
+    Watchlist, for accounts with an `own` or `shared` Seerr. If the connection goes away, the menu item does too
+    and an open page says why.
+    - **My requests** lists what the acting Seerr account asked for, newest first, 20 at a time
+      (`GET /api/seerr/requests`). Plekt always sends `requestedBy` and drops any row of somebody else. A
+      pending one has **Cancel request**.
+    - **All requests** shows only for an account that manages requests on Seerr. Plekt checks that on each read and each
+      action. It opens on Awaiting approval, with a filter for the other states and everything, and names who asked:
+      the Seerr username, or "User" and the number, never an email address. It has **Approve**, **Decline**
+      and **Retry**. Seerr has no filter for declined requests, so Plekt picks them out of larger pages.
+    - **Labels** are those of the detail pages, one per request, in the same order. Available and partly available
+      come only from the media servers. **Completed on Seerr** means Seerr calls it done but no media server is known to have it.
+    - **Actions** (`POST /api/seerr/request-action`). Cancel and Decline ask first, Approve and Retry act at once.
+      Plekt reads the request from Seerr again and acts only while it is still pending (failed for Retry), and
+      cancels only the account's own. If it changed, the row shows its new state and the page says so. Seerr
+      cannot delete on a condition, so an approval in the moment between that check and the delete can still be
+      cancelled: by a request manager on Seerr and Jellyseerr, by anybody on Overseerr. Overseerr also approves, declines
+      and retries in any state, so there a change in that moment can be overruled by those as well.
+    - **Slow or down.** Seerr asks each Radarr and Sonarr for this list, so Plekt waits up to 30 seconds. A
+      failure shows a message and keeps the rows already loaded. When Seerr reports that Radarr or Sonarr
+      did not answer, the page says that downloads may be out of date. Overseerr does not report it.
+    - **Next seasons** at the top lists every show with an offer (below). It loads by itself and never holds up the list.
+    - Titles and posters come from Plekt's TMDB cache. Missing ones are looked up three at a time, with "Movie" or
+      "Show" and the TMDB number if that fails.
+  - **Next season offers** (`modules/next-season-offers.js`, `routes/seerrNextSeasons.js`, `utils/seerrNextSeasons.js`).
+    "You finished season 2. Season 3 is not in your library." with **Request** and **Dismiss**, above the list of
+    seasons and at the top of the Requests page. Nowhere else, and nothing is requested without a press.
+    - **When.** The open account has watched every aired episode of the last regular season its media servers have,
+      the first episode of the next season has aired, no media server has any of it, and Seerr takes a request for it. Specials
+      never count. Declined and deleted requests can be offered again. A season that is requested, downloading or in Seerr
+      only in 4K is still offered, in standard quality.
+    - **Never on a guess.** No offer while a media server, Seerr or the episode list does not answer, for a title
+      blocked on Seerr, for a dropped show, for a show without a TMDB ID, or when Plekt and Seerr may count the seasons
+      differently: another TVDB order, translated numbering, or first episodes more than 14 days apart. Silo is asked
+      as well, but an account with only Silo gets no offers, because Seerr availability needs Plex, Emby or Jellyfin.
+      Servers left out with **Include in Seerr "Available" checks** are not asked. A server somebody shares with the user is
+      left out by default, so an account with only such servers gets no offers until that switch is turned on for one of them.
+      A show in several Plex libraries counts with what all of them have. When Plex cannot give the details of one copy, the
+      show is not known. A copy added to a second library can take up to 10 minutes to count.
+    - **Request** is the button of the season row: one press, or the season list with only that season ticked. With the
+      request limit used up the offer stays without the button and says so.
+    - **Dismiss** (`POST /api/seerr/dismiss-season`) is kept on the server per account, show and season
+      (`season_offer_dismissals`), so it counts on every device and has no undo. The season after it can be offered.
+    - **Work.** `GET /api/seerr/next-seasons` first picks the shows that can have an offer from Plekt's own data. It
+      then checks up to eight per answer, three at a time, for up to 12 seconds, and stops when the first three cannot
+      be checked. `remaining` says how many are left, and the Requests page asks up to six times per visit. Shows
+      that had an offer are checked first, then new ones, then those checked longest ago. One visit therefore
+      lists at most 48 offers, and dismissing or requesting some makes room for others. An
+      offer is kept for three minutes, "none" for 30 and "not known" for one. New watches, requests
+      made through Plekt and changed media servers count at once. A change made directly on Seerr, such as a
+      declined request, can take up to 30 minutes to bring an offer back.
+    - **Switch.** Settings > General > Requests, per user, on by default. Off means no offers, no work and no calls to Seerr.
+  - **Report an issue** (`modules/seerr-issues.js`, `POST /api/seerr/issue`, `routes/seerrIssues.js`) sends a video, audio,
+    subtitle or other problem with a message to Seerr, for a movie, a show, a season or an episode.
+    - The button shows only when Seerr has the title in part or in full, as in Seerr itself, and the acting account may
+      create or manage issues there. On a season or episode the media servers must have something of that season. That
+      goes for the specials too, whether or not Seerr takes requests for them (`ownsSpecials`).
+    - The server looks up Seerr's own number of the title and checks that it is that title. The page never sends one.
+    - A 0 means "all" on Seerr. A special, and a season or episode Seerr does not list under the same number, is therefore
+      reported for the whole show with the place in front of the message.
+    - It goes through the same check before the write as a request, and who it was recorded under is checked after
+      it. After an unclear answer, a page from a proxy in place of Plekt's answer, or any 5xx except Plekt's own during a database upgrade, the dialog says to look on Seerr and does not send again.
+    - Overseerr forgets that it has part of a show when a request for that show is deleted. Until its next library scan the button is
+      gone and a report is refused (`no_record`).
 - **App links** - "open in Plex/Emby/Jellyfin/Silo" deep links via
-  `GET /api/media-app-links`. The last known links per title are persisted in
+  `GET /api/media-app-links`. Plex and Silo movies and series can include optional `appUrls.ios` and `appUrls.android`; Emby includes `appUrls.android` only.
+  On Android these start on: the client launches the fixed app package and Android opens the web page if
+  the app is missing. On iOS, enable **Open in Plex app** or **Open in Silo app** in sidebar Appearance.
+  Silo uses the active server in its app. Multiple Silo connections stay web-only.
+  Both browser-only preferences default off. A tap uses the selected server and
+  leaves **Open in browser** available without a redirect. Dashboard part watched
+  cards have the same choice on their App Used badges, after a lookup (see
+  [dashboard.md](dashboard.md)). Episodes there link to the series.
+  Missing app data, demo mode and other platforms retain web navigation.
+  The last known links per title are persisted in
   localStorage (`plekt:appLinksCache:v2`) and rendered instantly; a background
   refresh (at most once per 5 minutes per title) updates the icons only on change.
   That window is read from the persisted entry's own timestamp, which is rewritten

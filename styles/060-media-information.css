@@ -1734,6 +1734,16 @@ html.light-mode .changelog-entry {
   padding: var(--space-3);
 }
 
+.guide-callout .guide-callout-warning {
+  display: block;
+  color: var(--yellow);
+  font-size: 0.85rem;
+}
+
+html.light-mode .guide-callout .guide-callout-warning {
+  color: #b45309;
+}
+
 .credential-guide h3 {
   margin: var(--space-2) 0 0;
   color: var(--text);
@@ -1916,7 +1926,7 @@ html.light-mode .copy-button:hover {
 .fix-match-dialog > .fix-match-yt-rule {
   width: 100%;
   border: 0;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--line-strong);
   margin: 0.15rem 0 0;
 }
 
@@ -2239,7 +2249,7 @@ html.light-mode .copy-button:hover {
 
 .edit-dialog-status {
   font-size: 0.78rem;
-  color: var(--danger);
+  color: var(--red);
   min-height: 1em;
   margin: 0;
 }
@@ -2445,15 +2455,22 @@ html.light-mode :is(.poster-overflow-btn, .episode-card-menu > summary) {
   pointer-events: auto;
 }
 
-/* Touch devices have no hover state - keep the button reachable and give it
-   a larger tap target. */
+/* On touch devices, hide the poster overflow circle so it does not clutter
+   artwork across Dashboard, History, Watchlist, and library grids. Tapping a
+   poster opens its detail page with the full Options menu. Keep episode card
+   menus reachable since episodes do not have a separate detail page. */
 @media (hover: none) {
-  :is(.poster-overflow-btn, .episode-card-menu > summary) {
+  .poster-overflow-btn:not(.is-open):not(:focus-visible) {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .episode-card-menu > summary {
     opacity: 1;
     pointer-events: auto;
-    width: 2rem;
-    height: 2rem;
-    font-size: 1.2rem;
+    width: 1.85rem;
+    height: 1.85rem;
+    font-size: 1.1rem;
   }
 }
 
@@ -2463,6 +2480,10 @@ html.light-mode :is(.poster-overflow-btn, .episode-card-menu > summary) {
   flex-direction: column;
   gap: 0.1rem;
   min-width: 170px;
+  max-width: calc(100vw - 16px);
+  max-height: min(70dvh, 26rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 0.3rem;
   background: var(--panel-3);
   border: 1px solid var(--line-strong);
@@ -2575,6 +2596,24 @@ html.light-mode :is(.poster-overflow-btn, .episode-card-menu > summary) {
   margin-top: var(--space-1);
   padding-top: 0.55rem;
   border-top: 1px solid var(--line);
+}
+
+.poster-overflow-item-back {
+  margin-bottom: var(--space-1);
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--line);
+  font-weight: 700;
+}
+
+.poster-overflow-submenu--inline {
+  position: static !important;
+  min-width: 0;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 /* Poster-card unwatch feedback (watch-action.js confirmAndMarkUnwatched):
@@ -2731,7 +2770,7 @@ html.light-mode :is(.poster-overflow-btn, .episode-card-menu > summary) {
 /* Fix Match: per-show TVDB/TMDB season and episode numbers (show-season-source.js). */
 .fix-match-dialog .season-source-rule {
   border: 0;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--line-strong);
   margin: 0;
 }
 
@@ -2765,7 +2804,7 @@ html.light-mode :is(.poster-overflow-btn, .episode-card-menu > summary) {
 .fix-match-dialog .season-source-confirm {
   margin: 0.1rem 0 0;
   padding: 0.6rem 0.75rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line-strong);
   border-radius: 10px;
 }
 

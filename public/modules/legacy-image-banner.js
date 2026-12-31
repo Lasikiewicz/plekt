@@ -16,7 +16,7 @@ const DISMISS_KEY = "plekt.legacyImageBannerDismissedFor";
 const STYLE = `
 .legacy-image-banner{position:fixed;top:calc(1rem + env(safe-area-inset-top,0px));left:calc(var(--sidebar-width,0px) + (100vw - var(--sidebar-width,0px)) / 2);transform:translateX(-50%);z-index:60;box-sizing:border-box;width:min(25rem,calc(100vw - var(--sidebar-width,0px) - 2rem));display:grid;gap:.6rem;padding:.9rem 1rem;border:1px solid var(--border,rgba(127,127,127,.35));border-radius:.75rem;background:var(--surface,#141b22);color:var(--text,#f8fafc);box-shadow:0 10px 30px rgba(0,0,0,.35);font-size:.86rem;line-height:1.45}
 .legacy-image-banner-title{margin:0;font-size:.95rem;font-weight:700}
-.legacy-image-banner p{margin:0;color:var(--text-muted,inherit);opacity:.92}
+.legacy-image-banner p{margin:0;color:inherit;opacity:.92}
 .legacy-image-banner ul{margin:0;padding:0;list-style:none;display:grid;gap:.25rem}
 .legacy-image-banner code{display:block;padding:.3rem .5rem;border-radius:.45rem;background:rgba(127,127,127,.16);font-size:.8rem;overflow-wrap:anywhere}
 .legacy-image-banner-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.15rem}

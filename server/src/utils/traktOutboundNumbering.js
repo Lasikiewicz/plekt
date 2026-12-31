@@ -2,7 +2,7 @@ import { db } from "../db.js";
 import { readShowNumbering } from "./seasonSource.js";
 import { showNumberMap } from "./showSeasonTranslation.js";
 import { translateEpisode } from "./episodeNumberMap.js";
-import { resolveOrderWatch } from "./episodeOrderWatch.js";
+import { episodeOrderTraktError, resolveOrderWatch } from "./episodeOrderWatch.js";
 import { loadMediaConfig } from "./configStore.js";
 
 // Saved per-row Trakt coordinates win. Later watches and restored rows use
@@ -18,6 +18,8 @@ const replacedShowStmt = db.prepare(`
 export async function withSeasonSourceTraktOverride(media = {}, {stateType = "watched"} = {}) {
   media = await resolveOrderWatch(media, await loadMediaConfig(), {stateType});
   if ((media.type || media.mediaType) !== "episode") return media;
+  const orderError = episodeOrderTraktError(media);
+  if (orderError) throw orderError;
   let provenance = media.watch_provenance || media.watchProvenance || {};
   if (typeof provenance === "string") {
     try { provenance = JSON.parse(provenance); } catch { provenance = {}; }

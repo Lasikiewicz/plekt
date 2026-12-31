@@ -110,7 +110,7 @@ async function siloSyncRequest({
     });
     if (response.status === 429 && attempt < maxAttempts) {
       await response?.body?.cancel?.().catch?.(() => {});
-      noteOutboundRetry(url.hostname);
+      noteOutboundRetry(url);
       const waitMs = retryAfterMs(response?.headers?.get?.("retry-after") || "", { fallbackMs: 500 * attempt, maximumMs: 30_000 });
       await sleepSyncMs(waitMs);
       continue;
@@ -977,8 +977,6 @@ export async function postSiloTimestampedWebhook({
 
   const fetcher = typeof fetchImpl === "function" ? fetchImpl : fetchWithTimeout;
   const maxAttempts = SILO_SYNC_RATE_LIMIT_MAX_RETRIES + 1;
-  let parsedUrlHost = "";
-  try { parsedUrlHost = new URL(safeUrl).hostname; } catch { parsedUrlHost = ""; }
   let response;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     try {
@@ -994,7 +992,7 @@ export async function postSiloTimestampedWebhook({
     }
     if (response.status === 429 && attempt < maxAttempts) {
       await response?.body?.cancel?.().catch?.(() => {});
-      if (parsedUrlHost) noteOutboundRetry(parsedUrlHost);
+      noteOutboundRetry(safeUrl);
       const waitMs = retryAfterMs(response?.headers?.get?.("retry-after") || "", { fallbackMs: 500 * attempt, maximumMs: 30_000 });
       await sleepSyncMs(waitMs);
       continue;

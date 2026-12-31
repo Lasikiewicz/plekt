@@ -9,28 +9,39 @@ import { FULL_BACKUPS_DIR, MEDIA_DIR } from "../paths.js";
 import { toCompressedJson, parseCompressedJson } from "./jsonCompression.js";
 import { extractTmdbExternalTvdbId, extractTmdbSeasonPosters } from "./sharedMetadataStore.js";
 import { ARTWORK_SIZES, ARTWORK_WEBP_EFFORT, writeArtworkFile } from "./posterCache.js";
-import { readEncryptedEnvelope } from "./plektRestore.js";
+import { freeBytesAt, readEncryptedEnvelope } from "./plektRestore.js";
 import { ENCRYPTED_BACKUP_FORMAT, FULL_BACKUP_FILE_PATTERN } from "./backupNames.js";
 
-import { yieldToEventLoop } from "./eventLoop.js";
+import { LOOP_SLICE_MS, runToEnd, yieldToEventLoop } from "./eventLoop.js";
 
 const pbkdf2 = promisify(crypto.pbkdf2);
 
 const SHARED_COMPRESSED_COLUMNS = [
-  { table: "tmdb_metadata_cache", idCol: "id", dataCol: "details", backfillTmdb: true },
-  { table: "tmdb_season_cache", idCol: "id", dataCol: "details" },
-  { table: "tmdb_search_cache", idCol: "id", dataCol: "response" },
-  { table: "tmdb_person_cache", idCol: "id", dataCol: "details" },
-  { table: "tvdb_metadata_cache", idCol: "id", dataCol: "details" },
-  { table: "tvdb_season_cache", idCol: "id", dataCol: "details" },
-  { table: "omdb_cache", idCol: "id", dataCol: "data" },
-  { table: "fanart_cache", idCol: "id", dataCol: "data" },
-  { table: "youtube_meta_cache", idCol: "id", dataCol: "data" },
+  { table: "tmdb_metadata_cache", dataCol: "details", backfillTmdb: true },
+  { table: "tmdb_season_cache", dataCol: "details" },
+  { table: "tmdb_search_cache", dataCol: "response" },
+  { table: "tmdb_person_cache", dataCol: "details" },
+  { table: "tvdb_metadata_cache", dataCol: "details" },
+  { table: "tvdb_season_cache", dataCol: "details" },
+  { table: "omdb_cache", dataCol: "data" },
+  { table: "fanart_cache", dataCol: "data" },
+  { table: "youtube_meta_cache", dataCol: "data" },
 ];
 
+const USER_COMPRESSED_COLUMNS = [
+  { table: "watch_audit_events", dataCol: "payload" },
+  { table: "restore_reports", dataCol: "result_json" },
+  { table: "restore_reports", dataCol: "log_json" },
+];
+
+const TRACKER_PLANS_SQL = "SELECT id, data FROM settings WHERE id LIKE 'tracker-full-sync-plan:%'";
+// Rows looked at, and bytes held, before a pass writes and lets requests run.
+const SCAN_ROWS = 5000;
+const BATCH_MAX_BYTES = 8 * 1024 * 1024;
 const DEFAULT_MIN_COMPRESS_BYTES = 512;
 const DEFAULT_VACUUM_MIN_FREE_BYTES = 16 * 1024 * 1024;
 const DEFAULT_VACUUM_MIN_FREE_RATIO = 0.15;
+const VACUUM_DISK_MARGIN_BYTES = 64 * 1024 * 1024;
 const FOLDER_TO_VARIANT = Object.freeze({
   posters: "poster",
   backdrops: "backdrop",
@@ -46,261 +57,57 @@ function dbFileSize(database) {
   }
 }
 
-export function vacuumIfReclaimable(
-  database,
-  {
-    minFreeBytes = DEFAULT_VACUUM_MIN_FREE_BYTES,
-    minFreeRatio = DEFAULT_VACUUM_MIN_FREE_RATIO,
-    force = false,
-  } = {},
-) {
-  if (!database) return { vacuumed: false, beforeBytes: 0, afterBytes: 0, reclaimedBytes: 0 };
-  const pageCount = Number(database.pragma("page_count", { simple: true }) || 0);
-  const pageSize = Number(database.pragma("page_size", { simple: true }) || 4096);
-  const freelistCount = Number(database.pragma("freelist_count", { simple: true }) || 0);
-  const totalBytes = pageCount * pageSize;
-  const freeBytes = freelistCount * pageSize;
-  const freeRatio = totalBytes > 0 ? freeBytes / totalBytes : 0;
+function readSpace(database) {
+  const read = (name) => Number(database.pragma(name, { simple: true }) || 0);
+  const pageSize = read("page_size") || 4096;
+  const totalBytes = read("page_count") * pageSize;
+  const freeBytes = read("freelist_count") * pageSize;
+  return { totalBytes, freeBytes, freeRatio: totalBytes > 0 ? freeBytes / totalBytes : 0 };
+}
 
-  if (!force && (freeBytes < minFreeBytes || freeRatio < minFreeRatio)) {
-    return { vacuumed: false, beforeBytes: totalBytes, afterBytes: totalBytes, reclaimedBytes: 0 };
-  }
+function isLockError(error) {
+  return String(error?.code || "").startsWith("SQLITE_BUSY") || String(error?.code || "").startsWith("SQLITE_LOCKED");
+}
 
-  const beforeBytes = dbFileSize(database) || totalBytes;
+// A lock wait blocks every request in this process, so routine work gives up
+// after `waitMs` instead of the connection's usual limit. `work` must be
+// synchronous: the usual limit is back before anything else can run.
+export function withLockWait(database, waitMs, work) {
+  if (waitMs == null) return work();
+  const usual = Number(database.pragma("busy_timeout", { simple: true }) || 0);
+  database.pragma(`busy_timeout = ${Math.min(usual, waitMs)}`);
   try {
-    database.pragma("wal_checkpoint(TRUNCATE)");
-    database.exec("VACUUM");
-    database.pragma("wal_checkpoint(TRUNCATE)");
+    return work();
+  } finally {
+    if (database.open) database.pragma(`busy_timeout = ${usual}`);
+  }
+}
+
+// SQLite reports a checkpoint that another connection held up as a normal
+// result row with busy = 1, not as an error.
+export function truncateWal(database, { lockWaitMs = null } = {}) {
+  try {
+    const [row] = withLockWait(database, lockWaitMs, () => database.pragma("wal_checkpoint(TRUNCATE)")) || [];
+    return { busy: Number(row?.busy || 0) !== 0, log: Number(row?.log ?? 0), checkpointed: Number(row?.checkpointed ?? 0) };
   } catch (error) {
-    if (error?.code === "SQLITE_BUSY" || error?.code === "SQLITE_LOCKED") {
-      return { vacuumed: false, busy: true, beforeBytes, afterBytes: beforeBytes, reclaimedBytes: 0 };
-    }
+    if (isLockError(error)) return { busy: true, log: 0, checkpointed: 0 };
     throw error;
   }
-  const afterBytes = dbFileSize(database) || Number(database.pragma("page_count", { simple: true }) || 0) * pageSize;
-  return {
-    vacuumed: true,
-    beforeBytes,
-    afterBytes,
-    reclaimedBytes: Math.max(0, beforeBytes - afterBytes),
-  };
 }
 
-function compressTableColumn(database, { table, idCol, dataCol, backfillTmdb = false, batchSize = 200, minBytes = DEFAULT_MIN_COMPRESS_BYTES }) {
-  const selectBatch = backfillTmdb
-    ? database.prepare(
-      `SELECT ${idCol} AS row_id, ${dataCol} AS raw_val, tvdb_id, season_posters, original_language, status,
-              poster_path, cached_poster_url, backdrop_path, cached_backdrop_url, tvdb_poster_url
-         FROM ${table}
-        WHERE typeof(${dataCol}) = 'text' AND LENGTH(${dataCol}) >= ?
-        LIMIT ?`,
-    )
-    : database.prepare(
-      `SELECT ${idCol} AS row_id, ${dataCol} AS raw_val
-         FROM ${table}
-        WHERE typeof(${dataCol}) = 'text' AND LENGTH(${dataCol}) >= ?
-        LIMIT ?`,
-    );
-
-  const updateRow = backfillTmdb
-    ? database.prepare(
-      `UPDATE ${table}
-          SET ${dataCol} = @val,
-              tvdb_id = COALESCE(tvdb_id, @tvdb_id),
-              season_posters = COALESCE(season_posters, @season_posters),
-              original_language = COALESCE(original_language, @original_language),
-              status = COALESCE(status, @status),
-              poster_path = COALESCE(poster_path, @poster_path),
-              cached_poster_url = COALESCE(cached_poster_url, @cached_poster_url),
-              backdrop_path = COALESCE(backdrop_path, @backdrop_path),
-              cached_backdrop_url = COALESCE(cached_backdrop_url, @cached_backdrop_url),
-              tvdb_poster_url = COALESCE(tvdb_poster_url, @tvdb_poster_url)
-        WHERE ${idCol} = @id`,
-    )
-    : database.prepare(`UPDATE ${table} SET ${dataCol} = @val WHERE ${idCol} = @id`);
-
-  let compressedRows = 0;
-  let bytesBefore = 0;
-  let bytesAfter = 0;
-  const skipped = new Set();
-
-  while (true) {
-    const rows = selectBatch.all(minBytes, batchSize);
-    const actionable = rows.filter((row) => !skipped.has(row.row_id));
-    if (!actionable.length) break;
-
-    let batchCompressed = 0;
-    database.transaction(() => {
-      for (const row of actionable) {
-        const text = String(row.raw_val ?? "");
-        const rawBytes = Buffer.byteLength(text, "utf8");
-        const encoded = toCompressedJson(text, { minBytes });
-        if (!Buffer.isBuffer(encoded)) {
-          skipped.add(row.row_id);
-          continue;
-        }
-        if (backfillTmdb) {
-          const parsed = parseCompressedJson(text, null);
-          const details = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
-          updateRow.run({
-            id: row.row_id,
-            val: encoded,
-            tvdb_id: extractTmdbExternalTvdbId(details),
-            season_posters: extractTmdbSeasonPosters(details),
-            original_language: typeof details.original_language === "string" && details.original_language
-              ? details.original_language.toLowerCase()
-              : null,
-            status: details.status || null,
-            poster_path: details.poster_path || null,
-            cached_poster_url: details.cached_poster_url || details.cachedPosterUrl || null,
-            backdrop_path: details.backdrop_path || null,
-            cached_backdrop_url: details.cached_backdrop_url || details.cachedBackdropUrl || null,
-            tvdb_poster_url: details.tvdb_poster_url || details.tvdbPosterUrl || null,
-          });
-        } else {
-          updateRow.run({ id: row.row_id, val: encoded });
-        }
-        bytesBefore += rawBytes;
-        bytesAfter += encoded.length;
-        compressedRows += 1;
-        batchCompressed += 1;
-      }
-    })();
-
-    if (batchCompressed === 0) break;
-  }
-
-  return { compressedRows, bytesBefore, bytesAfter };
-}
-
-export function compactSharedMetadataStore(sharedDb, { vacuum = true, batchSize = 200 } = {}) {
-  if (!sharedDb) return { compressedRows: 0, bytesBefore: 0, bytesAfter: 0, vacuum: null };
-  let compressedRows = 0;
-  let bytesBefore = 0;
-  let bytesAfter = 0;
-
-  for (const spec of SHARED_COMPRESSED_COLUMNS) {
-    try {
-      const result = compressTableColumn(sharedDb, { ...spec, batchSize });
-      compressedRows += result.compressedRows;
-      bytesBefore += result.bytesBefore;
-      bytesAfter += result.bytesAfter;
-    } catch (error) {
-      console.warn(`Shared metadata compaction skipped ${spec.table}:`, error?.message || error);
-    }
-  }
-
-  const vacuumResult = vacuum
-    ? vacuumIfReclaimable(sharedDb, { force: compressedRows > 0 })
-    : null;
-
-  return { compressedRows, bytesBefore, bytesAfter, vacuum: vacuumResult };
-}
-
-export function compactUserDatabase(database, { vacuum = true, batchSize = 500 } = {}) {
-  if (!database) return { compressedRows: 0, prunedPlans: 0, bytesBefore: 0, bytesAfter: 0, vacuum: null };
-  let compressedRows = 0;
-  let bytesBefore = 0;
-  let bytesAfter = 0;
-  let prunedPlans = 0;
-
-  for (const spec of [
-    { table: "watch_audit_events", idCol: "id", dataCol: "payload" },
-    { table: "restore_reports", idCol: "run_id", dataCol: "result_json" },
-    { table: "restore_reports", idCol: "run_id", dataCol: "log_json" },
-  ]) {
-    try {
-      const result = compressTableColumn(database, { ...spec, batchSize });
-      compressedRows += result.compressedRows;
-      bytesBefore += result.bytesBefore;
-      bytesAfter += result.bytesAfter;
-    } catch (error) {
-      console.warn(`Database compaction skipped ${spec.table}.${spec.dataCol}:`, error?.message || error);
-    }
-  }
-
-  // Prune expired tracker full-sync plans in settings and compress any active ones.
-  try {
-    const planRows = database
-      .prepare("SELECT id, data FROM settings WHERE id LIKE 'tracker-full-sync-plan:%'")
-      .all();
-    const now = Date.now();
-    const deletePlan = database.prepare("DELETE FROM settings WHERE id = ?");
-    const updatePlan = database.prepare("UPDATE settings SET data = ? WHERE id = ?");
-    database.transaction(() => {
-      for (const row of planRows) {
-        const plan = parseCompressedJson(row.data, null);
-        if (!plan || (Number(plan.expiresAt) > 0 && Number(plan.expiresAt) <= now)) {
-          deletePlan.run(row.id);
-          prunedPlans += 1;
-          continue;
-        }
-        if (typeof row.data === "string" && Buffer.byteLength(row.data, "utf8") >= DEFAULT_MIN_COMPRESS_BYTES) {
-          const encoded = toCompressedJson(row.data);
-          if (Buffer.isBuffer(encoded)) {
-            bytesBefore += Buffer.byteLength(row.data, "utf8");
-            bytesAfter += encoded.length;
-            updatePlan.run(encoded, row.id);
-            compressedRows += 1;
-          }
-        }
-      }
-    })();
-  } catch (error) {
-    console.warn("Tracker full-sync plan compaction skipped:", error?.message || error);
-  }
-
-  const vacuumResult = vacuum
-    ? vacuumIfReclaimable(database, { force: compressedRows > 0 || prunedPlans > 0 })
-    : null;
-
-  return { compressedRows, prunedPlans, bytesBefore, bytesAfter, vacuum: vacuumResult };
-}
-
-export function countUncompactedSharedRows(sharedDb, { minBytes = DEFAULT_MIN_COMPRESS_BYTES } = {}) {
-  if (!sharedDb) return 0;
-  let total = 0;
-  for (const spec of SHARED_COMPRESSED_COLUMNS) {
-    try {
-      const row = sharedDb
-        .prepare(`SELECT COUNT(*) AS n FROM ${spec.table} WHERE typeof(${spec.dataCol}) = 'text' AND LENGTH(${spec.dataCol}) >= ?`)
-        .get(minBytes);
-      total += Number(row?.n || 0);
-    } catch { /* table missing */ }
-  }
-  return total;
-}
-
-export function countUncompactedUserRows(database, { minBytes = DEFAULT_MIN_COMPRESS_BYTES } = {}) {
-  if (!database) return 0;
-  let total = 0;
-  for (const spec of [
-    { table: "watch_audit_events", dataCol: "payload" },
-    { table: "restore_reports", dataCol: "result_json" },
-    { table: "restore_reports", dataCol: "log_json" },
-  ]) {
-    try {
-      const row = database
-        .prepare(`SELECT COUNT(*) AS n FROM ${spec.table} WHERE typeof(${spec.dataCol}) = 'text' AND LENGTH(${spec.dataCol}) >= ?`)
-        .get(minBytes);
-      total += Number(row?.n || 0);
-    } catch { /* table missing */ }
-  }
-  try {
-    const planRows = database
-      .prepare("SELECT data FROM settings WHERE id LIKE 'tracker-full-sync-plan:%'")
-      .all();
-    const now = Date.now();
-    for (const row of planRows) {
-      const plan = parseCompressedJson(row.data, null);
-      if (!plan || (Number(plan.expiresAt) > 0 && Number(plan.expiresAt) <= now)) {
-        total += 1;
-      } else if (typeof row.data === "string" && Buffer.byteLength(row.data, "utf8") >= minBytes) {
-        total += 1;
-      }
-    }
-  } catch { /* ignore */ }
-  return total;
+// VACUUM writes the whole new file through the WAL before it can shrink the
+// old one. Its working copy is in memory while temp_store is MEMORY, as every
+// Plekt connection sets it, and a second copy on disk otherwise.
+export function vacuumHeadroom(database, { freeDiskBytes = freeBytesAt } = {}) {
+  if (!database?.name || database.name === ":memory:") return { ok: true };
+  const { totalBytes, freeBytes } = readSpace(database);
+  const copies = Number(database.pragma("temp_store", { simple: true })) === 2 ? 1 : 2;
+  const neededBytes = (totalBytes - freeBytes) * copies + VACUUM_DISK_MARGIN_BYTES;
+  const availableBytes = Number(freeDiskBytes(path.dirname(database.name)));
+  if (!Number.isFinite(availableBytes)) return { ok: false, reason: "unknown-disk-space", neededBytes, availableBytes: null };
+  return availableBytes < neededBytes
+    ? { ok: false, reason: "low-disk-space", neededBytes, availableBytes }
+    : { ok: true, neededBytes, availableBytes };
 }
 
 export function hasReclaimableFreelist(
@@ -312,36 +119,73 @@ export function hasReclaimableFreelist(
 ) {
   if (!database) return false;
   try {
-    const pageCount = Number(database.pragma("page_count", { simple: true }) || 0);
-    const pageSize = Number(database.pragma("page_size", { simple: true }) || 4096);
-    const freelistCount = Number(database.pragma("freelist_count", { simple: true }) || 0);
-    const totalBytes = pageCount * pageSize;
-    const freeBytes = freelistCount * pageSize;
-    return freeBytes >= minFreeBytes && (totalBytes > 0 ? freeBytes / totalBytes >= minFreeRatio : false);
+    const { freeBytes, freeRatio } = readSpace(database);
+    return freeBytes >= minFreeBytes && freeRatio >= minFreeRatio;
   } catch {
     return false;
   }
 }
 
-async function compressTableColumnAsync(
+export function vacuumIfReclaimable(
   database,
-  { table, idCol, dataCol, backfillTmdb = false, batchSize = 150, minBytes = DEFAULT_MIN_COMPRESS_BYTES, onBatch = null, shouldStop = null },
+  {
+    minFreeBytes = DEFAULT_VACUUM_MIN_FREE_BYTES,
+    minFreeRatio = DEFAULT_VACUUM_MIN_FREE_RATIO,
+    force = false,
+    lockWaitMs = null,
+    freeDiskBytes = freeBytesAt,
+  } = {},
 ) {
-  const selectBatch = backfillTmdb
-    ? database.prepare(
-      `SELECT ${idCol} AS row_id, ${dataCol} AS raw_val, tvdb_id, season_posters, original_language, status,
-              poster_path, cached_poster_url, backdrop_path, cached_backdrop_url, tvdb_poster_url
-         FROM ${table}
-        WHERE typeof(${dataCol}) = 'text' AND LENGTH(${dataCol}) >= ?
-        LIMIT ?`,
-    )
-    : database.prepare(
-      `SELECT ${idCol} AS row_id, ${dataCol} AS raw_val
-         FROM ${table}
-        WHERE typeof(${dataCol}) = 'text' AND LENGTH(${dataCol}) >= ?
-        LIMIT ?`,
-    );
+  if (!database) return { vacuumed: false, beforeBytes: 0, afterBytes: 0, reclaimedBytes: 0 };
+  const { totalBytes, freeBytes, freeRatio } = readSpace(database);
+  if (!force && (freeBytes < minFreeBytes || freeRatio < minFreeRatio)) {
+    return { vacuumed: false, beforeBytes: totalBytes, afterBytes: totalBytes, reclaimedBytes: 0 };
+  }
 
+  const beforeBytes = dbFileSize(database) || totalBytes;
+  const deferred = (details) => ({ vacuumed: false, ...details, beforeBytes, afterBytes: beforeBytes, reclaimedBytes: 0 });
+  const headroom = vacuumHeadroom(database, { freeDiskBytes });
+  if (!headroom.ok) {
+    console.warn(`Database rewrite skipped for ${path.basename(database.name)}: ${headroom.reason}.`);
+    return deferred(headroom);
+  }
+  // A reader that holds the WAL now would also stop the rewritten copy from
+  // being moved into the file, leaving a WAL as large as the database.
+  if (truncateWal(database, { lockWaitMs }).busy) return deferred({ busy: true, reason: "checkpoint-busy" });
+  try {
+    withLockWait(database, lockWaitMs, () => database.exec("VACUUM"));
+  } catch (error) {
+    if (isLockError(error)) return deferred({ busy: true, reason: "database-busy" });
+    if (error?.code === "SQLITE_FULL") return deferred({ reason: "low-disk-space" });
+    throw error;
+  }
+  const checkpointBusy = truncateWal(database, { lockWaitMs }).busy;
+  // Until that checkpoint succeeds the file still has its old length.
+  const afterBytes = (!checkpointBusy && dbFileSize(database)) || readSpace(database).totalBytes;
+  return {
+    vacuumed: true,
+    ...(checkpointBusy ? { checkpointBusy } : {}),
+    beforeBytes,
+    afterBytes,
+    reclaimedBytes: Math.max(0, beforeBytes - afterBytes),
+  };
+}
+
+// Pages by rowid. Every table here is an ordinary rowid table, so the key is
+// unique, never NULL (a TEXT primary key can be) and is the order rows are
+// stored in. VACUUM may renumber the rowids of TEXT-keyed tables, so a position
+// is only used within one run and every write checks the value it replaces.
+//
+// Yields { rows, savedBytes } after each committed batch and adds to `totals`.
+function* compressColumnSteps(database, { table, dataCol, backfillTmdb = false }, totals, { batchSize, minBytes, sliceMs, lockWaitMs }) {
+  const lastRow = database.prepare(`SELECT MAX(rowid) FROM ${table}`).pluck().get();
+  const rangeEnd = database.prepare(`SELECT rowid FROM ${table} WHERE rowid > ? ORDER BY rowid LIMIT 1 OFFSET ${SCAN_ROWS - 1}`).pluck();
+  const selectRange = database.prepare(
+    `SELECT rowid AS row_key, ${dataCol} AS raw_val
+       FROM ${table}
+      WHERE rowid > ? AND rowid <= ? AND typeof(${dataCol}) = 'text' AND LENGTH(${dataCol}) >= ?
+      ORDER BY rowid LIMIT ?`,
+  );
   const updateRow = backfillTmdb
     ? database.prepare(
       `UPDATE ${table}
@@ -355,173 +199,226 @@ async function compressTableColumnAsync(
               backdrop_path = COALESCE(backdrop_path, @backdrop_path),
               cached_backdrop_url = COALESCE(cached_backdrop_url, @cached_backdrop_url),
               tvdb_poster_url = COALESCE(tvdb_poster_url, @tvdb_poster_url)
-        WHERE ${idCol} = @id`,
+        WHERE rowid = @key AND ${dataCol} = @raw`,
     )
-    : database.prepare(`UPDATE ${table} SET ${dataCol} = @val WHERE ${idCol} = @id`);
+    : database.prepare(`UPDATE ${table} SET ${dataCol} = @val WHERE rowid = @key AND ${dataCol} = @raw`);
 
-  let compressedRows = 0;
-  let bytesBefore = 0;
-  let bytesAfter = 0;
-  const skipped = new Set();
-
-  while (true) {
-    if (shouldStop?.()) break;
-    const rows = selectBatch.all(minBytes, batchSize);
-    const actionable = rows.filter((row) => !skipped.has(row.row_id));
-    if (!actionable.length) break;
-
-    let batchCompressed = 0;
-    let batchBefore = 0;
-    let batchAfter = 0;
-    database.transaction(() => {
-      for (const row of actionable) {
-        const text = String(row.raw_val ?? "");
-        const rawBytes = Buffer.byteLength(text, "utf8");
-        const encoded = toCompressedJson(text, { minBytes });
-        if (!Buffer.isBuffer(encoded)) {
-          skipped.add(row.row_id);
-          continue;
-        }
-        if (backfillTmdb) {
-          const parsed = parseCompressedJson(text, null);
-          const details = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
-          updateRow.run({
-            id: row.row_id,
-            val: encoded,
-            tvdb_id: extractTmdbExternalTvdbId(details),
-            season_posters: extractTmdbSeasonPosters(details),
-            original_language: typeof details.original_language === "string" && details.original_language
-              ? details.original_language.toLowerCase()
-              : null,
-            status: details.status || null,
-            poster_path: details.poster_path || null,
-            cached_poster_url: details.cached_poster_url || details.cachedPosterUrl || null,
-            backdrop_path: details.backdrop_path || null,
-            cached_backdrop_url: details.cached_backdrop_url || details.cachedBackdropUrl || null,
-            tvdb_poster_url: details.tvdb_poster_url || details.tvdbPosterUrl || null,
-          });
-        } else {
-          updateRow.run({ id: row.row_id, val: encoded });
-        }
-        batchBefore += rawBytes;
-        batchAfter += encoded.length;
-        batchCompressed += 1;
+  let after = Number.MIN_SAFE_INTEGER;
+  while (lastRow != null && after < lastRow) {
+    // Bounds the scan too: a table with nothing left to compress is still read in ranges.
+    const end = Math.min(rangeEnd.get(after) ?? lastRow, lastRow);
+    const deadline = performance.now() + sliceMs;
+    const updates = [];
+    let seen = 0;
+    let heldBytes = 0;
+    let position = end;
+    for (const row of selectRange.iterate(after, end, minBytes, batchSize)) {
+      seen += 1;
+      const encoded = toCompressedJson(row.raw_val, { minBytes });
+      if (Buffer.isBuffer(encoded)) {
+        const rawBytes = Buffer.byteLength(row.raw_val, "utf8");
+        updates.push({ rawBytes, params: { key: row.row_key, raw: row.raw_val, val: encoded, ...(backfillTmdb ? tmdbColumnsFrom(row.raw_val) : {}) } });
+        heldBytes += rawBytes;
+      } else {
+        totals.skippedRows += 1;
       }
-    })();
-
-    compressedRows += batchCompressed;
-    bytesBefore += batchBefore;
-    bytesAfter += batchAfter;
-    if (batchCompressed > 0) {
-      onBatch?.({ rows: batchCompressed, savedBytes: Math.max(0, batchBefore - batchAfter) });
+      if (seen >= batchSize || heldBytes >= BATCH_MAX_BYTES || performance.now() >= deadline) {
+        position = row.row_key;
+        break;
+      }
     }
-    if (batchCompressed === 0) break;
-    await yieldToEventLoop();
-  }
 
-  return { compressedRows, bytesBefore, bytesAfter };
-}
-
-export async function compactSharedMetadataStoreAsync(
-  sharedDb,
-  { vacuum = true, batchSize = 150, onBatch = null, shouldStop = null } = {},
-) {
-  if (!sharedDb) return { compressedRows: 0, bytesBefore: 0, bytesAfter: 0, vacuum: null };
-  let compressedRows = 0;
-  let bytesBefore = 0;
-  let bytesAfter = 0;
-
-  for (const spec of SHARED_COMPRESSED_COLUMNS) {
-    if (shouldStop?.()) break;
-    try {
-      const result = await compressTableColumnAsync(sharedDb, { ...spec, batchSize, onBatch, shouldStop });
-      compressedRows += result.compressedRows;
-      bytesBefore += result.bytesBefore;
-      bytesAfter += result.bytesAfter;
-    } catch (error) {
-      console.warn(`Shared metadata compaction skipped ${spec.table}:`, error?.message || error);
-    }
-  }
-
-  const vacuumResult = vacuum && !shouldStop?.()
-    ? vacuumIfReclaimable(sharedDb, { force: compressedRows > 0 })
-    : null;
-
-  return { compressedRows, bytesBefore, bytesAfter, vacuum: vacuumResult };
-}
-
-export async function compactUserDatabaseAsync(
-  database,
-  { vacuum = true, batchSize = 400, onBatch = null, shouldStop = null } = {},
-) {
-  if (!database) return { compressedRows: 0, prunedPlans: 0, bytesBefore: 0, bytesAfter: 0, vacuum: null };
-  let compressedRows = 0;
-  let bytesBefore = 0;
-  let bytesAfter = 0;
-  let prunedPlans = 0;
-
-  for (const spec of [
-    { table: "watch_audit_events", idCol: "id", dataCol: "payload" },
-    { table: "restore_reports", idCol: "run_id", dataCol: "result_json" },
-    { table: "restore_reports", idCol: "run_id", dataCol: "log_json" },
-  ]) {
-    if (shouldStop?.()) break;
-    try {
-      const result = await compressTableColumnAsync(database, { ...spec, batchSize, onBatch, shouldStop });
-      compressedRows += result.compressedRows;
-      bytesBefore += result.bytesBefore;
-      bytesAfter += result.bytesAfter;
-    } catch (error) {
-      console.warn(`Database compaction skipped ${spec.table}.${spec.dataCol}:`, error?.message || error);
-    }
-  }
-
-  if (!shouldStop?.()) {
-    try {
-      const planRows = database
-        .prepare("SELECT id, data FROM settings WHERE id LIKE 'tracker-full-sync-plan:%'")
-        .all();
-      const now = Date.now();
-      const deletePlan = database.prepare("DELETE FROM settings WHERE id = ?");
-      const updatePlan = database.prepare("UPDATE settings SET data = ? WHERE id = ?");
-      let planSaved = 0;
-      let planTouched = 0;
-      database.transaction(() => {
-        for (const row of planRows) {
-          const plan = parseCompressedJson(row.data, null);
-          if (!plan || (Number(plan.expiresAt) > 0 && Number(plan.expiresAt) <= now)) {
-            const rawLen = typeof row.data === "string" ? Buffer.byteLength(row.data, "utf8") : (Buffer.isBuffer(row.data) ? row.data.length : 0);
-            deletePlan.run(row.id);
-            prunedPlans += 1;
-            planSaved += rawLen;
-            planTouched += 1;
-            continue;
-          }
-          if (typeof row.data === "string" && Buffer.byteLength(row.data, "utf8") >= DEFAULT_MIN_COMPRESS_BYTES) {
-            const rawLen = Buffer.byteLength(row.data, "utf8");
-            const encoded = toCompressedJson(row.data);
-            if (Buffer.isBuffer(encoded)) {
-              bytesBefore += rawLen;
-              bytesAfter += encoded.length;
-              planSaved += Math.max(0, rawLen - encoded.length);
-              updatePlan.run(encoded, row.id);
-              compressedRows += 1;
-              planTouched += 1;
-            }
-          }
+    const batch = { rows: 0, bytesBefore: 0, bytesAfter: 0, changed: 0 };
+    if (updates.length) {
+      withLockWait(database, lockWaitMs, () => database.transaction(() => {
+        for (const { rawBytes, params } of updates) {
+          // Another process may have saved a newer value since the read.
+          if (!updateRow.run(params).changes) { batch.changed += 1; continue; }
+          batch.rows += 1;
+          batch.bytesBefore += rawBytes;
+          batch.bytesAfter += params.val.length;
         }
-      })();
-      if (planTouched > 0) onBatch?.({ rows: planTouched, savedBytes: planSaved });
-    } catch (error) {
-      console.warn("Tracker full-sync plan compaction skipped:", error?.message || error);
+      }).immediate());
+    }
+    totals.compressedRows += batch.rows;
+    totals.bytesBefore += batch.bytesBefore;
+    totals.bytesAfter += batch.bytesAfter;
+    totals.changedRows += batch.changed;
+    after = position;
+    yield { rows: batch.rows, savedBytes: Math.max(0, batch.bytesBefore - batch.bytesAfter) };
+  }
+}
+
+function tmdbColumnsFrom(text) {
+  const parsed = parseCompressedJson(text, null);
+  const details = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  return {
+    tvdb_id: extractTmdbExternalTvdbId(details),
+    season_posters: extractTmdbSeasonPosters(details),
+    original_language: typeof details.original_language === "string" && details.original_language
+      ? details.original_language.toLowerCase()
+      : null,
+    status: details.status || null,
+    poster_path: details.poster_path || null,
+    cached_poster_url: details.cached_poster_url || details.cachedPosterUrl || null,
+    backdrop_path: details.backdrop_path || null,
+    cached_backdrop_url: details.cached_backdrop_url || details.cachedBackdropUrl || null,
+    tvdb_poster_url: details.tvdb_poster_url || details.tvdbPosterUrl || null,
+  };
+}
+
+const textBytes = (value) => (typeof value === "string" ? Buffer.byteLength(value, "utf8") : Buffer.isBuffer(value) ? value.length : 0);
+const isExpiredPlan = (plan, now) => !plan || (Number(plan.expiresAt) > 0 && Number(plan.expiresAt) <= now);
+
+// Prune expired tracker full-sync plans in settings and compress any active ones.
+function* trackerPlanSteps(database, totals, { lockWaitMs }) {
+  const now = Date.now();
+  const changes = [];
+  for (const row of database.prepare(TRACKER_PLANS_SQL).all()) {
+    if (isExpiredPlan(parseCompressedJson(row.data, null), now)) {
+      changes.push({ row });
+    } else if (typeof row.data === "string" && textBytes(row.data) >= DEFAULT_MIN_COMPRESS_BYTES) {
+      const encoded = toCompressedJson(row.data);
+      if (Buffer.isBuffer(encoded)) changes.push({ row, encoded });
+      else totals.skippedRows += 1;
     }
   }
+  if (!changes.length) return;
+  const deletePlan = database.prepare("DELETE FROM settings WHERE id = ? AND data IS ?");
+  const updatePlan = database.prepare("UPDATE settings SET data = ? WHERE id = ? AND data IS ?");
+  const batch = { rows: 0, savedBytes: 0, pruned: 0, compressed: 0, bytesBefore: 0, bytesAfter: 0, changed: 0 };
+  withLockWait(database, lockWaitMs, () => database.transaction(() => {
+    for (const { row, encoded } of changes) {
+      const rawBytes = textBytes(row.data);
+      const written = encoded ? updatePlan.run(encoded, row.id, row.data) : deletePlan.run(row.id, row.data);
+      if (!written.changes) { batch.changed += 1; continue; }
+      batch.rows += 1;
+      batch.savedBytes += Math.max(0, rawBytes - (encoded?.length || 0));
+      if (!encoded) { batch.pruned += 1; continue; }
+      batch.compressed += 1;
+      batch.bytesBefore += rawBytes;
+      batch.bytesAfter += encoded.length;
+    }
+  }).immediate());
+  totals.prunedPlans += batch.pruned;
+  totals.compressedRows += batch.compressed;
+  totals.bytesBefore += batch.bytesBefore;
+  totals.bytesAfter += batch.bytesAfter;
+  totals.changedRows += batch.changed;
+  yield { rows: batch.rows, savedBytes: batch.savedBytes };
+}
 
-  const vacuumResult = vacuum && !shouldStop?.()
-    ? vacuumIfReclaimable(database, { force: compressedRows > 0 || prunedPlans > 0 })
-    : null;
+// One pass over every compressible column. Rows that gzip cannot shrink are
+// counted and passed over; the next pass looks at them again. `complete` stays
+// false when a table failed or the pass was stopped.
+function* compactionSteps(database, specs, totals, options) {
+  const settings = { batchSize: 200, minBytes: DEFAULT_MIN_COMPRESS_BYTES, sliceMs: Infinity, lockWaitMs: null, ...options };
+  const jobs = specs.map((spec) => [`${spec.table}.${spec.dataCol}`, () => compressColumnSteps(database, spec, totals, settings)]);
+  if (specs === USER_COMPRESSED_COLUMNS) jobs.push(["tracker full-sync plans", () => trackerPlanSteps(database, totals, settings)]);
+  let failed = false;
+  for (const [label, steps] of jobs) {
+    try {
+      yield* steps();
+    } catch (error) {
+      failed = true;
+      console.warn(`Database compaction skipped ${label}:`, error?.message || error);
+      // The other tables share the lock; waiting for it again on each one adds up.
+      if (isLockError(error)) break;
+    }
+  }
+  totals.complete = !failed;
+}
 
-  return { compressedRows, prunedPlans, bytesBefore, bytesAfter, vacuum: vacuumResult };
+const newTotals = () => ({ compressedRows: 0, prunedPlans: 0, skippedRows: 0, changedRows: 0, bytesBefore: 0, bytesAfter: 0, complete: false });
+
+function compact(database, specs, { vacuum, ...options }) {
+  const totals = newTotals();
+  if (!database) return { ...totals, vacuum: null };
+  runToEnd(compactionSteps(database, specs, totals, options));
+  return { ...totals, vacuum: vacuum ? vacuumIfReclaimable(database, { force: totals.compressedRows > 0 || totals.prunedPlans > 0 }) : null };
+}
+
+async function compactAsync(database, specs, { vacuum, onBatch, shouldStop, pause = yieldToEventLoop, ...options }) {
+  const totals = newTotals();
+  if (!database) return { ...totals, vacuum: null };
+  // The user can be removed, which closes this handle, while a pause runs.
+  const stopping = () => !database.open || Boolean(shouldStop?.());
+  if (!stopping()) {
+    for (const batch of compactionSteps(database, specs, totals, { sliceMs: LOOP_SLICE_MS, ...options })) {
+      if (batch.rows > 0) onBatch?.(batch);
+      await pause();
+      if (stopping()) break;
+    }
+  }
+  return {
+    ...totals,
+    vacuum: vacuum && !stopping() ? vacuumIfReclaimable(database, { force: totals.compressedRows > 0 || totals.prunedPlans > 0 }) : null,
+  };
+}
+
+export function compactSharedMetadataStore(sharedDb, { vacuum = true, batchSize = 200 } = {}) {
+  return compact(sharedDb, SHARED_COMPRESSED_COLUMNS, { vacuum, batchSize });
+}
+
+export function compactUserDatabase(database, { vacuum = true, batchSize = 500 } = {}) {
+  return compact(database, USER_COMPRESSED_COLUMNS, { vacuum, batchSize });
+}
+
+export function compactSharedMetadataStoreAsync(sharedDb, { vacuum = true, batchSize = 150, ...options } = {}) {
+  return compactAsync(sharedDb, SHARED_COMPRESSED_COLUMNS, { vacuum, batchSize, ...options });
+}
+
+export function compactUserDatabaseAsync(database, { vacuum = true, batchSize = 400, ...options } = {}) {
+  return compactAsync(database, USER_COMPRESSED_COLUMNS, { vacuum, batchSize, ...options });
+}
+
+function countUncompactedColumns(database, specs, minBytes) {
+  let total = 0;
+  for (const { table, dataCol } of specs) {
+    try {
+      total += Number(database
+        .prepare(`SELECT COUNT(*) FROM ${table} WHERE typeof(${dataCol}) = 'text' AND LENGTH(${dataCol}) >= ?`)
+        .pluck()
+        .get(minBytes) || 0);
+    } catch { /* table missing */ }
+  }
+  return total;
+}
+
+export function countUncompactedSharedRows(sharedDb, { minBytes = DEFAULT_MIN_COMPRESS_BYTES } = {}) {
+  return sharedDb ? countUncompactedColumns(sharedDb, SHARED_COMPRESSED_COLUMNS, minBytes) : 0;
+}
+
+export function countUncompactedUserRows(database, { minBytes = DEFAULT_MIN_COMPRESS_BYTES } = {}) {
+  if (!database) return 0;
+  let total = countUncompactedColumns(database, USER_COMPRESSED_COLUMNS, minBytes);
+  try {
+    const now = Date.now();
+    for (const row of database.prepare(TRACKER_PLANS_SQL).all()) {
+      if (isExpiredPlan(parseCompressedJson(row.data, null), now) || (typeof row.data === "string" && textBytes(row.data) >= minBytes)) total += 1;
+    }
+  } catch { /* ignore */ }
+  return total;
+}
+
+// Identifies the values a finished pass could not shrink, whatever row they are
+// in. The startup check compares it so that unchanged values do not start the
+// upgrade again, while a changed or new value does.
+export function digestUncompactedValues(database, { shared = false, minBytes = DEFAULT_MIN_COMPRESS_BYTES } = {}) {
+  const hashes = [];
+  const add = (label, value) => hashes.push(crypto.createHash("sha256").update(`${label}\0`).update(value).digest("hex"));
+  for (const { table, dataCol } of shared ? SHARED_COMPRESSED_COLUMNS : USER_COMPRESSED_COLUMNS) {
+    try {
+      const values = database.prepare(`SELECT ${dataCol} FROM ${table} WHERE typeof(${dataCol}) = 'text' AND LENGTH(${dataCol}) >= ?`).pluck();
+      for (const value of values.iterate(minBytes)) add(`${table}.${dataCol}`, value);
+    } catch { /* table missing */ }
+  }
+  if (!shared) {
+    for (const row of database.prepare(TRACKER_PLANS_SQL).all()) {
+      if (typeof row.data === "string" && textBytes(row.data) >= minBytes) add(row.id, row.data);
+    }
+  }
+  return crypto.createHash("sha256").update(hashes.sort().join("\n")).digest("hex");
 }
 
 export async function reoptimizeCachedArtwork({

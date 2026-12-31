@@ -10,8 +10,8 @@ export const PROVIDER_LABELS = Object.freeze({
 });
 
 const SYNC_ROLE_LABELS = Object.freeze({
-  bidirectional: "Two-way", source_only: "Send only",
-  destination_only: "Receive only", monitor: "Monitor only", custom: "Custom",
+  bidirectional: "Two-way", source_only: "Plekt reads from this server only",
+  destination_only: "Plekt writes to this server only", monitor: "Monitor only", custom: "Custom",
 });
 const RETRYABLE_TARGETS = new Set(["plex", "emby", "jellyfin", "silo", "trakt", "simkl"]);
 const SETTLED_STATUSES = new Set(["success", "skipped", "loop", "cancelled"]);
@@ -30,6 +30,11 @@ const normalizeMediaProvider = (value) => {
   const key = normalizeProviderKey(value);
   return MEDIA_SERVER_PROVIDERS.includes(key) ? key : "";
 };
+
+function pickAppUrls(appUrls) {
+  const kept = Object.entries(appUrls || {}).filter(([key, value]) => ["ios", "android"].includes(key) && typeof value === "string");
+  return kept.length ? { appUrls: Object.fromEntries(kept) } : {};
+}
 
 /** Return the human-readable platform label for a provider or source key. */
 export function providerDisplayName(provider) {
@@ -253,7 +258,8 @@ export function normalizeAppLinksList(config, links) {
     const peerRef = { provider, target, connectionId, serverId, serverName, profileName, serverOwned, linkedViaAdmin: link.linkedViaAdmin ?? conn?.linkedViaAdmin };
     normalized.push({
       key, target, provider, connectionId, serverId, serverName, serverOwned, url: cleanStr(link.url),
-      iconUrl: cleanStr(link.iconUrl) || (MEDIA_SERVER_PROVIDERS.includes(provider) ? `/icons/${provider}.svg?v=2.8.0.0.1` : ""),
+      ...(["plex", "emby", "silo"].includes(target) ? pickAppUrls(link.appUrls) : {}),
+      iconUrl: cleanStr(link.iconUrl) || (MEDIA_SERVER_PROVIDERS.includes(provider) ? `/icons/${provider}.svg?v=2.8.0.0.2` : ""),
       label: cleanStr(link.label) || providerDisplayName(provider),
       displayLabel: formatServerLabel(config, peerRef, { peerTargets: validLinks }),
       tooltip: formatServerTooltip(config, peerRef),

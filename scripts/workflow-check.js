@@ -237,6 +237,8 @@ export function assertRestampOnly(before, after, file = '') {
       if (file === 'package-lock.json' && data.packages?.['']?.version) data.packages[''].version = '<stamp>';
       return JSON.stringify(data);
     }
+    // The release step rewrites the version in the README's note line.
+    if (file === 'README.md') return s.replace(/^(> \*\*)v\d+(\.\d+){2}(?=\.\*\*)/m, '$1v<stamp>');
     return s.replace(/\?v=[\w.-]+/g, '?v=<stamp>')
       .replace(/(sourceVersion["']?\s*:\s*["']?)[\w.-]+/g, '$1<stamp>')
       .replace(/(id="aboutCurrentVersion">)v\d+(\.\d+){2,4}/g, '$1v<stamp>');

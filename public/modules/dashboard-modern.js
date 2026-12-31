@@ -1,10 +1,10 @@
-import { episodeCode, escapeHtml, showName } from "./utils.js?v=2.8.0.0.1";
-import { state } from "./state.js?v=2.8.0.0.1";
-import { artKey, requestArtKey } from "./card-art.js?v=2.8.0.0.1";
-import { ART_TOGGLE_EVENT, isArtEnabled } from "./appearance.js?v=2.8.0.0.1";
-import { nowPlayingOptions } from "./now-playing-options.js?v=2.8.0.0.1";
+import { episodeCode, escapeHtml, showName } from "./utils.js?v=2.8.0.0.2";
+import { state } from "./state.js?v=2.8.0.0.2";
+import { artKey, requestArtKey } from "./card-art.js?v=2.8.0.0.2";
+import { ART_TOGGLE_EVENT, isArtEnabled } from "./appearance.js?v=2.8.0.0.2";
+import { nowPlayingOptions } from "./now-playing-options.js?v=2.8.0.0.2";
 // The same folded-poster behaviour on the Library and History pages.
-import "./page-card-open.js?v=2.8.0.0.1";
+import "./page-card-open.js?v=2.8.0.0.2";
 
 // Dashboard behaviour added with the Modern theme style (plan/archive/theme-styles/plan.md),
 // now the only style: compact rows, collapsed TV runs, the featured Up Next cards
@@ -116,7 +116,19 @@ function openCompactCard(card) {
     openCompactCards.add(key);
   }
   syncCompactOpenCards();
-  holdInPlace(row, findAnchor, left);
+  if (typeof window !== "undefined" && window.innerWidth <= 760 && row && row.scrollWidth > row.clientWidth) {
+    // Cancel any prior hold loop so it never fights the mobile scroll-into-view.
+    holdToken += 1;
+    const target = findAnchor() || card;
+    const pad = 8;
+    const desiredLeft = Math.max(0, Math.min(
+      row.scrollWidth - row.clientWidth,
+      target.offsetLeft - Math.max(pad, Math.floor((row.clientWidth - target.offsetWidth) / 2)),
+    ));
+    row.scrollTo({ left: desiredLeft, behavior: "smooth" });
+  } else {
+    holdInPlace(row, findAnchor, left);
+  }
 }
 
 // Folds every open compact card, e.g. when a search collection's films are hidden.
@@ -183,7 +195,9 @@ function syncCompactControls() {
     // Dashboard toggles fold their panel; the search toggle folds its results.
     // The compact CSS needs the class on an ancestor of the cards, so the Up Next
     // toggle marks its whole section rather than the rail the cards sit in.
-    const target = button.closest(".dashboard-history-panel, #upNextDashboardSection") || document.getElementById(COMPACT_ROW_IDS[kind]);
+    const target = kind === "upnext"
+      ? document.getElementById("upNextDashboardSection")
+      : (button.closest(".dashboard-history-panel, #upNextDashboardSection") || document.getElementById(COMPACT_ROW_IDS[kind]));
     target?.classList.toggle("dashboard-row-compact", compact);
   }
 }
@@ -453,10 +467,10 @@ function buildIdleFeature(source) {
 }
 
 // The Now Playing heading names what the panel holds: "Up Next" while it
-// features Up Next cards (CSS then hides the rail's own title).
+// features Up Next cards (CSS then hides the rail's own empty heading).
 function syncNowPlayingHeading() {
   const heading = nowPlayingGrid?.closest(".live-panel")?.querySelector(".section-heading h2");
-  const idleFeatured = nowPlayingGrid?.querySelector(".modern-idle-feature") && !nowPlayingGrid.querySelector("[data-now-playing-card-id]");
+  const idleFeatured = Boolean(nowPlayingGrid?.querySelector(".modern-idle-feature") && !nowPlayingGrid.querySelector("[data-now-playing-card-id]"));
   const text = idleFeatured ? "Up Next" : "Now Playing";
   if (heading && heading.textContent !== text) heading.textContent = text;
 }

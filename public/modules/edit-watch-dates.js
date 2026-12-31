@@ -1,10 +1,10 @@
-import { state } from "./state.js?v=2.8.0.0.1";
-import { escapeHtml, escapeAttribute, slug, showTitleFrom, formatDate, actualWatchHistory, sourceBadgeHtml } from "./utils.js?v=2.8.0.0.1";
-import { isWatchedHistoryAction } from "./sync.js?v=2.8.0.0.1";
-import { dateAtMiddayIso, refreshShowAfterManualWatch, watchedAtForChoice, watchedReferenceFor } from "./watch-action.js?v=2.8.0.0.1";
-import { removeRepeatWatches, scanRepeatWatches } from "./tools-duplicates.js?v=2.8.0.0.1";
-import { calendarStateFromIso, mountCalendarPicker } from "./calendar-picker.js?v=2.8.0.0.1";
-import { _setMessage, _clearDerivedUiCaches, _renderImmersiveShowModal, _openShowImmersiveModalByTmdbId, _openShowImmersiveModalByTvdbId, _openConfirmDialog, _loadHistory, _renderExplorer, authHeaders, apiUpdateWatch } from "./edit-dialog-context.js?v=2.8.0.0.1";
+import { state } from "./state.js?v=2.8.0.0.2";
+import { escapeHtml, escapeAttribute, slug, showTitleFrom, formatDate, actualWatchHistory, setQuietStatus, sourceBadgeHtml } from "./utils.js?v=2.8.0.0.2";
+import { isWatchedHistoryAction } from "./sync.js?v=2.8.0.0.2";
+import { dateAtMiddayIso, refreshShowAfterManualWatch, watchedAtForChoice, watchedReferenceFor } from "./watch-action.js?v=2.8.0.0.2";
+import { removeRepeatWatches, scanRepeatWatches } from "./tools-duplicates.js?v=2.8.0.0.2";
+import { calendarStateFromIso, mountCalendarPicker } from "./calendar-picker.js?v=2.8.0.0.2";
+import { _setMessage, _clearDerivedUiCaches, _renderImmersiveShowModal, _openShowImmersiveModalByTmdbId, _openShowImmersiveModalByTvdbId, _openConfirmDialog, _loadHistory, _renderExplorer, authHeaders, apiUpdateWatch } from "./edit-dialog-context.js?v=2.8.0.0.2";
 
 async function apiUpdateWatchDates(updates = []) {
   const res = await fetch("/api/update-watch-dates", {
@@ -424,7 +424,7 @@ export function openEditDateDialog(_container, id, currentWatchedAt, onSaved, op
       }));
       if (entries.some((entry) => !entry.iso)) { status.textContent = "Please pick a date for every row."; return; }
 
-      status.textContent = "Saving…";
+      setQuietStatus(status, "Saving…");
       try {
         let latestIso = "";
         for (const entry of entries) {
@@ -581,10 +581,10 @@ export function openEditShowDateDialog(showTitle, watchedRows = []) {
     });
 
     saveButton.disabled = true;
-    status.textContent = `Saving 0/${updates.length}...`;
+    setQuietStatus(status, `Saving 0/${updates.length}...`);
     try {
       await apiUpdateWatchDates(updates);
-      status.textContent = `Saving ${updates.length}/${updates.length}...`;
+      setQuietStatus(status, `Saving ${updates.length}/${updates.length}...`);
 
       const updatedAtById = new Map(updates.map((update) => [String(update.id || update.media_key), update.watched_at]));
       for (const row of rows) row.watched_at = updatedAtById.get(String(row.id || row.media_key)) || row.watched_at;
@@ -744,7 +744,7 @@ export function openEditSeasonDateDialog(showTitle, seasonNum, watchedEpisodes =
       if (!confirmed) return;
 
       button.disabled = true;
-      status.textContent = "Removing...";
+      setQuietStatus(status, "Removing...");
       try {
         const removed = Number((await removeRepeatWatches("episode", removableIds)).removed || 0);
         await refreshAfterSeasonChange();
@@ -772,10 +772,10 @@ export function openEditSeasonDateDialog(showTitle, seasonNum, watchedEpisodes =
       ? releaseRows.map(({ row, releaseDate }) => ({ id: row.id, media_key: row.media_key, watched_at: dateAtMiddayIso(releaseDate) }))
       : rows.map((row) => ({ id: row.id, media_key: row.media_key, watched_at: pickerState.selected.toISOString() }));
     saveButton.disabled = true;
-    status.textContent = `Saving 0/${rows.length}...`;
+    setQuietStatus(status, `Saving 0/${rows.length}...`);
     try {
       await apiUpdateWatchDates(updates);
-      status.textContent = `Saving ${rows.length}/${rows.length}...`;
+      setQuietStatus(status, `Saving ${rows.length}/${rows.length}...`);
 
       const updatedAtById = new Map(updates.map((update) => [String(update.id || update.media_key), update.watched_at]));
       for (const row of rows) row.watched_at = updatedAtById.get(String(row.id || row.media_key)) || row.watched_at;

@@ -1,7 +1,7 @@
 // Connection checks on the page: saving details that are checked first, "Save anyway" when
 // the check fails, and the "Not working" state of details saved that way.
-import { state } from "./state.js?v=2.8.0.0.1";
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.1";
+import { state } from "./state.js?v=2.8.0.0.2";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.2";
 
 const authHeaders = () => buildAuthHeaders(state.token);
 
@@ -37,6 +37,8 @@ export function rememberResult(provider, body) {
   const check = body.ok ? { ok: true } : { ok: false, code: body.code, error: body.error };
   const config = state.savedConfig || {};
   if (config[provider]) config[provider].check = check;
+  // The server starts requests for matched users again after a good test.
+  if (provider === "seerr" && body.ok && config.seerr) config.seerr.proxyProblem = null;
   if (config.connections?.[`legacy:${provider}`]) config.connections[`legacy:${provider}`].check = check;
 }
 

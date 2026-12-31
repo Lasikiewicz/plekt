@@ -1,4 +1,5 @@
 import { simklTransport } from "./simklTransport.js";
+import { guardStoredTrackerWrite } from "./writeGuard.js";
 import packageJson from "../../../../package.json" with { type: "json" };
 
 const TYPES = ["movies", "shows", "anime"];
@@ -10,16 +11,20 @@ export function assertSimklTrigger(trigger) {
   if (!["event", "user"].includes(trigger)) throw Object.assign(new Error("Simkl requires a user or media-server event trigger"), { code: "TRACKER_UNSUPPORTED_OPERATION" });
 }
 
+// The only request with a body that reads. Any other one is a write and stops when Simkl is Import only.
+const BODY_READS = new Set(["/sync/watched"]);
+
 // Errors retain only status, allowlisted codes and backoff, never provider bodies.
 export async function simklRequest(connection, path, { body, query = {}, lane = "sync", arrayResponse = false, withMetadata = false, minimumRemaining = 0, allowUnknownQuota = false, reserveCheckpoint = false } = {}) {
   if (!connection?.clientId || !connection.accessToken) throw new Error("Simkl authentication is required");
   const url = new URL(`https://api.simkl.com${path}`);
   url.search = new URLSearchParams({ ...query, client_id: connection.clientId, "app-name": "plekt", "app-version": packageJson.version });
-  const { response, data, metadata, rateCode } = await simklTransport(connection, url.href, {
+  const send = () => simklTransport(connection, url.href, {
     method: body ? "POST" : "GET", lane, minimumRemaining, allowUnknownQuota, reserveCheckpoint,
     headers: { "content-type": "application/json", "user-agent": `Plekt/${packageJson.version} (https://github.com/Lasikiewicz/plekt)`, "simkl-api-key": connection.clientId, authorization: `Bearer ${connection.accessToken}` },
     body: body ? JSON.stringify(body) : undefined,
   }, 30_000);
+  const { response, data, metadata, rateCode } = await (body && !BODY_READS.has(path) ? guardStoredTrackerWrite("simkl", connection, send) : send());
   if (!response.ok || rateCode) {
     throw Object.assign(new Error(`Simkl request failed (HTTP ${response.status})`), {
       status: response.status, code: rateCode || (data?.error === "max_items" ? "SIMKL_MAX_ITEMS" : "SIMKL_REQUEST_FAILED"),

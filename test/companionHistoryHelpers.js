@@ -22,6 +22,8 @@ export const iso = (time) => new Date(time).toISOString();
 
 // Runtime in minutes. `films` have tmdb ids 10 and up, the show has tmdb id 900.
 export const FILMS = { arrival: ["10", "Arrival", 116], heat: ["11", "Heat", 170], unknown: ["12", "No Runtime", 0] };
+const indexRuntimes = () => new Map(Object.values(FILMS).map(([id, , runtime]) => [id, runtime]));
+let runtimes = indexRuntimes();
 export const SHOW = { tmdbId: "900", title: "The Boys", runtime: 60 };
 const filmMatch = ([tmdbId, title]) => ({ mediaType: "movie", tmdbId, title, year: "2016", posterPath: "/p.jpg", releaseDate: "2016-11-10" });
 const episodeMatch = (...episodes) => ({ mediaType: "episode", tmdbId: SHOW.tmdbId, title: SHOW.title, year: "2019", posterPath: "", releaseDate: "2019-07-25",
@@ -33,7 +35,7 @@ export const jobOptions = {
   getRuntimeDetails: async ({ mediaType, tmdbId }) => {
     if (outages.runtimes) throw Object.assign(new Error("TMDB request failed with 503"), { status: 503 });
     if (mediaType === "tv") return { id: Number(tmdbId), external_ids: { imdb_id: "tt900", tvdb_id: 9000 } };
-    return { id: Number(tmdbId), imdb_id: `tt${tmdbId}`, runtime: Object.values(FILMS).find(([id]) => id === tmdbId)?.[2] ?? 100 };
+    return { id: Number(tmdbId), imdb_id: `tt${tmdbId}`, runtime: runtimes.get(tmdbId) ?? 100 };
   },
   getSeasonLists: async () => [{ season: 1, episodes: Array.from({ length: 30 }, (_, index) => ({ id: 9000 + index, season_number: 1, episode_number: index + 1, name: `Part ${index + 1}`, runtime: SHOW.runtime })) }],
 };
@@ -77,6 +79,8 @@ export function episode(numbers, watchedAt, extra = {}) {
 }
 
 export async function record(options = {}) {
+  // Fixtures can add thousands of films before a job. Index once for all chunks.
+  runtimes = indexRuntimes();
   for (let turn = 0; turn < 200; turn += 1) {
     const result = await runCompanionChunk({ ...jobOptions, ...options });
     if (!result.more) return result;

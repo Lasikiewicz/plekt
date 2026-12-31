@@ -4,7 +4,7 @@ import { makeTempDataDir } from "./helpers.js";
 
 makeTempDataDir("plembfin-plex-same-title-search-");
 
-const { __resetPlexIdentityCache, findPlexItem } = await import("../server/src/utils/plexClient.js");
+const { __resetPlexIdentityCache, findPlexItem, findPlexSeries } = await import("../server/src/utils/plexClient.js");
 const { resetOutboundGovernor } = await import("../server/src/utils/outboundGovernor.js");
 
 function response(body, status = 200) {
@@ -44,6 +44,37 @@ function stubPlex({ withGuids = true } = {}) {
 
 const config = { baseUrl: "http://127.0.0.1:32400", token: "token" };
 const episode = (ids) => ({ type: "episode", title: "Scrubs - S01E03", season: 1, episode: 3, ids });
+
+test("a search that could not read one copy is kept for a sync, and done again for a caller that needs every copy", async () => {
+  resetOutboundGovernor();
+  __resetPlexIdentityCache();
+  const restore = stubPlex();
+  const stub = globalThis.fetch;
+  let broken = "3307";
+  let searches = 0;
+  globalThis.fetch = async (input) => {
+    const { pathname } = new URL(String(input));
+    if (pathname === "/search") searches += 1;
+    return pathname === `/library/metadata/${broken}` ? response({}, 500) : stub(input);
+  };
+  try {
+    const show = { type: "show", title: "Scrubs", ids: { tmdb: "4556" } };
+    const lookup = { ...show, lookupIssues: [] };
+    assert.equal((await findPlexSeries(config, lookup)).ratingKey, "3258");
+    assert.deepEqual([lookup, searches], [{ ...show, lookupIssues: [] }, 1], "a sync sees no difference");
+    broken = "";
+    assert.equal((await findPlexSeries(config, show)).ratingKey, "3258");
+    assert.equal(searches, 1, "the kept answer is used");
+    const unreadCopies = [];
+    broken = "3307";
+    assert.equal((await findPlexSeries(config, { ...show, unreadCopies })).ratingKey, "3258");
+    assert.deepEqual([unreadCopies.map((copy) => copy.ratingKey), searches], [["3307"], 2]);
+    broken = "";
+    for (let turn = 0; turn < 2; turn += 1) assert.deepEqual([(await findPlexSeries(config, { ...show, unreadCopies: [] })).ratingKey, searches], ["3258", 3], "a whole answer is kept for everybody");
+  } finally {
+    restore();
+  }
+});
 
 test("a year-less title search does not resolve the reboot to the same-title 2001 show", async () => {
   resetOutboundGovernor();

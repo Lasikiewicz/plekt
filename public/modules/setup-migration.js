@@ -1,9 +1,9 @@
-import { escapeHtml, escapeAttribute } from "./utils.js?v=2.8.0.0.1";
-import { currentInitialSyncSummary } from "./initial-sync.js?v=2.8.0.0.1";
+import { escapeHtml, escapeAttribute } from "./utils.js?v=2.8.0.0.2";
+import { currentInitialSyncSummary } from "./initial-sync.js?v=2.8.0.0.2";
 
 // Two goals only. Legacy migrate/together remain readable for mid-setup installs.
 const goals = {
-  merge: ["Full Plekt", "Import from every connected tracker and media server, then sync missing watches between them."],
+  merge: ["Full Plekt", "Import from every connected tracker and media server, then fill in missing watches. Nothing is sent to a tracker set to Import only."],
   fresh: ["Start fresh", "Skip historical imports. New activity can still sync according to your server roles."],
 };
 

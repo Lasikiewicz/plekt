@@ -14,6 +14,9 @@ The first complete snapshot imports provider ratings; later snapshots reconcile
 additions, changes, and removals. A partial or failed snapshot cannot clear local
 ratings through missing rows.
 
+A tracker set to Import only still supplies its ratings, but Plekt never sends ratings to it. See
+[Two-way or Import only](settings.md#two-way-or-import-only).
+
 Simkl also participates for movies and shows. Its rating snapshots read observations
 stored by user-triggered or media-event library checks; the rating timer does not
 poll Simkl or refresh credentials for these reads. Rating **Sync now** checks a

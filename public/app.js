@@ -1,20 +1,21 @@
-import { buildAuthHeaders, isUserRoleSession, onAuthChange, scrubTokenFromLocation, signInAdmin, signOutAdmin, updateAdminCredentials } from "./modules/auth.js?v=2.8.0.0.1";
-import { storageGet, storageSet, storageRemove, openConfirmDialog, escapeHtml, isDemoMode, slug, movieHref, movieTmdbHref, tvShowTmdbHref, tvShowTvdbHref, formatNumber, versionDisplayLabel } from "./modules/utils.js?v=2.8.0.0.1";
-import { appendDebugLog, logsToText } from "./modules/logs.js?v=2.8.0.0.1";
-import { createLogsViewer } from "./modules/logs-viewer.js?v=2.8.0.0.1";
-import { applySettingsRoute, focusSettingsRoute, openLinkedSettingsItem, parseSettingsRoute, prepareSettingsShell, scrollToSettingsSection, settingsPathForLegacy } from "./modules/settings-shell.js?v=2.8.0.0.1";
-import { state, elements, ensureDashboardHistoryScope, ACTIVE_VIEW_KEY, ACTIVE_SETTINGS_TAB_KEY, PRIMARY_VIEWS } from "./modules/state.js?v=2.8.0.0.1";
-import { clearPersistentPosterLookupCache } from "./modules/images.js?v=2.8.0.0.1";
-import { initSync, renderSyncHistory, loadSyncJobs, loadSyncHistory, renderActiveSessions, loadActiveSessions, startHistoryPolling, stopHistoryPolling, syncNowPlayingPolling, isSyncProgressActive } from "./modules/sync.js?v=2.8.0.0.1";
-import { startLiveUpdates, stopLiveUpdates } from "./modules/live-updates.js?v=2.8.0.0.1";
-import { APPEARANCE_DEFAULTS, applyAppearanceToBody, loadAppearanceSettings } from "./modules/appearance.js?v=2.8.0.0.1";
-import { loadManualWatchReviewSummary, loadSyncAttentionSummary, renderManualWatchReviewSummary as renderCoreManualWatchReviewSummary, renderSyncActivityStatus as renderCoreSyncActivityStatus, setSyncActivityProgress as setCoreSyncActivityProgress, setSyncAttentionSummary as setCoreSyncAttentionSummary, startStatusSummaryPolling, stopStatusSummaryPolling } from "./modules/status-indicators.js?v=2.8.0.0.1";
-import { initSupervisorSwitch, refreshSwitchUsers } from "./modules/supervisor-switch.js?v=2.8.0.0.1";
-import { movieBySlugOrId, nowPlayingHref } from "./modules/media-routing.js?v=2.8.0.0.1";
-import { cachedExplorerPage, rememberExplorerPage, clearPersistentExplorerPageCache, historyVersionFromRows } from "./modules/explorer-page-cache.js?v=2.8.0.0.1";
-import { DETAIL_ROUTE_MODULES, SETTINGS_ROUTE_MODULES, SHELL_ROUTE_MODULES, ensureShellModules, ifLoaded, installEarlyActivationCapture, replayEarlyActivation, isRouteModuleLoaded, loadRouteModule, loadRouteModules, registerRouteModuleInitializer, routeModulesLoaded } from "./modules/route-modules.js?v=2.8.0.0.1";
-import { bindElements } from "./modules/app-elements.js?v=2.8.0.0.1";
-import { isPersonalMediaView, renderPageTopbar } from "./modules/page-topbar.js?v=2.8.0.0.1";
+import { buildAuthHeaders, isUserRoleSession, onAuthChange, scrubTokenFromLocation, signInAdmin, signOutAdmin, updateAdminCredentials } from "./modules/auth.js?v=2.8.0.0.2";
+import { storageGet, storageSet, storageRemove, openConfirmDialog, escapeHtml, isDemoMode, slug, movieHref, movieTmdbHref, tvShowTmdbHref, tvShowTvdbHref, formatNumber, versionDisplayLabel } from "./modules/utils.js?v=2.8.0.0.2";
+import { appendDebugLog, logsToText } from "./modules/logs.js?v=2.8.0.0.2";
+import { createLogsViewer } from "./modules/logs-viewer.js?v=2.8.0.0.2";
+import { applySettingsRoute, focusSettingsRoute, openLinkedSettingsItem, parseSettingsRoute, prepareSettingsShell, scrollToSettingsSection, settingsPathForLegacy } from "./modules/settings-shell.js?v=2.8.0.0.2";
+import { state, elements, ensureDashboardHistoryScope, ACTIVE_VIEW_KEY, ACTIVE_SETTINGS_TAB_KEY, PRIMARY_VIEWS } from "./modules/state.js?v=2.8.0.0.2";
+import { clearPersistentPosterLookupCache } from "./modules/images.js?v=2.8.0.0.2";
+import { initSync, renderSyncHistory, loadSyncJobs, loadSyncHistory, renderActiveSessions, loadActiveSessions, startHistoryPolling, stopHistoryPolling, syncNowPlayingPolling, isSyncProgressActive } from "./modules/sync.js?v=2.8.0.0.2";
+import { startLiveUpdates, stopLiveUpdates } from "./modules/live-updates.js?v=2.8.0.0.2";
+import { APPEARANCE_DEFAULTS, applyAppearanceToBody, loadAppearanceSettings } from "./modules/appearance.js?v=2.8.0.0.2";
+import { loadManualWatchReviewSummary, loadSyncAttentionSummary, renderManualWatchReviewSummary as renderCoreManualWatchReviewSummary, renderSyncActivityStatus as renderCoreSyncActivityStatus, setSyncActivityProgress as setCoreSyncActivityProgress, setSyncAttentionSummary as setCoreSyncAttentionSummary, startStatusSummaryPolling, stopStatusSummaryPolling } from "./modules/status-indicators.js?v=2.8.0.0.2";
+import { initSupervisorSwitch, refreshSwitchUsers } from "./modules/supervisor-switch.js?v=2.8.0.0.2";
+import { movieBySlugOrId, nowPlayingHref } from "./modules/media-routing.js?v=2.8.0.0.2";
+import { cachedExplorerPage, rememberExplorerPage, clearPersistentExplorerPageCache, historyVersionFromRows } from "./modules/explorer-page-cache.js?v=2.8.0.0.2";
+import { applySeerrAccess, refreshSeerrCapabilities } from "./modules/seerr-capabilities.js?v=2.8.0.0.2";
+import { DETAIL_ROUTE_MODULES, SETTINGS_ROUTE_MODULES, SHELL_ROUTE_MODULES, ensureShellModules, ifLoaded, installEarlyActivationCapture, replayEarlyActivation, isRouteModuleLoaded, loadRouteModule, loadRouteModules, registerRouteModuleInitializer, routeModulesLoaded } from "./modules/route-modules.js?v=2.8.0.0.2";
+import { bindElements } from "./modules/app-elements.js?v=2.8.0.0.2";
+import { isPersonalMediaView, renderPageTopbar } from "./modules/page-topbar.js?v=2.8.0.0.2";
 
 // Route, dialog, media-detail, and maintenance modules load on demand through
 // modules/route-modules.js: a route downloads only the modules it renders.
@@ -24,18 +25,17 @@ import { isPersonalMediaView, renderPageTopbar } from "./modules/page-topbar.js?
 const lazyNoop = () => {};
 const lazyNoopAsync = () => Promise.resolve();
 let initOnboarding = lazyNoop, loadSetupStatus = lazyNoopAsync, renderSetupPage = lazyNoop, setClaimRequired = lazyNoop;
-let initSettingsServices = lazyNoop, applyConfigToSettingsUi = lazyNoop, refreshSeerrCapabilities = lazyNoopAsync, refreshTautulliImport = lazyNoop, renderMediaServerCards = lazyNoop, renderMetadataCards = lazyNoop, setTautulliImportModule = lazyNoop;
+let initSettingsServices = lazyNoop, applyConfigToSettingsUi = lazyNoop, refreshTautulliImport = lazyNoop, renderMediaServerCards = lazyNoop, renderMetadataCards = lazyNoop, setTautulliImportModule = lazyNoop;
 let initTools = lazyNoop, loadCacheStats = lazyNoopAsync, renderCachePanel = lazyNoop, parseSelectedFiles = lazyNoop, renderImportPreview = lazyNoop, renderImportActivity = lazyNoop, startImport = lazyNoopAsync, runSystemIntegrityCheck = lazyNoopAsync, triggerClearMissingTelemetry = lazyNoopAsync, triggerRetryAllCategory = lazyNoopAsync, loadWipeDataPreview = lazyNoopAsync, runWipeData = lazyNoopAsync;
-let initDashboard = lazyNoop, renderDashboard = lazyNoop, refreshDashboardHistoryInPlace = lazyNoop, refreshDashboardHistoryFromLive = lazyNoopAsync, updateDashboardSplitState = lazyNoop, resetPartWatchedView = lazyNoop, renderPartWatched = lazyNoop;
+let initDashboard = lazyNoop, renderDashboard = lazyNoop, refreshDashboardHistoryInPlace = lazyNoop, refreshDashboardHistoryFromLive = lazyNoopAsync, updateDashboardSplitState = lazyNoop, resetPartWatchedView = lazyNoop;
 let initUpNext = lazyNoop, renderUpNext = lazyNoop, loadUpNext = lazyNoopAsync, resetUpNext = lazyNoop, removeWatchedUpNextItems = lazyNoop, removeDismissedUpNextItems = lazyNoop, setUpNextWatchSavingState = lazyNoop, setUpNextUnwatchSavingState = lazyNoop;
 let renderWatchBackups = lazyNoop, renderPlektBackups = lazyNoop, loadRemoteBackupsForRestoreTab = lazyNoopAsync, loadRemotePlektBackupsForRestoreTab = lazyNoopAsync, loadWatchBackups = lazyNoopAsync, loadPlektBackups = lazyNoopAsync;
 let renderSyncActivity = lazyNoop, renderSyncActivityStatus = renderCoreSyncActivityStatus, setSyncActivityProgress = setCoreSyncActivityProgress, setSyncAttentionSummary = setCoreSyncAttentionSummary, loadSyncAttention = lazyNoopAsync, renderSyncAttention = lazyNoop, skipSyncAttention = lazyNoopAsync, skipSyncAttentionItem = lazyNoopAsync, retrySyncAttentionItem = lazyNoopAsync, skipSyncAttentionShow = lazyNoopAsync, retrySyncAttentionShow = lazyNoopAsync, recordClientAttention = lazyNoop, clearClientAttention = lazyNoop, clearClientAttentionForRoute = lazyNoop, retryClientAttention = lazyNoopAsync, setSyncActivitySearch = lazyNoop, resetSyncActivity = lazyNoop, loadSyncActivity = lazyNoopAsync, queueSyncActivityRefresh = lazyNoop, downloadSyncActivityLog = lazyNoop, retrySyncActivity = lazyNoopAsync, dismissSyncActivity = lazyNoopAsync, dismissSyncActivityGroup = lazyNoopAsync, retrySyncActivityGroup = lazyNoopAsync, startRetryAllSyncActivity = lazyNoopAsync, resumeRetryAllSyncActivityIfRunning = lazyNoop, fetchAllRetryableSyncActivityIds = lazyNoopAsync, toggleSyncActivityRowLog = lazyNoop, setSyncActivityGroupView = lazyNoop, loadOlderSyncActivityGroup = lazyNoopAsync, toggleSyncActivityFailedOnly = lazyNoop, toggleSyncActivityPaused = lazyNoop, startSyncActivityRefresh = lazyNoop, stopSyncActivityRefresh = lazyNoop;
 let initDiscover = lazyNoop, renderDiscover = lazyNoop, loadDiscover = lazyNoopAsync, resetDiscover = lazyNoop, initPersonalMedia = lazyNoop, renderPersonalMedia = lazyNoop, loadPersonalMedia = lazyNoopAsync, resetPersonalMedia = lazyNoop, initStats = lazyNoop, futureListDate = lazyNoop, showStatusLabel = lazyNoop, nextAiringDateValue = lazyNoop, nextAiringCell = lazyNoop, statsReports = [], statsPeriodLabel = lazyNoop, syncStatsPeriodOptions = lazyNoop, selectedStatsReport = lazyNoop, statsFilteredRows = lazyNoop, statsPeriodNoun = lazyNoop, statsTrackingSpanText = lazyNoop, statsPlatformLabel = lazyNoop, statsSelectedMediaLabel = lazyNoop, statsIntroCards = lazyNoop, renderStatsKpis = lazyNoop, renderStatsLeaderboard = lazyNoop, renderStatsMoviesTvSplit = lazyNoop, renderStatsPlatformRows = lazyNoop, renderStatsBookends = lazyNoop, renderMonthChart = lazyNoop, renderStats = lazyNoop, loadStats = lazyNoopAsync, renderRankingTable = lazyNoop, initUpcoming = lazyNoop, openUpcomingToToday = lazyNoop;
 let initExplorer = lazyNoop, syncExplorerControlsState = lazyNoop, syncInlineMediaDetailHeading = lazyNoop, triggerSearchPage = lazyNoop, renderSearchPage = lazyNoop, renderExplorer = lazyNoop, explorerQueryKey = lazyNoop, updateAlphaFilter = lazyNoop, handleAlphaFilterClick = lazyNoop, resetMovieExplorer = lazyNoop, resetShowExplorer = lazyNoop, renderExplorerSentinel = lazyNoop, observeExplorerSentinel = lazyNoop, observeExplorerTmdbPrefetch = lazyNoop, scheduleNextAirResort = lazyNoop, currentExplorerView = lazyNoop, currentExplorerSort = lazyNoop, setCurrentExplorerSort = lazyNoop, applyListHeaderSort = lazyNoop, renderMovieCard = lazyNoop, renderMovieExplorer = lazyNoop, loadExplorerMovies = lazyNoopAsync, refreshMovieExplorerInPlace = lazyNoopAsync, refreshShowExplorerInPlace = lazyNoopAsync,renderHistoryItems = lazyNoop, renderHistoryView = lazyNoop, resetHistoryView = lazyNoop, loadHistoryView = lazyNoopAsync, refreshHistoryViewInPlace = lazyNoopAsync, observeHistorySentinel = lazyNoop, renderShowExplorer = lazyNoop, loadExplorerShows = lazyNoopAsync, loadShowDetail = lazyNoopAsync, matchesExplorerSearch = lazyNoop, sortExplorerItems = lazyNoop, renderShowRecord = lazyNoop, renderShowFolder = lazyNoop, renderSeasonFolder = lazyNoop, seasonsFromShowRecord = lazyNoop, representativeEpisode = lazyNoop, tmdbLookupIdsFromShow = lazyNoop, emptyExplorer = lazyNoop, FILMOGRAPHY_PAGE_SIZE = 24, getFilmographyObserver = lazyNoop, setFilmographyObserver = lazyNoop;
 let initEditDialogs = lazyNoop, openEditDateDialog = lazyNoop, openEditShowDateDialog = lazyNoop, openEditSeasonDateDialog = lazyNoop, openEditImageDialog = lazyNoop, openFixMatchDialog = lazyNoop, openMergeShowDialog = lazyNoop, applyWatchedAtToLocalWatchRecord = lazyNoopAsync, editDateOptionsFromButton = lazyNoop;
-let initWatchAction = lazyNoop, openWatchDatePrompt = lazyNoop, closeWatchDatePrompt = lazyNoop, submitSeerrRequest = lazyNoopAsync, markMovieWatched = lazyNoopAsync, refreshShowAfterManualWatch = lazyNoopAsync, applyWatchDateChoice = lazyNoopAsync, confirmAndMarkUnwatched = lazyNoopAsync, confirmAndDeleteMedia = lazyNoopAsync;
+let initWatchAction = lazyNoop, openWatchDatePrompt = lazyNoop, closeWatchDatePrompt = lazyNoop, markMovieWatched = lazyNoopAsync, refreshShowAfterManualWatch = lazyNoopAsync, applyWatchDateChoice = lazyNoopAsync, confirmAndMarkUnwatched = lazyNoopAsync, confirmAndDeleteMedia = lazyNoopAsync;
 let initMediaDetail = lazyNoop, openMovieInlineDetail = lazyNoopAsync, openShowInlineDetail = lazyNoopAsync, clearMediaDetailState = lazyNoop, syncMediaActionsMenuState = lazyNoop, syncTopbarControlsMenuState = lazyNoop, closeDebugModal = lazyNoop, closeMediaDetail = lazyNoop, renderImmersiveShowModal = lazyNoop, patchShowModalEpisodeFromLive = lazyNoop, patchShowModalEpisodesSavingState = lazyNoop, syncShowModalWatchActionControls = lazyNoop, renderMovieImmersiveModalContent = lazyNoop, openMovieImmersiveModalByTmdbId = lazyNoopAsync, openShowImmersiveModalByTmdbId = lazyNoopAsync, openShowImmersiveModalByTvdbId = lazyNoopAsync, openHistoryDebugModal = lazyNoop, patchMovieWatchedState = lazyNoop, syncActiveMediaDetailState = lazyNoop;
-let fetchSeerrMediaStatus = lazyNoopAsync, refreshActiveMediaDetailAfterSeerrStatus = lazyNoop;
 let fetchTmdbDetails = lazyNoopAsync, fetchTmdbSeasonDetails = lazyNoopAsync, resolveEpisodeTitleFromTmdb = lazyNoopAsync;
 let applyLiveHistoryChanges = lazyNoop, refreshActiveDetailView = lazyNoopAsync, initMediaPerson = lazyNoop, closePersonProfile = lazyNoop, loadCastMemberDetails = lazyNoopAsync, initMediaLightbox = lazyNoop, initAppEvents = lazyNoop, closeMobileMenu = lazyNoop, initTrackerSettings = lazyNoop, refreshTrackerPolicyNotes = lazyNoop, refreshTrackerSettings = lazyNoopAsync, initRatingSyncSettings = lazyNoop, applyRatingSyncConfig = lazyNoop, refreshRatingSyncStatus = lazyNoopAsync, resumeRatingSyncSettings = lazyNoopAsync, stopRatingSyncSettings = lazyNoop, runRatingSyncNow = lazyNoopAsync, initWatchlistSyncSettings = lazyNoop, applyWatchlistSyncConfig = lazyNoop, refreshWatchlistSyncStatus = lazyNoopAsync, resumeWatchlistSyncSettings = lazyNoopAsync, stopWatchlistSyncSettings = lazyNoop, runWatchlistSyncNow = lazyNoopAsync, initManualWatchReview = lazyNoop, loadManualWatchReview = lazyNoopAsync, renderManualWatchReviewPage = lazyNoop, renderManualWatchReviewSummary = renderCoreManualWatchReviewSummary, startManualWatchReviewPolling = lazyNoop, stopManualWatchReviewPolling = lazyNoop;
 let initInitialSyncPage = lazyNoop, loadInitialSyncPage = lazyNoopAsync, renderInitialSyncPage = lazyNoop, startInitialSyncPage = lazyNoop, stopInitialSyncPage = lazyNoop;
@@ -50,6 +50,7 @@ const viaModule = (key, read) => (...args) => (isRouteModuleLoaded(key)
   : loadRouteModule(key).then(() => read()(...args)));
 const startCompanionReviewPage = ifLoaded("companion-review", "startCompanionReviewPage");
 const stopCompanionReviewPage = ifLoaded("companion-review", "stopCompanionReviewPage");
+const startRequestsPage = ifLoaded("seerr-requests-page", "startRequestsPage"), stopRequestsPage = ifLoaded("seerr-requests-page", "stopRequestsPage");
 const renderSettingsInlineHelp = ifLoaded("help-content", "renderSettingsInlineHelp");
 const loadSettingsUsersForRoute = ifLoaded("settings-events", "loadSettingsUsers");
 const renderChangelog = viaModule("changelog-channels", () => renderChangelogFromModule);
@@ -62,7 +63,7 @@ const ROUTE_MODULE_INITIALIZERS = {
   "help-content"(module) {},
   "backup-destinations"(module) {},
   "settings-services"(module) {
-    ({ initSettingsServices, applyConfigToSettingsUi, refreshSeerrCapabilities, refreshTautulliImport, renderMediaServerCards, renderMetadataCards, setTautulliImportModule } = module);
+    ({ initSettingsServices, applyConfigToSettingsUi, refreshTautulliImport, renderMediaServerCards, renderMetadataCards, setTautulliImportModule } = module);
     initSettingsServices({
       setMessage,
       clearDerivedUiCaches,
@@ -81,7 +82,7 @@ const ROUTE_MODULE_INITIALIZERS = {
     initOnboarding({ authHeaders, navigateTo, setMessage, openConfirmDialog, setUnlocked, loadHistory, loadSavedConfig, startHistoryPolling });
   },
   dashboard(module) {
-    ({ initDashboard, renderDashboard, refreshDashboardHistoryInPlace, refreshDashboardHistoryFromLive, updateDashboardSplitState, resetPartWatchedView, renderPartWatched } = module);
+    ({ initDashboard, renderDashboard, refreshDashboardHistoryInPlace, refreshDashboardHistoryFromLive, updateDashboardSplitState, resetPartWatchedView } = module);
     initDashboard({
       setMessage, loadHistory,
       resolveEpisodeTitleFromTmdb: viaModule("tmdb", () => resolveEpisodeTitleFromTmdb),
@@ -95,8 +96,12 @@ const ROUTE_MODULE_INITIALIZERS = {
     ({ renderWatchBackups, renderPlektBackups, loadRemoteBackupsForRestoreTab, loadRemotePlektBackupsForRestoreTab, loadWatchBackups, loadPlektBackups } = module);
     module.initBackupTools(backupToolCallbacks());
   },
-  "media-detail-shared"(module) {
-    ({ fetchSeerrMediaStatus, refreshActiveMediaDetailAfterSeerrStatus } = module);
+  "media-detail-shared"(module) {},
+  "seerr-requests"(module) {
+    module.initSeerrRequests({ setMessage });
+  },
+  "seerr-requests-page"(module) {
+    module.initRequestsPage({ setMessage });
   },
   tmdb(module) {
     ({ fetchTmdbDetails, fetchTmdbSeasonDetails, resolveEpisodeTitleFromTmdb } = module);
@@ -161,13 +166,11 @@ const ROUTE_MODULE_INITIALIZERS = {
     });
   },
   "watch-action"(module) {
-    ({ initWatchAction, openWatchDatePrompt, closeWatchDatePrompt, submitSeerrRequest, markMovieWatched, refreshShowAfterManualWatch, applyWatchDateChoice, confirmAndMarkUnwatched, confirmAndDeleteMedia } = module);
+    ({ initWatchAction, openWatchDatePrompt, closeWatchDatePrompt, markMovieWatched, refreshShowAfterManualWatch, applyWatchDateChoice, confirmAndMarkUnwatched, confirmAndDeleteMedia } = module);
     initWatchAction({
       setMessage, openConfirmDialog, clearDerivedUiCaches, loadHistory, showErrorExplainModal,
       renderActiveView: renderActiveViewAfterWatch,
       closeMediaDetail: live(() => closeMediaDetail),
-      fetchSeerrMediaStatus: viaModule("media-detail-shared", () => fetchSeerrMediaStatus),
-      refreshActiveMediaDetailAfterSeerrStatus: viaModule("media-detail-shared", () => refreshActiveMediaDetailAfterSeerrStatus),
       renderImmersiveShowModal: live(() => renderImmersiveShowModal),
       patchShowModalEpisodeFromLive: live(() => patchShowModalEpisodeFromLive),
       patchShowModalEpisodesSavingState: live(() => patchShowModalEpisodesSavingState),
@@ -335,6 +338,8 @@ function routeModulesForState() {
     case "ratings":
     case "playlists":
       return ["discover", "personal-media", ...posterMenu];
+    case "requests":
+      return ["seerr-requests-page"];
     case "settings":
       return ["tools", ...SHELL_ROUTE_MODULES, ...SETTINGS_ROUTE_MODULES];
     case "setup":
@@ -374,7 +379,7 @@ const THEME_KEY = "plembfin:theme";
 
 function updateThemeIcon() {
   const isLightMode = document.documentElement.classList.contains("light-mode");
-  const src = isLightMode ? "/plekt_header_logo_light.png?v=2.8.0.0.1" : "/plekt_header_logo_dark.png?v=2.8.0.0.1";
+  const src = isLightMode ? "/plekt_header_logo_light.png?v=2.8.0.0.2" : "/plekt_header_logo_dark.png?v=2.8.0.0.2";
   // Several logos can exist at once - the sidebar, setup wizard, and locked
   // login panel all need to track the selected theme.
   for (const logo of document.querySelectorAll(".brand-logo, [data-theme-logo]")) {
@@ -642,7 +647,7 @@ function setMessage(text, tone = "muted", options = {}) {
   }
 }
 
-const DEMO_RESTRICTED_VIEWS = new Set(["syncActivity", "manualWatchReview", "companionReview", "initialSync", "setup", "importer"]);
+const DEMO_RESTRICTED_VIEWS = new Set(["syncActivity", "manualWatchReview", "companionReview", "initialSync", "requests", "setup", "importer"]);
 
 function applyDemoSettingsReadOnly() {
   const settingsView = document.querySelector("#settings-view");
@@ -779,6 +784,7 @@ function isConfigSensitiveRoute(path = "") {
     || path.startsWith("/discover")
     || path.startsWith("/watchlist")
     || path.startsWith("/ratings")
+    || path.startsWith("/requests")
     || path.startsWith("/playlists")
     || path.startsWith("/custom-lists")
     || path.startsWith("/setup")
@@ -1058,6 +1064,7 @@ function handleRoutingNow(path) {
     if (pathname !== "/about") history.replaceState(history.state, "", "/about");
   } else if ((isUserRoleSession() && pathname === "/setup") || isDemoMode() && (
     pathname === "/setup"
+    || pathname === "/requests"
     || pathname === "/sync"
     || pathname === "/logs"
     || pathname === "/sync-activity"
@@ -1073,6 +1080,10 @@ function handleRoutingNow(path) {
     history.replaceState(history.state, "", "/");
   } else if (pathname === "/sync-activity") {
     state.activeView = "syncActivity";
+    state.mediaDetailInline = false;
+    clearMediaDetailState();
+  } else if (pathname === "/requests") {
+    state.activeView = "requests";
     state.mediaDetailInline = false;
     clearMediaDetailState();
   } else if (pathname === "/companion-review") {
@@ -1262,7 +1273,7 @@ function resetPageEntryState(url) {
   if (pathname === "/") {
     // Keep the last painted Up Next cards on entry; the fresh snapshot replaces them.
     resetUpNext({ preserveItems: true });
-    resetPartWatchedView("", { preserveItems: false });
+    resetPartWatchedView();
   } else if (pathname === "/movies") {
     resetMovieExplorer();
   } else if (pathname === "/tvshows") {
@@ -1566,6 +1577,8 @@ function applyActiveViewNow() {
   }
   if (state.activeView === "companionReview") startCompanionReviewPage();
   else stopCompanionReviewPage();
+  if (state.activeView === "requests") startRequestsPage();
+  else stopRequestsPage();
   if (state.activeView === "initialSync") {
     renderInitialSyncPage();
     startInitialSyncPage();
@@ -1581,10 +1594,6 @@ function applyActiveViewNow() {
   if (state.activeView !== "history") {
     state.historyViewLoadObserver?.disconnect();
     state.historyViewLoadObserver = undefined;
-  }
-  if (state.activeView !== "dashboard") {
-    state.partWatchedLoadObserver?.disconnect();
-    state.partWatchedLoadObserver = undefined;
   }
 
   if (state.activeView !== "dashboard") {
@@ -1755,6 +1764,8 @@ async function loadSavedConfig() {
   if (!response.ok) throw new Error(body.error || `Config load failed with ${response.status}`);
 
   state.savedConfig = body.config || {};
+  // Every page needs this, and only Settings loads the module that applies the rest.
+  applySeerrAccess(body.seerr);
   // A direct Settings deep link can finish its config request before the
   // route graph has initialized. Ensure the settings renderer owns this
   // config before applying it, rather than silently applying a no-op.
@@ -2265,6 +2276,7 @@ async function lockDashboard() {
   state.nowPlayingLastFetchAt = 0;
   state.configLoaded = false;
   state.savedConfig = {};
+  applySeerrAccess();
   storageRemove(TOKEN_KEY);
   storageRemove(LEGACY_UPPER_TOKEN_KEY);
   storageRemove(LEGACY_TOKEN_KEY);
@@ -2411,8 +2423,8 @@ function primeSensitiveRouteState(path = "") {
     state.activeView = "initialSync";
     return true;
   }
-  if (pathname === "/discover") {
-    state.activeView = "discover";
+  if (pathname === "/discover" || pathname === "/requests") {
+    state.activeView = pathname.slice(1);
     return true;
   }
   if (pathname === "/watchlist" || pathname === "/ratings" || pathname === "/playlists" || pathname === "/custom-lists") {
@@ -2568,7 +2580,6 @@ function initialize() {
     logDebug,
     loadHistory,
     resetPartWatchedView: live(() => resetPartWatchedView),
-    renderPartWatched: live(() => renderPartWatched),
     setMessage,
     updateDashboardSplitState: live(() => updateDashboardSplitState),
     renderUpNext: live(() => renderUpNext),

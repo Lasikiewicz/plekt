@@ -1,4 +1,4 @@
-# Optional same-host web/worker split:
+# Optional same-host web/worker split. Both services must use the same data, so both read PLEKT_DATA from .env:
 # docker compose -f docker-compose.yml -f docker-compose.split.yml up -d
 services:
   plekt:
@@ -24,7 +24,7 @@ services:
       - TRAKT_CLIENT_ID=${TRAKT_CLIENT_ID:-}
       - TRAKT_CLIENT_SECRET=${TRAKT_CLIENT_SECRET:-}
     volumes:
-      - ./data:/data
+      - "${PLEKT_DATA:?Add PLEKT_DATA to .env, the same value for both services}:/data"
     security_opt:
       - no-new-privileges:true
     healthcheck:

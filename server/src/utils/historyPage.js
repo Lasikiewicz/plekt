@@ -1,7 +1,8 @@
 import crypto from "node:crypto";
 import { brandEnv } from "./brandEnv.js";
 import { queryHistoryArtwork, queryWatchHistory } from "./dataRepo.js";
-import { sendJson } from "./http.js";
+import { createRequestAbortSignal, sendJson } from "./http.js";
+import { isAbortError } from "./historySearch.js";
 import { getActiveDataDir } from "./userContext.js";
 
 const noStore = { "Cache-Control": "private, no-store" };
@@ -35,10 +36,19 @@ export async function handleHistoryPage(req, res) {
   const queryKey = crypto.createHash("sha256").update(JSON.stringify([getActiveDataDir(), search, mediaType])).digest("base64url");
   const token = String(req.query.cursor || "");
   const page = token ? readCursor(token, queryKey) : {};
-  const result = page ? await queryWatchHistory({ search, mediaType, limit: limit + 1, dedupe: false, page }) : { restart: true };
-  if (result.restart) return sendJson(res, { restart: true }, 200, noStore);
+  const { signal, cleanup } = createRequestAbortSignal(res);
+  try {
+    const result = page ? await queryWatchHistory({ search, mediaType, limit: limit + 1, dedupe: false, page, signal }) : { restart: true };
+    if (signal.aborted || res.writableEnded) return;
+    if (result.restart) return sendJson(res, { restart: true }, 200, noStore);
 
-  const { history, hasMore, version, after } = result;
-  const nextCursor = after ? Buffer.from(JSON.stringify({ queryKey, version, after })).toString("base64url") : null;
-  return sendJson(res, { history, hasMore, nextCursor, version }, 200, noStore);
+    const { history, hasMore, version, after } = result;
+    const nextCursor = after ? Buffer.from(JSON.stringify({ queryKey, version, after })).toString("base64url") : null;
+    return sendJson(res, { history, hasMore, nextCursor, version }, 200, noStore);
+  } catch (error) {
+    if (isAbortError(error) || signal.aborted || res.writableEnded) return;
+    throw error;
+  } finally {
+    cleanup();
+  }
 }

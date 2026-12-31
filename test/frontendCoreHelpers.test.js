@@ -297,11 +297,11 @@ test("Now Playing refreshes suspended mobile pages on resume", () => {
 test("mobile show detail episodes stay in a two-column grid", () => {
   assert.match(
     stylesSource,
-    /@media \(max-width: 760px\) \{\s+\.media-detail-page \.show-episode-list \{\s+grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/,
+    /@media \(max-width: 1023px\) \{\s+\.media-detail-page \.show-episode-list \{\s+grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/,
   );
   assert.match(
     stylesSource,
-    /@media \(max-width: 760px\) \{\s+\.season-accordion-trigger[\s\S]*?\.season-accordion-panel \.show-episode-list \{\s+grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/,
+    /@media \(max-width: 1023px\) \{\s+\.season-accordion-trigger[\s\S]*?\.season-accordion-panel \.show-episode-list \{\s+grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/,
   );
 });
 
@@ -354,28 +354,33 @@ test("mobile media detail header centers its title independently of Back", () =>
   assert.match(stylesSource, /body\.media-detail-active \.page-topbar-copy h1 \{\s+min-width: 0;/);
   assert.match(
     stylesSource,
-    /@media \(min-width: 761px\) and \(max-width: 980px\) \{\s+body\.media-detail-active \.page-topbar \{\s+flex-direction: column;\s+align-items: stretch;/,
+    /@media \(min-width: 761px\) and \(max-width: 980px\) \{\s+body\.media-detail-active:where\(\.stacked-detail-off\) \.page-topbar \{\s+flex-direction: column;\s+align-items: stretch;/,
   );
   assert.match(
     stylesSource,
-    /body\.media-detail-active \.page-topbar-actions \{\s+width: 100%;\s+max-width: 100%;\s+margin-left: 0;\s+justify-content: flex-start;\s+overflow-x: auto;/,
+    /body\.media-detail-active:where\(\.stacked-detail-off\) \.page-topbar-actions \{\s+width: 100%;\s+max-width: 100%;\s+margin-left: 0;\s+justify-content: flex-start;\s+overflow-x: auto;/,
   );
 });
 
 test("mobile TV show summaries sit below the logo without moving progress", () => {
   assert.match(showDetailSource, /media-detail-page media-detail-show-page/);
   assert.match(showDetailSource, /renderMediaFacts\(tmdbData, "tv", "sidebar", \{ ratingsHtml: ratingsFactHtml, appLinksHtml: appLinksFactHtml, openOnMobile: true \}\)/);
+  // The phone layout is one flex column: logo at the top, then progress, then
+  // the summary, each placed by its order value.
   assert.match(
     stylesSource,
-    /@media \(max-width: 640px\) \{[\s\S]*?\.media-detail-page\.media-detail-show-page \.immersive-overview \{\s+grid-column: 2;\s+grid-row: 2 \/ 6;/,
+    /@media \(max-width: 640px\) \{[\s\S]*?\.media-detail-page:is\(\.media-detail-show-page, \.media-detail-movie-page\) \.media-detail-bottom-stack,[^{]*\{\s+display: contents !important;/,
   );
-  assert.match(stylesSource, /\.media-detail-page\.media-detail-show-page \.immersive-overview \{[^}]*text-align: center;/);
+  assert.match(
+    stylesSource,
+    /@media \(max-width: 640px\) \{[\s\S]*?\.media-detail-page\.media-detail-show-page \.immersive-overview \{\s+order: 5;\s+flex: 0 0 auto;\s+width: 100%;[^}]*text-align: left;/,
+  );
   assert.match(stylesSource, /\.media-fact-table-value--rich \{\s+display: flex;\s+align-items: center;\s+min-width: 0;\s+flex-wrap: wrap;/);
   assert.match(stylesSource, /\.media-detail-page\.media-detail-show-page \.media-fact-table-row--watch-now \.media-app-link-row \{\s+gap: 0\.5rem;/);
   assert.doesNotMatch(stylesSource, /\.media-detail-page\.media-detail-show-page \.media-facts-bottom-group/);
   assert.match(
     stylesSource,
-    /\.media-detail-page \.progress-section \{\s+grid-column: 1 \/ -1;\s+grid-row: 6;/,
+    /@media \(max-width: 640px\) \{[\s\S]*?\.media-detail-page:is\(\.media-detail-show-page, \.media-detail-movie-page\) \.progress-section \{\s+order: 4;/,
   );
 });
 
@@ -401,7 +406,7 @@ test("mobile TV season summary stays on one line without Expand All", () => {
   assert.match(showDetailSource, /renderSeerrRequestPill\("tv", tvSeerrTmdbId, showIsNowPlaying, \{ compactTvSummary: true \}\)/);
   assert.doesNotMatch(showDetailSource, /data-toggle-all-seasons/);
   assert.match(mediaDetailSharedSource, /tvAvailabilityCompactSummary/);
-  assert.match(mediaDetailSharedSource, /data-compact-tv-summary/);
+  assert.match(read("public/modules/seerr-requests.js"), /data-compact-tv-summary/);
   assert.match(stylesSource, /\.season-section-title[\s\S]*?\.tv-availability-summary/);
 });
 
@@ -444,24 +449,24 @@ test("mobile media controls keep watch actions in Options and popup surfaces wit
   assert.doesNotMatch(mediaDetailContextSource, /Force <br>Sync/);
   assert.match(mediaDetailContextSource, /aria-label="Open media options" title="Options"/);
   assert.match(mediaDetailContextSource, /<span>Options<\/span>/);
-  assert.match(stylesSource, /body\.media-detail-active #mediaDetailActions \{\s+display: flex !important;\s+align-items: center !important;/);
-  assert.match(stylesSource, /body\.media-detail-active #mediaDetailActions \.actions-tools-dropdown \{\s+display: flex !important;\s+align-items: center !important;\s+justify-content: center !important;/);
-  assert.match(stylesSource, /body #mediaDetailActions \{\s+min-height: 3\.5rem !important;\s+align-items: center !important;/);
+  assert.match(stylesSource, /body\.media-detail-active(?::not\(:where\(\.stacked-detail-off\)\))? #mediaDetailActions \{\s+display: flex !important;\s+align-items: center !important;/);
+  assert.match(stylesSource, /body\.media-detail-active(?::not\(:where\(\.stacked-detail-off\)\))? #mediaDetailActions \.actions-tools-dropdown \{\s+display: flex !important;\s+align-items: center !important;\s+justify-content: center !important;/);
+  assert.match(stylesSource, /body(?::not\(:where\(\.stacked-detail-off\)\))? #mediaDetailActions \{\s+min-height: 3\.5rem !important;\s+align-items: center !important;/);
   assert.match(mediaDetailContextSource, /function moveMediaActionsIntoOptions\(el, dropdown, panel\)/);
   assert.match(mediaDetailContextSource, /function moveMediaActionsContainerInline\(el\)/);
-  assert.match(mediaDetailContextSource, /const mobile = window\.innerWidth <= 640;/);
-  assert.match(appSource, /const keepMediaActionsInline = isInlineDetail && isMobile &&[\s\S]*?classList\.contains\("page-topbar-title"\);[\s\S]*?mediaDetailActions\.parentElement !== elements\.pageTopbarActions && !keepMediaActionsInline/);
-  assert.match(stylesSource, /body\.media-detail-active \.page-topbar-title > #mediaDetailActions \{\s+grid-column: 3;\s+grid-row: 1;/);
-  assert.match(stylesSource, /body\.media-detail-active #pageTopbarActions\.media-actions-inline-source \{\s+display: none !important;/);
-  assert.match(stylesSource, /body\.media-detail-active #mediaDetailActions \.actions-tools-trigger \{[\s\S]*?width: 2\.75rem !important;[\s\S]*?font-size: 0 !important;/);
-  assert.match(stylesSource, /body\.media-detail-active #mediaDetailActions \.actions-tools-trigger svg \{\s+width: 1\.3rem !important;\s+height: 1\.3rem !important;/);
-  assert.match(stylesSource, /body\.media-detail-active #mediaDetailActions \.actions-tools-trigger span \{\s+display: none !important;/);
-  assert.match(stylesSource, /body #mediaDetailActions\.actions-collapsed \.actions-tools-panel \{[\s\S]*?background: var\(--brand-menu\);/);
-  assert.match(stylesSource, /body #mediaDetailActions\.actions-collapsed \.actions-tools-panel \{[\s\S]*?background: var\(--brand-menu\) !important;/);
-  assert.match(stylesSource, /body\.media-detail-active #mediaDetailActions\.actions-collapsed \.actions-tools-panel \{[\s\S]*?height: auto !important;[\s\S]*?max-height: min\(68vh, 28rem\) !important;[\s\S]*?overflow-y: auto !important;[\s\S]*?white-space: nowrap !important;/);
+  assert.match(mediaDetailContextSource, /const mobile = isStackedDetail\(\);/);
+  assert.match(appSource, /const keepMediaActionsInline = isInlineDetail && \(isPersonDetail \? isMobile : isStackedDetail\(\)\) &&[\s\S]*?classList\.contains\("page-topbar-title"\);[\s\S]*?mediaDetailActions\.parentElement !== elements\.pageTopbarActions && !keepMediaActionsInline/);
+  assert.match(stylesSource, /body\.media-detail-active(?::not\(:where\(\.stacked-detail-off\)\))? \.page-topbar-title > #mediaDetailActions \{\s+grid-column: 3;\s+grid-row: 1;/);
+  assert.match(stylesSource, /body\.media-detail-active(?::not\(:where\(\.stacked-detail-off\)\))? #pageTopbarActions\.media-actions-inline-source \{\s+display: none !important;/);
+  assert.match(stylesSource, /body\.media-detail-active(?::not\(:where\(\.stacked-detail-off\)\))? #mediaDetailActions \.actions-tools-trigger \{[\s\S]*?width: 2\.75rem !important;[\s\S]*?font-size: 0 !important;/);
+  assert.match(stylesSource, /body\.media-detail-active(?::not\(:where\(\.stacked-detail-off\)\))? #mediaDetailActions \.actions-tools-trigger svg \{\s+width: 1\.3rem !important;\s+height: 1\.3rem !important;/);
+  assert.match(stylesSource, /body\.media-detail-active(?::not\(:where\(\.stacked-detail-off\)\))? #mediaDetailActions \.actions-tools-trigger span \{\s+display: none !important;/);
+  assert.match(stylesSource, /body(?::not\(:where\(\.stacked-detail-off\)\))? #mediaDetailActions\.actions-collapsed \.actions-tools-panel \{[\s\S]*?background: var\(--brand-menu\);/);
+  assert.match(stylesSource, /body(?::not\(:where\(\.stacked-detail-off\)\))? #mediaDetailActions\.actions-collapsed \.actions-tools-panel \{[\s\S]*?background: var\(--brand-menu\) !important;/);
+  assert.match(stylesSource, /body\.media-detail-active(?::not\(:where\(\.stacked-detail-off\)\))? #mediaDetailActions\.actions-collapsed \.actions-tools-panel \{[\s\S]*?height: auto !important;[\s\S]*?max-height: min\(68vh, 28rem\) !important;[\s\S]*?overflow-y: auto !important;[\s\S]*?white-space: nowrap !important;/);
   assert.match(stylesSource, /@keyframes mobile-actions-options-enter \{\s+from \{ transform: translateX\(100%\); \}\s+to \{ transform: translateX\(0\); \}/);
-  assert.match(stylesSource, /body\.media-detail-active #mediaDetailActions\.actions-collapsed \.actions-tools-dropdown\[open\] > \.actions-tools-panel \{\s+animation: mobile-actions-options-enter 220ms/);
-  assert.match(stylesSource, /body\.media-detail-active #mediaDetailActions\.actions-collapsed \.actions-tools-panel br \{\s+display: none !important;/);
+  assert.match(stylesSource, /body\.media-detail-active(?::not\(:where\(\.stacked-detail-off\)\))? #mediaDetailActions\.actions-collapsed \.actions-tools-dropdown\[open\] > \.actions-tools-panel \{\s+animation: mobile-actions-options-enter 180ms/);
+  assert.match(stylesSource, /body\.media-detail-active(?::not\(:where\(\.stacked-detail-off\)\))? #mediaDetailActions\.actions-collapsed \.actions-tools-panel br \{\s+display: none !important;/);
   assert.doesNotMatch(personalMediaSource, /title="Personal media options"[\s\S]*<span>Options<\/span>/);
   assert.match(stylesSource, /actions-tools-panel \.action-pill span,[\s\S]*white-space: nowrap;/);
   assert.match(stylesSource, /\.watch-date-options \{\s+grid-template-columns: minmax\(0, 1fr\);/);

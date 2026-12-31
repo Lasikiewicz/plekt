@@ -142,7 +142,37 @@ export function createHistoryArtworkRepository({
     updatePosterStmt.run(String(posterUrl || ""), Date.now(), String(id));
   }
 
-  async function getCachedHistoryArtworkIndex() {
+  // Which show each episode row belongs to, and the shows themselves without
+  // their episode rows. The TV Shows list is built from the same groups
+  // (getCachedShows), so one grouping of the library serves both.
+  async function buildShowIndex(version, rows) {
+    const groups = await loadArtworkGroups(rows);
+    const byId = new Map();
+    const byMediaKey = new Map();
+    const byCoordinate = new Map();
+    const firstIdByGroup = new Map();
+    const pause = createLoopPause();
+    for (const group of groups) {
+      await pause();
+      firstIdByGroup.set(group, group.episodes?.[0]?.id);
+      for (const episode of group.episodes || []) {
+        if (episode.id != null) byId.set(String(episode.id), group);
+        if (episode.media_key) byMediaKey.set(String(episode.media_key), group);
+        const titleKey = canonicalTitleKey(group.title || episode.show_title || showTitleFrom(episode.title));
+        if (!titleKey || episode.season == null || episode.episode == null) continue;
+        const coordinateKey = `${titleKey}|${episode.season}|${episode.episode}`;
+        const existing = byCoordinate.get(coordinateKey);
+        if (!existing) byCoordinate.set(coordinateKey, group);
+        else if (existing !== group) byCoordinate.set(coordinateKey, null);
+      }
+      // The rows are only needed to fill the maps; keeping them would hold
+      // a second copy of the library in memory.
+      group.episodes = null;
+    }
+    return { version, groups, byId, byMediaKey, byCoordinate, firstIdByGroup };
+  }
+
+  async function getCachedShowIndex() {
     const caches = historyCaches();
     while (true) {
       const version = getDataVersion();
@@ -150,27 +180,7 @@ export function createHistoryArtworkRepository({
 
       let pending = caches.historyArtworkBuilds.get(version);
       if (!pending) {
-        pending = timeCacheRebuildAsync("historyArtwork", version, dataVersionTrigger(version), async () => {
-          const groups = await loadArtworkGroups();
-          const byId = new Map();
-          const byMediaKey = new Map();
-          const byCoordinate = new Map();
-          const pause = createLoopPause();
-          for (const group of groups) {
-            await pause();
-            for (const episode of group.episodes || []) {
-              if (episode.id != null) byId.set(String(episode.id), group);
-              if (episode.media_key) byMediaKey.set(String(episode.media_key), group);
-              const titleKey = canonicalTitleKey(group.title || episode.show_title || showTitleFrom(episode.title));
-              if (!titleKey || episode.season == null || episode.episode == null) continue;
-              const coordinateKey = `${titleKey}|${episode.season}|${episode.episode}`;
-              const existing = byCoordinate.get(coordinateKey);
-              if (!existing) byCoordinate.set(coordinateKey, group);
-              else if (existing !== group) byCoordinate.set(coordinateKey, null);
-            }
-          }
-          return { version, byId, byMediaKey, byCoordinate };
-        });
+        pending = timeCacheRebuildAsync("historyArtwork", version, dataVersionTrigger(version), () => buildShowIndex(version));
         caches.historyArtworkBuilds.set(version, pending);
       }
 
@@ -196,7 +206,8 @@ export function createHistoryArtworkRepository({
   // were deliberately left un-deduped for the History page.
   async function queryHistoryArtwork(ids) {
     const version = getStoredHistoryVersion();
-    const rows = db.prepare(`SELECT * FROM watch_history WHERE id IN (${ids.map(() => "?").join(", ")}) AND media_type = 'episode' AND ${trackedHistoryWhereSql()}`)
+    // The + keeps SQLite on the ids: it can choose the media type index instead and read every episode.
+    const rows = db.prepare(`SELECT * FROM watch_history WHERE id IN (${ids.map(() => "?").join(", ")}) AND +media_type = 'episode' AND ${trackedHistoryWhereSql()}`)
       .all(...ids).map(rowToWatch);
     const enriched = await enrichHistoryRowsWithShowArtwork(rows);
     if (getStoredHistoryVersion() !== version) return { restart: true };
@@ -206,7 +217,7 @@ export function createHistoryArtworkRepository({
     return { historyArtwork, version };
   }
 
-  async function enrichHistoryRowsWithShowArtwork(rows = [], { includeEpisodes = true } = {}) {
+  async function enrichHistoryRowsWithShowArtwork(rows = [], { includeEpisodes = true, includeSeasonPosters = true, showIndex = null } = {}) {
     const input = Array.isArray(rows) ? rows : [];
     const movieEnriched = input.map((row) => {
       if (row?.media_type === "movie" && !row.poster_url) {
@@ -223,7 +234,7 @@ export function createHistoryArtworkRepository({
     const episodeRows = movieEnriched.filter((row) => row?.media_type === "episode");
     if (!includeEpisodes || !episodeRows.length) return movieEnriched;
 
-    const { byId, byMediaKey, byCoordinate } = await getCachedHistoryArtworkIndex();
+    const { byId, byMediaKey, byCoordinate } = showIndex || await getCachedShowIndex();
     const seasonPostersByGroup = new Map();
 
     const withArtwork = (row) => {
@@ -238,7 +249,7 @@ export function createHistoryArtworkRepository({
       if (!group) return row;
       const showPosterUrl = group.show_poster_url || group.poster_url || null;
       let seasonPosterUrl = row.season_poster_url || null;
-      if (!seasonPosterUrl && row.season != null) {
+      if (includeSeasonPosters && !seasonPosterUrl && row.season != null) {
         let seasonPosters = seasonPostersByGroup.get(group);
         if (!seasonPosters) {
           seasonPosters = getCanonicalSeasonPosterUrls({
@@ -283,6 +294,8 @@ export function createHistoryArtworkRepository({
     listMissingPosterTrackerRows,
     stampWatchPoster,
     queryHistoryArtwork,
+    getCachedShowIndex,
+    buildShowIndex,
     enrichHistoryRowsWithShowArtwork,
   };
 }

@@ -65,6 +65,7 @@ const WIPE_SCOPES = {
       "up_next_provider_feed_state",
       "up_next_manual_shows",
       "dropped_titles",
+      "season_offer_dismissals",
       // Targets before episodes before runs (foreign keys).
       "rewatch_targets",
       "rewatch_episodes",
@@ -181,6 +182,7 @@ WIPE_SCOPES.factory = {
     "up_next_manual_shows",
     "up_next_library_items",
     "dropped_titles",
+    "season_offer_dismissals",
     "rewatch_targets",
     "rewatch_episodes",
     "rewatch_runs",
@@ -190,6 +192,8 @@ WIPE_SCOPES.factory = {
     "companion_deletions",
     "companion_matches",
     "companion_tokens",
+    "seerr_matches",
+    "seerr_proxy_problem",
     "companion_state",
   ],
 };

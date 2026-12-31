@@ -73,11 +73,11 @@ test("scheduled cadence is tracked per user, so the admin's run does not use up 
   const now = 10_000_000;
   const runs = [];
   const optimize = (who) => () => runs.push(who);
-  assert.equal(runDbOptimizeIfDue(now, optimize("admin")).ran, true);
-  assert.equal(asBob(() => runDbOptimizeIfDue(now + 1, optimize("bob"))).ran, true);
-  assert.equal(asCarol(() => runDbOptimizeIfDue(now + 2, optimize("carol"))).ran, true);
-  assert.equal(runDbOptimizeIfDue(now + 3, optimize("admin")).ran, false);
-  assert.equal(asBob(() => runDbOptimizeIfDue(now + 4, optimize("bob"))).ran, false);
+  assert.equal((await runDbOptimizeIfDue(now, optimize("admin"))).ran, true);
+  assert.equal((await asBob(() => runDbOptimizeIfDue(now + 1, optimize("bob")))).ran, true);
+  assert.equal((await asCarol(() => runDbOptimizeIfDue(now + 2, optimize("carol")))).ran, true);
+  assert.equal((await runDbOptimizeIfDue(now + 3, optimize("admin"))).ran, false);
+  assert.equal((await asBob(() => runDbOptimizeIfDue(now + 4, optimize("bob")))).ran, false);
   assert.deepEqual(runs, ["admin", "bob", "carol"]);
 
   const passes = [];

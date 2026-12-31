@@ -13,7 +13,7 @@ html.light-mode {
   --skeleton-sheen: rgba(255, 255, 255, 0.85);
   --text: #0f172a;     /* Slate 900 - dark slate for high legibility */
   --soft: #334155;     /* Slate 700 - medium dark text */
-  --muted: #64748b;    /* Slate 500 - muted text with high contrast */
+  --muted: #5a697f;    /* Muted text, at least 4.5:1 on every light surface up to --surface-hover */
   --blue: #2563eb;
   --green: #059669;
   --yellow: #d97706;
@@ -355,13 +355,13 @@ html.light-mode .field-label {
 html.light-mode .page-topbar .immersive-back-button {
   background: transparent !important;
   border-color: transparent !important;
-  color: var(--text-muted, var(--text)) !important;
+  color: var(--text) !important;
   box-shadow: none !important;
 }
 
 html.light-mode .page-topbar .immersive-back-button:hover {
   background: transparent !important;
-  color: var(--primary) !important;
+  color: var(--accent) !important;
 }
 
 html.light-mode .rating-pill {
@@ -729,7 +729,7 @@ html.light-mode .action-pill {
 html.light-mode .action-pill:hover {
   background: transparent;
   border-color: rgba(37, 99, 235, 0.55);
-  color: #2563eb;
+  color: #1d4ed8;
 }
 
 html.light-mode .action-pill-ghost {

@@ -1,12 +1,13 @@
-import { readEpisodeOrder, episodeOrderRevision, orderLinks } from "./episodeOrder.js";
+import { alternateOrderShowId, readEpisodeOrder, episodeOrderRevision, orderLinks } from "./episodeOrder.js";
 import { getCachedTvdbOrderCatalogue, getTvdbOrderCatalogue } from "./tvdbOrderGateway.js";
 import { matchEpisodeOrderTarget } from "./episodeOrderTargets.js";
-import { fetchPlexSeriesEpisodes } from "./plexClient.js";
+import { fetchPlexSeriesCopies } from "./plexSeriesCopies.js";
 import { fetchEmbySeriesEpisodes } from "./embyClient.js";
 import { fetchJellyfinSeriesEpisodes } from "./jellyfinClient.js";
 import { getCachedTmdbDetails as cachedDetails, getCachedTmdbSeason as cachedSeason } from "./tmdbGateway.js";
 
 import { airDayOf } from "./watchDates.js";
+import { normalizeUpNextCandidate } from "./upNextIdentity.js";
 
 const idOf = item => String(item.show_tvdb_id || item.tvdb_id || item.ids?.tvdb || "");
 function airedCatalogue(id) {
@@ -99,6 +100,21 @@ export function orderCoordinate(provider, episode, show, fallback) {
   return aired ? { season: aired.season, episode: aired.episode } : null;
 }
 
+/**
+ * An item of a server's own rail, under its aired numbers. A server lists a show in an alternate order under its own
+ * numbers, which are another episode in Plekt, so only the episode's TVDB ID counts. Null when that is not known.
+ */
+export function airedObservation(candidate) {
+  if (candidate?.media_type !== "episode") return candidate;
+  const showId = alternateOrderShowId({ ...candidate, ids: null, tvdb_id: candidate.show_tvdb_id, tmdb_id: candidate.show_tmdb_id, imdb_id: candidate.show_imdb_id });
+  if (!showId) return candidate;
+  const aired = getCachedTvdbOrderCatalogue(showId)?.orders.official.find(e => String(e.id) === String(candidate.episode_tvdb_id || ""));
+  const pad = value => String(value).padStart(2, "0");
+  // The keys were made from the server's numbers, so they are made again.
+  return aired ? normalizeUpNextCandidate({ ...candidate, season: aired.season, episode: aired.episode, id: "", canonical_key: "", media_key: "",
+    title: String(candidate.title || "").replace(/\bS\d+E\d+\b/i, `S${pad(aired.season)}E${pad(aired.episode)}`) }) : null;
+}
+
 export async function resolveOrderUpNextItem(provider, config, item) {
   const id = idOf(item);
   if (!id || readEpisodeOrder(id).order === "official" || (item.media_type || item.type) !== "episode") return null;
@@ -107,9 +123,14 @@ export async function resolveOrderUpNextItem(provider, config, item) {
   if (!aired) return { providerItemId: "", reason: "No verified aired episode identity." };
   const media = { type: "episode", title: item.show_title || item.title, showTitle: item.show_title || item.title,
     ids: { tvdb: id, imdb: item.show_imdb_id, tmdb: item.show_tmdb_id } };
-  const fetcher = { plex: fetchPlexSeriesEpisodes, emby: fetchEmbySeriesEpisodes, jellyfin: fetchJellyfinSeriesEpisodes }[provider];
-  const rows = await fetcher(config, media);
-  const target = matchEpisodeOrderTarget(rows, { episodeId: String(aired.id), provider });
+  const match = (rows) => matchEpisodeOrderTarget(rows, { episodeId: String(aired.id), provider });
+  let target;
+  if (provider === "plex") {
+    // Each library's copy on its own: an episode that is there twice in one list counts as a wrong file.
+    const { copies, failures } = await fetchPlexSeriesCopies(config, media, { monitoredOnly: true });
+    target = copies.map(match).find(Boolean);
+    if (!target && failures.length) throw failures[0];
+  } else target = match(await { emby: fetchEmbySeriesEpisodes, jellyfin: fetchJellyfinSeriesEpisodes }[provider](config, media));
   return { providerItemId: target?.id || "", direct: false, runtimeMs: 0 };
 }
 

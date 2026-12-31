@@ -47,7 +47,7 @@ function harness({ cfg = config(), watched = {}, offline = new Set(), playing = 
     if (state.offline.has(connection.connectionId)) throw new Error("connect ECONNREFUSED");
     const map = new Map();
     for (const [coords, flag] of Object.entries(state.watched[connection.connectionId] || {})) {
-      map.set(coords, { watched: flag, itemId: `${connection.connectionId}-${coords}`, watchedAt: "2026-12-01T20:00:00.000Z", resumeMs: null });
+      map.set(coords, { watched: flag, ...(state.inAll === undefined ? {} : { watchedInAll: state.inAll }), itemId: `${connection.connectionId}-${coords}`, watchedAt: "2026-12-01T20:00:00.000Z", resumeMs: null });
     }
     return { found: map.size > 0 || provider === "none", episodes: map };
   };
@@ -257,6 +257,22 @@ test("a Silo restore that reads back as not reflected is reconciled by a read an
   assert.equal(h.log.watched.length, sent, "no resend");
   assert.ok(targets(body.runId).every((row) => row.status === "confirmed"));
   assert.equal(runner.rewatchSummaryForShow(SHOW), null, "all restores settled");
+});
+
+test("a restore that reached only one of two Plex libraries is not confirmed", async () => {
+  reset();
+  const coords = ["1:1", "1:2", "2:1", "2:2"];
+  const h = harness({ watched: { "conn-plex": allWatched(coords) } });
+  const body = await start(h, { targetConnectionIds: ["conn-plex"] });
+  h.state.watched["conn-plex"] = allWatched(coords);
+  h.state.inAll = false;
+  h.state.watchedResult = () => ({ status: "partial", targetStates: [{ status: "skipped", detail: "Silo returned 204 but canonical readback did not reflect the change" }], results: [] });
+  await (await runner.stopRewatch({ runId: body.runId }, h.deps)).work;
+  await runner.runRewatchMaintenance(h.deps);
+  assert.ok(targets(body.runId).every((row) => row.status !== "confirmed"));
+  h.state.inAll = true;
+  for (let turn = 0; turn < 3; turn += 1) await runner.runRewatchMaintenance(h.deps);
+  assert.ok(targets(body.runId).every((row) => row.status === "confirmed"));
 });
 
 test("Stop with a server offline, then removing it settles its targets; others restore; a new start is accepted", async () => {

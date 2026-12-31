@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { getActiveDataDir } from "./userContext.js";
+import { createPerUserState } from "./perUserState.js";
+import { getActiveDataDir, isFormerOwnerContext } from "./userContext.js";
 import { todayLocalDate } from "./watchDates.js";
 
 const CACHE_VERSION = 1;
@@ -8,17 +9,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const ACTIVE_TTL_MS = 6 * 60 * 60 * 1000;
 const INACTIVE_TTL_MS = 7 * DAY_MS;
 
-const cacheStates = new Map();
-
-function cacheState(dataDir = getActiveDataDir()) {
-  const directory = path.resolve(dataDir);
-  let state = cacheStates.get(directory);
-  if (!state) {
-    state = { directory, memoryCache: null, memoryMtimeMs: 0 };
-    cacheStates.set(directory, state);
-  }
-  return state;
-}
+const cacheState = createPerUserState(() => ({ directory: path.resolve(getActiveDataDir()), memoryCache: null, memoryMtimeMs: 0 }));
 
 function normalizeTitle(value = "") {
   return String(value).trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
@@ -59,6 +50,8 @@ async function readFileCache() {
 }
 
 async function writeFileCache(cache) {
+  // The folder may already belong to a new account with this name.
+  if (isFormerOwnerContext()) return;
   const state = cacheState();
   const cacheFile = path.join(state.directory, "next-airing-cache.json");
   const tempFile = `${cacheFile}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`;

@@ -298,6 +298,18 @@ html[data-theme="light"] .plekt-logo-light { display: block; }
 
 .provider-chip img { width: 16px; height: 16px; object-fit: contain; display: block; }
 
+/* Promo video */
+.promo { padding: 20px 0 40px; }
+.promo-video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  background: #05080c;
+  box-shadow: var(--shadow-lg);
+}
+.promo-video:focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; }
+
 /* App Showcase & Underline Tabs (no pills) */
 .showcase { padding: 8px 0 56px; }
 

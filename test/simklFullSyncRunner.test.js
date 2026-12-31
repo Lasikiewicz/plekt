@@ -222,3 +222,31 @@ test('an active restore pauses a due run without any Simkl request; it resumes a
   assert.equal(posts().length, 1);
   assert.deepEqual(Object.values(itemStatuses(run.id)), ['completed', 'completed']);
 });
+
+test('changing Simkl to Import only stops a paced run, waiting or mid-send, and changing back does not resume it', async () => {
+  const { changeTrackerDirection } = await import('../server/src/utils/trackers/direction.js');
+  const importOnly = () => { for (const id of changeTrackerDirection('simkl', 'import_only').runs) cancelSimklFullSync(id, 'Cancelled: Simkl was changed to Import only'); };
+  const nextDay = id => { server.remaining = 5000; server.limit = 5000; simklTransport.resetForTests();
+    db.prepare("DELETE FROM settings WHERE id LIKE 'simkl-batch-budget:%'").run();
+    db.prepare('UPDATE simkl_full_sync_runs SET next_run_at=? WHERE id=?').run(Date.now() - 1, id); };
+  for (const midSend of [false, true]) {
+    reset({ remaining: midSend ? 5000 : 161, limit: midSend ? 5000 : 500 }); addLocal(250);
+    const run = createRun();
+    await withFakeSimkl(async () => {
+      const fake = globalThis.fetch;
+      if (midSend) globalThis.fetch = async (url, init) => {
+        const response = await fake(url, init);
+        if (posts().length === 1 && new URL(url).pathname === '/sync/history') importOnly();
+        return response;
+      };
+      await kick();
+      if (!midSend) { assert.equal(store.getSimklFullSyncRun(run.id, { items: false }).status, 'waiting_quota'); importOnly(); }
+      assert.equal(posts().length, 1);
+      nextDay(run.id); await kick();
+      changeTrackerDirection('simkl', 'two_way');
+      nextDay(run.id); await kick();
+      assert.equal(posts().length, 1, 'nothing more is sent after the change, or after changing back');
+      assert.equal(store.getSimklFullSyncRun(run.id, { items: false }).status, 'cancelled');
+    });
+  }
+});

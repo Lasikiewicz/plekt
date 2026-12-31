@@ -1,9 +1,9 @@
-import { HIDE_EPISODE_SPOILERS_KEY, state } from "./state.js?v=2.8.0.0.1";
-import { escapeAttribute, safeCssBackgroundUrl, formatDate, showTitleFrom, showName, slug, movieHref, movieTmdbHref, tvShowBaseHrefFromEpisode, tvShowTmdbHref, tvShowTvdbHref, normalizePlatformSource, storageSet } from "./utils.js?v=2.8.0.0.1";
-import { isCachedStorageImageUrl, proxiedArtworkUrl, rememberPosterLookup } from "./images.js?v=2.8.0.0.1";
-import { triggerRetrySync, loadSyncJobs, loadSyncHistory, showAvailIssuePopup, isWatchedHistoryAction } from "./sync.js?v=2.8.0.0.1";
-import { movieBySlugOrId } from "./media-routing.js?v=2.8.0.0.1";
-import { ifLoaded, lazyExport, loadRouteModules, loadedRouteModule } from "./route-modules.js?v=2.8.0.0.1";
+import { HIDE_EPISODE_SPOILERS_KEY, state } from "./state.js?v=2.8.0.0.2";
+import { escapeAttribute, safeCssBackgroundUrl, formatDate, showTitleFrom, showName, slug, movieHref, movieTmdbHref, tvShowBaseHrefFromEpisode, tvShowTmdbHref, tvShowTvdbHref, normalizePlatformSource, storageSet, isStackedDetail } from "./utils.js?v=2.8.0.0.2";
+import { isCachedStorageImageUrl, proxiedArtworkUrl, rememberPosterLookup } from "./images.js?v=2.8.0.0.2";
+import { triggerRetrySync, loadSyncJobs, loadSyncHistory, showAvailIssuePopup, isWatchedHistoryAction } from "./sync.js?v=2.8.0.0.2";
+import { movieBySlugOrId } from "./media-routing.js?v=2.8.0.0.2";
+import { ifLoaded, lazyExport, loadRouteModules, loadedRouteModule } from "./route-modules.js?v=2.8.0.0.2";
 
 // This module wires document-wide handlers that the dashboard and library
 // pages use too, so it loads with the shell. Its route modules are therefore
@@ -17,7 +17,7 @@ const applyArtworkToLocalWatchRecords = ifLoaded("edit-dialogs", "applyArtworkTo
 const editDateOptionsFromButton = ifLoaded("edit-dialogs", "editDateOptionsFromButton", {});
 const explorerTmdbCache = () => loadedRouteModule("explorer")?.resolvedTmdbCache;
 const lazyWatch = (name) => lazyExport("watch-action", name);
-const openWatchDatePrompt = lazyWatch("openWatchDatePrompt"), runResyncWatchAction = lazyWatch("runResyncWatchAction"), submitSeerrRequest = lazyWatch("submitSeerrRequest"), openSeerrSeasonRequestDialog = lazyWatch("openSeerrSeasonRequestDialog"), markMovieWatched = lazyWatch("markMovieWatched"), refreshShowAfterManualWatch = lazyWatch("refreshShowAfterManualWatch"), applyWatchDateChoice = lazyWatch("applyWatchDateChoice"), confirmAndMarkUnwatched = lazyWatch("confirmAndMarkUnwatched"), confirmAndDeleteMedia = lazyWatch("confirmAndDeleteMedia");
+const openWatchDatePrompt = lazyWatch("openWatchDatePrompt"), runResyncWatchAction = lazyWatch("runResyncWatchAction"), requestFromSeerrButton = lazyExport("seerr-requests", "requestFromSeerrButton"), markMovieWatched = lazyWatch("markMovieWatched"), refreshShowAfterManualWatch = lazyWatch("refreshShowAfterManualWatch"), applyWatchDateChoice = lazyWatch("applyWatchDateChoice"), confirmAndMarkUnwatched = lazyWatch("confirmAndMarkUnwatched"), confirmAndDeleteMedia = lazyWatch("confirmAndDeleteMedia");
 // The prompt these act on only exists once watch-action has opened it.
 const closeWatchDatePrompt = ifLoaded("watch-action", "closeWatchDatePrompt"), toggleWatchDateIncludeSpecials = ifLoaded("watch-action", "toggleWatchDateIncludeSpecials"), toggleWatchDateIncludeUnreleased = ifLoaded("watch-action", "toggleWatchDateIncludeUnreleased");
 // Synchronous; the watch-button branch loads watch-action before calling it.
@@ -37,8 +37,17 @@ const upNextAttentionOptions = ifLoaded("up-next", "upNextAttentionOptions", () 
 
 // Callbacks injected by app-events.js (forwarded from app.js) to avoid circular imports.
 let _cb = {};
+let _overviewToggleWired = false;
 export function initMediaDetailEvents(callbacks = {}) {
   _cb = callbacks;
+  if (!_overviewToggleWired && typeof document !== "undefined") {
+    _overviewToggleWired = true;
+    document.addEventListener("click", (event) => {
+      const overview = event.target instanceof Element ? event.target.closest(".media-detail-page .immersive-overview") : null;
+      if (!overview || !isStackedDetail()) return;
+      overview.classList.toggle("is-expanded");
+    });
+  }
 }
 
 const navigateTo = (...args) => _cb.navigateTo?.(...args);
@@ -1438,13 +1447,7 @@ export function attachMediaDetailEvents() {
 
     const seerrBtn = event.target.closest("[data-seerr-media-type]");
     if (seerrBtn) {
-      const mediaType = seerrBtn.dataset.seerrMediaType;
-      const mediaId = Number(seerrBtn.dataset.seerrMediaId);
-      if (mediaType === "tv" && !seerrBtn.hasAttribute("data-seerr-season")) {
-        openSeerrSeasonRequestDialog(mediaType, mediaId, { is4k: seerrBtn.getAttribute("data-seerr-request-4k") === "true" });
-      } else {
-        submitSeerrRequest(mediaType, mediaId, seerrBtn);
-      }
+      requestFromSeerrButton(seerrBtn);
       return;
     }
 
@@ -1499,6 +1502,17 @@ export function attachMediaDetailEvents() {
       // Clicking an individual season while "expand all" is active means the
       // user wants to focus on just this one - drop out of "all" mode instead
       // of leaving every season open underneath it.
+      if (!wasAllExpanded && currentSeason === seasonNum && isStackedDetail()) {
+        const panel = document.querySelector(`[data-season-detail="${seasonNum}"]`)
+          || seasonAccordion.closest(".season-accordion")?.querySelector(".season-accordion-panel")
+          || document.querySelector(".season-accordion-panel");
+        const epList = panel?.querySelector(".show-episode-list")
+          || document.querySelector(".season-accordion-panel .show-episode-list");
+        if (epList) {
+          epList.scrollTo({ left: 0, behavior: "smooth" });
+        }
+        return;
+      }
       const shouldClose = !wasAllExpanded && currentSeason === seasonNum;
       const nextSeason = shouldClose ? null : seasonNum;
       // The app shell keeps window/document fixed and scrolls .page-shell
@@ -1507,6 +1521,7 @@ export function attachMediaDetailEvents() {
       const scrollTop = scrollContainer?.scrollTop ?? 0;
       state.showModalAllSeasonsExpanded = false;
       state.activeShowModalSeason = nextSeason;
+      state.activeShowModalEpisode = null;
       const ctx = state.activeShowRenderContext;
       if (ctx?.show) {
         renderShowModalContent(ctx.show, {
@@ -1521,6 +1536,13 @@ export function attachMediaDetailEvents() {
           // page doesn't jump now that the content above has shrunk.
           if (nextSeason != null) {
             scrollSeasonAccordionIntoView(nextSeason);
+            if (isStackedDetail()) {
+              const panel = document.querySelector(`[data-season-detail="${nextSeason}"]`)
+                || document.querySelector(".season-accordion-panel");
+              const epList = panel?.querySelector(".show-episode-list")
+                || document.querySelector(".season-accordion-panel .show-episode-list");
+              if (epList) epList.scrollLeft = 0;
+            }
           } else if (scrollContainer) {
             scrollContainer.scrollTop = scrollTop;
           }
@@ -1590,13 +1612,32 @@ export function attachMediaDetailEvents() {
       const shouldClear = Number(state.activeShowModalEpisode) === episodeNum && Number(state.activeShowModalSeason) === seasonNum;
       state.activeShowModalSeason = seasonNum;
       state.activeShowModalEpisode = shouldClear ? null : episodeNum;
-      const ctx = state.activeShowRenderContext;
-      if (ctx?.show) {
-        renderShowModalContent(ctx.show, {
-          ...ctx,
-          activeSeasonNum: seasonNum,
-          activeEpisodeNum: state.activeShowModalEpisode,
-        });
+      // Toggle highlight/expansion in place on mobile so the horizontal episode
+      // carousel and season strip never jump or rebuild the DOM.
+      if (isStackedDetail()) {
+        const list = episodeRow.closest(".show-episode-list") || document;
+        for (const el of list.querySelectorAll(".immersive-episode-row.is-highlighted, #highlightedEpisode")) {
+          if (el !== episodeRow) {
+            el.classList.remove("is-highlighted");
+            if (el.id === "highlightedEpisode") el.removeAttribute("id");
+          }
+        }
+        if (shouldClear) {
+          episodeRow.classList.remove("is-highlighted");
+          if (episodeRow.id === "highlightedEpisode") episodeRow.removeAttribute("id");
+        } else {
+          episodeRow.classList.add("is-highlighted");
+          episodeRow.id = "highlightedEpisode";
+        }
+      } else {
+        const ctx = state.activeShowRenderContext;
+        if (ctx?.show) {
+          renderShowModalContent(ctx.show, {
+            ...ctx,
+            activeSeasonNum: seasonNum,
+            activeEpisodeNum: state.activeShowModalEpisode,
+          });
+        }
       }
       const baseUrl = state.activeShowModalKey
         ? `/tvshow/${state.activeShowModalKey}`

@@ -14,6 +14,7 @@ import { getActiveDataDir } from "./userContext.js";
 import { getMediaConnection, getMediaConnectionById, listMediaConnections, resolveConnectedProviderConfig } from "./mediaConnectionRepo.js";
 import { jellyfinAuthHeaders } from "./jellyfinAuth.js";
 import { FEED_STATES, pluginEventFeedStatus } from "./pluginEventFeed.js";
+import { forgetWithUserFolder } from "./userFolders.js";
 
 export const PLUGIN_REPOS = Object.freeze({
   emby: "Lasikiewicz/emby-plugin-plekt",
@@ -27,6 +28,7 @@ const SEEN_WRITE_INTERVAL_MS = 60 * 60 * 1000;
 const ACTIVE_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 const releaseCache = new Map();
 const seenWrites = new Map();
+forgetWithUserFolder(seenWrites);
 
 // "v0.1.2", "0.1.2" and "0.1.2.0" all normalize to "0.1.2.0"; anything else to "".
 export function normalizePluginVersion(value) {
@@ -189,6 +191,7 @@ export function resetPluginReleaseCache() {
 // server at most once every few minutes; failures and unlisted plugins are silent.
 const INSTALLED_LOOKUP_INTERVAL_MS = 5 * 60 * 1000;
 const installedLookups = new Map();
+forgetWithUserFolder(installedLookups);
 
 function listProviderTargets(provider, { connected = getMediaConnection, connections = listMediaConnections } = {}) {
   if (connected !== getMediaConnection && !connected(provider)) return [];

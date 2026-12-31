@@ -23,8 +23,7 @@ const DAY_MS = 86_400_000;
  */
 export function isImportDayDate(row = {}) {
   const created = Number(row.created_at || row.updated_at);
-  const watched = Date.parse(String(row.watched_at || ""));
-  if (!Number.isFinite(created) || created <= 0 || !Number.isFinite(watched)) return false;
+  if (!Number.isFinite(created) || created <= 0) return false;
   let ingest = "";
   const provenance = row.watch_provenance;
   if (provenance && typeof provenance === "object") ingest = String(provenance.ingest_path || "");
@@ -32,5 +31,6 @@ export function isImportDayDate(row = {}) {
   const imported = ingest === "historical_import" || /_import$/.test(String(row.source || row.last_source || ""));
   // Plex logged when these were played, so one from today really is from today.
   if (!imported || String(row.source || row.last_source || "") === "managed_profile_import") return false;
-  return Math.floor(watched / DAY_MS) === Math.floor(created / DAY_MS);
+  // Last, because it is the costly part and most rows are not imports. An unreadable date is never equal.
+  return Math.floor(Date.parse(String(row.watched_at || "")) / DAY_MS) === Math.floor(created / DAY_MS);
 }

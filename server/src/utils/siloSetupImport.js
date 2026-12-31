@@ -11,9 +11,11 @@ import {
   commitSiloSetupPreview,
   cancelSiloPreviewJob,
 } from "../routes/siloHistory.js";
+import { forgetWithUserFolder } from "./userFolders.js";
 
 const TRACKER_WAIT_RETRY_DELAY_MS = 5_000;
 const activeByKey = new Map();
+forgetWithUserFolder(activeByKey);
 
 function tokenKey(connectionId) {
   return JSON.stringify([getActiveDataDir(), "silo", connectionId]);

@@ -8,6 +8,7 @@ import { createPerUserState } from "./perUserState.js";
 import { updateSyncHistoryTargetOutcome } from "./syncHistoryTargetUpdate.js";
 import { TARGET_DECISIONS } from "./watchSyncPolicy.js";
 import { isDiscardedWrite } from "./trackerWriteDiscard.js";
+import { IMPORT_ONLY_REASON, TWO_WAY } from "./trackers/direction.js";
 import {
   SIMKL_LEGACY_ABSENT_REASON_PREFIX,
   SIMKL_LEGACY_RECEIPT_REASON,
@@ -170,7 +171,7 @@ export function captureTrackerDestinations(record, id) {
   if (/import|restore/i.test(source) || isOlderCompanionSource(source)) return [];
   const media = { ...record, type: record.media_type || record.type, ids: record.ids || { imdb: record.imdb_id, tmdb: record.tmdb_id, tvdb: record.tvdb_id } };
   const action = /unwatch|unplayed/.test(record.sync_action || "") ? "unwatched" : "watched";
-  return db.prepare(`SELECT id,provider,remote_user_id FROM tracker_connections WHERE status='connected' AND ${KNOWN}`).all(known()).flatMap((connection) => {
+  return db.prepare(`SELECT id,provider,remote_user_id FROM tracker_connections WHERE status='connected' AND sync_direction=? AND ${KNOWN}`).all(TWO_WAY, known()).flatMap((connection) => {
     const adapter = getTrackerAdapter(connection.provider);
     if (adapter.ownsSource(source)) return [];
     return [createTrackerWriteIntent({ provider: connection.provider, connection: { ...connection, remoteUserId: connection.remote_user_id }, media, action, watchRecordId: id })];
@@ -292,10 +293,12 @@ export function finishTrackerWriteIntent(id, status, error = "", remoteEventId =
   const now = Date.now();
   const intent = read(id);
   if (!intent || isDiscardedWrite(intent) || !trackerIntentConnectionCurrent(intent)) return;
+  // Cancelled when the tracker became Import only while this was being sent: a late failure must not queue it again.
+  if (intent.status === "cancelled" && intent.last_error === IMPORT_ONLY_REASON && status !== "settled") return;
   db.prepare("UPDATE tracker_write_intents SET status=?,last_error=?,remote_event_id=COALESCE(?,remote_event_id),settled_at=?,updated_at=?,due_at=? WHERE id=?")
     .run(status, error, remoteEventId == null ? null : String(remoteEventId), terminal.has(status) ? now : null, now, now + Math.min(6 * 3600_000, 60_000 * 5 ** Math.max(0, intent.attempts - 1)), id);
   if (intent.provider === "simkl" && ["settled", "review", "rejected", "cancelled"].includes(status)) {
-    const isPolicySkip = /alternate episode orders|alternate numbering|unwatches are not sent|historical sync policy|held on the initial sync page|left out of the first sync/i.test(String(error || ""));
+    const isPolicySkip = /alternate episode orders|alternate numbering|unwatches are not sent|historical sync policy|import only|held on the initial sync page|left out of the first sync/i.test(String(error || ""));
     const mappedStatus = status === "settled" ? "success" : status === "review" ? "error" : "skipped";
     const mappedDetail = status === "settled"
       ? "Watched state confirmed on Simkl"
@@ -308,6 +311,14 @@ export function finishTrackerWriteIntent(id, status, error = "", remoteEventId =
       dismissed: status === "cancelled",
     });
   }
+}
+
+export function cancelSupersededTrackerWriteIntents(watchRecordId, detail = "Not sent, because Plekt holds a newer state of this title") {
+  if (!watchRecordId) return 0;
+  const open = db.prepare(`SELECT id FROM tracker_write_intents
+    WHERE watch_record_id=? AND status IN ('pending','retry','review')`).all(String(watchRecordId));
+  for (const row of open) finishTrackerWriteIntent(row.id, "cancelled", detail);
+  return open.length;
 }
 
 export function closeUnsentTrackerWriteIntent(provider, media = {}, action = "watched", status = "cancelled", detail = "") {

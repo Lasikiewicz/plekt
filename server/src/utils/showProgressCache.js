@@ -1,23 +1,16 @@
 import fs from "node:fs";
 import path from "node:path";
-import { getActiveDataDir } from "./userContext.js";
+import { createPerUserState } from "./perUserState.js";
+import { getActiveDataDir, isFormerOwnerContext } from "./userContext.js";
 import { db, bumpDataVersion } from "../db.js";
 import { createLoopPause, runInSlices, runToEnd } from "./eventLoop.js";
 import { getTmdbDetails, getTmdbShowSeasonLists } from "./tmdbGateway.js";
 import { readSeasonSource } from "./seasonSource.js";
 import { translatedWatchedCount } from "./showSeasonTranslation.js";
+import { renameWithRetry } from "./tenancy.js";
+import { onUserFolderForgotten } from "./userFolders.js";
 
-const cacheStates = new Map();
-
-function cacheState(dataDir = getActiveDataDir()) {
-  const directory = path.resolve(dataDir);
-  let state = cacheStates.get(directory);
-  if (!state) {
-    state = { directory, progressCache: {}, pendingShowUpdates: new Set(), progressFlushPromise: null, initImmediate: null, initPromise: null, loaded: false, cacheMtimeMs: 0, activeRebuilds: new Set(), rebuildsStarted: 0, rebuildApplied: 0 };
-    cacheStates.set(directory, state);
-  }
-  return state;
-}
+const cacheState = createPerUserState(() => ({ directory: path.resolve(getActiveDataDir()), progressCache: {}, pendingShowUpdates: new Set(), progressFlushPromise: null, initImmediate: null, initPromise: null, loaded: false, cacheMtimeMs: 0, activeRebuilds: new Set(), rebuildsStarted: 0, rebuildApplied: 0 }));
 
 function cacheFilePath(state = cacheState()) {
   return path.join(state.directory, "tv_progress_cache.json");
@@ -439,7 +432,8 @@ export async function flushShowProgressUpdates({ skipVersionBump = false } = {})
     }
 
     const calculationMs = performance.now() - calculationStartedAt;
-    if (anyFileChanged) {
+    // The folder may already belong to a new account with this name.
+    if (anyFileChanged && !isFormerOwnerContext()) {
       try {
         const serializationStartedAt = performance.now();
         const serialized = JSON.stringify(state.progressCache, null, 2);
@@ -448,7 +442,7 @@ export async function flushShowProgressUpdates({ skipVersionBump = false } = {})
         const cacheFile = cacheFilePath(state);
         const tempPath = `${cacheFile}.${process.pid}.${Date.now()}.tmp`;
         fs.writeFileSync(tempPath, serialized, "utf8");
-        fs.renameSync(tempPath, cacheFile);
+        renameWithRetry(tempPath, cacheFile);
         state.cacheMtimeMs = fs.statSync(cacheFile).mtimeMs;
         const writeMs = performance.now() - writeStartedAt;
         console.log(`[ShowProgressCache] Saved updated progress cache to file (${processedTitles.size} shows; calculate ${calculationMs.toFixed(1)}ms, serialize ${serializationMs.toFixed(1)}ms, write ${writeMs.toFixed(1)}ms).`);
@@ -471,6 +465,10 @@ export async function flushShowProgressUpdates({ skipVersionBump = false } = {})
 
 const REBUILD_DEBOUNCE_MS = 1500;
 const scheduledRebuilds = new Map();
+onUserFolderForgotten((folder) => {
+  clearTimeout(scheduledRebuilds.get(folder));
+  scheduledRebuilds.delete(folder);
+});
 
 /**
  * Rebuilds the progress cache shortly after a bulk change to watch history (a
@@ -549,6 +547,8 @@ async function buildProgressEntries() {
 }
 
 function saveRebuiltCache(state) {
+  // The folder may already belong to a new account with this name.
+  if (isFormerOwnerContext()) return;
   try {
     const cacheFile = cacheFilePath(state);
     const dir = path.dirname(cacheFile);
@@ -557,7 +557,7 @@ function saveRebuiltCache(state) {
     }
     const tempPath = `${cacheFile}.${process.pid}.${Date.now()}.tmp`;
     fs.writeFileSync(tempPath, JSON.stringify(state.progressCache, null, 2), "utf8");
-    fs.renameSync(tempPath, cacheFile);
+    renameWithRetry(tempPath, cacheFile);
     state.cacheMtimeMs = fs.statSync(cacheFile).mtimeMs;
     console.log(`[ShowProgressCache] Rebuilt and saved ${Object.keys(state.progressCache).length} shows to cache file.`);
   } catch (e) {

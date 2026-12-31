@@ -19,6 +19,8 @@ import {
   retireSupersededUpNextDismissals,
 } from "./upNextDismissals.js";
 import { upNextIdentityAliases } from "./upNextIdentity.js";
+import { episodeOrderSkipResult, hasEpisodeOrderIdentity, isOrderProgress, prepareEpisodeOrderTarget, resolveOrderUpNextAction } from "./episodeOrderWatch.js";
+import { resolveOrderProgress } from "./episodeOrderProgress.js";
 import { reviveRewatchCardForPlayback } from "./rewatchCardRevival.js";
 
 const PROVIDERS = new Set(["plex", "emby", "jellyfin", "silo"]);
@@ -258,7 +260,17 @@ function targetLabelForConnection(conn = {}) {
 
 async function dispatchHideToTargetConnection(targetConn, media, config, { lane = "sync", deps = {} } = {}) {
   const provider = targetConn.provider;
-  const lookupMedia = normalizeLookupMedia(media, lane);
+  let lookupMedia = normalizeLookupMedia(media, lane);
+  if (isOrderProgress(lookupMedia)) {
+    // Only the verified item: under this server's own order the numbers, or an item found by them, can be another episode.
+    if (!hasEpisodeOrderIdentity(lookupMedia)) return { status: "skipped", details: "episode_order_unresolved" };
+    if (provider !== "silo") {
+      lookupMedia = await prepareEpisodeOrderTarget(lookupMedia, provider, targetConn, "progress", { config, connectionId: targetConn.connectionId });
+      const skip = episodeOrderSkipResult(lookupMedia, provider, targetConn);
+      if (skip) return { status: "not_found", details: skip.detail };
+      if (!nativeProviderItemIds(lookupMedia, provider, targetConn).length) return { status: "not_found", details: "not_found_on_destination" };
+    }
+  }
   if (provider === "silo") {
     const res = await deps.clearSiloProgressForConnection(lookupMedia, targetConn, { config, lane });
     if (res?.status === "ok" || res?.status === "fulfilled") return { status: "fulfilled", details: "Removed from Resume" };
@@ -425,6 +437,7 @@ export async function applyConfirmedContinueWatchingRemoval({
   sourceConnectionId = "",
   provider = "",
   connectionId = "",
+  providerItemId = "",
   eventAt = null,
   windowStartAt = 0,
   windowEndAt = 0,
@@ -438,6 +451,12 @@ export async function applyConfirmedContinueWatchingRemoval({
 } = {}) {
   if (!media || typeof media !== "object") return { applied: false, reason: "invalid_media" };
   const resolvedDeps = { ...DEFAULT_DEPS, ...(deps || {}) };
+  if (isOrderProgress(media)) {
+    // The rail gives the server's own episode numbers.
+    media = await resolveOrderProgress({ ...media, source: text(sourceProvider || provider).toLowerCase() || media.source,
+      sourceConnectionId: text(sourceConnectionId || connectionId) || media.sourceConnectionId, itemId: providerItemId || media.itemId }, config, logger);
+    if (!media) return { applied: false, reason: "episode_order_unresolved" };
+  }
 
   return runSerializedForUpNextItem(media, async () => {
     if (config?.upNextSync?.enabled === false) return { applied: false, reason: "up_next_sync_disabled" };
@@ -547,7 +566,11 @@ export async function hideUpNextAcrossAllConnections(
   { lane = "interactive", dismissalId = "", dismissalAt = 0, logger = () => {}, deps = {} } = {},
 ) {
   const resolvedDeps = { ...DEFAULT_DEPS, ...(deps || {}) };
-  const lookupMedia = mergeBodyProviderItems(media, body);
+  let lookupMedia = mergeBodyProviderItems(media, body);
+  if (isOrderProgress(lookupMedia) && !hasEpisodeOrderIdentity(lookupMedia)) {
+    // The unwatch before this proved the same episode. If that is no longer possible, each server is left alone.
+    lookupMedia = await resolveOrderUpNextAction(lookupMedia, config).catch(() => lookupMedia);
+  }
   const targets = enumerateRemovalTargetConnections(config);
   const cleanDismissalId = text(dismissalId);
 

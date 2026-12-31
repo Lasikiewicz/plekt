@@ -1,11 +1,12 @@
-import { state } from "./state.js?v=2.8.0.0.1";
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.1";
-import { escapeHtml, escapeAttribute, safeHttpUrl, slug, movieSlug, formatTmdbDate, tvShowTmdbHref, movieTmdbHref, platformIconUrl, isDemoMode, registerConfirmDialog, releaseConfirmDialog, trapDialogKey } from "./utils.js?v=2.8.0.0.1";
-import { tmdbImage, tmdbPoster } from "./images.js?v=2.8.0.0.1";
-import { fetchTmdbDetails } from "./tmdb.js?v=2.8.0.0.1";
-import { movieById, movieBySlugOrId, nowPlayingHref } from "./media-routing.js?v=2.8.0.0.1";
-import { CAST_STEP, renderCastActor } from "./cast-disclosure.js?v=2.8.0.0.1";
-import { listConfiguredConnections, normalizeAppLinksList, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.8.0.0.1";
+import { nativeAttribute, nativeAppEnabled } from "./media-app-launch.js?v=2.8.0.0.2";
+import { state } from "./state.js?v=2.8.0.0.2";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.2";
+import { escapeHtml, escapeAttribute, safeHttpUrl, slug, movieSlug, formatTmdbDate, tvShowTmdbHref, movieTmdbHref, platformIconUrl, isDemoMode, registerConfirmDialog, releaseConfirmDialog, trapDialogKey, isStackedDetail } from "./utils.js?v=2.8.0.0.2";
+import { tmdbImage, tmdbPoster } from "./images.js?v=2.8.0.0.2";
+import { fetchTmdbDetails } from "./tmdb.js?v=2.8.0.0.2";
+import { movieById, movieBySlugOrId, nowPlayingHref } from "./media-routing.js?v=2.8.0.0.2";
+import { CAST_STEP, renderCastActor } from "./cast-disclosure.js?v=2.8.0.0.2";
+import { listConfiguredConnections, normalizeAppLinksList, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.8.0.0.2";
 
 export { movieById, movieBySlugOrId, nowPlayingHref };
 
@@ -19,18 +20,135 @@ export function markDetailPrimaryReady(kind) {
   } catch { /* mark() without detail support: timing is optional */ }
 }
 
+// Concept B mobile hero shared between TV Show and Movie detail pages.
+// Runs on narrow portrait viewports (up to 1023px) and compact phone landscape
+// viewports (max-height: 500px and orientation: landscape).
+export function applyMobileHeroLayout(root) {
+  if (typeof window === "undefined" || !isStackedDetail()) return;
+  const page = root.querySelector(".media-detail-show-page, .media-detail-movie-page");
+  if (!page) return;
+  const logo = page.querySelector(".immersive-logo, .immersive-title");
+  const ratingsRow = page.querySelector(".media-fact-table-row--ratings .media-fact-table-value--rich, .media-fact-table-row--ratings .media-ratings-row");
+  const progressSection = page.querySelector(".progress-section");
+  const appLinks = page.querySelector(".media-fact-table-row--watch-now .media-app-links");
+  const detailsEl = page.querySelector(".media-facts-details");
+
+  // Concept B: build one crisp muted inline summary line under the logo/title
+  if (logo && !page.querySelector(".mobile-hero-meta-line")) {
+    const readFact = (label) => {
+      const row = [...page.querySelectorAll(".media-fact-table-row")].find(
+        (r) => r.querySelector(".media-fact-table-label")?.textContent?.trim().toLowerCase() === label,
+      );
+      return row?.querySelector(".media-fact-table-value")?.textContent?.replace(/\s+/g, " ").trim() || "";
+    };
+    const isMovie = page.classList.contains("media-detail-movie-page");
+    let parts = [];
+    if (isMovie) {
+      const rawStatus = readFact("status");
+      const rawRelease = readFact("released") || readFact("release date") || readFact("year") || rawStatus;
+      const year = rawRelease.match(/\b(19|20)\d{2}\b/)?.[0] || "";
+      const runtime = readFact("runtime");
+      const genres = readFact("genres").split(",").slice(0, 2).map((g) => g.trim()).filter(Boolean).join(", ");
+      const status = rawStatus && !/^released\b/i.test(rawStatus) ? rawStatus : "";
+      parts = [year, runtime, genres, status].filter(Boolean);
+    } else {
+      const network = readFact("network").split(",")[0]?.trim() || "";
+      const runtime = readFact("runtime").replace(/\s*episodes?/i, "").trim();
+      const genres = readFact("genres").split(",").slice(0, 2).map((g) => g.trim()).filter(Boolean).join(", ");
+      const rawStatus = readFact("status");
+      const status = rawStatus.includes("-") ? rawStatus.split("-").pop().trim() : rawStatus;
+      parts = [network, runtime, genres, status].filter(Boolean);
+    }
+    if (parts.length) {
+      const line = document.createElement("p");
+      line.className = "mobile-hero-meta-line";
+      line.textContent = parts.join(" · ");
+      logo.parentNode.insertBefore(line, logo.nextSibling);
+    }
+  }
+
+  // Concept B: ratings, rate, and Seerr pills sit left-aligned directly under the meta line
+  const metaLine = page.querySelector(".mobile-hero-meta-line");
+  const anchorAfterLogo = metaLine || logo;
+  let ratingsHost = page.querySelector(".mobile-hero-ratings");
+  if (anchorAfterLogo && ratingsRow && !ratingsHost) {
+    ratingsHost = document.createElement("div");
+    ratingsHost.className = "mobile-hero-ratings";
+    ratingsHost.appendChild(ratingsRow);
+    anchorAfterLogo.parentNode.insertBefore(ratingsHost, anchorAfterLogo.nextSibling);
+    page.querySelector(".media-fact-table-row--ratings")?.classList.add("mobile-relocated");
+  }
+  if (ratingsHost) {
+    const seerrControl = page.querySelector("#seerrRequestContainer .seerr-request-btn, #seerrRequestContainer button[data-seerr-media-type]")
+      || page.querySelector("#seerrRequestContainer a, #seerrRequestContainer .seerr-open-link");
+    ratingsHost.querySelectorAll(".mobile-hero-seerr-pill").forEach((el) => el.remove());
+    if (seerrControl) {
+      const seerrPill = seerrControl.cloneNode(true);
+      seerrPill.classList.add("mobile-hero-seerr-pill");
+      ratingsHost.appendChild(seerrPill);
+    }
+  }
+
+  // Concept B: put rewatch pill cleanly on the right side of the top progress line (shows)
+  if (progressSection) {
+    const labelRow = progressSection.querySelector(".progress-label-row");
+    const rewatchSlot = progressSection.querySelector(".rewatch-slot");
+    const totalSpan = progressSection.querySelector("[data-show-watch-total]");
+    const compSpan = progressSection.querySelector("[data-show-watch-completion]");
+    if (labelRow && rewatchSlot && !labelRow.querySelector(".mobile-progress-left")) {
+      const left = document.createElement("div");
+      left.className = "mobile-progress-left";
+      if (totalSpan) left.appendChild(totalSpan);
+      if (compSpan) left.appendChild(compSpan);
+      labelRow.replaceChildren(left, rewatchSlot);
+    }
+  }
+
+  // Concept B: server launcher icons sit inside the unified Progress & Servers card
+  if (progressSection && appLinks && !progressSection.querySelector(".mobile-progress-servers")) {
+    const serversHost = document.createElement("div");
+    serversHost.className = "mobile-progress-servers";
+    const label = document.createElement("span");
+    label.className = "mobile-progress-servers-label";
+    label.textContent = "Open in:";
+    serversHost.append(label, appLinks);
+    progressSection.appendChild(serversHost);
+    page.querySelector(".media-fact-table-row--watch-now")?.classList.add("mobile-relocated");
+  }
+
+  // Concept B: collapse the tall metadata table on mobile
+  if (detailsEl && !detailsEl.dataset.mobileCollapsedInit) {
+    detailsEl.dataset.mobileCollapsedInit = "1";
+    detailsEl.open = false;
+  }
+
+  // Mobile detail topbar: center Plekt logo between Back and Options buttons
+  const topbarTitle = document.querySelector("#pageTopbar .page-topbar-title");
+  if (topbarTitle && !topbarTitle.querySelector(".mobile-detail-brand-logo")) {
+    const logoLink = document.createElement("a");
+    logoLink.className = "mobile-detail-brand-logo";
+    logoLink.href = "/";
+    logoLink.setAttribute("aria-label", "Plekt home");
+    const img = document.createElement("img");
+    img.src = "/plekt_header_logo_dark.png?v=2.8.0.0.2";
+    img.alt = "Plekt";
+    logoLink.appendChild(img);
+    const actionsEl = topbarTitle.querySelector("#mediaDetailActions");
+    if (actionsEl) topbarTitle.insertBefore(logoLink, actionsEl);
+    else topbarTitle.appendChild(logoLink);
+  }
+}
+
 function authHeaders() {
   return buildAuthHeaders(state.token);
 }
 
-// ── Persistent availability caches ─────────────────────────────────────────
-// Seerr media status and media-app-link lookups are slow (the server has to
-// ask Seerr and each media server), so the last known result of each is
-// persisted in localStorage. Detail pages render instantly from the persisted
+// ── Persistent app-link cache ──────────────────────────────────────────────
+// Media-app-link lookups are slow (the server has to ask each media server), so
+// the last known result is persisted in localStorage. Detail pages render instantly from the persisted
 // copy, then a background refresh updates the page only when something
 // actually changed since the last visit.
 
-const SEERR_STATUS_CACHE_KEY = "plembfin:seerrStatusCache:v1";
 const APP_LINKS_CACHE_KEY = "plekt:appLinksCache:v2";
 const AVAILABILITY_CACHE_LIMIT = 150;
 const APP_LINKS_REFRESH_TTL_MS = 5 * 60 * 1000;
@@ -51,51 +169,11 @@ const appLinksRefreshedAt = new Map();
 // in-flight promise collapses them to one.
 const appLinksInflight = new Map();
 
-function seerrStatusStorageKey() {
-  const user = state.currentUser || {};
-  const base = user.uid || user.email || user.username || "local";
-  const active = String(user.activeUser || "").trim();
-  return `${SEERR_STATUS_CACHE_KEY}:${active ? `${base}:${active}` : base}`;
-}
-
 function appLinksStorageKey() {
   const user = state.currentUser || {};
   const base = user.uid || user.email || user.username || "local";
   const active = String(user.activeUser || "").trim();
   return `${APP_LINKS_CACHE_KEY}:${active ? `${base}:${active}` : base}`;
-}
-
-(function seedSeerrStatusCacheFromStorage() {
-  try {
-    const stored = JSON.parse(localStorage.getItem(seerrStatusStorageKey()) || "{}");
-    for (const [key, entry] of Object.entries(stored)) {
-      if (!entry || typeof entry !== "object" || state.seerrMediaStatusCache.has(key)) continue;
-      // `stale` marks the entry as rendered-from-storage: it still needs a
-      // silent background refresh the next time its detail page renders.
-      state.seerrMediaStatusCache.set(key, { ...entry, loading: false, stale: true });
-    }
-  } catch { /* persisted availability is best-effort */ }
-})();
-
-function persistSeerrStatusCache() {
-  try {
-    const entries = [...state.seerrMediaStatusCache.entries()]
-      .filter(([, entry]) => entry?.ok)
-      .sort(([, a], [, b]) => (b._cachedAt || 0) - (a._cachedAt || 0))
-      .slice(0, AVAILABILITY_CACHE_LIMIT);
-    const snapshot = {};
-    for (const [key, entry] of entries) {
-      const { loading, stale, ...data } = entry;
-      snapshot[key] = data;
-    }
-    localStorage.setItem(seerrStatusStorageKey(), JSON.stringify(snapshot));
-  } catch { /* persisted availability is best-effort */ }
-}
-
-function comparableSeerrStatus(entry) {
-  if (!entry?.ok) return "";
-  const { loading, stale, _cachedAt, ...data } = entry;
-  return JSON.stringify(data);
 }
 
 function readAppLinksCache() {
@@ -696,7 +774,7 @@ export function renderMediaFacts(tmdbData, mediaType = "movie", placement = "sid
     </div>
   ` : "";
 
-  const openAttr = window.innerWidth <= 640 && !openOnMobile ? "" : " open";
+  const openAttr = isStackedDetail() && !openOnMobile ? "" : " open";
 
   const topGroupHtml = tableHtml ? `
     <div class="media-facts-top-group">
@@ -745,11 +823,7 @@ const APP_LINK_TARGETS = [
 const APP_LINK_LABELS = new Map(APP_LINK_TARGETS);
 
 function appLinkTargetEntries(targets = null) {
-  const requested = Array.isArray(targets)
-    ? targets
-    : typeof targets === "string"
-      ? targets.split(",")
-      : [];
+  const requested = Array.isArray(targets) ? targets : typeof targets === "string" ? targets.split(",") : [];
   const normalized = new Set(requested.map((target) => String(target || "").trim().toLowerCase()).filter(Boolean));
   return normalized.size
     ? APP_LINK_TARGETS.filter(([target]) => normalized.has(target))
@@ -776,6 +850,7 @@ function appLinkPlaceholders(targetList = APP_LINK_TARGETS, { iconOnly = false }
 
 function appLinkHtml(link, { disabled = false, checking = false, label = "", pillStyle = "", iconOnly = false } = {}) {
   const target = link?.target || link?.provider || "";
+  if (!safeHttpUrl(link?.url)) disabled = true;
   const displayLabel = link?.displayLabel || link?.label || label || target;
   const tooltip = link?.tooltip || "";
   const useSourceBadgeStyle = pillStyle === "source-badge";
@@ -796,7 +871,7 @@ function appLinkHtml(link, { disabled = false, checking = false, label = "", pil
     return `<span class="${pillClasses.filter(Boolean).map(escapeAttribute).join(" ")}"${connAttr} title="${escapeAttribute(disabledTitle)}" aria-label="${escapeAttribute(availabilityLabel)}" aria-disabled="true">${iconMarkup}${labelMarkup}</span>`;
   }
   const openTitle = tooltip || `Open in ${displayLabel}`;
-  return `<a class="${pillClasses.filter(Boolean).map(escapeAttribute).join(" ")}"${connAttr} href="${escapeAttribute(link.url)}" target="_blank" rel="noopener noreferrer" title="${escapeAttribute(openTitle)}" aria-label="${escapeAttribute(`Open in ${displayLabel}`)}">${iconMarkup}${labelMarkup}</a>`;
+  return `<a class="${pillClasses.filter(Boolean).map(escapeAttribute).join(" ")}"${connAttr}${nativeAttribute(target, link)} href="${escapeAttribute(link.url)}" target="_blank" rel="noopener noreferrer" title="${escapeAttribute(openTitle)}" aria-label="${escapeAttribute(`Open in ${displayLabel}`)}">${iconMarkup}${labelMarkup}</a>`;
 }
 
 function appLinkPickerHtml(target, group = [], { pillStyle = "" } = {}) {
@@ -808,7 +883,7 @@ function appLinkPickerHtml(target, group = [], { pillStyle = "" } = {}) {
     : ["media-app-link", "media-app-link--icon-only", `media-app-link--${target}`];
   const iconClass = useSourceBadgeStyle ? "source-badge-icon" : "media-app-link-logo";
   const choices = group.map((link) => ({
-    url: link.url,
+    url: link.url, appUrls: link.appUrls, connectionId: link.connectionId,
     label: link.displayLabel || link.label || platformLabel,
     tooltip: link.tooltip || "",
     serverName: link.serverName || "",
@@ -820,12 +895,12 @@ function appLinkPickerHtml(target, group = [], { pillStyle = "" } = {}) {
   return `<button class="${pillClasses.filter(Boolean).map(escapeAttribute).join(" ")}" type="button" data-app-link-picker="${escapeAttribute(JSON.stringify(choices))}" data-app-link-target="${escapeAttribute(target)}" data-app-link-platform="${escapeAttribute(platformLabel)}" title="${escapeAttribute(titleText)}" aria-label="${escapeAttribute(`${titleText} — choose server`)}" aria-haspopup="dialog">${iconMarkup}</button>`;
 }
 
-export function openAppLinkServerPicker({ platformLabel = "Server", target = "", choices = [] } = {}) {
+export function openAppLinkServerPicker({ platformLabel = "Server", target = "", choices = [], showSingle = false } = {}) {
   const validChoices = (Array.isArray(choices) ? choices : [])
     .map((choice) => ({ ...choice, safeUrl: safeHttpUrl(choice?.url) }))
     .filter((choice) => Boolean(choice.safeUrl));
   if (!validChoices.length) return;
-  if (validChoices.length === 1) {
+  if (!showSingle && validChoices.length === 1 && !(nativeAppEnabled(target) && nativeAttribute(target, validChoices[0]))) {
     window.open(validChoices[0].safeUrl, "_blank", "noopener,noreferrer");
     return;
   }
@@ -849,7 +924,7 @@ export function openAppLinkServerPicker({ platformLabel = "Server", target = "",
     const label = choice.label || platformLabel;
     const subtext = choice.tooltip && choice.tooltip !== label ? choice.tooltip : "";
     return `
-      <a class="app-link-picker-option" href="${escapeAttribute(choice.safeUrl)}" target="_blank" rel="noopener noreferrer" data-app-link-choice>
+      <a class="app-link-picker-option"${nativeAttribute(target, choice)} href="${escapeAttribute(choice.safeUrl)}" target="_blank" rel="noopener noreferrer" data-app-link-choice>
         ${iconSrc ? `<img class="app-link-picker-icon" src="${escapeAttribute(iconSrc)}" alt="" loading="eager" data-err="hide" />` : ""}
         <span class="app-link-picker-copy">
           <strong>${escapeHtml(label)}</strong>
@@ -1014,7 +1089,7 @@ export function tvdbSeriesUrl(tvdbId) {
   return `https://thetvdb.com/dereferrer/series/${encodeURIComponent(id)}`;
 }
 
-const RATING_SOURCE_ICONS = { TMDB: "/icons/tmdb.svg?v=2.8.0.0.1", TVDB: "/icons/tvdb.svg?v=2.8.0.0.1", IMDb: "/icons/imdb.svg?v=2.8.0.0.1" };
+const RATING_SOURCE_ICONS = { TMDB: "/icons/tmdb.svg?v=2.8.0.0.2", TVDB: "/icons/tvdb.svg?v=2.8.0.0.2", IMDb: "/icons/imdb.svg?v=2.8.0.0.2" };
 
 export function ratingPillHtml({ label, value = "View", href = "", title = "" } = {}) {
   if (!label || !href) return "";
@@ -1057,7 +1132,7 @@ export function tvAvailability4kLabel(status = {}) {
   if (available4k > 0) return `${available4k}/${total} Available in 4K`;
   return "";
 }
-function tvAvailabilityCompactSummary(status = {}) {
+export function tvAvailabilityCompactSummary(status = {}) {
   const total = Number(status.totalEpisodes || 0);
   const available = Number(status.availableEpisodes || 0);
   const available4k = Number(status.available4kEpisodes || 0);
@@ -1081,126 +1156,13 @@ function tvAvailabilityCompactSummary(status = {}) {
   return labels.length ? { label: labels.join(" · "), title: details.join("; ") } : null;
 }
 export function tvSeasonAvailability(status = {}, seasonNumber) {
-  return (status.seasons || []).find((season) => Number(season.seasonNumber) === Number(seasonNumber)) || null;
+  // The specials stand apart from the seasons, so they never count for the show.
+  return [...(status.seasons || []), ...(status.specials ? [status.specials] : [])].find((season) => Number(season.seasonNumber) === Number(seasonNumber)) || null;
 }
 export function episodeResolutionPillHtml(status = {}, seasonNumber, episodeNumber) {
   const label = status.episodeResolutions?.[`${seasonNumber}|${episodeNumber}`];
   if (!label) return "";
   return `<span class="episode-resolution">${escapeHtml(label)}</span>`;
-}
-export function renderSeasonSeerrControls(tmdbId, seasonNumber, status = {}) {
-  if (!state.seerrConfigured || !tmdbId) return "";
-  if (!Array.isArray(status.seasons)) return "";
-  const season = tvSeasonAvailability(status, seasonNumber);
-  const released = Number(season?.released || season?.total || 0);
-  const missingStandard = !season || !released || Number(season.available || 0) < released;
-  const missing4k = !season || !released || Number(season.available4k || 0) < released;
-  const supports4k = state.seerrSupports4k.tv;
-  return `
-    <span class="season-request-controls">
-      ${missingStandard ? `
-        <button class="rating-pill seerr-request-btn season-seerr-request-btn" type="button"
-          data-seerr-media-type="tv"
-          data-seerr-media-id="${escapeAttribute(String(tmdbId))}"
-          data-seerr-season="${escapeAttribute(String(seasonNumber))}">
-          <span>Request season</span>
-        </button>
-      ` : ""}
-      ${supports4k && missing4k ? `
-        <button class="rating-pill seerr-request-btn seerr-request-btn-4k season-seerr-request-btn" type="button"
-          data-seerr-media-type="tv"
-          data-seerr-media-id="${escapeAttribute(String(tmdbId))}"
-          data-seerr-season="${escapeAttribute(String(seasonNumber))}"
-          data-seerr-request-4k="true">
-          <span>Request 4K</span>
-        </button>
-      ` : ""}
-    </span>
-  `;
-}
-export function renderSeerrRequestPill(
-  mediaType,
-  tmdbId,
-  localAvailable = false,
-  { compactTvSummary = false } = {},
-) {
-  if (!state.seerrConfigured || !tmdbId) return "";
-  const status = state.seerrMediaStatusCache.get(`${mediaType}:${tmdbId}`) || {};
-  const isTv = mediaType === "tv";
-  const isAvailable = Boolean(status.available);
-  const supports4k = mediaType === "movie" ? state.seerrSupports4k.movie : state.seerrSupports4k.tv;
-  const seerrBaseUrl = String(state.savedConfig?.seerr?.baseUrl || "").replace(/\/+$/, "");
-  const seerrIconHtml = seerrBaseUrl
-    ? `<img class="seerr-request-icon" src="${escapeAttribute(`${seerrBaseUrl}/favicon.ico`)}" alt="" loading="lazy" data-err="hide-show-next" />`
-    : "";
-  const iconAndFallback = `${seerrIconHtml}<span class="seerr-request-fallback" aria-hidden="true">S</span>`;
-  const tvAvailableLabel = isTv ? tvAvailabilityLabel(status) : "";
-  const tv4kLabel = isTv ? tvAvailability4kLabel(status) : "";
-  const tvCompactSummary = isTv && compactTvSummary && Number(status.availableEpisodes || 0) > 0
-    ? tvAvailabilityCompactSummary(status)
-    : null;
-  const availableTitle = ((status.sources || []).filter((s) => s.available).map((s) => formatServerLabel(state.savedConfig, s, { peerTargets: status.sources }))).join(", ");
-  const ownedTitleAttr = availableTitle ? ` title="${escapeAttribute(`Available on ${availableTitle}`)}"` : "";
-  return `
-    <span id="seerrRequestContainer" style="display: inline-flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;" data-media-type="${escapeAttribute(mediaType)}" data-tmdb-id="${escapeAttribute(String(tmdbId))}" data-local-available="${localAvailable}" data-compact-tv-summary="${compactTvSummary ? "true" : "false"}">
-      ${tvCompactSummary
-        ? `<span class="rating-pill seerr-owned-pill tv-availability-summary" title="${escapeAttribute(availableTitle ? `${tvCompactSummary.title} (${availableTitle})` : tvCompactSummary.title)}">${escapeHtml(tvCompactSummary.label)}</span>`
-        : isAvailable ? `<span class="rating-pill seerr-owned-pill"${ownedTitleAttr}>${escapeHtml(isTv ? tvAvailableLabel || "Available" : movieAvailabilityLabel(status))}</span>` : tvAvailableLabel ? `<span class="rating-pill seerr-owned-pill seerr-owned-pill-partial"${ownedTitleAttr}>${escapeHtml(tvAvailableLabel)}</span>` : `
-        <button class="rating-pill seerr-request-btn" type="button"
-          data-seerr-media-type="${escapeAttribute(mediaType)}"
-          data-seerr-media-id="${escapeAttribute(String(tmdbId))}">
-          ${iconAndFallback}
-          <span>${status.pending ? "Requested on Seerr" : "Request on Seerr"}</span>
-        </button>
-      `}
-      ${tvCompactSummary && tv4kLabel ? "" : tv4kLabel ? `
-        <span class="rating-pill seerr-owned-pill seerr-owned-pill-4k ${status.available4k ? "" : "seerr-owned-pill-partial"}">${escapeHtml(tv4kLabel)}</span>
-      ` : supports4k && !status.available4k ? `
-        <button class="rating-pill seerr-request-btn seerr-request-btn-4k" type="button"
-          data-seerr-media-type="${escapeAttribute(mediaType)}"
-          data-seerr-media-id="${escapeAttribute(String(tmdbId))}"
-          data-seerr-request-4k="true">
-          ${iconAndFallback}
-          <span>${status.pending4k ? "4K Requested" : "Request 4K"}</span>
-        </button>
-      ` : status.available4k ? `
-        <span class="rating-pill seerr-owned-pill seerr-owned-pill-4k">${escapeHtml(isTv ? tv4kLabel || "Available in 4K" : "Available in 4K")}</span>
-      ` : ""}
-    </span>
-  `;
-}
-export function fetchSeerrMediaStatus(mediaType, tmdbId) {
-  if (!state.seerrConfigured || !tmdbId) return Promise.resolve(null);
-  const cacheKey = `${mediaType}:${tmdbId}`;
-  const previous = state.seerrMediaStatusCache.get(cacheKey);
-  if (previous?.loading) return Promise.resolve(null);
-  state.seerrMediaStatusCache.set(cacheKey, { ...(previous || {}), loading: true });
-  return fetch(`/api/seerr/media-status?mediaType=${encodeURIComponent(mediaType)}&mediaId=${encodeURIComponent(tmdbId)}`, { headers: authHeaders() })
-    .then((response) => response.json().then((body) => ({ response, body })).catch(() => ({ response, body: {} })))
-    .then(({ response, body }) => {
-      if (!response.ok || !body.ok) throw new Error(body.error || `Seerr status failed with ${response.status}`);
-      const fresh = { ...body, loading: false, _cachedAt: Date.now() };
-      state.seerrMediaStatusCache.set(cacheKey, fresh);
-      persistSeerrStatusCache();
-      // Callers re-render when a status is returned, so resolve null when the
-      // background refresh matches what the persisted cache already rendered.
-      if (comparableSeerrStatus(previous) === comparableSeerrStatus(fresh)) return null;
-      return body;
-    })
-    .catch(() => {
-      // Keep the previously cached availability on a failed refresh; it stays
-      // marked stale so the next render retries it.
-      state.seerrMediaStatusCache.set(cacheKey, previous?.ok ? { ...previous, loading: false } : { loading: false });
-      return null;
-    });
-}
-export function refreshActiveMediaDetailAfterSeerrStatus(mediaType, tmdbId) {
-  const container = document.getElementById("seerrRequestContainer");
-  if (container && container.getAttribute("data-media-type") === mediaType && String(container.getAttribute("data-tmdb-id")) === String(tmdbId)) {
-    const localAvailable = container.getAttribute("data-local-available") === "true";
-    const compactTvSummary = container.getAttribute("data-compact-tv-summary") === "true";
-    container.outerHTML = renderSeerrRequestPill(mediaType, tmdbId, localAvailable, { compactTvSummary });
-  }
 }
 export function renderExternalRatingPills(mediaType, tmdbData, title, rating = "") {
   const tmdbId = tmdbData?.id || tmdbData?.tmdb_id || "";

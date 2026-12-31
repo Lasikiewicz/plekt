@@ -2,7 +2,8 @@
 // watched date preference and the optional compare-then-confirm full sync.
 // Rendered from the connection the server returns, so a reload or another tab
 // shows the same durable state.
-import { escapeHtml, escapeAttribute } from "./utils.js?v=2.8.0.0.1";
+import { saveTrackerDirection, trackerDirectionMarkup } from "./tracker-direction.js?v=2.8.0.0.2";
+import { escapeHtml, escapeAttribute } from "./utils.js?v=2.8.0.0.2";
 
 let request = async () => ({});
 const timers = new Map();
@@ -51,9 +52,17 @@ export function initialSyncText(connection = {}) {
   // Baseline mode: the first check only snapshots remote history for later
   // compare/sync. It does not copy watches into Plekt or push anything out.
   const finished = when(run.finishedAt);
-  return finished
-    ? `First check finished ${finished}. Your ${name} history is on file as a starting point; nothing was copied into Plekt yet.`
-    : `First check finished. Your ${name} history is on file as a starting point; nothing was copied into Plekt yet.`;
+  const copied = Number(connection.fullSync?.imported) || 0;
+  return `First check finished${finished ? ` ${finished}` : ""}. Your ${name} history is on file as a starting point; ${copied
+    ? `a later full sync imported ${items(copied)} into Plekt.`
+    : "the check itself copied nothing into Plekt."}`;
+}
+
+function directionsFor(provider, connection = {}, offered = null) {
+  if (connection.syncDirection && connection.syncDirection !== "two_way") return ["import"];
+  // The watches recorded while a tracker was Import only are only ever sent, never imported.
+  if (connection.fullSync?.status === "compared" && connection.fullSync.importOnlyPeriod) return ["push"];
+  return offered || connection.fullSyncDirections || (provider === "simkl" ? ["import"] : ["both", "import", "push"]);
 }
 
 // Returns the panel copy plus which actions are offered for the state.
@@ -79,12 +88,12 @@ export function fullSyncView(provider, connection = {}, { gated = false, setupIm
     const phase = state.phase === "push" ? `Sending to ${name}: ${count(state.done)} of ${items(state.total)}.` : `Importing from ${name}…`;
     return { text: `Full sync running. ${phase}`, compare: false, run: false, running: true, canCancel, state };
   }
-  const directions = connection.fullSyncDirections || (provider === "simkl" ? ["import"] : ["both", "import", "push"]);
+  const directions = directionsFor(provider, connection);
   const intro = directions.includes("push")
     ? `Manual only; full sync is off unless you start it.\nCompare ${name} with Plekt, review the preview, then choose what to copy.\nLeave it untouched to skip.\nIt only adds missing watches; nothing is removed, and ${name} gets one play per item, dated with its earliest Plekt watch.`
     : setupImportOnly
       ? `Initial connection records the current state without importing history.\nTo import existing watches, select the option above and review the preview. Nothing is removed.`
-      : `Compare ${name} with Plekt, then import missing watches into Plekt. Nothing is removed. Bulk sending to ${name} is not available.`;
+      : `Compare ${name} with Plekt, then import missing watches into Plekt. Nothing is removed. ${connection.syncDirection && connection.syncDirection !== "two_way" ? `${name} is Import only, so nothing is sent to it.` : `Bulk sending to ${name} is not available.`}`;
   const finished = ["completed","partial"].includes(state.status)
     ? ` Last full sync finished ${when(state.finishedAt)}: ${items(state.imported)} imported, ${items(state.sent)} sent${state.notSent ? `, ${items(state.notSent)} not sent (see Sync Activity)` : ""}${state.propagationFailed?`, ${items(state.propagationFailed)} with unconfirmed media-server updates (see Sync Activity)`:''}.`
     : state.status === "cancelled" ? ` The last full sync was cancelled ${when(state.finishedAt)}: ${items(state.sent)} sent; the rest were not sent.`
@@ -117,7 +126,7 @@ export function renderTrackerFullSync(provider, connection, options = {}) {
   root.classList.toggle("hidden", !connected);
   if (!connected) { root.innerHTML = ""; return; }
   const name = label(provider);
-  const directions = options.directions || connection.fullSyncDirections || (provider === "simkl" ? ["import"] : ["both", "import", "push"]);
+  const directions = directionsFor(provider, connection, options.directions);
   const view = fullSyncView(provider, { ...connection, fullSyncDirections: directions }, options);
   const preview = view.running ? null : view.state?.preview;
   const previewExpired = previewIsExpired(preview);
@@ -131,6 +140,8 @@ export function renderTrackerFullSync(provider, connection, options = {}) {
   const showCompare = !options.setupImportOnly && view.compare;
   root.innerHTML = `${options.setupImportOnly ? `<div class="setup-tracker-choice-box">${connection.importHistoryLabel ? `<label class="checkbox-label setup-import-toggle-label"><input type="checkbox" data-setup-import-toggle="${escapeAttribute(provider)}" ${connection.importHistorySelected !== false ? "checked" : ""} />${escapeHtml(connection.importHistoryLabel)}</label>` : ""}${showCompare ? `<div class="settings-actions setup-import-review-action"><button class="button-ghost sync-action-btn sync-tool-button" type="button" data-full-sync-compare>${escapeHtml(options.compareLabel || "Compare with Plekt")}</button></div>` : ""}</div>` : status ? `<p class="muted-copy tracker-initial-sync" role="status">${escapeHtml(status)}</p>` : ""}
     <div class="setup-tracker-choice-box tracker-date-preference-box"><label class="checkbox-label tracker-date-preference"><input type="checkbox" data-tracker-date ${connection.preferEarlierWatchedDate !== false ? "checked" : ""}><span>Prefer ${escapeHtml(name)}'s earlier watch date when Plex, Emby or Jellyfin later report the same title</span></label></div>
+    ${!options.setupImportOnly && connection.syncDirection ? `<div class="setup-tracker-choice-box">${trackerDirectionMarkup(provider, name, connection.syncDirection)}</div>
+    ${options.offerSend ? `<div class="setup-tracker-choice-box" role="status"><b>Send the watches recorded while this was Import only?</b><p class="muted-copy">Preview lists them first. New watches are sent from now on either way.</p><div class="settings-actions"><button type="button" class="button-primary sync-action-btn sync-tool-button" data-period-preview>Preview</button><button type="button" class="button-ghost sync-action-btn sync-tool-button" data-period-dismiss>Not now</button></div></div>` : ""}` : ""}
     ${!options.setupImportOnly || previewMarkup || options.completionText || view.running ? `<div class="tracker-full-sync${options.setupImportOnly ? " setup-import-preview-section" : ""}" role="group" aria-label="${escapeAttribute(name)} ${options.setupImportOnly ? "import preview" : "full sync"}">
       ${options.setupImportOnly ? `<b>${previewMarkup ? "Import preview" : "Import status"}</b>` : `<b>Full sync</b><p class="muted-copy" role="status" aria-live="polite">${escapeHtml(preview ? 'Review missing watches below. Existing watches and dates are preserved.' : view.text)}</p>`}
       ${view.state && !preview ? examples(view.state) : ""}
@@ -142,6 +153,9 @@ export function renderTrackerFullSync(provider, connection, options = {}) {
       ${!options.setupImportOnly && showCompare || actions || options.completionText ? `<div class="settings-actions">${options.completionText ? `<span class="muted-copy tracker-completion-status">${escapeHtml(options.completionText)}</span>` : ""}${!options.setupImportOnly && showCompare ? `<button class="button-ghost sync-action-btn sync-tool-button" type="button" data-full-sync-compare>${escapeHtml(options.compareLabel || "Compare with Plekt")}</button>` : ""}${actions}</div>` : ""}
     </div>` : ""}`;
   root.querySelector("[data-tracker-date]")?.addEventListener("change", (event) => saveDatePreference(provider, event.target, context));
+  root.querySelector("[data-tracker-direction]")?.addEventListener("change", (event) => changeDirection(provider, event.target, connection, context));
+  root.querySelector("[data-period-preview]")?.addEventListener("click", (event) => compare(provider, event.target, context, { importOnlyPeriod: true }));
+  root.querySelector("[data-period-dismiss]")?.addEventListener("click", () => renderTrackerFullSync(provider, connection, { ...options, offerSend: false }));
   root.querySelector("[data-full-sync-compare]")?.addEventListener("click", (event) => compare(provider, event.target, context));
   root.querySelectorAll("[data-full-sync]").forEach((button) => button.addEventListener("click", () => start(provider, button.dataset.fullSync, view.state, context)));
   root.querySelector("[data-full-sync-cancel]")?.addEventListener("click", (event) => cancelFullSync(provider, view.state, event.currentTarget, context));
@@ -364,13 +378,28 @@ async function saveDatePreference(provider, input, context = {}) {
   } finally { input.disabled = false; }
 }
 
-async function compare(provider, button, context = {}) {
+async function changeDirection(provider, input, previous, context = {}) {
+  const fieldset = input.closest("fieldset");
+  fieldset.disabled = true;
+  try {
+    const { connection } = await saveTrackerDirection(context.api || request, provider, input.value);
+    context.onRefresh?.(connection);
+    document.dispatchEvent?.(new CustomEvent("plekt:tracker-direction-changed", { detail: { provider, connection } }));
+    renderTrackerFullSync(provider, connection, { ...context, offerSend: input.value === "two_way" && connection.importOnlySince > 0 });
+    message(provider, input.value === "two_way" ? "Two-way. New activity is sent from now on." : "Import only. Waiting updates were cancelled and nothing more is sent.", "success", context);
+  } catch (error) {
+    renderTrackerFullSync(provider, previous, context);
+    message(provider, error.message, "error", context);
+  }
+}
+
+async function compare(provider, button, context = {}, body = {}) {
   button.disabled = true;
   button.setAttribute('aria-busy', 'true');
   context.root?.querySelector('[data-full-sync-progress]')?.classList.remove('hidden');
   button.textContent = "Comparing…";
   try {
-    await (context.api || request)(`/api/tracker-connections/${provider}/full-sync/compare`, { method: "POST", body: "{}" });
+    await (context.api || request)(`/api/tracker-connections/${provider}/full-sync/compare`, { method: "POST", body: JSON.stringify(body) });
     await refresh(provider, context);
   } catch (error) {
     message(provider, error.message, "error", context);

@@ -1,0 +1,251 @@
+/* Requests page: a list of requests on Seerr */
+.requests-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.requests-controls.hidden {
+  display: none;
+}
+
+.requests-scopes .explorer-view-btn {
+  width: auto;
+  padding: 0 0.9rem;
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+
+#requestsRefresh {
+  margin-left: auto;
+}
+
+.requests-notice {
+  margin: 0 0 var(--space-3);
+}
+
+.requests-notice:empty {
+  display: none;
+}
+
+.requests-error {
+  margin-top: var(--space-3);
+  color: var(--red);
+}
+
+.requests-rows {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.requests-rows:not(:empty) ~ #requestsMore {
+  margin-top: var(--space-3);
+}
+
+.request-row {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+
+.request-row-poster {
+  display: block;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border-radius: var(--poster-radius);
+}
+
+.request-row-poster-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.request-row-poster .poster-fallback::before {
+  margin-top: 75%;
+}
+
+.request-row-body {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+}
+
+.request-row-title {
+  color: var(--text);
+  font-weight: 800;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+a.request-row-title:hover,
+a.request-row-title:focus-visible {
+  color: var(--accent);
+}
+
+.request-row-meta {
+  color: var(--muted);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.request-row-side {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2) var(--space-3);
+}
+
+.request-row-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+/* The app-wide .button-primary is a muted outline, which reads as disabled next to Decline. */
+.request-row-actions .button-primary:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent), transparent 30%);
+  background: color-mix(in srgb, var(--accent), transparent 88%);
+  color: var(--accent);
+}
+
+.request-row-actions .button-primary:not(:disabled):hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent), transparent 80%);
+  color: var(--accent);
+}
+
+@media (max-width: 760px) {
+  .request-row {
+    grid-template-columns: 3.5rem minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    align-items: start;
+    row-gap: var(--space-2);
+  }
+
+  .request-row-poster {
+    grid-row: span 2;
+  }
+
+  .request-row-side {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 480px) {
+  .requests-scopes {
+    flex: 1 1 100%;
+  }
+
+  .requests-scopes .explorer-view-btn {
+    flex: 1 1 0;
+  }
+
+  .request-row-actions .button-small {
+    min-height: 2.5rem;
+  }
+}
+
+/* Offers for the next season: a list on the Requests page, and a slim line above the seasons of a show */
+.next-seasons {
+  margin-bottom: var(--space-4);
+}
+
+.next-seasons h2 {
+  margin: 0 0 var(--space-3);
+  font-size: 1rem;
+}
+
+.next-season-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+
+.next-season-line p {
+  flex: 1 1 16rem;
+  margin: 0;
+  color: var(--soft);
+  font-size: 0.88rem;
+}
+
+.next-season-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Reporting a problem to Seerr */
+.seerr-report-btn {
+  min-height: 2rem;
+  border-color: var(--line-strong);
+  color: var(--soft);
+  cursor: pointer;
+}
+
+.seerr-report-btn:hover,
+.seerr-report-btn:focus-visible {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.seerr-issue-message {
+  min-height: 6rem;
+  resize: vertical;
+}
+
+@media (max-width: 760px) {
+  .next-season-actions .button-small,
+  .next-season-actions .seerr-request-btn {
+    min-height: 2.5rem;
+  }
+
+  .next-season-actions > button {
+    flex: 0 1 auto;
+    width: auto;
+    font-size: 0.85rem;
+    white-space: nowrap;
+  }
+
+  .rating-pills-row {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+
+  .seerr-report-btn {
+    max-width: 100%;
+    white-space: normal;
+  }
+}
+
+@media (max-width: 1023px) {
+
+  .media-detail-ratings,
+  .media-detail-rating-pills,
+  .immersive-rating-row {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+}

@@ -3,6 +3,7 @@ import { db, parseJson, toJson } from "../db.js";
 import { getTvdbOrderCatalogue, getCachedTvdbOrderCatalogue } from "./tvdbOrderGateway.js";
 import { AIRED_ORDER, ALTERNATE_ORDERS, ORDER_NAMES, ORDER_TYPES, isAlternateOrder } from "./tvdbOrderTypes.js";
 import { listTrackerConnections } from "./trackerConnectionRepo.js";
+import { showTitleFrom } from "./mediaRecordIdentity.js";
 
 // Simkl cannot prove an episode from its TVDB id, so a show in a non-Aired
 // order is never sent to it. Choosing such an order needs an acknowledgement.
@@ -17,6 +18,55 @@ export const isEpisodeOrderRefusal = (error) => error?.code === "EPISODE_MAPPING
 export function readEpisodeOrder(tvdbId) {
   const saved = parseJson(db.prepare("SELECT data FROM settings WHERE id=?").get(keyFor(tvdbId))?.data) || {};
   return { order: ORDER_TYPES.includes(saved.order) ? saved.order : AIRED_ORDER, mappings: Array.isArray(saved.mappings) ? saved.mappings.filter(m=>m && Number.isSafeInteger(Number(m.dvdId)) && Number(m.dvdId)>0 && Number.isSafeInteger(Number(m.airedId)) && Number(m.airedId)>0 && typeof m.signature === "string").map(m=>({...m, order: isAlternateOrder(m.order) ? m.order : "dvd"})) : [] };
+}
+
+export const OTHER_ORDER_REASON = "This show uses another episode order in Plekt, so its episode numbers cannot be compared with a whole library. Use Force Sync on the show's own page.";
+/** True for an episode of a show in an alternate order. Without a verified identity its numbers can name another episode on a server. */
+export function isOtherOrderEpisode(media) {
+  return Boolean(alternateOrderShowId(media));
+}
+
+export function withoutOtherOrderWrites(actions = [], skipped = []) {
+  return actions.filter((action) => {
+    if (!isOtherOrderEpisode(action.media)) return true;
+    skipped.push({ mediaKey: action.mediaKey, title: action.media?.title, target: action.target, ...(action.connectionId ? { connectionId: action.connectionId } : {}), reason: OTHER_ORDER_REASON });
+    return false;
+  });
+}
+const isEpisodeMedia = (media) => (media?.type || media?.media_type || media?.mediaType) === "episode";
+/** The verified identity an item or a stored row carries: `{ tvdbId, dvdId, airedId, order }`, or null. */
+export function storedOrderIdentity(record = {}) {
+  const own = typeof record.episode_order === "string" ? parseJson(record.episode_order) : record.episode_order;
+  if (own?.airedId) return own;
+  const raw = record.watch_provenance || record.watchProvenance;
+  return (typeof raw === "string" ? parseJson(raw) : raw)?.episode_order || null;
+}
+/**
+ * The TVDB ID of an episode's show when that show is in an alternate order, else "". A resume position can come without
+ * the show's TVDB ID, so such a show is then also known by its other IDs, or by its title when the event has no IDs.
+ */
+export function alternateOrderShowId(media = {}) {
+  if (!isEpisodeMedia(media)) return "";
+  const tvdbId = String(media.show_tvdb_id || media.showTvdbId || media.tvdb_id || media.ids?.tvdb || "").trim();
+  if (tvdbId) return readEpisodeOrder(tvdbId).order === AIRED_ORDER ? "" : tvdbId;
+  const shows = db.prepare("SELECT id, data FROM settings WHERE id LIKE 'episode-order:v1:%'").all()
+    .filter((row) => isAlternateOrder(parseJson(row.data)?.order)).map((row) => row.id.slice(keyFor("").length));
+  if (!shows.length) return "";
+  const ids = { tmdb: media.tmdb_id || media.ids?.tmdb, imdb: media.imdb_id || media.ids?.imdb };
+  const title = showTitleFrom(media.show_title || media.showTitle || media.title || "").toLowerCase();
+  const known = db.prepare(`SELECT DISTINCT tvdb_id, tmdb_id, imdb_id, LOWER(show_title) AS title FROM watch_history
+    WHERE media_type = 'episode' AND tvdb_id IN (${shows.map(() => "?").join(",")})`).all(...shows);
+  const kinds = Object.keys(ids).filter((kind) => ids[kind]);
+  const matches = known.filter((row) => (kinds.length ? kinds.some((kind) => String(row[`${kind}_id`] || "") === String(ids[kind])) : row.title === title));
+  if (matches[0]?.tvdb_id) return matches[0].tvdb_id;
+  if (!title) return "";
+  const cached = db.prepare(`SELECT tvdb_id FROM tvdb_metadata_cache
+    WHERE tvdb_id IN (${shows.map(() => "?").join(",")}) AND LOWER(title) = ? LIMIT 1`).get(...shows, title);
+  return cached?.tvdb_id ? String(cached.tvdb_id) : "";
+}
+/** False for a stored resume position whose numbers may be a server's own, so they can name another episode. */
+export function isProvenProgress(row = {}) {
+  return Boolean(storedOrderIdentity(row)) || !alternateOrderShowId(row);
 }
 // The order a stored episode, or a request, belongs to. Unmarked provenance is DVD.
 export const provenanceOrder = identity => isAlternateOrder(identity?.order) ? identity.order : "dvd";
@@ -116,8 +166,14 @@ export async function episodeOrderDetails(details, {cachedOnly = false} = {}) {
   const list = catalogue.orders[order];
   if (!list.length) throw episodeOrderError("That episode order's metadata is unavailable. Choose Aired in Episode order.");
   const seasons = new Map();
-  for (const e of list) seasons.set(e.season, (seasons.get(e.season) || 0) + 1);
-  return { ...details, episode_order: order, episode_order_label: orderLabel(catalogue, order), seasons: [...seasons].sort((a,b) => a[0]-b[0]).map(([n,count]) => ({ season_number:n, episode_count:count, name:n ? `Season ${n}` : "Specials", poster_path:null })), number_of_episodes: list.filter(e=>e.season>0).length, number_of_seasons:[...seasons.keys()].filter(n=>n>0).length };
+  // A season's date is its earliest dated episode in this order. TMDB's season
+  // dates are not borrowed: the same season number can mean a different season.
+  const airDates = new Map();
+  for (const e of list) {
+    seasons.set(e.season, (seasons.get(e.season) || 0) + 1);
+    if (e.air_date && !(airDates.get(e.season) <= e.air_date)) airDates.set(e.season, e.air_date);
+  }
+  return { ...details, episode_order: order, episode_order_label: orderLabel(catalogue, order), seasons: [...seasons].sort((a,b) => a[0]-b[0]).map(([n,count]) => ({ season_number:n, episode_count:count, name:n ? `Season ${n}` : "Specials", poster_path:null, air_date:airDates.get(n) || "" })), number_of_episodes: list.filter(e=>e.season>0).length, number_of_seasons:[...seasons.keys()].filter(n=>n>0).length };
 }
 // Presentation only: never replace the canonical action/progression coordinates.
 export function episodeOrderDisplay(item) {

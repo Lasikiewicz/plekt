@@ -1008,7 +1008,7 @@ html.light-mode .personal-media-dialog-head .icon-button:hover {
 }
 
 .playlist-import-note.is-error {
-  color: var(--danger);
+  color: var(--red);
 }
 
 .playlist-import-options {
@@ -1108,8 +1108,10 @@ html.light-mode .personal-media-dialog-head .icon-button:hover {
 }
 
 .personal-media-dialog {
+  display: flex;
+  flex-direction: column;
   width: min(100%, 30rem);
-  max-height: min(90vh, 42rem);
+  max-height: min(90dvh, calc(100dvh - 2rem), 42rem);
   overflow: auto;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
@@ -1146,7 +1148,7 @@ html.light-mode .personal-media-dialog-head .icon-button:hover {
 
 .personal-media-dialog-error {
   margin: 0;
-  color: var(--danger);
+  color: var(--red);
   line-height: 1.4;
 }
 

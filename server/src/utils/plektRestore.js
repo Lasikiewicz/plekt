@@ -220,14 +220,14 @@ function validDocument(document) {
     && typeof document.data === "object" && document.data !== null;
 }
 
-async function verifyBackup(open) {
+async function verifyBackup(open, restores) {
   const header = {};
   const counts = new Map();
   const skipped = new Map();
   await scan(open(), {
     onField: (key, value) => { header[key] = value; },
-    wantsDocuments: (name) => RESTORED_COLLECTIONS.has(name),
-    onCollectionStart: (name) => { if (RESTORED_COLLECTIONS.has(name)) counts.set(name, 0); },
+    wantsDocuments: restores,
+    onCollectionStart: (name) => { if (restores(name)) counts.set(name, 0); },
     onDocument: (name, document) => {
       if (droppableDocument(name, document)) { skipped.set(name, (skipped.get(name) || 0) + 1); return; }
       if (!validDocument(document)) throw new Error(`${name} contains an invalid document.`);
@@ -241,20 +241,20 @@ async function verifyBackup(open) {
   return { portable: header.portable === true, counts, skipped };
 }
 
-async function importBackup(open, { portable, job }) {
+async function importBackup(open, { portable, job, restores }) {
   let batch = [];
   let firstBatch = true;
   const flush = (name) => {
-    importCollectionBatch(name, batch, { reset: firstBatch, portable });
+    importCollectionBatch(name, batch, { reset: firstBatch, portable, seerrMatches: restores(name) });
     job.imported += batch.length;
     job.collectionImported += batch.length;
     firstBatch = false;
     batch = [];
   };
   await scan(open(), {
-    wantsDocuments: (name) => RESTORED_COLLECTIONS.has(name),
+    wantsDocuments: restores,
     onCollectionStart: (name) => {
-      if (!RESTORED_COLLECTIONS.has(name)) return;
+      if (!restores(name)) return;
       firstBatch = true;
       batch = [];
       job.collection = name;
@@ -267,7 +267,7 @@ async function importBackup(open, { portable, job }) {
       if (batch.length >= BATCH_SIZE) flush(name);
     },
     onCollectionEnd: (name) => {
-      if (!RESTORED_COLLECTIONS.has(name)) return;
+      if (!restores(name)) return;
       if (batch.length || firstBatch) flush(name);
       job.collectionsDone += 1;
       // Restoring runtimeState replaces the row that holds the cron pause.
@@ -315,7 +315,7 @@ function uploadError(message, status, code) {
   return Object.assign(new Error(message), { status, code });
 }
 
-function freeBytesAt(dir) {
+export function freeBytesAt(dir) {
   try {
     const stats = fs.statfsSync(dir);
     return Number(stats.bavail) * Number(stats.bsize);
@@ -388,7 +388,7 @@ function assertCanStart(filePath) {
   }
 }
 
-export async function runPlektRestore({ filePath, passphrase = "", label = "", removeAfter = false }, { prechecked = false } = {}) {
+export async function runPlektRestore({ filePath, passphrase = "", label = "", removeAfter = false, seerrMatches = false }, { prechecked = false } = {}) {
   if (!prechecked) assertCanStart(filePath);
   const stat = fs.statSync(filePath);
   const job = {
@@ -430,7 +430,10 @@ export async function runPlektRestore({ filePath, passphrase = "", label = "", r
       return envelope.gzip ? gunzipChunks(decrypted) : decrypted;
     };
 
-    const { portable, counts, skipped } = await verifyBackup(open);
+    // A browser export never holds Seerr matches, so one that does was put together by hand.
+    let restores = (name) => RESTORED_COLLECTIONS.has(name) || (seerrMatches && name === "seerrMatches");
+    const { portable, counts, skipped } = await verifyBackup(open, restores);
+    if (portable && counts.delete("seerrMatches")) restores = (name) => RESTORED_COLLECTIONS.has(name);
     job.counts = Object.fromEntries(counts);
     job.skipped = Object.fromEntries(skipped);
     for (const [name, count] of skipped) console.warn(`Plekt restore: skipped ${count} ${name} document(s) with an empty id.`);
@@ -450,7 +453,7 @@ export async function runPlektRestore({ filePath, passphrase = "", label = "", r
     try { fs.chmodSync(snapshotPath, 0o600); } catch { /* non-POSIX */ }
     job.safetySnapshotPath = snapshotPath;
     try {
-      await importBackup(open, { portable, job });
+      await importBackup(open, { portable, job, restores });
       // Rewatch rows kept from before the restore (an older backup has none) are
       // quarantined too: the servers did not roll back with the database.
       quarantineRewatchAfterRestore();

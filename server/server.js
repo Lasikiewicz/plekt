@@ -9,6 +9,7 @@ import { setGlobalDispatcher, Agent } from "undici";
 import { loadLocalEnv } from "./src/env.js";
 import { installProcessErrorHandlers } from "./src/utils/processErrorHandlers.js";
 import { brandEnv, logLegacyEnvNames } from "./src/utils/brandEnv.js";
+import { publishedPortFromEnv } from "./src/utils/webhookPortCheck.js";
 import { isLegacyImage } from "./src/utils/legacyImage.js";
 
 loadLocalEnv();
@@ -645,7 +646,11 @@ const server = roleHasWeb(ROLE) ? app.listen(PORT, HOST) : null;
 server?.on("listening", async () => {
   const address = server.address();
   const listeningPort = typeof address === "object" && address ? address.port : PORT;
-  console.log(`plekt listening on http://localhost:${listeningPort}`);
+  // In Docker the port inside the container is not the one to open, so name the published one when it is known.
+  const publishedPort = publishedPortFromEnv();
+  console.log(publishedPort && publishedPort !== listeningPort
+    ? `plekt listening on http://localhost:${publishedPort} (port ${listeningPort} inside the container)`
+    : `plekt listening on http://localhost:${listeningPort}`);
   if (isLegacyImage()) {
     console.log("This install runs the retiring Plembfin Docker image. Switch to ghcr.io/lasikiewicz/plekt or plembfin/plekt; the old name keeps receiving updates until at least 11 April 2027.");
   }

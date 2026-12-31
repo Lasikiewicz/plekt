@@ -2,7 +2,15 @@
 import { writeAuditLog } from "../db.js";
 import { sessionFingerprint } from "../utils/auth.js";
 import { methodNotAllowed, sendJson } from "../utils/http.js";
+import { isTrackerDirection } from "../utils/trackers/direction.js";
 import { cancelTrackerAuthFlows, getTrackerAuthFlow, getTrackerConnection, pendingTrackerAuthFlow } from "../utils/trackerConnectionRepo.js";
+
+/** A new connection needs a choice. Signing in again keeps the stored direction. Returns true when it answered. */
+export function missingDirection(res, provider, body = {}) {
+  if (getTrackerConnection(provider) ? body.syncDirection === undefined || isTrackerDirection(body.syncDirection) : isTrackerDirection(body.syncDirection)) return false;
+  sendJson(res, { error: "Choose Two-way or Import only before connecting", code: "TRACKER_DIRECTION_REQUIRED" }, 400);
+  return true;
+}
 
 /** Answers a status check for a sign-in that is already finished, cancelled or expired. */
 export function settledSignIn(res, { id, provider }) {

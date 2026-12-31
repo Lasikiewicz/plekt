@@ -69,7 +69,7 @@ test("held titles are kept out of the trackers while deferred, and only those ti
     held("t3", "Ronin", "interrupted_send"),
   ])]);
   resetInitialSyncHeldGate();
-  const connection = { provider: "trakt", id: "c1", connectedAt: 0 };
+  const connection = { provider: "trakt", id: "c1", connectedAt: 0, syncDirection: "two_way" };
   const movie = (title) => ({ type: "movie", title });
   const episode = (show, season, number) => ({ type: "episode", showTitle: show, title: `${show} - S0${season}E0${number}`, season, episode: number });
   assert.equal(initialSyncHeldSkipReason(movie("Heat"), "Trakt"), "", "not deferred yet: nothing is withheld");

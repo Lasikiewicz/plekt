@@ -73,7 +73,7 @@ server). After connect, the same dialog shows a Plex-style library picker. The s
 covers the account path, then library selection; API-key steps live under Optional manual
 credential setup. Each connection is stored as an independent `connectionId` with its own
 `serverId`, `userId`, encrypted user-scoped token, and per-server settings (sync role,
-`Fast Local-Network Sync`, `Mirror Continue Watching / Next Up`, `Include in Seerr`, and
+`Fast Local-Network Sync`, `Mirror Emby Continue Watching` on the main Emby server, `Include in Seerr`, and
 Monitored Libraries). The password is never persisted.
 
 When connecting or refreshing a non-admin (friend) account:

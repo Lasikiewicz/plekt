@@ -24,9 +24,14 @@ import { queueUnwatchedImportReview } from './manualWatchReview.js';
 import { getOnboardingState, saveOnboardingState, trackerImportState } from "./onboardingStore.js";
 import { assertTrackerEnabled } from "./trackers/registry.js";
 import { setupImportIsPlektOnly } from "./initialSyncStore.js";
+import { createPerUserState } from "./perUserState.js";
+import { forgetWithUserFolder } from "./userFolders.js";
 
 const MEDIA_SERVERS = ["plex", "emby", "jellyfin"];
 const cancelTokens = new Map();
+// A waiting import holds only its token, so a dropped one must also read as
+// cancelled, or its timer would start the import for the next user of that name.
+forgetWithUserFolder(cancelTokens, (token) => { token.cancelled = true; });
 
 function patchServerImport(provider, patch) {
   const state = getOnboardingState();
@@ -237,7 +242,7 @@ export function pauseTrackerImportForRestore(provider) {
 // minutes. Wizard Continue used to await that on the HTTP request, so the
 // button looked dead. Mirror media-server pulls: mark importing and finish
 // the heavy work in the background so the step can advance immediately.
-const trackerImportRuns = new Map();
+const trackerImportRunsForUser = createPerUserState(() => new Map());
 // Setup auto-imports replan when live activity (or a parallel tracker write)
 // changes history between compare and apply. A few tries used to leave Failed
 // on large accounts; keep going until the import lands or the user skips.
@@ -363,7 +368,7 @@ async function runTrackerImportJob(provider, { planId, selectedIds } = {}) {
     }
     patchTrackerImport(provider, { status: "failed", completedAt: Date.now(), error: error.message || String(error) });
   } finally {
-    trackerImportRuns.delete(provider);
+    trackerImportRunsForUser().delete(provider);
   }
 }
 
@@ -402,6 +407,7 @@ export async function startTrackerImport(provider, {planId,selectedIds,reimport=
     return { started: false, code: "SYNC_LOCKED" };
   }
   const existing = trackerImportState(getOnboardingState(), provider);
+  const trackerImportRuns = trackerImportRunsForUser();
   if (trackerImportRuns.has(provider)) return { started: true };
   // Coalesce duplicate HTTP starts while a run is marked importing. A setup
   // lock-wait timer resumes with resumeLockWait so it is not treated as one.

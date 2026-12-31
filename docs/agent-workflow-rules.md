@@ -12,7 +12,9 @@ Rules that hold regardless of which skill is running:
   stop at that provider and tell the user which session needs attention.
 - Before any remote push, inspect `plan/bugs.md`. A missing backlog blocks the push. Open
   `[ ]` and in-progress `[-]` bugs or follow-ups block develop, alpha and main pushes when
-  they contain unfinished work. Completed `[x]` rows are ignored. When the only remaining
+  they contain unfinished work. Fixed or closed bugs must be removed from `plan/bugs.md`
+  immediately and moved to `plan/bugs/history.md` (or `plan/bugs/fixed/`); only indented `[x]`
+  sub-items under an open `[-]` report awaiting retest belong in `plan/bugs.md`. When the only remaining
   work on a row is a specific live or user test, keep the row open and end it with
   `<!-- push-awaiting-test: description of the outstanding test -->`. Record the evidence
   and test context in its owner plan. Use the marker for a specific outstanding test only.
@@ -25,6 +27,10 @@ Rules that hold regardless of which skill is running:
   gate and push command only. The pre-push hook checks the exact SHA and reports the
   exception. Keep the reports open and use the override only with explicit user authorization.
 - Never bypass a hook with `--no-verify`, and never bypass the changelog rebuild.
+- For release announcement drafts and approved posting, follow the
+  [release announcement rollout](agent-release-publish.md#release-announcement-rollout).
+  Check the exact copy for em dashes (Unicode U+2014) before approval. Every rollout
+  requires reloading and verifying every live post before marking it complete.
 - Run `node scripts/workflow-check.js` directly (use `--quiet` for a one-line pass summary on
   `staged` and `before-push`). Never pipe a workflow gate into `tail` or `head` before `&&`
   (such as `&& git commit`), because a pipeline without `set -o pipefail` masks non-zero exit codes.

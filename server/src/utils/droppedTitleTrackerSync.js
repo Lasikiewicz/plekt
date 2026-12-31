@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { db, parseJson, toJson } from "../db.js";
 import { droppedTitleAliases, dropTitle, isSameDroppedTitle, listDroppedTitles, publishDroppedTitleMutation, setDroppedTitleMutationHandler, undropTitle } from "./droppedTitles.js";
 import { freshTrackerConnection } from "./trackers/connections.js";
+import { readTrackerDirection, TWO_WAY, trackerWritesAllowed } from "./trackers/direction.js";
 import { assertTrackerGeneration, runInTrackerGeneration } from "./trackers/generation.js";
 import {
   fetchTraktDroppedShows, fetchTraktLastActivities, setTraktDroppedShow,
@@ -93,6 +94,8 @@ function persist(provider, media, patch, connection = null, indexedMatches = nul
     last_error: Object.hasOwn(patch, "last_error") ? patch.last_error : newIntent ? null : old?.last_error ?? null,
     updated_at: old && !newIntent ? old.updated_at : now,
   };
+  const direction = readTrackerDirection(provider);
+  if (row.write_status === "pending" && direction && direction.sync_direction !== TWO_WAY) row.write_status = "import_only";
   for (const duplicate of matches.slice(1)) db.prepare("DELETE FROM dropped_title_tracker_state WHERE id=?").run(duplicate.id);
   return upsertState.get(row);
   }).immediate();
@@ -372,6 +375,7 @@ async function syncSimkl(connection, trigger) {
 }
 
 async function flushPending(provider, connection, trigger) {
+  if (!trackerWritesAllowed(connection)) return;
   // Old versions could give a re-dropped title a second outbox identity. Keep
   // its newest explicit action before selecting work, including after restart.
   let index = stateIndex(provider);
@@ -420,6 +424,7 @@ async function flushPending(provider, connection, trigger) {
       if (provider === "simkl") setSimklWriteStatus.run(row.desired_dropped ? 1 : 0, Date.now(), row.identity_key, row.action_at, claimStamp, connection.id, connection.remoteUserId, row.desired_dropped);
       else setWriteStatus.run("done", null, Date.now(), provider, row.identity_key, row.action_at, claimStamp, connection.id, connection.remoteUserId, row.desired_dropped);
     } catch (error) {
+      if (error?.code === "TRACKER_IMPORT_ONLY") return; // The change of direction already cancelled this write.
       // Keep the local canonical state and durable pending intent. A provider
       // outage can never roll back a drop or un-drop.
       setWriteStatus.run("pending", String(error?.message || error).slice(0, 300), Date.now(), provider, row.identity_key, row.action_at, claimStamp, connection.id, connection.remoteUserId, row.desired_dropped);

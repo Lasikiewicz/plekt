@@ -33,12 +33,12 @@ export const TRACKER_FEATURES = Object.freeze([
 export const TRACKER_META = Object.freeze({
   trakt: {
     label: "Trakt",
-    direction: "Both ways: Plekt reads your Trakt history and sends new watches, ratings and unwatches back",
+    direction: "Both ways: Plekt reads your Trakt history and sends new watches, ratings and unwatches back. With Import only it never writes to Trakt",
     signIn: "Device code: Plekt shows a code and you approve it on trakt.tv",
   },
   simkl: {
     label: "Simkl",
-    direction: "Both ways: Plekt reads your Simkl library and sends new watches and ratings back",
+    direction: "Both ways: Plekt reads your Simkl library and sends new watches and ratings back. With Import only it never writes to Simkl",
     signIn: "Device code: Plekt shows a code and you approve it on simkl.com",
   },
 });

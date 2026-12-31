@@ -263,6 +263,70 @@ entry 16's conflict concern no longer applies. Entry 8 still stands: do not fold
 release into `alpha` either, because the next "Force to alpha" force-pushes `develop`'s tip
 onto `alpha` regardless.
 
+## Release announcement rollout
+
+Use the approved stable changelog entry for version, shipped features, and disclosures.
+Adapt the copy to each venue's editor and include the full changelog link. No em dashes
+(Unicode U+2014) anywhere in release announcements or release copy, including titles,
+changelog summaries, and text copied from another draft. Check the exact copy before
+approval.
+
+Tracking parameters: every link to `plekt.net` or `demo.plekt.net` in a promotional or
+release post, comment, or reply must carry all three UTM parameters: `utm_source`,
+`utm_medium`, and `utm_campaign`. Traks records these in its Sources UTM tabs and ignores
+`?ref=`, so never use `ref=` on these links. Set `utm_source` to the venue (for example
+`reddit`, `discord`, `plex-forum`, `unraid-forum`, `emby-community`, `jellyfin-forum`),
+`utm_medium` to the channel type (`social` for Reddit and Discord, `forum` for forums,
+`directory` for directory listings), and `utm_campaign` to the release version with an
+audience suffix where useful, for example `v2.8.0-selfhosted`. Use lowercase values joined
+by hyphens, with no spaces. Add the parameters to the changelog, website, and demo links.
+Do not add them to GitHub, Discord invite, Reddit, or other non-Plekt links. Show the exact
+final URLs, with their parameters, in the approval request.
+
+Check current venue rules and the signed-in account before preparing the final composer.
+Get explicit approval of the exact content and destination before publishing, editing,
+or submitting externally.
+
+### Reddit
+
+- Switch the post body to **Markdown Editor** before pasting Markdown. Never paste raw
+  Markdown into the rich-text editor. On r/selfhosted, u/asimovs-auditor automatically
+  removes posts with unrendered syntax such as `**bold**`, `## Heading`, or `[text](url)`.
+- Set **Release (AI)** flair for r/selfhosted release posts. Immediately after posting on
+  any subreddit, reload the live post and confirm the post is visible, the required flair
+  is attached, and there are zero visible raw `**`, `###`, or `[text](url)` formatting
+  markers. Check headings, bold text, and links as rendered.
+- Check r/homelab rule #7 and confirm the posting account meets its minimum subreddit
+  karma requirement for software projects. Withhold the post if the account is ineligible.
+- For r/PleX, use the designated megathread and respect its one project post per month
+  rule. Check whether Plekt already used its slot.
+- Delete unused Reddit drafts for an abandoned post from Reddit Drafts.
+
+### Forums, GitHub Discussions, and directories
+
+| Venue | Account and posting requirements |
+| --- | --- |
+| GitHub Discussions | Post through the signed-in browser. GitHub MCP and app connectors can add a "with Cursor" attribution badge and must never be used to post Discussions. |
+| Emby Community | Post as `Lasikie`. Use rich-text or HTML headings and check that no raw `###` appears. |
+| Jellyfin Forum | Post as `Plekt`. Use clean BBCode and retain the footer identifying the AGPL-3.0 license and disclosing AI-assisted development. |
+| Plex forum | Post as `Plekt`. Include [Read the full changelog](https://plekt.net/changelog?utm_source=plex-forum&utm_medium=forum&utm_campaign=vX.Y.Z) and verify the label and link render correctly. |
+| Unraid forum | Post as `plembfin`. Include [Read the full changelog](https://plekt.net/changelog?utm_source=unraid-forum&utm_medium=forum&utm_campaign=vX.Y.Z) and verify the label and link render correctly. |
+| Crowdstax | Sign in via Google OAuth in Chrome and confirm the account is `Lasikiewicz`. |
+| AlternativeTo | Sign in via Google OAuth in Chrome and confirm the account is `Plekt`. |
+
+### Live verification and completion
+
+After sending to Discord `#announcements`, reload the channel and find the message.
+A cleared composer does not prove the message was sent. Check the channel for the
+message before retrying to avoid duplicates.
+
+Every rollout requires a final pass. Reload every live post, message, or listing and
+verify that it is visible, its formatting renders cleanly, its links open the intended
+destinations, and the account and required flair are correct. Record each live URL and
+verification result in the rollout record. Keep missing, removed, pending moderation,
+or otherwise unverified items open with their status. Mark the rollout complete only
+after every published item passes the final check.
+
 ## Plekt rebrand release gate
 
 Before the first Plekt release, verify that old raw changelog URLs still resolve after the repository rename, the new documentation domain serves the rebranded website, both legacy image targets remain published for at least six months after this release, and the release preview contains the image migration guidance. Keep GHCR cleanup in dry-run mode until the new-package results are reviewed. Do not rename the local checkout or deployment data/container identities as part of promotion.

@@ -1,5 +1,5 @@
-import { state } from "./state.js?v=2.8.0.0.1";
-import { escapeAttribute, escapeHtml, slug, registerConfirmDialog, releaseConfirmDialog, trapDialogKey } from "./utils.js?v=2.8.0.0.1";
+import { state } from "./state.js?v=2.8.0.0.2";
+import { escapeAttribute, escapeHtml, slug, registerConfirmDialog, releaseConfirmDialog, trapDialogKey } from "./utils.js?v=2.8.0.0.2";
 
 function identityValues(item = {}, kind = "tmdb") {
   const capitalized = `${kind.charAt(0).toUpperCase()}${kind.slice(1)}`;
@@ -388,7 +388,7 @@ export function upNextShowActionHtml(show = {}) {
         data-up-next-show-title="${escapeAttribute(title)}"
         data-up-next-show-tmdb-id="${escapeAttribute(show.tmdb_id || show.show_tmdb_id || "")}"
         data-up-next-show-tvdb-id="${escapeAttribute(show.tvdb_id || show.show_tvdb_id || "")}"
-        data-up-next-show-imdb-id="${escapeAttribute(show.imdb_id || show.show_imdb_id || "")}">Up Next options</button>`
+        data-up-next-show-imdb-id="${escapeAttribute(show.imdb_id || show.show_imdb_id || "")}"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h11"/><circle cx="6" cy="4" r="1.4" fill="currentColor"/><circle cx="10.5" cy="8" r="1.4" fill="currentColor"/><circle cx="5.5" cy="12" r="1.4" fill="currentColor"/></svg><span>Up Next options</span></button>`
       : ""}
   `;
 }

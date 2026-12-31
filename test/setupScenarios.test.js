@@ -37,6 +37,9 @@ const { insertWatchRecord, mediaToWatchRecord, upsertPlaystateForMedia, getPlays
 const { syncPendingManualDispatches } = await import("../server/src/utils/syncDispatchQueue.js");
 const { countPendingManualWatchReviews } = await import("../server/src/utils/manualWatchReview.js");
 const { createLoopStore } = await import("../server/src/utils/loopStore.js");
+const { resetOutboundGovernor } = await import("../server/src/utils/outboundGovernor.js");
+// Pacing waits have to pass in simulated time too.
+resetOutboundGovernor({ clock: () => Date.now() });
 const { runScheduledSync } = await import("../server/src/scheduled.js");
 const { createOnboardingSections } = await import("../public/modules/onboarding-sections.js");
 const { suggestedImport } = await import("../public/modules/setup-migration.js");
@@ -52,12 +55,13 @@ const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND
 const columnsOf = new Map(tables.map((name) => [name, db.prepare(`PRAGMA table_info("${name}")`).all().map((column) => `"${column.name}"`)]));
 const reads = new Map(tables.map((name) => [name, db.prepare(`SELECT ${columnsOf.get(name).join(",")} FROM "${name}"`)]));
 const inserts = new Map(tables.map((name) => [name, db.prepare(`INSERT INTO "${name}" (${columnsOf.get(name).join(",")}) VALUES (${columnsOf.get(name).map(() => "?").join(",")})`)]));
+const deletes = new Map(tables.map((name) => [name, db.prepare(`DELETE FROM "${name}"`)]));
 const readTables = () => new Map(tables.map((name) => [name, reads.get(name).all()]));
 function writeTables(snapshot) {
   db.pragma("foreign_keys=OFF");
   db.transaction(() => {
     for (const name of tables) {
-      db.prepare(`DELETE FROM "${name}"`).run();
+      deletes.get(name).run();
       for (const row of snapshot.get(name)) inserts.get(name).run(...Object.values(row));
     }
   }).immediate();
@@ -255,15 +259,20 @@ class Scenario {
     let quietSince = performance.now();
     while (!done()) {
       if (Date.now() > end) return false;
-      await new Promise((resolve) => setImmediate(resolve));
-      if (performance.now() - quietSince < 25) continue;
+      // Yield to real I/O without polling SQLite on every event-loop turn.
+      for (let turn = 0; turn < 3; turn++) await new Promise((resolve) => setImmediate(resolve));
+      if (performance.now() - quietSince < 5) continue;
       clock.advance(5000);
       quietSince = performance.now();
     }
     return true;
   }
   importing() { return Object.values(getOnboardingState().backgroundImports).flatMap((group) => Object.values(group || {})).some((entry) => entry.status === "importing" && entry.enabled !== false); }
-  jobBusy() { return ["waiting", "planning", "running"].includes(store.readInitialSyncHeader()?.status) || (store.readInitialSyncHeader()?.destinations || []).some((d) => ["planning", "running"].includes(d.status)); }
+  jobBusy() {
+    const header = store.readInitialSyncHeader();
+    return ["waiting", "planning", "running"].includes(header?.status)
+      || (header?.destinations || []).some((d) => ["planning", "running"].includes(d.status));
+  }
 
   // Stops the process at one request to a server: what the database holds then is what the next start finds.
   stopAfter(requests) {

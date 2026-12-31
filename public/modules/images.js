@@ -1,6 +1,6 @@
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.1";
-import { state } from "./state.js?v=2.8.0.0.1";
-import { safeImageUrl, escapeAttribute, isDemoMode } from "./utils.js?v=2.8.0.0.1";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.2";
+import { state } from "./state.js?v=2.8.0.0.2";
+import { safeImageUrl, escapeAttribute, escapeHtml, isDemoMode } from "./utils.js?v=2.8.0.0.2";
 
 // /api/poster resolves most requests from an already-cached DB row or webp
 // file (no outbound API call); the actual TMDB fallback downloads are
@@ -321,6 +321,12 @@ export async function fitLoadedSeasonPoster(image) {
   }
 }
 
+// A card with no artwork shows its title, or it could not be told apart from the next one.
+function titledFallbackMarkup(className, posterId, title) {
+  if (!title) return `<span class="${className} poster-fallback"${posterId} aria-hidden="true"></span>`;
+  return `<span class="${className} poster-fallback poster-titled"${posterId} aria-hidden="true"><span class="poster-titled-text">${escapeHtml(title)}</span></span>`;
+}
+
 export function posterMarkup(item = {}, className = "media-poster") {
   const url = posterUrlFor(item);
   const label = item.title || "Media poster";
@@ -329,7 +335,7 @@ export function posterMarkup(item = {}, className = "media-poster") {
   if (!url && item.no_poster_label) {
     return `<span class="${className} poster-fallback poster-no-art"${posterId} role="img" aria-label="${escapeAttribute(item.no_poster_label)}"><span class="poster-no-art-text">${escapeAttribute(item.no_poster_label)}</span></span>`;
   }
-  if (!url) return `<span class="${className} poster-fallback"${posterId} aria-hidden="true"></span>`;
+  if (!url) return titledFallbackMarkup(className, posterId, (item.media_type === "episode" && item.show_title) || item.title || item.name);
   // When the card shows a season poster, keep the series poster so a broken
   // season image can switch to it (see bindPosterImageErrorHandler).
   const seriesUrl = item.season_poster_url ? posterUrlFor({ ...item, season_poster_url: "", prefer_show_poster: true }) : "";
@@ -497,13 +503,25 @@ export function posterOverflowMenu(item = {}, options = {}) {
   `;
 }
 
-export function posterFallbackElement(className = "media-poster", posterId = "") {
+export function posterFallbackElement(className = "media-poster", posterId = "", title = "") {
   const fallback = document.createElement("span");
   fallback.className = `${className} poster-fallback`.trim();
+  if (title) {
+    const text = document.createElement("span");
+    text.className = "poster-titled-text";
+    text.textContent = title;
+    fallback.classList.add("poster-titled");
+    fallback.append(text);
+  }
   fallback.setAttribute("aria-hidden", "true");
   if (posterId) fallback.dataset.posterId = posterId;
   return fallback;
 }
+
+const titleFromAlt = (image) => {
+  const title = String(image.alt || "").replace(/ poster$/i, "");
+  return title === "Media poster" ? "" : title;
+};
 
 export async function lookupPosterUrl(posterId, { fallback = false, allowNetwork = true } = {}) {
   if (!posterId) return "";
@@ -723,7 +741,7 @@ export function bindPosterImageErrorHandler(image, { allowNetwork = true } = {})
     }
     if (!posterId || image.dataset.posterFallbackAttempted === "1") {
       if (posterId) state.posterLookupCache.set(posterId, "");
-      image.replaceWith(posterFallbackElement(image.className, posterId));
+      image.replaceWith(posterFallbackElement(image.className, posterId, titleFromAlt(image)));
       return;
     }
 
@@ -737,7 +755,7 @@ export function bindPosterImageErrorHandler(image, { allowNetwork = true } = {})
     }
 
     state.posterLookupCache.set(posterId, "");
-    if (image.isConnected) image.replaceWith(posterFallbackElement(image.className, posterId));
+    if (image.isConnected) image.replaceWith(posterFallbackElement(image.className, posterId, titleFromAlt(image)));
   });
 }
 

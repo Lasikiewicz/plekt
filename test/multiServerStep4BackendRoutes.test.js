@@ -506,6 +506,11 @@ test("/api/media-app-links returns distinct links for two Plex servers and isola
   assert.equal(byConnId.get(conn1.id).serverName, "Home Plex");
   assert.equal(byConnId.get(conn1.id).serverId, "link-plex-1");
   assert.equal(byConnId.get(conn1.id).serverOwned, true);
+  assert.deepEqual(byConnId.get(conn1.id).appUrls, {
+    ios: "plex://libraries/link-plex-1/unmatched/%2Flibrary%2Fmetadata%2F101",
+    android: "plex://libraries/link-plex-1/unmatched/%2Flibrary%2Fmetadata%2F101",
+  });
+  assert.ok(byConnId.get(conn2.id).appUrls.ios.startsWith("plex://libraries/link-plex-2/"));
   assert.match(byConnId.get(conn1.id).url, /192\.168\.40\.10:32400.*link-plex-1.*101/);
   assert.equal(byConnId.get(conn2.id).serverName, "Friend Plex");
   assert.equal(byConnId.get(conn2.id).serverId, "link-plex-2");

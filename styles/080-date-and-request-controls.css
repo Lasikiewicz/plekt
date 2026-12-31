@@ -82,6 +82,13 @@
   transition: background 150ms ease, border-color 150ms ease;
 }
 
+@media (max-width: 760px) {
+  .wd-nav {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+}
+
 .wd-nav:hover:not(:disabled) {
   border-color: var(--line-strong);
   color: var(--blue);
@@ -281,29 +288,41 @@
   cursor: not-allowed;
 }
 
-.seerr-request-icon,
-.seerr-request-fallback {
+.seerr-request-icon {
   width: 1rem;
   height: 1rem;
   flex: 0 0 auto;
-  border-radius: 3px;
-}
-
-.seerr-request-icon {
   object-fit: contain;
 }
 
-.seerr-request-fallback {
-  display: inline-grid;
-  place-items: center;
-  background: #5865f2;
-  color: #ffffff;
-  font-size: 0.68rem;
-  font-weight: 900;
+/* What Seerr or the media servers said, where there is nothing to press */
+.seerr-note-pill,
+.seerr-open-link {
+  min-height: 2rem;
+  border-color: var(--line-strong);
+  color: var(--soft);
 }
 
-.seerr-request-icon + .seerr-request-fallback {
+.seerr-open-link {
+  text-decoration: none;
+}
+
+/* A sentence, so it may take more than one line */
+.seerr-match-note {
+  white-space: normal;
+  border-radius: var(--radius-lg, 0.75rem);
+}
+
+.user-seerr-status:empty {
   display: none;
+}
+
+@media (max-width: 760px) {
+  .user-seerr-match .user-option-actions > .field {
+    flex: 1 1 100%;
+    width: 100%;
+    max-width: none;
+  }
 }
 
 .seerr-owned-pill {
@@ -372,7 +391,157 @@
   color: var(--soft);
 }
 
-.season-seerr-request-btn {
+.seerr-season-dialog:focus {
+  outline: none;
+}
+
+.seerr-season-dialog .edit-dialog-status:empty,
+.seerr-advanced-holder:empty {
+  display: none;
+}
+
+.seerr-quota-line {
+  margin: 0;
+}
+
+/* The list of seasons gives way, so the choices and the buttons stay in reach */
+.seerr-season-list:has(~ .seerr-advanced-holder > .seerr-advanced[open]) {
+  max-height: 32vh;
+  flex: 0 0 auto;
+}
+
+.seerr-advanced > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: fit-content;
+  padding: 0.25rem 0;
+  color: var(--text);
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+
+.seerr-advanced > summary::-webkit-details-marker {
+  display: none;
+}
+
+.seerr-advanced > summary::after {
+  content: "";
+  width: 0.45rem;
+  height: 0.45rem;
+  border: solid var(--soft);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-0.12rem) rotate(45deg);
+}
+
+.seerr-advanced[open] > summary::after {
+  transform: translateY(0.12rem) rotate(225deg);
+}
+
+.seerr-advanced-body,
+.seerr-advanced-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.seerr-advanced-body {
+  padding-top: 0.5rem;
+}
+
+.seerr-advanced-choices,
+.seerr-advanced-choices > p,
+.seerr-advanced-tags {
+  grid-column: 1 / -1;
+}
+
+.seerr-advanced-field {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  color: var(--soft);
+  font-size: 0.78rem;
+}
+
+.seerr-advanced-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  max-height: 9rem;
+  overflow-y: auto;
+}
+
+.seerr-advanced-tags > legend {
+  padding: 0 0 0.25rem;
+  color: var(--soft);
+  font-size: 0.78rem;
+}
+
+.seerr-advanced-tags > p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.seerr-advanced-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 1.75rem;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+/* What Seerr knows about a title on the watchlist */
+.watchlist-request:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: auto;
+}
+
+.watchlist-request .rating-pill {
+  max-width: 100%;
+  min-height: 1.7rem;
+  gap: 0.35rem;
+  padding: 0.25rem 0.45rem;
+  font-size: 0.74rem;
+  white-space: normal;
+}
+
+.watchlist-request-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0 0 var(--space-3);
+  color: var(--soft);
+}
+
+@media (max-width: 760px) {
+  .seerr-advanced-body,
+  .seerr-advanced-choices {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Easier to hit with a finger */
+  .seerr-advanced > summary {
+    padding: 0.6rem 0;
+  }
+
+  .seerr-advanced-tag,
+  .watchlist-request .seerr-request-btn {
+    min-height: 2.25rem;
+  }
+}
+
+.season-seerr-request-btn,
+.season-seerr-note-pill {
   min-height: 1.7rem;
   padding: 0.25rem 0.55rem;
   font-size: 0.74rem;
@@ -730,6 +899,9 @@ html.light-mode .app-link-picker-option:focus-visible {
   .backup-transfer-grid {
     grid-template-columns: 1fr;
   }
+}
+
+@media (max-width: 1023px) {
 
   .immersive-episode-row {
     grid-template-columns: 1fr;

@@ -1,10 +1,11 @@
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.1";
-import { state, elements } from "./state.js?v=2.8.0.0.1";
-import { escapeAttribute, escapeHtml, formatTmdbDate, episodeCode } from "./utils.js?v=2.8.0.0.1";
-import { hydratePosters } from "./images.js?v=2.8.0.0.1";
-import { normalizeMediaCardRecord, renderMediaCard } from "./media-card.js?v=2.8.0.0.1";
-import { hydratePersonalMetadata, personalMetadataItems, propagatePersonalMetadata } from "./personal-media-metadata.js?v=2.8.0.0.1";
-import { bindPlaylistDragAndDrop, handlePlaylistClick, initPlaylists, openAddToListDialog, openCreateListDialog, openImportPlaylistsDialog, openShowEpisodePicker, recentlyDeletedButtonHtml, renderPlaylists, watchUncheckedPlaylistRules } from "./playlists.js?v=2.8.0.0.1";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.2";
+import { state, elements } from "./state.js?v=2.8.0.0.2";
+import { escapeAttribute, escapeHtml, formatTmdbDate, episodeCode } from "./utils.js?v=2.8.0.0.2";
+import { hydratePosters } from "./images.js?v=2.8.0.0.2";
+import { normalizeMediaCardRecord, renderMediaCard } from "./media-card.js?v=2.8.0.0.2";
+import { ifLoaded, lazyExport } from "./route-modules.js?v=2.8.0.0.2";
+import { hydratePersonalMetadata, personalMetadataItems, propagatePersonalMetadata } from "./personal-media-metadata.js?v=2.8.0.0.2";
+import { bindPlaylistDragAndDrop, handlePlaylistClick, initPlaylists, openAddToListDialog, openCreateListDialog, openImportPlaylistsDialog, openShowEpisodePicker, recentlyDeletedButtonHtml, renderPlaylists, watchUncheckedPlaylistRules } from "./playlists.js?v=2.8.0.0.2";
 
 export { openAddToListDialog, openCreateListDialog };
 
@@ -745,7 +746,7 @@ export function renderPersonalMedia() {
   } else {
     const watchlist = state.personalWatchlist || [];
     content = watchlist.length
-      ? `<div class="personal-media-card-grid">${watchlist.map((item) => personalCard(item)).join("")}</div>`
+      ? `<div class="personal-media-card-grid">${watchlist.map((item) => personalCard(item, { noteHtml: requestSlotHtml(item) })).join("")}</div>`
       : emptyPersonalState("Your watchlist is empty", "Use a media card's menu to save something for later.");
   }
   panel.innerHTML = content;
@@ -753,6 +754,20 @@ export function renderPersonalMedia() {
   bindPlaylistDragAndDrop(panel);
   if (tab === "lists") watchUncheckedPlaylistRules(panel);
   hydratePosters(panel);
+  updateRequestSlots();
+}
+
+// Where watchlist-requests.js shows the Seerr state of a title. An episode has none of its own.
+function requestSlotHtml(item) {
+  const { media_type: type, tmdb_id: tmdbId, title } = normalizeItem(item);
+  return type !== "episode" && Number(tmdbId) > 0 ? `<div class="watchlist-request" data-watchlist-request="${type}:${Number(tmdbId)}" data-title="${escapeAttribute(title)}"></div>` : "";
+}
+
+function updateRequestSlots() {
+  const panel = elements.personalMediaPanel;
+  if (state.personalMediaTab !== "watchlist" || !panel?.querySelector?.("[data-watchlist-request]")) return;
+  if (state.seerrConfigured) void lazyExport("watchlist-requests", "showWatchlistRequests")(panel);
+  else ifLoaded("watchlist-requests", "showWatchlistRequests")(panel);
 }
 
 async function runPersonalSync(type) {
@@ -1181,4 +1196,5 @@ export function initPersonalMedia(callbacks = {}) {
   panelBound = true;
   elements.personalMediaPanel?.addEventListener("click", handlePanelClick);
   elements.personalMediaTopbarControls?.addEventListener("click", handlePanelClick);
+  document.addEventListener("plekt:seerr-access", updateRequestSlots);
 }

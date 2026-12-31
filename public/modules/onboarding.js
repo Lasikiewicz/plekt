@@ -3,24 +3,26 @@
 // wherever possible - openServiceEditModal() for every provider connect/test
 // flow, and the webhook-guide functions - so setup and Settings never diverge
 // in behavior, only in presentation.
-import { setupGoal, suggestedImport, destinationCountHint, destinationReview, DEFAULT_SETUP_GOAL, armedTransfer, importsActionsMarkup } from "./setup-migration.js?v=2.8.0.0.1";
-import { createOnboardingSections } from "./onboarding-sections.js?v=2.8.0.0.1";
-import { createOnboardingTrackers } from "./onboarding-trackers.js?v=2.8.0.0.1";
-import { handleSiloSetupClick } from "./onboarding-silo-actions.js?v=2.8.0.0.1";
-import { state, elements } from "./state.js?v=2.8.0.0.1";
-import { notWorking, serviceStatus } from "./connection-check.js?v=2.8.0.0.1";
-import { escapeHtml, escapeAttribute, isDemoMode, storageSet } from "./utils.js?v=2.8.0.0.1";
-import { setupSwitchMarkup } from "./supervisor-switch.js?v=2.8.0.0.1";
-import { openServiceEditModal, mountInlineServiceEditor } from "./settings-services.js?v=2.8.0.0.1";
-import { loadPluginUpdates, serverPluginLabel, onPluginStatusChange } from "./plugin-update-notice.js?v=2.8.0.0.1";
-import { claimAdminAccount } from "./auth.js?v=2.8.0.0.1";
-import { saveSetupWatchlistChoice, setupWatchlistChecked } from "./onboarding-watchlist.js?v=2.8.0.0.1";
-import { mountServerEditor, renderServerConnectionRows, renderServerSummary } from "./settings-servers.js?v=2.8.0.0.1";
-import { lazyExport, loadRouteModule, loadedRouteModule } from "./route-modules.js?v=2.8.0.0.1";
-import { createSetupOptions, WATCH_IMPORT_MODES, UNKNOWN_WATCH_DATE_CHOICES } from "./onboarding-options.js?v=2.8.0.0.1";
-import { findConnection, formatServerLabel, listConfiguredConnections } from "./server-disambiguation.js?v=2.8.0.0.1";
-import { isPlexShareConnection, monitoredLibraryNames } from "./plex-shares.js?v=2.8.0.0.1";
-import { loadInitialSyncSummary } from "./initial-sync.js?v=2.8.0.0.1";
+import { setupGoal, suggestedImport, destinationCountHint, destinationReview, DEFAULT_SETUP_GOAL, armedTransfer, importsActionsMarkup } from "./setup-migration.js?v=2.8.0.0.2";
+import { createOnboardingSections } from "./onboarding-sections.js?v=2.8.0.0.2";
+import { createSetupHistory, showCurrentSetupStep } from "./setup-history.js?v=2.8.0.0.2";
+import { confirmStep, firstPushExclusions, keepConfirmedSteps, setupStepDone } from "./setup-truth.js?v=2.8.0.0.2";
+import { createOnboardingTrackers } from "./onboarding-trackers.js?v=2.8.0.0.2";
+import { handleSiloSetupClick } from "./onboarding-silo-actions.js?v=2.8.0.0.2";
+import { state, elements } from "./state.js?v=2.8.0.0.2";
+import { notWorking, serviceStatus } from "./connection-check.js?v=2.8.0.0.2";
+import { escapeHtml, escapeAttribute, isDemoMode, storageSet } from "./utils.js?v=2.8.0.0.2";
+import { setupSwitchMarkup } from "./supervisor-switch.js?v=2.8.0.0.2";
+import { openServiceEditModal, mountInlineServiceEditor } from "./settings-services.js?v=2.8.0.0.2";
+import { loadPluginUpdates, serverPluginLabel, onPluginStatusChange } from "./plugin-update-notice.js?v=2.8.0.0.2";
+import { claimAdminAccount } from "./auth.js?v=2.8.0.0.2";
+import { saveSetupWatchlistChoice, setupWatchlistChecked } from "./onboarding-watchlist.js?v=2.8.0.0.2";
+import { mountServerEditor, renderServerConnectionRows, renderServerSummary } from "./settings-servers.js?v=2.8.0.0.2";
+import { lazyExport, loadRouteModule, loadedRouteModule } from "./route-modules.js?v=2.8.0.0.2";
+import { createSetupOptions, WATCH_IMPORT_MODES, UNKNOWN_WATCH_DATE_CHOICES } from "./onboarding-options.js?v=2.8.0.0.2";
+import { findConnection, formatServerLabel, listConfiguredConnections } from "./server-disambiguation.js?v=2.8.0.0.2";
+import { isPlexShareConnection, monitoredLibraryNames } from "./plex-shares.js?v=2.8.0.0.2";
+import { loadInitialSyncSummary } from "./initial-sync.js?v=2.8.0.0.2";
 
 let _cb = {};
 const loadWatchBackups = lazyExport("tools-backups", "loadWatchBackups");
@@ -279,8 +281,10 @@ export async function loadSetupStatus({ preserveInlineEditors = false } = {}) {
     .then((data) => {
       // The step shown wins over an answer asked for before that step was saved, even when the answer comes later.
       const shownStep = cachedStatus?.onboarding?.currentStep;
+      const previous = cachedStatus;
       cachedStatus = data;
       if (shownStep && data?.onboarding && (stepEpoch !== epochAtStart || savingAtStart || optimisticStep)) data.onboarding.currentStep = shownStep;
+      keepConfirmedSteps(previous, data);
       if (preserveInlineEditors && state.activeView === "setup" && elements.setupPageRoot?.querySelector("[data-setup-service-details][open]")) {
         updateSetupServiceLabels();
       } else if (!preserveInlineEditors || !updateOpenServerCards()) {
@@ -434,14 +438,14 @@ const sections = createOnboardingSections({
     if (restoreView === "remote") await loadWatchBackups({ force: true }).catch(() => {});
   },
 });
-const { renderOverview, renderServers, renderMetadata, renderWebhooks, renderConnections, renderImports, importsSettled, siloImportNeedsStart, renderOptions, renderBackup, renderReview, updateBackupContinueAction, setPassphraseError, saveBackupSetup, renderRemoteDestinationsCard, mountBackupDestinations, webhookSetupRequired, importState, setupConnections, serverChoiceKey, webhookAckForServer } = sections;
+const { hasNothingToImport, renderOverview, renderServers, renderMetadata, renderWebhooks, renderConnections, renderImports, importsSettled, siloImportNeedsStart, renderOptions, renderBackup, renderReview, updateBackupContinueAction, setPassphraseError, saveBackupSetup, renderRemoteDestinationsCard, mountBackupDestinations, webhookSetupRequired, importState, setupConnections, serverChoiceKey, webhookAckForServer } = sections;
 const trackers = createOnboardingTrackers({
   suggestedChoice,
   getStatus: () => cachedStatus,
   api,
   renderSetupPage,
   loadSetupStatus,
-  setMessage: (text, tone) => (currentStep() === "trackers" ? showSetupError(text) : setMessage(text, tone)),
+  setMessage: (text, tone) => (currentStep() === "trackers" ? (text ? showSetupError(text) : placeSetupError("")) : setMessage(text, tone)),
   sessionKey: () => state.token,
   persistImportChoice: (provider, enabled) => {
     saveMigration({ imports: { ...migration().imports, [provider]: enabled } });
@@ -493,9 +497,11 @@ async function finishOptions(choices) {
   catch (error) { showSetupError(error.message); return false; }
 }
 
+const setupHistory = createSetupHistory({ currentStep, showStep: (step) => { if (cachedStatus) jumpToStep(step, { fromHistory: true }); } });
+
 // A step jump or Back waits for the options just picked instead of leaving them unsaved.
-async function jumpToStep(stepId) {
-  if (await finishOptions()) setCurrentStep(stepId);
+async function jumpToStep(stepId, options) {
+  if (await finishOptions()) setCurrentStep(stepId, options);
 }
 
 function trackerImportNeedsRestart(provider) {
@@ -574,13 +580,14 @@ function placeSetupError(text) {
 }
 const setupErrorMarkup = (text) => `<div class="message setup-error" data-tone="error"><p role="alert">${escapeHtml(text)}</p></div>`;
 
-function setCurrentStep(stepId) {
+function setCurrentStep(stepId, { fromHistory = false } = {}) {
   setupError = null;
   if (!cachedStatus) ensurePreClaimStatus();
   // Legacy in-progress state may still store "claim"; treat it as Overview.
   if (stepId === "claim") stepId = "overview";
   if (!STEPS.some((step) => step.id === stepId)) return;
   if (isPreClaimSetup() && stepId !== "overview") return;
+  if (!fromHistory) setupHistory.record(currentStep(), stepId);
   cachedStatus.onboarding.currentStep = stepId;
   stepEpoch += 1;
   const epoch = stepEpoch;
@@ -604,23 +611,7 @@ function currentStep() {
 }
 
 function stepDone(id) {
-  if (!cachedStatus) return false;
-  const { trackers, metadata, seerr, onboarding } = cachedStatus;
-  const testedServers = setupConnections(cachedStatus).filter((s) => s.tested);
-  if (id === "overview") return !isPreClaimSetup();
-  if (id === "servers") return testedServers.length > 0 && !serversMissingLibraries().length;
-  if (id === "metadata") return Boolean(metadata.tmdbConfigured) && !notWorking(state.savedConfig?.tmdb);
-  if (id === "webhooks") {
-    return testedServers
-      .filter((s) => webhookSetupRequired(s.provider))
-      .every((s) => Boolean(webhookAckForServer(onboarding.acknowledgements.webhooks, s, testedServers)) || webhookPluginConfirmed(s.connectionId));
-  }
-  if (id === "seerr") return Boolean(seerr?.configured || state.savedConfig?.seerr?.configured || state.savedConfig?.tautulli?.configured);
-  if (id === "trackers") return trackers.some((tracker) => tracker.connected) || onboarding.acknowledgements.trackersSkipped;
-  if (id === "imports") return true;
-  if (id === "options") return Boolean(state.savedConfig?.tuning?.watchImportMode || cachedStatus.options?.watchImportMode);
-  if (id === "backup") return Boolean(backupSetupData?.plembfin?.config?.enabled);
-  return false;
+  return setupStepDone(id, { status: cachedStatus, config: state.savedConfig, backup: backupSetupData, isPreClaim: isPreClaimSetup(), connections: () => setupConnections(cachedStatus), serversMissingLibraries, webhookSetupRequired, webhookAckForServer, webhookPluginConfirmed, importsSettled, notWorking });
 }
 
 // Tested servers with no saved monitored library. Their imports would find
@@ -696,7 +687,7 @@ export function renderSetupPage() {
     root.innerHTML = `<div class="settings-content"><p class="muted-copy">Loading setup...</p></div>`;
     return;
   }
-  const logoSrc = document.documentElement.classList.contains("light-mode") ? "/plekt_header_logo_light.png?v=2.8.0.0.1" : "/plekt_header_logo_dark.png?v=2.8.0.0.1";
+  const logoSrc = document.documentElement.classList.contains("light-mode") ? "/plekt_header_logo_light.png?v=2.8.0.0.2" : "/plekt_header_logo_dark.png?v=2.8.0.0.2";
   if (restoreView) {
     renderRestoreView(root, logoSrc);
     return;
@@ -732,6 +723,7 @@ export function renderSetupPage() {
     </section>
     ${setupSwitchMarkup()}`;
   watchSetupSurfaces(root);
+  showCurrentSetupStep(root);
   root.querySelectorAll("[data-setup-service-details]").forEach((details) => {
     if (openServices.has(details.dataset.setupServiceDetails)) details.open = true;
   });
@@ -949,7 +941,7 @@ function renderStep(step, hasTestedServer) {
   if (step === "seerr") return renderConnections();
   if (step === "trackers") return trackers.render(setupGoal(cachedStatus));
   if (step === "imports") {
-    return renderImports() + (armedTransfer() ? "" : destinationReview(cachedStatus));
+    return renderImports() + (armedTransfer() || hasNothingToImport() ? "" : destinationReview(cachedStatus));
   }
   if (step === "options") return renderOptions();
   if (step === "backup") return renderBackup();
@@ -1218,7 +1210,8 @@ async function handleSetupClick(event) {
         // the background and is followed in Sync Activity; setup moves on.
         if (!armedTransfer()) {
           const review = cachedStatus.migrationReview;
-          const excluded = migration().excluded || [];
+          const excluded = firstPushExclusions(review, migration().excluded || [], hasNothingToImport());
+          if (excluded.length !== (migration().excluded || []).length) { saveMigration({ excluded }); await savingMigration; }
           const blocked = review?.targets.find(t => t.reason && !excluded.includes(t.key));
           if (blocked) { showSetupError(blocked.label + ": " + blocked.reason + " Fix or exclude this destination."); return; }
           // Turning Up Next off sends nothing, so it comes first. Turning it on waits until the start is accepted.
@@ -1277,6 +1270,7 @@ async function handleSetupClick(event) {
         return;
       }
     }
+    confirmStep(cachedStatus, step, api)?.catch((error) => setMessage(error.message, "error"));
     // One press moves one step, and a step picked while this was saving wins.
     if (epoch === stepEpoch) setCurrentStep(next);
   } else if (action === "back") {

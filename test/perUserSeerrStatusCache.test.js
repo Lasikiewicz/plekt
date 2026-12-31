@@ -14,7 +14,7 @@ const auth = await import("../server/src/utils/auth.js");
 const { addUserAccount } = await import("../server/src/utils/tenancy.js");
 const { runWithUserContext } = await import("../server/src/utils/userContext.js");
 const { saveMediaConfig } = await import("../server/src/utils/configStore.js");
-const { handleSeerrMediaStatus } = await import("../server/src/routes/admin.js");
+const { handleSeerrMediaStatus } = await import("../server/src/routes/seerr.js");
 
 const created = addUserAccount({ name: "alice", password: "alice-password-123" });
 assert.ok(!created.status || created.status < 300, JSON.stringify(created.body || created));
@@ -56,13 +56,14 @@ async function call(handler, req) {
 const aliceCookie = () => auth.signSession("alice", { role: "user" });
 const adminCookie = () => auth.signSession(adminName, { role: "admin" });
 
-// Each Seerr key gets its own answer: the admin's title is available (status 5),
-// alice's is not requested (status 1).
+// Each Seerr key gets its own answer: the admin's title is requested,
+// alice's is not.
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (_url, options = {}) => {
   const apiKey = options.headers?.["X-Api-Key"];
-  const status = apiKey === "admin-seerr-key" ? 5 : 1;
-  return new Response(JSON.stringify({ id: 1, status }), { status: 200, headers: { "content-type": "application/json" } });
+  const id = Number(String(_url).split("/").pop());
+  const requests = apiKey === "admin-seerr-key" ? [{ id: 1, status: 2, is4k: false, requestedBy: { id: 1 } }] : [];
+  return new Response(JSON.stringify({ id, mediaInfo: { requests } }), { status: 200, headers: { "content-type": "application/json" } });
 };
 
 test("a Seerr status answered for one user is not served to another user", async (t) => {
@@ -75,13 +76,13 @@ test("a Seerr status answered for one user is not served to another user", async
 
   // Admin first, so the admin's answer is in the cache when alice asks.
   const adminRes = await call(handleSeerrMediaStatus, makeReq({ cookie: adminCookie(), query: { mediaType: "movie", mediaId: "42" } }));
-  assert.equal(adminRes.payload?.status, 5);
+  assert.equal(adminRes.payload?.requestState, "approved");
   const aliceRes = await call(handleSeerrMediaStatus, makeReq({ cookie: aliceCookie(), query: { mediaType: "movie", mediaId: "42" } }));
-  assert.equal(aliceRes.payload?.status, 1, "alice must get her own Seerr answer, not the admin's cached one");
+  assert.equal(aliceRes.payload?.requestState, "", "alice must get her own Seerr answer, not the admin's cached one");
 
   // And the other way round for a different title.
   const aliceFirst = await call(handleSeerrMediaStatus, makeReq({ cookie: aliceCookie(), query: { mediaType: "movie", mediaId: "43" } }));
-  assert.equal(aliceFirst.payload?.status, 1);
+  assert.equal(aliceFirst.payload?.requestState, "");
   const adminSecond = await call(handleSeerrMediaStatus, makeReq({ cookie: adminCookie(), query: { mediaType: "movie", mediaId: "43" } }));
-  assert.equal(adminSecond.payload?.status, 5, "the admin must not be served alice's cached answer");
+  assert.equal(adminSecond.payload?.requestState, "approved", "the admin must not be served alice's cached answer");
 });

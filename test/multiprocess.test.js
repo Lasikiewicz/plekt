@@ -112,12 +112,18 @@ async function api(port, url, options = {}) {
 }
 
 async function stopProcess(state, signal = "SIGTERM") {
-  if (!state || state.child.exitCode !== null) return;
-  state.child.kill(signal);
-  await Promise.race([
-    new Promise((resolve) => state.child.once("exit", resolve)),
-    delay(3_000).then(() => state.child.kill()),
-  ]);
+  if (!state || state.child.exitCode !== null || state.child.signalCode !== null) return;
+  await new Promise((resolve) => {
+    const timeout = setTimeout(() => {
+      state.child.kill();
+      resolve();
+    }, 3_000);
+    state.child.once("exit", () => {
+      clearTimeout(timeout);
+      resolve();
+    });
+    state.child.kill(signal);
+  });
 }
 
 test.after(async () => {

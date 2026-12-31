@@ -48,7 +48,14 @@ test("frontend platform and title helpers normalize user-facing labels", () => {
   assert.equal(normalizePlatformSource("force_sync"), "plembfin");
   assert.equal(normalizePlatformSource("plembfin"), "plembfin");
   assert.equal(normalizePlatformSource("local"), plektSource);
-  assert.equal(normalizePlatformSource("unknown"), "plex");
+  assert.equal(normalizePlatformSource("unknown"), "other");
+  assert.equal(platformName("plektvr"), "PlektVR");
+  assert.equal(normalizePlatformSource("plex_personal_media"), "plex");
+  assert.equal(normalizePlatformSource(""), "plex");
+  assert.equal(normalizePlatformSource("trakt_import"), "trakt");
+  assert.equal(normalizePlatformSource("simkl"), "simkl");
+  assert.equal(normalizePlatformSource("tautulli_import"), "tautulli");
+  assert.equal(normalizePlatformSource("history_import"), "other");
   assert.deepEqual(
     platformSourceValues({ sources: ["local"] }),
     [plektSource],

@@ -94,7 +94,7 @@ None of these talk to each other - they all talk to Plekt.
 
 ## Key Features
 
-- **Multi-server sync** - Connect multiple owned and friend-shared Plex, Emby, and Jellyfin servers per user from **Settings → Media servers** (`+ Add Media Server`). Each row shows the platform icon, server name, address when available, and status. The main Plex server also shows how many shares are connected. Expand a server to see its connection details and settings. Each user connects one Plex account and can add its other owned and friend-shared servers by ticking their libraries under the main Plex server's **Shared Libraries**. Each server has its own sync role (**Two-way** by default, **Send only** from that server, **Receive only** to that server, or **Monitor only**), monitored libraries, local pacing, Plex historical-sync, Continue Watching / Next Up mirroring, and Seerr availability settings, with per-server targeting in Force Sync and Rating Sync
+- **Multi-server sync** - Connect multiple owned and friend-shared Plex, Emby, and Jellyfin servers per user from **Settings → Media servers** (`+ Add Media Server`). Each row shows the platform icon, server name, address when available, and status. The main Plex server also shows how many shares are connected. Expand a server to see its connection details and settings. Each user connects one Plex account and can add its other owned and friend-shared servers by ticking their libraries under the main Plex server's **Shared Libraries**. Each server has its own sync role (**Two-way** by default, **Plekt reads from this server only**, **Plekt writes to this server only**, or **Monitor only**), monitored libraries, local pacing, Plex historical-sync, Continue Watching / Next Up mirroring, and Seerr availability settings, with per-server targeting in Force Sync and Rating Sync
 - **Canonical sync** - Seamless two-way sync keeps watched state aligned across every connected app with intelligent auto-reconciliation
 - **Full Sync wizard** - A resumable, step-by-step wizard in **Settings → Sync → Sync Tools → Full Sync**: choose servers and libraries (with an optional Plekt backup), scan each selected server in parallel (one library at a time per server), pull watched items Plekt lacks into Plekt and lock in match fixes on **Pull in**, then advance to the separate **Review** step to decide conflicts and approve every write (the Review summary shows writes per server and warns that Push out writes to all media servers), then **Push out** applies only what you approved to every copy on the servers (it will not start if nothing is approved). The Summary lists what was written, what was skipped and each issue with a fix: Retry failed writes (safe repeats only), Fix in Plex/Emby/Jellyfin/Silo, or Decide on Review. Full Sync tracker delivery is off. A queued Simkl watch pauses if its local record disappears. Older pending wizard updates are checked for matching receipts without resending. Changing legacy Plex credentials requires a fresh transfer review. A Plex correction stops if the target IDs changed or the match lacks an approved ID. Full Sync and initial transfer recheck local watches after reading the destination. A new run starts from the previous scope, a stage with nothing to write needs one Continue, a run survives restarts and a left-menu indicator above Sync - Idle resumes it; items that couldn't match are listed once per title with the reason and a link to the Check my library result that fixes them.
 - **Force Sync for one title** - From a movie or show page, send Plekt's watched state to one app or all of them, or import watched state from them, with season choice and live progress. Title pushes finish local media servers before draining a paced, retrying Trakt queue. The library-wide Legacy Force Sync box was removed: use **Full Sync** for missing watches, **Advanced merge or overwrite** for one server's resume positions or unwatches, and **Compare with Plekt**, then **Only send to Trakt**, on the Trakt card for missing Trakt plays
@@ -130,27 +130,27 @@ None of these talk to each other - they all talk to Plekt.
 - **Cache-first media detail pages** - Reuse the latest local history snapshot on reload so known artwork, summaries, watched rows, and watch dates stay visible while provider metadata refreshes; cast profiles switch between Movies and TV Shows with boxed Year and Genre filters, and center the portrait and profile details on phones; pages without actions hide the empty action row while keeping the page title visible; on phones, the Options menu stays beside the detail title; metadata, availability, service links, and ratings share a table on every screen size
 - **Paged media libraries** - Movies and TV Shows fetch the next batch before you reach the bottom and prioritize posters approaching the viewport while keeping existing cards on screen, preserve separate titles when poster artwork is shared, and show a loading indicator while fetching; Posters only expands a selected card in place at the current poster size, with details beside the poster on phones; Next Airing shows the TV library as a dated list; saved TV pages revalidate after 30 minutes when reopened
 - **Season navigation** - Show pages open the latest regular season at the top; season links select the requested season, with Season 1 opening at the page top and other seasons scrolling into view after loading.
-- **Per-show episode order** - Choose Aired, DVD or any other order TheTVDB lists for a show from its Episode order menu, and review, save, replace or remove DVD-to-aired episode links. Manual episode actions use the selected order, and watches retain verified aired identities in storage and tracker writes; Up Next displays the selected order with its label. The show page preserves the selected-order watched mapping when dashboard history refreshes. Review decisions refresh displayed watch state, and older unwatched snapshots cannot hide a newer confirmed watch. Detail-page Force Sync checks and translates every imported episode before saving watches. Conflicting earlier history enters Manual Watch review, where an administrator can compare episode identities and confirm a repair after a local backup. Simkl cannot confirm episodes in a non-Aired order, so those shows are not sent to it.
+- **Per-show episode order** - Choose Aired, DVD or any other order TheTVDB lists for a show from its Episode order menu, and review, save, replace or remove DVD-to-aired episode links. Manual episode actions use the selected order, and watches and resume positions retain verified aired identities in storage and outgoing writes. A server that does not have the show or the episode is skipped, and the watch is kept. Up Next displays the selected order with its label. The show page preserves the selected-order watched mapping when dashboard history refreshes. Review decisions refresh displayed watch state, and older unwatched snapshots cannot hide a newer confirmed watch. Detail-page Force Sync checks and translates every imported episode before saving watches. Conflicting earlier history enters Manual Watch review, where an administrator can compare episode identities and confirm a repair after a local backup. Simkl cannot confirm episodes in a non-Aired order, so those shows are not sent to it.
 - **Personal Rating Sync** - One-toggle, two-way rating sync with connected Plex, Emby, Jellyfin, Trakt, and Simkl accounts through an isolated durable queue, with Plekt as the conflict authority; Simkl uses stored library-check observations and holds unsafe rating writes. Scans missing at least two ratings and over 20% of a provider's rated baseline pause for review with approve/dismiss controls that preserve ratings until approved
 - **Plex Watchlist Sync** - One-toggle, two-way sync between Plekt and the Plex account watchlist, with safe first-run union, durable retries, a Sync now action, and a plain-language explanation of anything Plex refuses
 - **Upcoming episodes calendar** - Air dates for upcoming and past episodes. The selected month loads from local schedule data first, then adjacent months fill in as you browse. Same-day episodes are grouped by show with a View more control.
 - **Private calendar feed** - Subscribe from a calendar app to upcoming episodes, movie release dates or both for titles in your library; both are selected by default, and the **Subscribe** button on Upcoming generates or revokes the private URL
 - **Discover hub** - Personalized recommendations from your watch history plus cached trending, now-playing, airing-today, and genre feeds paint immediately from saved data, exclude titles you have already watched, and refresh live through the update stream with direct TMDB detail navigation; cards match the width used on other media pages
-- **External tracker sync** - Trakt and Simkl use device authorization and encrypted tokens, with independent connection/import controls. Trakt preserves per-play history and translated episode mapping; show replacement preserves Trakt-only plays or refuses conflicting targets before writing
+- **External tracker sync** - Trakt and Simkl use device authorization and encrypted tokens, with independent connection/import controls and a **Two-way** or **Import only** choice for each tracker; with Import only, Plekt reads from the tracker and never changes it. Trakt preserves per-play history and translated episode mapping; show replacement preserves Trakt-only plays or refuses conflicting targets before writing
   Simkl uses explicit user/media-event checks, persisted activity cursors and baseline/delta observations, with durable watched writes confirmed by provider readback. Unsafe baseline observations stay available to explicit full-sync previews without filling Sync Attention; unsafe new deltas remain visible for review. Eligible concurrent writes share batches of up to 100 with a quota reserve. Plekt rechecks held Trakt and Simkl watches automatically every six hours and clears the hold when the tracker confirms the exact item and watch date. Unconfirmed writes stay held without automatic resend. Ratings that could create watched/list state, unresolved anime/special identity, list-destructive unwatches, paid rewatches and automatic absence reconciliation remain blocked. Plekt retains its full local history independently of provider limits.
   **Watch updates on hold** in Sync Activity groups updates by movie or show and identifies each tracker. **Check watch status** checks the trackers and shows how many updates are still on hold. Plekt clears stale unsent Trakt unwatch entries when local records confirm that the same unwatch already succeeded. **Cancel selected updates** removes the updates for selected titles from the queue and preserves local and tracker watch history. For alternate-order episodes skipped by Simkl, **Review Simkl updates** on the show matches each skipped watch by title and air date and sends only the selected watches that match exactly one Simkl episode with the same aired numbering.
   **Retry failed** on a Sync Activity item shows what failed and what Plekt will retry. The popup stays open and shows the retry result and any app errors. A Simkl update that was never sent because the watch arrived without IDs is queued again for the next Simkl batch.
   Bulk manual watched actions gather Simkl writes into chunks of up to 100, independently of LAN concurrency, and queued captured intents gather up to 100 per run with individual watch-row outcomes. Single watches remain immediate. Batch preflights respect the known quota reserve; failed or invalid preflights save a hold until quota reset, surviving restarts. Four requests apply per chunk; unrelated sequential watches can form separate chunks. Manual full sync requires a one-hour item preview with deselection, fresh-state rechecks and a verified backup. First-run selected history imports start on Continue without a separate preview approval, retaining the backup and freshness guards. Selected imports propagate to their listed media-server destinations; dates already on a destination are preserved. Simkl selected sends show request estimates and retain the quota reserve. Sends audited as missing from Simkl's current progress remain held for review and skipped by later previews. Incremental checks read a separate ratings delta only when rating activity changes, so rating-only edits and explicit clears are captured. After first-run imports finish, the add-only initial outward pass exposes per-destination progress and remaining or held items above Sync / Idle.
 - **Plekt Companion (server side)** - Connect browsers for the Plekt Companion extension, which reads Netflix and Prime Video history. Each browser has its own token that can be revoked. Uploads are matched to films and episodes and added to your watch history, without duplicates of watches Plekt already has. Watches from the last 3 days also go to your media servers, Trakt and Simkl; older ones stay in Plekt, after a backup. Anything unclear waits on the Companion review page, where you can approve it, choose a match or dismiss it. While an import of a service runs, its page shows the steps, how far each one is and the reason for any wait. The list opens by itself when that import is finished. Tabs separate the questions, and titles you started but may not have finished have their own tabs for films and TV. Download the extension from the [latest Companion release](https://github.com/Lasikiewicz/plekt-companion/releases/latest)
-- **Seerr integration** - Discover and request movies and TV shows directly from detail pages via Overseerr or Jellyseerr; opening Settings skips automatic Seerr capability requests
+- **Seerr integration** - Discover and request movies and TV shows directly from detail pages, your watchlist and the Discover menu via Overseerr or Jellyseerr. You see how many requests you have left, can ask for specials when Seerr takes them, and can choose the server, quality profile, folder and tags when your Seerr account may. Pages show whether a request is awaiting approval, approved, downloading or failed, per season and separately for 4K, and the reason when Seerr refuses. The **Requests** page lists what you asked for and lets you cancel what is still pending; who manages requests on Seerr also sees everybody's there and can approve, decline and retry. When you finish the last season your library has and the next one has started airing, Plekt offers to request it (each user can turn that off). You can also report a problem with a title to Seerr. Other Plekt users can share the administrator's Seerr, each requesting as their own Seerr account (a reverse proxy in front of Seerr has to forward the `X-API-User` header). Opening Settings skips automatic Seerr capability requests
 - **Movie collections** - Explore related franchise entries, sequels, prequels, and spin-offs from movie detail pages and collection search results
-- **Direct server deep links** - Quick one-click links to jump directly to any title in Plex, Emby, or Jellyfin
+- **Direct server deep links** - Quick one-click links to jump directly to any title in Plex, Emby, or Jellyfin, including from the App Used badges on part watched dashboard cards. On Android, Plex, Emby and Silo movies and shows open in the installed app, or in the browser if the app is missing. On iOS, enable **Open in Plex app** or **Open in Silo app** in Appearance. Silo uses its active server. Choose **Open in browser** to use the configured server.
 - **Automated backups** - Built-in daily local backups with optional scheduled remote backups to Backblaze B2, S3-compatible storage (Cloudflare R2, AWS S3, MinIO, Wasabi, and others), WebDAV, Dropbox, or an external mounted folder; full restores first save a SQLite recovery snapshot, safety watch snapshots survive at least seven days, and older full backups can restore past a keyless tracker cache entry, and interrupted restore fences recover after a three-minute stale heartbeat, while failure notices remain until dismissed
 - **Guided first-run setup** - A one-time account claim replaces the old generated-password dead end, followed by a resumable `/setup` wizard that offers enabled watch trackers together, adds metadata, connects media servers, sets up plugins and webhooks, optionally connects Seerr and Tautulli, and tunes watch and Up Next sync. Continue on Import & sync starts an add-only initial outward pass after selected imports finish; its progress chip shows destination counts and remaining items, with interrupted or uncertain sends kept for review
 - **Self-hosted & private** - Runs entirely on your own hardware with dedicated SQLite storage and full data ownership
 - **Enterprise-grade security** - Hardened with strict Content Security Policy (CSP), scrypt password hashing, rate limiting, cross-site mutation checks, HMAC session signing, and an optional 90-day Remember me sign-in; logout revokes the individual session across restarts
 - **High-performance artwork cache** - Fast local caching for high-resolution posters, backdrops, and logos from TMDB, TheTVDB, and Fanart.tv; metadata is warmed in the background as media is discovered or a TV show is rematched so the dashboard stays cache-first
-- **Storage optimization** - Compresses large JSON payloads in local SQLite databases and shared metadata caches (showing an Upgrading Plekt progress screen during one-time upgrade compaction), optimizes cached artwork to smaller WebP files in the background, gzips rotated logs, and provides a Storage Optimization panel under Settings → General → Storage & Cache to inspect disk usage, compact databases, optimize artwork, and recompress legacy backups
+- **Storage optimization** - Compresses large JSON payloads in local SQLite databases and shared metadata caches (showing an Upgrading Plekt progress screen during one-time upgrade compaction), optimizes cached artwork to smaller WebP files in the background, gzips rotated logs, keeps daily database maintenance non-blocking (full file rewrites run only at startup or via `scripts/compact-storage.js`), and provides a Storage Optimization panel under Settings → General → Storage & Cache to inspect disk usage, compact databases, optimize artwork, and recompress legacy backups. See [`docs/capacity.md`](docs/capacity.md) for measured library-scale guidance, diagnostics, and recovery notes.
 - **Comprehensive metadata** - Precision episode titles, season numbering, and air dates from TheTVDB, or season and episode structure from TMDB (a global default in Settings and per show in Fix Match, where stored watches are never renumbered and replacing the show on Trakt is a separate, optional confirmation); choose Aired or DVD order for a show and review DVD-to-aired episode links before new watches are saved; choose and save a poster per season in Edit Images, and use season posters on episode cards when available; season cards and Recently watched automatically look for portrait alternatives when provider artwork would crop heavily; rich cast, trailers, and reviews from TMDB; optional AniDB titles and descriptions for anime you confirm, movies uniquely linked by Wikidata, or shows TheTVDB clearly links, with episode numbering unchanged
 - **Unified multi-source search** - Search across your local libraries, TMDB movies/shows/collections, and TheTVDB with local media prioritized. Local and TVDB results remain available if TMDB rejects the configured key.
 - **Progressive Web App (PWA)** - Installable directly on iOS, Android, macOS, and Windows with a native app experience
@@ -329,13 +329,22 @@ rebuild an image.
 
 ### Method A: Docker Compose (recommended)
 
-Create a `.env` file beside the Compose file with your own admin password (never commit it),
-save the Compose file below as `docker-compose.yml`, then run `docker compose up -d` and open
+> [!IMPORTANT]
+> **Already running Plekt from a Compose file?** Keep your data where it is. If your file says
+> `./data:/data`, put `PLEKT_DATA=./data` in `.env` before you use the new file. With `plekt-data`
+> Plekt would start empty; your old data stays in `./data` but is not used.
+
+Create a `.env` file with these two lines and your own admin password (never commit it), save the
+Compose file below as `docker-compose.yml` beside it, then run `docker compose up -d` and open
 `http://localhost:5056`. It pulls the published image, so no local clone or build is needed:
 
 ```dotenv
 ADMIN_PASSWORD=your-own-password
+PLEKT_DATA=plekt-data
 ```
+
+`PLEKT_DATA=plekt-data` keeps your data in a Docker volume, which is safe on Windows, macOS and Linux.
+Compose will not start without this line, so an existing install is never moved silently.
 
 ```yaml
 services:
@@ -343,10 +352,13 @@ services:
     image: ghcr.io/lasikiewicz/plekt:latest
     container_name: plekt
     ports:
+      # The left number is the port you open. To change it, change PLEKT_PUBLISHED_PORT below too.
       - "5056:5055"
     volumes:
-      # Database, cached artwork and generated config live here. Keep this folder.
-      - ./data:/data
+      # Database, cached artwork and generated config live here. Set PLEKT_DATA in .env:
+      #   plekt-data  a Docker volume, for a new install
+      #   ./data      only if your Plekt data is already in that folder, so it is kept
+      - "${PLEKT_DATA:?Add PLEKT_DATA to .env. New install - PLEKT_DATA=plekt-data. Existing ./data folder - PLEKT_DATA=./data}:/data"
     environment:
       # Host port Plekt is published on.
       PLEKT_PUBLISHED_PORT: "5056"
@@ -354,7 +366,23 @@ services:
       ADMIN_USERNAME: admin
       ADMIN_PASSWORD: "${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env before starting}"
     restart: unless-stopped
+
+volumes:
+  plekt-data:
 ```
+
+Sign in as `admin` with that password. This file sets the password for you, so the **Claim account**
+screen described for other install methods does not appear.
+
+> [!WARNING]
+> **What the first sync writes.** When you press Continue on the wizard's **Import & sync** step, Plekt
+> marks watches it knows about as watched on each connected server and Two-way tracker that is missing them. It adds
+> only: it does not remove plays or change existing dates. To avoid it, decide before you connect anything:
+> - Choose **Start fresh**, or untick a destination under the optional first push, to send nothing older.
+> - Set a server's **Sync role** to **Plekt reads from this server only**, or a tracker to **Import only**, and
+>   Plekt never writes watches to it.
+>
+> New plays still sync to every other server and tracker after setup. Back up your media servers first.
 
 Then, in the dashboard:
 
@@ -367,17 +395,17 @@ Every optional setting (webhooks, backups, Trakt, extra metadata keys) is listed
 [`docker-compose.yml`](docker-compose.yml) in this repository.
 
 > [!IMPORTANT]
-> On **Docker Desktop for macOS or Windows**, keep `/data` on a named volume, not a
-> folder bind mount such as `./data:/data`. The file sharing layer that bind mounts use
-> there can corrupt the SQLite database under heavy writes (for example a first Trakt
-> sync), which shows up as `database disk image is malformed`. Use
-> `- plekt-data:/data` under `volumes:` and add a top-level `volumes: { plekt-data: {} }`.
+> On **Docker Desktop for macOS or Windows**, use `PLEKT_DATA=plekt-data`, not a folder such as
+> `./data`. The file sharing layer that folders use there can corrupt the SQLite database under
+> heavy writes (for example a first Trakt sync), which shows up as `database disk image is malformed`.
+> To move from a folder, take a full backup in Settings → Backup and download it, switch to
+> `plekt-data`, then restore that backup.
 > Never open `plekt.db` (or an existing `plembfin.db`) from the host while the container is running. Linux hosts
-> are not affected.
+> are not affected. Docker names the volume after the Compose project folder, so keep that folder's name.
 
 This base example is intended for a local or trusted network. For a remotely reachable
 tester instance, use the secure overlay below behind an HTTPS reverse proxy or VPN, and
-give each tester an isolated `data/` volume.
+give each tester an isolated data volume.
 
 > [!TIP]
 > Building from a local clone instead (for contributing changes)? Use the dev overlay:
@@ -386,9 +414,21 @@ give each tester an isolated `data/` volume.
 
 > [!TIP]
 > Want a hardened production setup (read-only filesystem, required secrets,
-> `COOKIE_SECURE`)? Clone the repo and use the bundled secure overlay:
+> `COOKIE_SECURE`)? It needs **HTTPS**: put Plekt behind an HTTPS reverse proxy and open that
+> address, or you cannot stay signed in. Clone the repo:
 > ```bash
 > git clone https://github.com/Lasikiewicz/plekt.git && cd plekt
+> ```
+> Create a `.env` file there with all five values, making each secret with `openssl rand -hex 32`:
+> ```dotenv
+> PLEKT_DATA=plekt-data
+> ADMIN_PASSWORD=your-own-password
+> SESSION_SECRET=
+> API_KEY=
+> WEBHOOK_SECRET=
+> ```
+> Then start it with the secure overlay:
+> ```bash
 > docker compose -f docker-compose.yml -f docker-compose.secure.yml up -d
 > ```
 > See [`docs/hardening.md`](docs/hardening.md) for the full guide.
@@ -408,7 +448,7 @@ network firewall rule for access from other devices. The Start Menu also include
 shortcut for launching the companion later. New installs default to port 5056; the wizard
 lets you choose a different TCP port, and upgrades prefill the current port while applying
 any new choice to the existing service, firewall rule, and tray links. On first launch,
-use the one-time **Claim this Plekt instance** screen if no administrator password was
+use the one-time **Claim account** screen if no administrator password was
 configured.
 
 Testers running the `alpha` channel can download its matching Windows installer from the
@@ -444,7 +484,7 @@ instead of the restricted sandbox, or outbound Plex/Emby/Jellyfin requests can f
 with `EACCES` even though `http://localhost:5056` is working.
 
 Open `http://localhost:5056`. If you didn't set `ADMIN_PASSWORD`, the app shows a
-one-time **Claim this Plekt instance** screen - create the administrator username and
+one-time **Claim account** screen - create the administrator username and
 password there instead of looking for a generated password anywhere.
 
 > [!TIP]
@@ -484,7 +524,8 @@ The wizard has ten stages:
 Jellyfin connection is recommended, but no server is required to finish; Trakt, extra
 metadata providers, webhooks, and backups can be skipped and configured later.
 
-**2. Trackers (optional).** For Trakt, select **Connect Trakt**, open the displayed activation page,
+**2. Trackers (optional).** Choose **Two-way** or **Import only** for each tracker you connect. Import only
+reads from the tracker and never changes it. For Trakt, select **Connect Trakt**, open the displayed activation page,
 and enter the device code. Plekt uses its built-in Trakt app credentials, so no
 personal API key or Trakt VIP subscription is required. Leave **Import watch history
 from Trakt** selected if you want existing plays imported. Connecting Trakt before the
@@ -492,9 +533,13 @@ media servers lets Plekt prefer its earlier watched dates when server dates were
 reset by a library rebuild or rescan. Selected history imports start after you press
 Continue on the Trackers stage.
 
-**3. Metadata.** Add a free TMDB key from
+Choose **Full Plekt** to import from every connected tracker and media server, including Silo,
+or **Start fresh** to import nothing. Edit choices individually. Roles stay unchanged. Verify
+Silo writeback to receive watches.
+
+**3. Metadata.** A free TMDB key is recommended, from
 [themoviedb.org](https://www.themoviedb.org/settings/api). TMDB supplies posters,
-backdrops, cast, episode details, and search. TheTVDB and Fanart.tv work immediately
+backdrops, cast, episode details, and search; without it some of these are missing. TheTVDB and Fanart.tv work immediately
 with built-in shared access; personal keys can be added for higher limits. OMDb and
 YouTube remain optional and disabled until you add their keys. Expand a provider row to
 enter its key directly in the setup wizard.
@@ -551,26 +596,7 @@ With added users, only the install administrator sets up destinations and schedu
 
 Besides watch history, backups can include ratings, the watchlist, playlists and Up Next choices. The administrator picks these for everyone under **Settings → Backup → Remote → What to include** (all four to start with) and can choose differently for one user on their card in **Settings → Users**; each switch saves as soon as it changes. Restoring a backup replaces each of these with the backup's copy without pushing anything: playlists come back unlinked from media-server playlists, and a restored watchlist waits for **Publish restored watchlist**.
 
-Choose **Full Plekt** to import from every connected tracker and media server, including Silo,
-or **Start fresh** to import nothing. Edit choices individually. Roles stay unchanged. Verify
-Silo writeback to receive watches.
-
-**8. Import & sync.** Review the Trakt and media-server imports you selected. Imports
-continue in the background, so you do not need to wait on this page. Trakt runs first;
-selected server imports may show **Waiting** until it finishes. The optional one-time Tautulli
-and Netflix imports are on this step too; the Tautulli connection they use is set up under
-**Connections**.
-A Silo import pauses for review only when some matches are ambiguous.
-Check each named recipient and fix or exclude blocked destinations. Continue starts server
-imports and then sends missing watches. Review **Initial sync results** for destination counts and next steps for held titles in Settings → Sync tools. A media server that finished but still holds titles offers **Leave these out and resume sync**: those titles are not sent to that server until you resolve them.
-When connecting another server later, use the **Send watched to servers** box to check counts
-before adding watches. This leaves existing plays, dates and progress alone. Signing
-back in does not repeat the offer. Merge and overwrite options are available separately
-under **Sync tools → Advanced merge or overwrite**.
-If Plekt cannot verify an alternate episode order or the tracker account changes before
-sending, it holds the affected plays for review.
-
-**9. Options.** Choose how app-marked watched flags are dated or sent to Manual Watch
+**8. Options.** Choose how app-marked watched flags are dated or sent to Manual Watch
 Review, and whether to enable **Sync Up Next to media apps**. In Manual Watch Review,
 each pending movie or episode shows its metadata and proposed watch date alongside
 clickable date options, starting on **When detected** (the date and time Plekt first saw
@@ -589,6 +615,21 @@ leave those app lists unchanged; Plekt's own
 Up Next view remains available. You can change these choices later: watched flags under
 Settings → Sync → **Sync Rules**, and Up Next under Settings → Sync → **What Syncs**. Automatic pushes reuse the shared Up Next snapshot. Saved library
 answers survive restarts and stay in use while expired answers are rechecked in the background.
+
+**9. Import & sync.** Review the Trakt and media-server imports you selected. Imports
+continue in the background, so you do not need to wait on this page. Trakt runs first;
+selected server imports may show **Waiting** until it finishes. The optional one-time Tautulli
+and Netflix imports are on this step too; the Tautulli connection they use is set up under
+**Connections**.
+A Silo import pauses for review only when some matches are ambiguous.
+Check each named recipient and fix or exclude blocked destinations. Continue starts server
+imports and then sends missing watches. Review **Initial sync results** for destination counts and next steps for held titles in Settings → Sync tools. A media server that finished but still holds titles offers **Leave these out and resume sync**: those titles are not sent to that server until you resolve them.
+When connecting another server later, use the **Send watched to servers** box to check counts
+before adding watches. This leaves existing plays, dates and progress alone. Signing
+back in does not repeat the offer. Merge and overwrite options are available separately
+under **Sync tools → Advanced merge or overwrite**.
+If Plekt cannot verify an alternate episode order or the tracker account changes before
+sending, it holds the affected plays for review.
 
 **10. Review.** Confirm the connection, metadata, webhook, backup, import, and option
 statuses, then select **Open dashboard**. A media server is optional; without one, watches
@@ -646,9 +687,9 @@ unticked, and enable **Send All Properties**. Use only one sender.
 
 **Jellyfin** - Recommended: install the **Plekt** plugin from the Plekt repository (add
 `https://raw.githubusercontent.com/Lasikiewicz/jellyfin-plugin-plekt/main/manifest.json` under
-Plugins → Repositories, then install it from Plugins → Catalog) → open Dashboard → Plugins →
+Plugins → Repositories, then install it from Plugins → Catalog) → restart Jellyfin so the plugin loads → open Dashboard → Plugins →
 Plekt → paste the complete webhook address from that server's **Plugin & webhook** section
-under **Plekt → Settings → Media servers**. When you have multiple Jellyfin servers, each
+under **Plekt → Settings → Media servers** → save. When you have multiple Jellyfin servers, each
 server's URL includes a `server=<connectionId>` parameter that identifies the sender.
 The plugin needs no Webhooks plugin. Alternatively, install the **Webhooks** plugin → add a
 **Generic Webhook** named `plekt` (a display label; existing webhook names can stay unchanged)
@@ -792,7 +833,7 @@ is in [`.env.example`](.env.example).
 | `SESSION_SECRET` | _generated_ | Signing secret for the session cookie. |
 | `PLEKT_CREDENTIAL_KEY` | _generated file_ | Optional external credential-vault key (64 hex chars or base64url). Keep with disaster-recovery material. |
 | `PLEKT_PUBLIC_URL` | _none_ | Fixed internet-reachable public origin for provider return links and calendar feed URLs (`http(s)://host`, no path). Calendar feeds otherwise use the browser's current origin; local hostnames and private IP addresses are not shown. |
-| `PLEKT_PUBLISHED_PORT` | _none_ | Host port Plekt is published on (5056 in the compose files); used by the startup webhook port advisory, which is skipped when unset. |
+| `PLEKT_PUBLISHED_PORT` | _none_ | Host port Plekt is published on (5056 in the compose files); shown in the startup log and used by the webhook port advisory, which is skipped when unset. It does not change the port: change the left number under `ports:` too. |
 | `PLEKT_MEDIA_AUTH_ENABLED` | `true` | Set `false` to expose manual server setup only. |
 | `PLEKT_DROPBOX_APP_KEY` | _bundled public app key_ | Use a different Dropbox app for backup destinations without a per-destination app key. The `DROPBOX_APP_KEY` alias is also accepted. |
 | `COOKIE_SECURE` | `false` | Set `true` behind HTTPS to enable the `Secure` cookie flag and HSTS. |
@@ -824,7 +865,7 @@ is in [`.env.example`](.env.example).
 | `ACTIVE_SESSION_TTL_MIN` | `5` | Time before an active session goes stale (1-120 min). Settings takes precedence. |
 | `OUTBOUND_TIMEOUT_SEC` | `10` | Default outbound request timeout, including the response body (2-120s). |
 | `AUDIT_RETENTION_DAYS` | `90` | Days of diagnostic `watch_audit_events` history to keep (0-3650; `0` keeps them forever). Never deletes `watch_history`. Settings takes precedence. |
-| `OUTBOUND_PACING_PROFILE` | `standard` | Outbound request pacing: `gentle`, `standard`, or `fast`. Each server's **Fast Local-Network Sync** checkbox under Settings → Media servers toggles between `standard` and `fast` and takes precedence; only enable `fast` when Plex, Emby, and Jellyfin are all self-hosted on the same trusted local network as Plekt. |
+| `OUTBOUND_PACING_PROFILE` | `standard` | Outbound request pacing: `gentle`, `standard`, or `fast`. Each server's **Fast Local-Network Sync** switch under Settings → Media servers takes precedence for that server once it was changed; only enable `fast` when Plex, Emby, and Jellyfin are all self-hosted on the same trusted local network as Plekt. |
 | `PLEKT_DEBUG_OUTBOUND` | _off_ | Set `1` to log per-host outbound request counts once a minute. |
 | `PLEKT_DEBUG_CACHE_REBUILDS` | _off_ | Set `1` to log one line per derived-cache rebuild: which cache, how long it took, and which change caused it. |
 | `PLEKT_DEBUG_SCHEDULER` | _off_ | Set `1` to log per-step scheduler timing, plus a per-tick summary carrying the real interval between ticks. |

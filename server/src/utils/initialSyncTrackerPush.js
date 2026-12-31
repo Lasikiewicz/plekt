@@ -46,6 +46,7 @@ export async function runInitialTrackerPush({ provider, current, lease, setItems
   const handlers = (deps.createHandlers || createTrackerHandlers)({ loadRun: () => run, assertLease: lease, ...(deps.handlerDeps || {}) });
   const built = await handlers.buildPreview({ run, snapshot: await readSnapshot() });
   const excluded = (built.summary?.excludedTrackers || []).find((entry) => entry.provider === provider);
+  if (excluded?.reason === 'import_only') { setItems([], { already: null, planned: 0 }); return { sent: 0, held: 0, importOnly: true }; }
   if (excluded) throw new Error(`${LABEL[provider] || provider} watch history could not be read completely (${excluded.reason}); no items sent.`);
   await current();
   const sends = built.actions.map((action) => ({ action, row: rowOf(digest([provider, action.key]), mediaOf(action.payload.item)) }));

@@ -1,10 +1,10 @@
-import { state } from "./state.js?v=2.8.0.0.1";
-import { escapeHtml, escapeAttribute, slug, sanitizeTitle, isDemoMode, tvShowTvdbHref, formatDate, platformName } from "./utils.js?v=2.8.0.0.1";
-import { tmdbPoster, proxiedArtworkUrl } from "./images.js?v=2.8.0.0.1";
-import { mountShowSeasonSource } from "./show-season-source.js?v=2.8.0.0.1";
-import { _setMessage, _clearDerivedUiCaches, _navigateTo, _loadHistory, authHeaders, apiUpdateWatch } from "./edit-dialog-context.js?v=2.8.0.0.1";
-import { fullShowWatchedRows } from "./edit-watch-dates.js?v=2.8.0.0.1";
-import { extractYouTubeId } from "./edit-artwork.js?v=2.8.0.0.1";
+import { state } from "./state.js?v=2.8.0.0.2";
+import { escapeHtml, escapeAttribute, slug, sanitizeTitle, isDemoMode, tvShowTvdbHref, formatDate, platformName, setQuietStatus } from "./utils.js?v=2.8.0.0.2";
+import { tmdbPoster, proxiedArtworkUrl } from "./images.js?v=2.8.0.0.2";
+import { mountShowSeasonSource } from "./show-season-source.js?v=2.8.0.0.2";
+import { _setMessage, _clearDerivedUiCaches, _navigateTo, _loadHistory, authHeaders, apiUpdateWatch } from "./edit-dialog-context.js?v=2.8.0.0.2";
+import { fullShowWatchedRows } from "./edit-watch-dates.js?v=2.8.0.0.2";
+import { extractYouTubeId } from "./edit-artwork.js?v=2.8.0.0.2";
 
 // Search providers often return a related series with a year suffix (for
 // example, "The Grand Tour" and "The Grand Tour (2016)"). Use this only as a
@@ -557,7 +557,7 @@ export function openFixMatchDialog(_container, id, currentTitle, mediaType, onSa
     const url = ytInput.value.trim();
     const videoId = extractYouTubeId(url);
     if (!videoId) { status.textContent = "Could not find a YouTube video ID in that URL."; return; }
-    status.textContent = "Fetching YouTube metadata…";
+    setQuietStatus(status, "Fetching YouTube metadata…");
     ytPreview.style.display = "none";
     try {
       const res = await fetch(`/api/youtube-meta?url=${encodeURIComponent(url)}`, { headers: authHeaders() });
@@ -587,7 +587,7 @@ export function openFixMatchDialog(_container, id, currentTitle, mediaType, onSa
       `;
 
       ytPreview.querySelector(".fix-match-yt-confirm-btn").addEventListener("click", async () => {
-        status.textContent = "Saving…";
+        setQuietStatus(status, "Saving…");
         try {
           const updates = { youtube_url: url, poster_url: meta.thumbnails?.[0] || "" };
           if (meta.title && meta.title !== currentTitle) updates.title = meta.title;
@@ -679,7 +679,7 @@ export function openMergeShowDialog(targetTitle) {
           const sourceTitle = button.dataset.sourceTitle;
           if (!confirm(`Restore "${sourceTitle}" as a separate show?`)) return;
           button.disabled = true;
-          status.textContent = "Undoing merge…";
+          setQuietStatus(status, "Undoing merge…");
           try {
             const resultResponse = await fetch("/api/merge-shows", {
               method: "POST",
@@ -688,7 +688,7 @@ export function openMergeShowDialog(targetTitle) {
             });
             const result = await resultResponse.json().catch(() => ({}));
             if (!resultResponse.ok) throw new Error(result.error || "Could not undo merge");
-            status.textContent = `Restored "${sourceTitle}" as a separate show.`;
+            setQuietStatus(status, `Restored "${sourceTitle}" as a separate show.`, "success");
             await loadMergeHistory();
           } catch (err) {
             button.disabled = false;
@@ -704,7 +704,7 @@ export function openMergeShowDialog(targetTitle) {
   const doSearch = async () => {
     const query = input.value.trim();
     if (!query) return;
-    status.textContent = "Searching…";
+    setQuietStatus(status, "Searching…");
     resultsEl.innerHTML = "";
     try {
       const res = await fetch(`/api/shows?search=${encodeURIComponent(query)}&limit=20`, { headers: authHeaders() });
@@ -727,7 +727,7 @@ export function openMergeShowDialog(targetTitle) {
         btn.addEventListener("click", async () => {
           const sourceTitle = btn.dataset.sourceTitle;
           if (!confirm(`Merge "${sourceTitle}" into "${targetTitle}"? You can undo this later from the Merge menu.`)) return;
-          status.textContent = "Merging…";
+          setQuietStatus(status, "Merging…");
           try {
             const r = await fetch("/api/merge-shows", {
               method: "POST",

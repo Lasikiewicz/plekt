@@ -1,5 +1,6 @@
 import { db } from "../../db.js";
 import { canonicalShowTitleKey, getPlaystateForMediaSync, isPlektTrackedEpisodeRow, sameFilmAs, sameShowAs, showTitleFrom } from "../dataRepo.js";
+import { movieRowsForTitleKeyOrIds } from "../titleCandidates.js";
 import { isCompanionSource } from "./sources.js";
 
 // What Plekt already holds about one film or episode, read synchronously so the
@@ -49,6 +50,8 @@ function sameTitle(media) {
   return (row) => sharesId(row) || (canonicalShowTitleKey(showTitleFrom(row.show_title || row.title)) === key && sameShow(row));
 }
 
+const moviesLike = (media) => movieRowsForTitleKeyOrIds(canonicalShowTitleKey(media.title), media.ids) || listMovies.all();
+
 const coordinates = (media) => (media.type === "episode" ? [media.season, media.episode] : []);
 
 /** A simple Netflix CSV holds days, stored at noon UTC. Rows from before the precision was kept count by that noon. */
@@ -61,7 +64,7 @@ function isDayOnly(row) {
 
 export function storedTitle(media) {
   const same = sameTitle(media);
-  const rows = (media.type === "movie" ? listMovies.all().filter(same).map(({ id }) => readWatch.get(id)) : listEpisodes.all(media.season, media.episode).filter(same))
+  const rows = (media.type === "movie" ? moviesLike(media).filter(same).map(({ id }) => readWatch.get(id)) : listEpisodes.all(media.season, media.episode).filter(same))
     .filter(isPlektTrackedEpisodeRow);
   const watches = rows.filter(isWatch).map((row) => {
     const link = readLink.get(row.id) || null;

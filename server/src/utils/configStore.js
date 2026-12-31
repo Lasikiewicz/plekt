@@ -14,9 +14,10 @@ import {
 import { applyAdminLinkedProviders, publicLinkedState, resolveAdminLinkedConnections } from "./linkedProviderConfig.js";
 import { attachConnectionChecks } from "./connectionCheckStore.js";
 import { refreshAllPlexTokens } from "./plexTokenManager.js";
+import { outboundServersRevision, setOutboundServers } from "./outboundGovernor.js";
 import { brandEnv } from "./brandEnv.js";
 import { normalizeSeasonSource } from "./seasonSource.js";
-import { getActiveUserName, isNonAdminTenantContext, runAsAdmin } from "./userContext.js";
+import { getActiveDataDir, getActiveUserName, isNonAdminTenantContext, runAsAdmin } from "./userContext.js";
 import { listLinksForUser } from "./userLinks.js";
 import { createPerUserState } from "./perUserState.js";
 import { readSharedProviderKeysRow, writeSharedProviderKeysRow } from "./sharedMetadataStore.js";
@@ -27,15 +28,15 @@ import {
   publicLibraryMonitoringConfig, registerLibrarySelectionPersistence,
 } from "./librarySelection.js";
 import {
-  hydrateRuntimeConnections, normalizeConnectionEntry, normalizeConnectionsMap,
+  applyManualServerSync, hydrateRuntimeConnections, manualServerSettings, normalizeConnectionEntry, normalizeConnectionsMap,
   normalizeConnectionScopedFields, PACING_PROFILES, publicConnectionsConfig,
-  monitoringConnectionsWithRows, stripRuntimeConnectionSecrets,
+  monitoringConnectionsWithRows, outboundServerPacing, stripRuntimeConnectionSecrets,
 } from "./connectionConfig.js";
 import {
   RATING_SYNC_PROVIDERS, RATING_SYNC_DIRECTIONS, WATCHLIST_SYNC_PROVIDERS,
   WATCHLIST_SYNC_REPRESENTATIONS, UP_NEXT_SORT_MODES, NOW_PLAYING_ITEM_COUNT_MAX,
   normalizeSyncScope, normalizePacing, normalizeRatingSyncSection,
-  normalizeWatchlistSyncSection, publicWatchlistSyncSection, mergeWatchlistSyncSection, normalizeUpNextSyncSection, normalizeNowPlayingSection,
+  normalizeWatchlistSyncSection, publicWatchlistSyncSection, mergeWatchlistSyncSection, normalizeUpNextSyncSection, normalizeNowPlayingSection, normalizeRequestsSection,
 } from "./syncPreferences.js";
 
 const SETTINGS_ID = "mediaConfig";
@@ -115,6 +116,7 @@ function envMediaConfig() {
     watchlistSync: normalizeWatchlistSyncSection({}),
     upNextSync: normalizeUpNextSyncSection({}),
     nowPlaying: normalizeNowPlayingSection({}),
+    requests: normalizeRequestsSection({}),
     libraryMonitoring: normalizeLibraryMonitoringSection({}),
   });
 }
@@ -177,6 +179,7 @@ export function mergeEnvDefaults(stored = {}) {
   merged.watchlistSync = normalized.watchlistSync;
   merged.upNextSync = normalized.upNextSync;
   merged.nowPlaying = normalized.nowPlaying;
+  merged.requests = normalized.requests;
   merged.libraryMonitoring = normalized.libraryMonitoring;
   merged.connections = normalized.connections;
 
@@ -263,6 +266,7 @@ export function normalizeStoredConfig(stored = {}) {
     watchlistSync: normalizeWatchlistSyncSection(stored.watchlistSync || {}),
     upNextSync: normalizeUpNextSyncSection(stored.upNextSync || {}),
     nowPlaying: normalizeNowPlayingSection(stored.nowPlaying || {}),
+    requests: normalizeRequestsSection(stored.requests),
     libraryMonitoring: normalizeLibraryMonitoringSection(stored.libraryMonitoring || {}),
     connections: normalizeConnectionsMap(stored.connections || {}),
     metadata: { seasonSource: normalizeSeasonSource(stored.metadata?.seasonSource), anidbEnabled: stored.metadata?.anidbEnabled === true },
@@ -379,6 +383,7 @@ async function attachSiloHouseholdMonitoring(connections) {
 
 export async function loadMediaConfig({ resolveConnections = true } = {}) {
   const row = selectSettingsStmt.get(SETTINGS_ID);
+  const outboundRevision = outboundServersRevision(getActiveDataDir());
   const nonAdminTenant = isNonAdminTenantContext();
   const sharedKeys = loadSharedProviderKeys();
   const sharedSig = SHARED_PROVIDER_KEY_SECTIONS.map((s) => sharedKeys[s].apiKey).join("\0");
@@ -423,8 +428,11 @@ export async function loadMediaConfig({ resolveConnections = true } = {}) {
       linkedConnections = await resolveAdminLinkedConnections(merged, loadMediaConfig);
     }
     const activeConnections = listMediaConnections({ includeCredential: true });
+    merged.manualServerSettings = manualServerSettings(merged);
     merged.connections = hydrateRuntimeConnections(merged, { activeConnections, linkedConnections });
+    applyManualServerSync(merged);
     if (nonAdminTenant) await attachSiloHouseholdMonitoring(merged.connections);
+    setOutboundServers(getActiveDataDir(), outboundServerPacing(merged, { tenant: nonAdminTenant }), { owner: !nonAdminTenant, revision: outboundRevision });
   }
   if (!nonAdminTenant) {
     applyTuningConfig(merged.tuning);
@@ -529,6 +537,7 @@ export function publicMediaConfig(config = {}) {
     watchlistSync: publicWatchlistSyncSection(normalized.watchlistSync),
     upNextSync: normalizeUpNextSyncSection(normalized.upNextSync),
     nowPlaying: normalizeNowPlayingSection(normalized.nowPlaying),
+    requests: normalized.requests,
     libraryMonitoring: publicLibraryMonitoringConfig(effectiveForMonitoring),
     metadata: normalized.metadata,
   }, normalized);
@@ -710,6 +719,13 @@ export async function mergeIncomingConfig(config = {}) {
       }
     }
   }
+  // The sync direction of a server entered by hand is kept on its provider section and on its own entry.
+  config = { ...config };
+  for (const provider of ["plex", "emby", "jellyfin"]) {
+    const manualId = `legacy:${provider}`;
+    if (config.connections?.[manualId]?.sync) config[provider] = { ...config[provider], sync: connections[manualId].sync };
+    else if (config[provider]?.sync && connections[manualId]) connections[manualId] = { ...connections[manualId], sync: normalizeSyncRoles(config[provider].sync) };
+  }
   return normalizeStoredConfig({
     publicBaseUrl: config.publicBaseUrl ?? existing.publicBaseUrl,
     plex: { ...mergeSection(existing.plex, config.plex, ["token"], { urlField: "baseUrl" }), ...(String(config.plex?.token || "").trim() ? { legacyFallbackDisabled: false } : {}) },
@@ -730,6 +746,7 @@ export async function mergeIncomingConfig(config = {}) {
     watchlistSync: mergeWatchlistSyncSection(existing.watchlistSync, config.watchlistSync),
     upNextSync: mergeUpNextSyncSection(existing.upNextSync, config.upNextSync, { clearedConnectionIds: clearedMirrorIds }),
     nowPlaying: mergeSection(existing.nowPlaying, config.nowPlaying, []),
+    requests: mergeSection(existing.requests, config.requests, []),
     connections,
     libraryMonitoring: (() => {
       const nextMonitoring = normalizeLibraryMonitoringSection(existing.libraryMonitoring);

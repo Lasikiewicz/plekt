@@ -1,15 +1,16 @@
-import { state } from "./state.js?v=2.8.0.0.1";
-import { escapeHtml, escapeAttribute, safeImageUrl, slug, showTitleFrom, episodeTitle, formatDate, formatTmdbDate, formatLongAiringDate, formatEpisodeAirtime, toDateInputValue, showEpisodeKey, episodeCode, sourceBadgeHtml, platformSourceValues, actualWatchHistory, isDemoMode } from "./utils.js?v=2.8.0.0.1";
-import { posterUrlFor, tmdbPoster, episodeStillUrl, proxiedArtworkUrl, isLocalArtworkUrl } from "./images.js?v=2.8.0.0.1";
-import { isWatchedHistoryAction, isMediaSyncing, renderSyncStatusDot } from "./sync.js?v=2.8.0.0.1";
-import { seasonsFromShowRecord, representativeEpisode } from "./explorer.js?v=2.8.0.0.1";
-import { seasonUnwatchButtonHtml, hasSavingWatchActionForShow } from "./watch-action.js?v=2.8.0.0.1";
-import { authHeaders } from "./media-detail-context.js?v=2.8.0.0.1";
-import { personalEpisodeRatingButtonHtml } from "./personal-media.js?v=2.8.0.0.1";
-import { episodeCardMenuHtml, rewatchEpisodeSlotHtml, rewatchSeasonSlotHtml } from "./rewatch-dialog.js?v=2.8.0.0.1";
-import { watchSeasonCardSizes } from "./season-card-sizes.js?v=2.8.0.0.1";
-import { episodeReviewNoticeHtml } from "./episode-order.js?v=2.8.0.0.1";
-import { renderSeasonSeerrControls, episodeResolutionPillHtml } from "./media-detail-shared.js?v=2.8.0.0.1";
+import { state } from "./state.js?v=2.8.0.0.2";
+import { escapeHtml, escapeAttribute, safeImageUrl, slug, showTitleFrom, episodeTitle, formatDate, formatTmdbDate, formatLongAiringDate, formatEpisodeAirtime, toDateInputValue, showEpisodeKey, episodeCode, sourceBadgeHtml, platformSourceValues, actualWatchHistory, isDemoMode, isStackedDetail } from "./utils.js?v=2.8.0.0.2";
+import { posterUrlFor, tmdbPoster, episodeStillUrl, proxiedArtworkUrl, isLocalArtworkUrl } from "./images.js?v=2.8.0.0.2";
+import { isWatchedHistoryAction, isMediaSyncing, renderSyncStatusDot } from "./sync.js?v=2.8.0.0.2";
+import { seasonsFromShowRecord, representativeEpisode } from "./explorer.js?v=2.8.0.0.2";
+import { seasonUnwatchButtonHtml, hasSavingWatchActionForShow } from "./watch-action.js?v=2.8.0.0.2";
+import { authHeaders } from "./media-detail-context.js?v=2.8.0.0.2";
+import { personalEpisodeRatingButtonHtml } from "./personal-media.js?v=2.8.0.0.2";
+import { episodeCardMenuHtml, rewatchEpisodeSlotHtml, rewatchSeasonSlotHtml } from "./rewatch-dialog.js?v=2.8.0.0.2";
+import { watchSeasonCardSizes } from "./season-card-sizes.js?v=2.8.0.0.2";
+import { episodeReviewNoticeHtml } from "./episode-order.js?v=2.8.0.0.2";
+import { episodeResolutionPillHtml } from "./media-detail-shared.js?v=2.8.0.0.2";
+import { renderSeasonSeerrControls, reportEpisodeHtml, reportSeasonHtml } from "./seerr-requests.js?v=2.8.0.0.2";
 
 let _playbackProgressRows = [];
 let _playbackProgressLoaded = false;
@@ -100,13 +101,24 @@ export function scrollSeasonAccordionIntoView(seasonNum, { duration = SCROLL_ANI
     return currentTop + (target.getBoundingClientRect().top - containerTop) / zoom - scrollMarginTop;
   };
   animateScrollTop(container, getTargetTop, duration);
+  // Also scroll horizontal mobile carousels to the active season and highlighted episode
+  const activeSeasonCard = document.querySelector(`.season-accordion-cards [data-season-accordion="${seasonNum}"]`);
+  const seasonStrip = activeSeasonCard?.closest(".season-accordion-cards");
+  if (activeSeasonCard && seasonStrip && seasonStrip.scrollWidth > seasonStrip.clientWidth) {
+    activeSeasonCard.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+  }
+  const highlightedEp = document.querySelector("#highlightedEpisode, .immersive-episode-row.is-highlighted");
+  const epList = highlightedEp?.closest(".show-episode-list");
+  if (highlightedEp && epList && epList.scrollWidth > epList.clientWidth) {
+    highlightedEp.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+  }
 }
 
 // Desktop: an open season's episode box sits beside its card, level with the
 // card's top edge. Batch geometry reads before style writes, then measure
 // wrapped detail heights after widths are applied so layout doesn't thrash.
 export function positionSeasonDetails(root = document) {
-  const isDesktop = window.matchMedia?.("(min-width: 761px)").matches;
+  const isDesktop = !isStackedDetail();
   const dpr = window.devicePixelRatio || 1;
   const lists = [...(root.querySelectorAll?.(".season-accordion-list") || [])];
   const plans = lists.map((list) => {
@@ -636,6 +648,7 @@ export function showSeasonSummary(seasonNumber, seasonEpisodes, season, showTitl
 
 export function renderEpisodeRowHtml(episode, {
   showTitle = "",
+  tvSeerrTmdbId = "",
   tvSeerrStatus = {},
   savingEpisodeKeys = new Set(),
   isUnreleased = () => false,
@@ -686,7 +699,7 @@ export function renderEpisodeRowHtml(episode, {
             <article class="immersive-episode-row ${episode.watched ? "is-watched" : ""} ${episodeIsUnreleased ? "is-unreleased" : ""} ${isHighlighted ? "is-highlighted" : ""} ${(episodeBusy || episodeUnwatching || episodeSyncing) ? "is-saving" : ""} ${episodeTilesLoading ? "is-loading-data" : ""}" ${isHighlighted ? 'id="highlightedEpisode"' : ""} ${episodeTilesLoading || episodeSyncing ? 'aria-busy="true"' : ""} data-immersive-episode-key="${escapeAttribute(episode.key)}" data-immersive-episode-num="${episode.episodeNumber}" data-immersive-season-num="${episode.seasonNumber}">
               <div class="episode-thumb-wrap">
                 ${episodeThumbMarkup(episode, hideSpoilers)}
-                ${episodeCardMenuHtml(episode, playHistory.filter(isWatchedHistoryAction), personalEpisodeRatingButtonHtml(ratingItem), episodeActionMarkup)}
+                ${episodeCardMenuHtml(episode, playHistory.filter(isWatchedHistoryAction), personalEpisodeRatingButtonHtml(ratingItem), episodeActionMarkup + (episodeIsUnreleased ? "" : reportEpisodeHtml(tvSeerrStatus, tvSeerrTmdbId, episode.seasonNumber, episode.episodeNumber)))}
                 ${(episodeBusy || episodeUnwatching || episodeSyncing) ? `<span class="episode-thumb-syncing">Syncing…</span>` : ""}
               </div>
               <div class="immersive-episode-copy">
@@ -751,7 +764,7 @@ export function renderSeasonPanelHtml(seasonNumber, seasonRecord, episodeRows, s
           <button class="action-pill" type="button" data-watch-scope="season" data-season-number="${seasonNumber}" ${(seasonEpisodes.length && !seasonBusy && !seasonRemoving && !seasonSyncing) ? "" : "disabled"}
             title="${seasonUnreleased.length ? "Some episodes are unreleased and will require confirmation" : seasonUnwatched.length ? "" : "Re-push this season's watched state to Plex, Emby, Jellyfin & Trakt"}">
             ${seasonSyncing ? "Syncing…" : seasonBusy ? "Saving…" : seasonUnwatched.length || seasonUnreleased.length ? "Mark season watched" : "Resync season"}
-          </button>${seasonUnwatchButtonHtml(seasonEpisodes.filter((episode) => episode.watched).map((episode) => episode.watched.id), seasonNumber, showTitle, seasonBusy || seasonSyncing, seasonRemoving)}${rewatchSeasonSlotHtml(seasonNumber)}`}`;
+          </button>${seasonUnwatchButtonHtml(seasonEpisodes.filter((episode) => episode.watched).map((episode) => episode.watched.id), seasonNumber, showTitle, seasonBusy || seasonSyncing, seasonRemoving)}${rewatchSeasonSlotHtml(seasonNumber)}`}${reportSeasonHtml(tvSeerrStatus, tvSeerrTmdbId, seasonNumber)}`;
   return `
     <section class="show-season-block" id="showSeason${seasonNumber}">
       <div class="show-season-head">
@@ -768,6 +781,7 @@ export function renderSeasonPanelHtml(seasonNumber, seasonRecord, episodeRows, s
       <div class="show-episode-list">
         ${seasonEpisodes.length ? seasonEpisodes.map((episode) => renderEpisodeRowHtml(episode, {
           showTitle,
+          tvSeerrTmdbId,
           tvSeerrStatus,
           savingEpisodeKeys,
           isUnreleased,

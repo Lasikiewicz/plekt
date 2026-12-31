@@ -5,20 +5,22 @@ import { isAuthoritativeRestoreActive, loadMediaConfig } from "./configStore.js"
 import { getTrackerConnection } from "./trackerConnectionRepo.js";
 import { watchedPlayedSyncEnabled } from "./syncFlags.js";
 import { createLoopPause } from "./eventLoop.js";
-import { dispatchGroupsForRows, getCachedHistory, invalidateHistoryDerivedCaches, updateWatchSyncRetry, updateWatchTelemetry, upsertPlaystateForMediaSync } from "./dataRepo.js";
+import { dispatchGroupsForRowsYielding, getCachedHistory, invalidateHistoryDerivedCaches, updateWatchSyncRetry, updateWatchTelemetry, upsertPlaystateForMediaSync } from "./dataRepo.js";
 import { db, getDataVersion } from "../db.js";
 import { recordSyncHistory, isTargetSynced, parseDispatchTelemetry, mergeTargetTelemetry, serializeDispatchTelemetry } from "./syncHistoryTelemetry.js";
 import { runWithConcurrency } from "./scheduledConcurrency.js";
 import { syncPendingTrackerWriteIntents } from "./trackerIntentWorker.js";
-import { trackerRetryRecordIds } from "./trackerWriteIntents.js";
+import { cancelSupersededTrackerWriteIntents, trackerRetryRecordIds } from "./trackerWriteIntents.js";
 import { rewatchPlayMarker, rewatchUnsentTraktRecordIds } from "./rewatchTrackerPolicy.js";
 import { leftOutForOlderWatch } from "./initialSyncStore.js";
 import { isManagedMovePaused, isWaitingDetail, managedMoveLeftOut } from "./managedProfilePause.js";
 import { closeWaitingLines, hasOwnLine } from "./managedProfileWaiting.js";
 import { canReceiveState } from "./syncRoles.js";
 import { acquirePendingDispatch } from "./pendingDispatchGuard.js";
+import { nextRetryBatch } from "./pendingRetryBatch.js";
 import { createPerUserState } from "./perUserState.js";
 import { authorizeQueuedLibraryWatch } from "./queuedLibraryMonitoring.js";
+import { oppositePlaystate, settledSupersededTelemetry, supersededByNewerState } from "./supersededDispatch.js";
 import { clearPendingLibraryDeferral, deferPendingLibraryWatchBackoff, isLibraryDeferred, pendingLibraryDeferrals } from "./pendingLibraryDeferrals.js";
 
 // Automatic re-dispatch backoff for records whose sync targets keep failing.
@@ -28,6 +30,7 @@ import { clearPendingLibraryDeferral, deferPendingLibraryWatchBackoff, isLibrary
 // offline target would be re-dispatched every minute forever.
 const SYNC_RETRY_BACKOFF_MS = [60_000, 5 * 60_000, 15 * 60_000, 60 * 60_000, 6 * 60 * 60_000];
 export const SYNC_RETRY_MAX_ATTEMPTS = 10;
+const SWEEP_BATCH_ROWS = 15;
 
 export function syncRetryDelayMs(retryCount) {
   const index = Math.min(Math.max(Number(retryCount) || 1, 1), SYNC_RETRY_BACKOFF_MS.length) - 1;
@@ -169,19 +172,24 @@ function isCompletedForceSyncRow(parsed, row, intentRetryIds) {
 }
 // Per user data folder: one user's sweep or cache must not evict another user's.
 const pendingManualDispatchSweepState = createPerUserState(() => ({ inFlight: false }));
-const retryCandidateCacheState = createPerUserState(() => ({ key: "", rows: [], historyRows: null }));
+const retryCandidateCacheState = createPerUserState(() => ({ key: "", rows: [], bulk: [], historyRows: null, emptyKey: "" }));
 const dispatchGroupCache = new WeakMap();
 
-async function pendingRetryCandidates(rows, activeDescriptors, includeTrakt, intentRetryIds, traktConnection) {
-  const cache = retryCandidateCacheState();
-  const key = [
-    getDataVersion(),
+function retryCandidateKey(activeDescriptors, includeTrakt, intentRetryIds, traktConnection, version = getDataVersion()) {
+  return [
+    version,
     activeDescriptors.map((d) => `${d.target}:${d.connectionId}:${d.receives.watched}:${d.receives.unwatched}`).join(","),
     includeTrakt ? `${traktConnection?.id || ""}:${traktConnection?.remoteUserId || ""}` : "no-trakt",
     [...intentRetryIds].sort().join(","),
   ].join("|");
-  if (cache.key !== key || cache.historyRows !== rows) {
+}
+
+async function pendingRetryCandidates(rows, activeDescriptors, includeTrakt, intentRetryIds, traktConnection) {
+  const cache = retryCandidateCacheState();
+  const key = retryCandidateKey(activeDescriptors, includeTrakt, intentRetryIds, traktConnection);
+  if (cache.key !== key || cache.historyRows?.deref() !== rows) {
     const candidates = [];
+    const bulk = [];
     const pause = createLoopPause();
     let checked = 0;
     for (const row of rows) {
@@ -200,16 +208,21 @@ async function pendingRetryCandidates(rows, activeDescriptors, includeTrakt, int
       if (!needsSync && includeTrakt) {
         needsSync = intentRetryIds.has(String(row.id)) || traktNeedsRetry(parsed, source);
       }
-      if (needsSync) candidates.push(row);
+      if (needsSync) {
+        candidates.push(row);
+        bulk.push(parsed.ingestPath === "historical_import" ? 1 : 0);
+      }
     }
     cache.key = key;
     cache.rows = candidates;
-    cache.historyRows = rows;
+    cache.bulk = Uint8Array.from(bulk);
+    // Weak, so this does not keep the history of a user whose caches were dropped.
+    cache.historyRows = new WeakRef(rows);
   }
-  return cache.rows;
+  return { rows: cache.rows, bulk: cache.bulk };
 }
 
-function cachedDispatchGroups(candidateRows, contextRows) {
+async function cachedDispatchGroups(candidateRows, contextRows) {
   let cache = dispatchGroupCache.get(contextRows);
   if (!cache) {
     cache = new Map();
@@ -217,7 +230,7 @@ function cachedDispatchGroups(candidateRows, contextRows) {
   }
   const key = candidateRows.map((row) => String(row.id)).join(",");
   if (cache.has(key)) return cache.get(key);
-  const groups = dispatchGroupsForRows(candidateRows, contextRows);
+  const groups = await dispatchGroupsForRowsYielding(candidateRows, contextRows);
   cache.set(key, groups);
   if (cache.size > 8) cache.delete(cache.keys().next().value);
   return groups;
@@ -235,53 +248,44 @@ export async function syncPendingManualDispatches(config, loopStore, logger = co
     }
   let syncedCount = await syncPendingTrackerWriteIntents(logger);
   try {
-    // History is already cached in memory. Inspect the complete canonical set
-    // so older imports are repaired too; the outbound batch limit below still
-    // keeps each scheduler tick bounded.
+    const retryInputs = () => {
+      const activeDescriptors = getActiveTargetDescriptors(config);
+      const traktConnection = getTrackerConnection("trakt");
+      const includeTrakt = traktConnection?.status === "connected";
+      // Durable intents also schedule a retry when the telemetry line alone
+      // would not (an interrupted send, or an intent-recorded transient failure).
+      // A rewatch play's unsent Trakt intent joins too (Show rewatch Step 3 crash recovery).
+      const intentRetryIds = includeTrakt ? new Set([...trackerRetryRecordIds(), ...rewatchUnsentTraktRecordIds()]) : new Set();
+      return [activeDescriptors, includeTrakt, intentRetryIds, traktConnection];
+    };
+    // Nothing waited when these same plays were last inspected, so the history is
+    // not read again. With more users than history stays in memory for, reading it
+    // on every tick would rebuild each user's in turn, every minute.
+    const retryCache = retryCandidateCacheState();
+    const keyBefore = retryCandidateKey(...retryInputs(), getDataVersion({ fresh: true }));
+    if (retryCache.emptyKey === keyBefore) return syncedCount;
+    // Inspect the complete canonical set so older imports are repaired too; the
+    // outbound batch limit below still keeps each scheduler tick bounded.
     const rows = await getCachedHistory();
-
-    const activeDescriptors = getActiveTargetDescriptors(config);
-    const traktConnection = getTrackerConnection("trakt");
-    const includeTrakt = traktConnection?.status === "connected";
-    // Durable intents also schedule a retry when the telemetry line alone
-    // would not (an interrupted send, or an intent-recorded transient failure).
-    // A rewatch play's unsent Trakt intent joins too (Show rewatch Step 3 crash recovery).
-    const intentRetryIds = includeTrakt ? new Set([...trackerRetryRecordIds(), ...rewatchUnsentTraktRecordIds()]) : new Set();
+    const [activeDescriptors, includeTrakt, intentRetryIds, traktConnection] = retryInputs();
     const now = Date.now();
     const libraryDeferrals = pendingLibraryDeferrals(now);
-    const toRetry = (await pendingRetryCandidates(rows, activeDescriptors, includeTrakt, intentRetryIds, traktConnection))
-      .filter((row) => syncRetryEligible(row, now) && !isLibraryDeferred(row, libraryDeferrals, now));
-    if (!toRetry.length) return syncedCount;
-
-    // A bulk historical import (e.g. the onboarding Trakt reconcile) can queue
-    // thousands of rows needing outbound dispatch at once, and this batch is
-    // capped at 15/tick - a fresh edit made directly on Trakt (or any other
-    // non-bulk change) would otherwise land at the back of that queue and
-    // wait behind the whole backlog before it ever reaches Plex/Emby/Jellyfin.
-    // Previously deferred rows sit in Tier 2 so looping library holds can never
-    // starve fresh edits or bulk historical retries.
-    const retryTier = (row) => {
-      if (libraryDeferrals.has(String(row.id))) return 2;
-      return parseDispatchTelemetry(row).ingestPath === "historical_import" ? 1 : 0;
-    };
-    toRetry.sort((a, b) => {
-      const tierDiff = retryTier(a) - retryTier(b);
-      if (tierDiff !== 0) return tierDiff;
-      if (retryTier(a) === 2) {
-        return Number(libraryDeferrals.get(String(a.id))?.retry_at || 0)
-          - Number(libraryDeferrals.get(String(b.id))?.retry_at || 0);
-      }
-      return 0;
+    const candidates = await pendingRetryCandidates(rows, activeDescriptors, includeTrakt, intentRetryIds, traktConnection);
+    // Only when nothing changed while they were read.
+    const keyAfter = retryCandidateKey(activeDescriptors, includeTrakt, intentRetryIds, traktConnection, getDataVersion({ fresh: true }));
+    retryCache.emptyKey = !candidates.rows.length && keyAfter === keyBefore ? keyBefore : "";
+    const batchToRetry = nextRetryBatch(candidates, {
+      size: SWEEP_BATCH_ROWS,
+      due: (row) => syncRetryEligible(row, now) && !isLibraryDeferred(row, libraryDeferrals, now),
+      deferrals: libraryDeferrals,
     });
-
-    const maxRetries = 15;
-    const batchToRetry = toRetry.slice(0, maxRetries);
+    if (!batchToRetry.length) return syncedCount;
 
     // Keep the historical row cap: grouping only controls concurrency, so a
     // tick that contains many aliases still processes the same 15 rows it did
     // before. Identity is derived from the complete history, ensuring bridge
     // rows outside this selected batch cannot split one real item.
-    const dispatchGroups = cachedDispatchGroups(batchToRetry, rows);
+    const dispatchGroups = await cachedDispatchGroups(batchToRetry, rows);
     await runWithConcurrency(dispatchGroups, 6, async (group) => {
       for (const row of group.rows) {
         if (isAuthoritativeRestoreActive() || isManagedMovePaused()) return;
@@ -316,6 +320,16 @@ export async function syncPendingManualDispatches(config, loopStore, logger = co
         episode: row.episode == null ? undefined : Number(row.episode),
         ...(isUnwatched ? {} : rewatchPlayMarker(row.id)),
       };
+      const stateMedia = { ...media, source: row.source || media.source };
+      // Sending it would undo the newer state on that server, and the next sync would then remove it from Plekt too.
+      const settleSuperseded = async () => {
+        logger(`Background Queue: ${media.title} (${id}) not sent, Plekt holds a newer ${isUnwatched ? "watched" : "unwatched"} state.`);
+        cancelSupersededTrackerWriteIntents(id);
+        await updateWatchSyncRetry(id, 0, 0, { skipInvalidate: true });
+        await updateWatchTelemetry(id, settledSupersededTelemetry(row, action), { skipInvalidate: true });
+        syncedCount++;
+      };
+      if (supersededByNewerState(row, stateMedia)) { await settleSuperseded(); continue; }
 
       const rowParsed = parseDispatchTelemetry(row);
       const descriptorsNeeded = activeDescriptors.filter((desc) => descriptorNeedsSync(row, rowParsed, desc, dispatchSource));
@@ -348,16 +362,17 @@ export async function syncPendingManualDispatches(config, loopStore, logger = co
 
       logger(`Background Queue: retrying/dispatching sync for ${media.title} (${id})...`);
       if (isAuthoritativeRestoreActive() || isManagedMovePaused()) return;
-      const stateMedia = { ...media, source: row.source || media.source };
       // A snapshot and its playstate promotion must stay together even when
       // another process handles a newer manual action at the same time.
       const promoted = db.transaction(() => {
         if (!stillCurrent() || !isLibraryCurrent()) return false;
+        if (supersededByNewerState(row, stateMedia)) return "superseded";
         upsertPlaystateForMediaSync(stateMedia, isUnwatched ? "unwatched" : "watched", row.watched_at);
         return true;
       }).immediate();
+      if (promoted === "superseded") { await settleSuperseded(); continue; }
       if (!promoted || !stillCurrent() || !isLibraryCurrent()) continue;
-      const shouldDefer = () => !stillCurrent() || !isLibraryCurrent();
+      const shouldDefer = () => !stillCurrent() || !isLibraryCurrent() || Boolean(oppositePlaystate(row, stateMedia));
       const summary = await (isUnwatched
         ? syncMediaUnplayedPlaystate(media, dispatchConfig, loopStore, { shouldDefer })
         : syncMediaPlaystate(media, dispatchConfig, loopStore, { shouldDefer })).catch((error) => ({

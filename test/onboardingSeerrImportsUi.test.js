@@ -399,7 +399,7 @@ test("review Updates treats a live Emby/Jellyfin plugin as ready without a separ
     webhookPluginConfirmed: (id) => id === "emby-home" || id === "jf-home",
   }).renderReview(true);
   assert.match(ready, />Ready</);
-  assert.match(ready, /Plex automatic updates and configured server webhooks are ready/);
+  assert.match(ready, /Emby and Jellyfin plugin or webhook updates are set up/);
   assert.doesNotMatch(ready, /Setup pending/);
 });
 

@@ -566,6 +566,14 @@ img[data-rail-src] {
   gap: 0.35rem;
 }
 
+@media (max-width: 760px) {
+  .trailer-card {
+    flex: 0 0 min(82vw, 320px) !important;
+    width: min(82vw, 320px) !important;
+    min-width: 0 !important;
+  }
+}
+
 .trailer-thumb-container {
   position: relative;
   width: 100% !important;
@@ -706,7 +714,7 @@ img[data-rail-src] {
 .review-rating {
   font-size: 0.81rem;
   font-weight: 800;
-  color: #f59e0b;
+  color: color-mix(in srgb, var(--yellow) 65%, var(--text));
   background: rgba(245, 158, 11, 0.1);
   padding: 0.15rem 0.45rem;
   border-radius: 4px;
@@ -975,7 +983,7 @@ img[data-rail-src] {
   padding: 0.35rem;
   border-radius: 999px;
   background: transparent;
-  border: 1px solid color-mix(in srgb, var(--border), transparent 20%);
+  border: 1px solid color-mix(in srgb, var(--line-strong), transparent 20%);
   color: var(--text);
   text-decoration: none;
   transition: border-color 120ms ease, color 120ms ease;

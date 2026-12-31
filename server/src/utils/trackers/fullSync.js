@@ -4,6 +4,7 @@ import { getTrackerConnection, listTrackerItemStates, updateTrackerConnectionSta
 import { dispatchTraktWatchStateBatch } from "../trackerDispatcher.js";
 import { trackerMediaIdentityKeys, trackerMediaKey } from "./traktClient.js";
 import { assertTrackerEnabled } from "./registry.js";
+import { trackerWritesAllowed } from './direction.js';
 import { runInTrackerGeneration, assertTrackerGeneration } from "./generation.js";
 import { buildTraktInboundTranslator } from "../traktInboundNumbering.js";
 import { settledSimklWatchedObservations } from "./simklObservations.js";
@@ -27,18 +28,23 @@ import { activityGroupKeyFor, activityItemKeyFor } from '../syncActivityIdentity
 import { freshSimklConnection } from './simklConnection.js';
 import { SIMKL_ORDER_SKIP, simklEpisodeOrderIdentity, verifySimklEpisodeOrder } from './simklEpisodeOrder.js';
 import { createBackgroundPacer } from '../eventLoop.js';
+import { createPerUserState } from '../perUserState.js';
 
 // Optional compare-then-confirm full sync for a connected tracker (decision
 // 21 October 2026). It only adds missing watches, never removes one, and sends
 // one play per missing item dated with its earliest Plekt watch.
 export const FULL_SYNC_DIRECTIONS = Object.freeze(["both", "import", "push"]);
 const PUSH_CHUNK = 100;
-const running = new Map();
+const runningForUser = createPerUserState(() => new Map());
 // Simkl bulk sending is enabled only through the mandatory selected preview.
 const pushers = new Map([["trakt", (items, alreadyOnTracker) =>
   dispatchTraktWatchStateBatch(items, "watched", { canonicalReplay: false, alreadyOnTracker })],
   ['simkl',items=>dispatchTrackerWatchBatch(items.map(media=>({...media,syncTargets:['simkl']})),'watched',{lane:'sync'})]]);
-export const trackerFullSyncDirections = (provider) => (pushers.has(provider) ? FULL_SYNC_DIRECTIONS : ["import"]);
+/** What a tracker supports, narrowed to import while its connection is not Two-way. */
+export const trackerFullSyncDirections = (provider) => {
+  const connection = getTrackerConnection(provider);
+  return pushers.has(provider) && (!connection || trackerWritesAllowed(connection)) ? FULL_SYNC_DIRECTIONS : ["import"];
+};
 
 // A Fix Match translated show's tracker plays use the tracker's numbering;
 // Plekt's watched set uses the stored numbering.
@@ -51,8 +57,12 @@ const numericId = (value) => (/^\d+$/.test(String(value ?? "")) ? Number(value) 
 // episode-level id is not evidence of a play (23 October 2026 Simkl canary).
 // An item counts when its latest transition is watched and its playstate is not
 // explicitly unwatched (an unwatch can be recorded under an alias key).
-export function localWatchedItems() {
-  return db.prepare(`WITH ranked AS (
+// `period` keeps only titles with a watch Plekt recorded in it, and dates each by the earliest of those watches.
+export function localWatchedItems({ period = null } = {}) {
+  const recorded = period && new Map(db.prepare(`SELECT media_key, MIN(watched_at) AS watched_at FROM watch_history
+    WHERE created_at>=? AND created_at<? AND COALESCE(sync_action,'watched') NOT IN ('unwatched','unplayed') GROUP BY media_key`)
+    .all(period.from, period.to).map((row) => [row.media_key, row.watched_at]));
+  const items = db.prepare(`WITH ranked AS (
       SELECT w.*, ROW_NUMBER() OVER (PARTITION BY w.media_key ORDER BY w.watched_at DESC, w.created_at DESC) AS rn
       FROM watch_history w WHERE w.media_type IN ('movie','episode') AND COALESCE(w.media_key,'')<>'')
     SELECT r.media_key, r.title, r.media_type, r.imdb_id, r.tmdb_id, r.tvdb_id, r.season, r.episode, r.watch_provenance,
@@ -68,6 +78,13 @@ export function localWatchedItems() {
     watched_at: row.first_watched_at, mediaKey: row.media_key, watch_provenance: row.watch_provenance,
     source: "full_sync", syncIntent: "historical",
   }));
+  return recorded ? items.filter((item) => recorded.has(item.mediaKey)).map((item) => ({ ...item, watched_at: recorded.get(item.mediaKey) })) : items;
+}
+
+// The last time this tracker was Import only: from that change until it became Two-way again.
+export function importOnlyPeriod(connection) {
+  const from = Number(connection?.importOnlySince || 0), to = Number(connection?.writesAllowedSince || 0);
+  return trackerWritesAllowed(connection) && from && to > from ? { from, to } : null;
 }
 
 function readyConnection(provider) {
@@ -158,7 +175,7 @@ async function scopeSimklOrderPreview(local, connection, groupKey) {
   }));
 }
 
-async function collectPreviewState(provider,{fresh=false,includeLan=true,activityGroupKey=null}={}) {
+async function collectPreviewState(provider,{fresh=false,includeLan=true,activityGroupKey=null,period=null}={}) {
   const {connection}=readyConnection(provider);
   maintainTrackerWriteIntents();
   const config=await loadMediaConfig();
@@ -175,9 +192,9 @@ async function collectPreviewState(provider,{fresh=false,includeLan=true,activit
   const lanRead=includeLan?await collectServerWatchedItems(config):{scopeErrors:[],itemsByServer:{},configuredServers:[]};
   if(lanRead.scopeErrors.length)throw fail('A media-server read was incomplete; preview cannot be approved','FULL_SYNC_INCOMPLETE');
   const lan=Object.fromEntries(Object.entries(lanRead.itemsByServer).map(([target,items])=>[target,items.map(item=>({type:item.type,ids:{imdb:item.imdb,tmdb:item.tmdb,tvdb:item.tvdb},season:item.season,episode:item.episode,watched_at:item.timestamp?new Date(item.timestamp).toISOString():null}))]));
-  const local = localWatchedItems();
+  const local = localWatchedItems({ period });
   const scoped = activityGroupKey ? await scopeSimklOrderPreview(local, connection, activityGroupKey) : local;
-  return {connection:{id:connection.id,account:connection.remoteUserId,preferEarlier:connection.preferEarlierWatchedDate},local:scoped,activityGroupKey,
+  return {connection:{id:connection.id,account:connection.remoteUserId,preferEarlier:connection.preferEarlierWatchedDate,direction:connection.syncDirection,directionEpoch:connection.directionEpoch},local:scoped,activityGroupKey,period,
     writeHolds:currentWriteHolds(provider,connection),
     remote:remote.filter(item=>Number(item.remoteWatchedAt)>0).map(item=>({media:translate(item.media),remoteWatchedAt:Number(item.remoteWatchedAt)})),review,
     lan,lanTargets:lanRead.configuredServers.filter(target=>watchedPlayedSyncEnabled()&&canReceiveState(config,target,'watched')&&watchTargetPolicy({target,intent:'import',state:'watched'}).decision===TARGET_DECISIONS.SEND),config,syncEnabled:watchedPlayedSyncEnabled(),
@@ -187,11 +204,11 @@ async function collectPreviewState(provider,{fresh=false,includeLan=true,activit
 }
 
 function savePreview(provider,snapshot) {
-  const plan=storeTrackerFullSyncPlan(provider,snapshot,{pushSupported:pushers.has(provider),outboundOnly:Boolean(snapshot.activityGroupKey)});
+  const plan=storeTrackerFullSyncPlan(provider,snapshot,{pushSupported:trackerFullSyncDirections(provider).includes("push"),outboundOnly:Boolean(snapshot.activityGroupKey||snapshot.period)});
   const imports=plan.items.filter(r=>r.side==='plekt'&&r.selectable),sends=plan.items.filter(r=>r.side==='tracker'&&r.selectable);
   const state={status:'compared',comparedAt:Date.now(),trackerOnly:imports.length,plektOnly:sends.length,
     unidentified:plan.items.filter(r=>r.reason==='No supported provider identifiers').length,
-    examples:{trackerOnly:imports.slice(0,5).map(r=>r.title),plektOnly:sends.slice(0,5).map(r=>r.title)},preview:plan.preview};
+    examples:{trackerOnly:imports.slice(0,5).map(r=>r.title),plektOnly:sends.slice(0,5).map(r=>r.title)},preview:plan.preview,...(snapshot.period?{importOnlyPeriod:snapshot.period}:{})};
   if (!snapshot.activityGroupKey) updateTrackerConnectionStatus(provider,{fullSync:state,connectionId:snapshot.connection.id});
   return state;
 }
@@ -201,7 +218,7 @@ export function getTrackerFullSync(provider) {
   const connection = getTrackerConnection(provider);
   const state = connection?.fullSync || null;
   // A durable paced run continues across restarts; it is never "interrupted".
-  if (state?.status === "running" && !running.has(provider) && !pacedRun(provider,connection)) return { ...state, status: "interrupted" };
+  if (state?.status === "running" && !runningForUser().has(provider) && !pacedRun(provider,connection)) return { ...state, status: "interrupted" };
   return state;
 }
 
@@ -209,19 +226,21 @@ function assertNoPacedRun(provider,connection) {
   if(pacedRun(provider,connection))throw fail('A paced Simkl full sync is in progress; cancel it or wait for it to finish','FULL_SYNC_RUNNING');
 }
 
-export async function compareTrackerWithPlekt(provider, { activityGroupKey = null } = {}) {
+export async function compareTrackerWithPlekt(provider, { activityGroupKey = null, importOnlyPeriodOnly = false } = {}) {
   if (activityGroupKey !== null && (provider !== "simkl" || typeof activityGroupKey !== "string" || !/^show\|.{1,300}$/.test(activityGroupKey))) {
     throw fail("Choose a show in Sync Activity to review its Simkl updates", "INVALID_SIMKL_ORDER_GROUP", 400);
   }
   const { connection } = readyConnection(provider);
-  if (running.has(provider)) throw fail("A full sync is already running", "FULL_SYNC_RUNNING");
+  if (runningForUser().has(provider)) throw fail("A full sync is already running", "FULL_SYNC_RUNNING");
   assertNoPacedRun(provider,connection);
+  const period = importOnlyPeriodOnly ? importOnlyPeriod(connection) : null;
+  if (importOnlyPeriodOnly && !period) throw fail("There is no Import only period to preview", "NO_IMPORT_ONLY_PERIOD");
   const collect = () => runInTrackerGeneration(provider, connection.id, () => collectPreviewState(provider,{
     fresh: Boolean(activityGroupKey), includeLan: !activityGroupKey, activityGroupKey,
   }));
   return savePreview(provider, await (activityGroupKey
     ? simklTransport.withBudget({ maxRequests: 21, minimumRemaining: 56, allowUnknownFirst: true }, collect)
-    : collectPreviewState(provider)));
+    : collectPreviewState(provider, { period, includeLan: !period })));
 }
 
 async function runSelectedFullSync(provider,rows,snapshot,write,isCancelled,onItems=()=>{},{plektOnly=false}={}) {
@@ -275,7 +294,9 @@ async function runSelectedFullSync(provider,rows,snapshot,write,isCancelled,onIt
 export async function startTrackerFullSync(provider, direction, {planId,selectedIds,isCancelled=()=>false,onItems=()=>{},initialJobId=null,plektOnly=false}={}) {
   if (!FULL_SYNC_DIRECTIONS.includes(direction)) throw fail("Choose both, import or push", "INVALID_DIRECTION", 400);
   const { adapter, connection } = readyConnection(provider);
-  if (!trackerFullSyncDirections(provider).includes(direction)) throw fail(`Sending to ${adapter.label} is not supported yet; import is available`, "TRACKER_PUSH_UNSUPPORTED");
+  if (!trackerFullSyncDirections(provider).includes(direction)) throw fail(trackerWritesAllowed(connection) ? `Sending to ${adapter.label} is not supported yet; import is available`
+    : `${adapter.label} is Import only, so nothing can be sent to it`, trackerWritesAllowed(connection) ? "TRACKER_PUSH_UNSUPPORTED" : "TRACKER_IMPORT_ONLY");
+  const running = runningForUser();
   if (running.has(provider)) throw fail("A full sync is already running", "FULL_SYNC_RUNNING");
   assertNoPacedRun(provider,connection);
   if (isAuthoritativeRestoreActive()) throw fail("An authoritative watch-history restore is active; full sync waits until it completes", "RESTORE_ACTIVE");
@@ -295,7 +316,7 @@ export async function startTrackerFullSync(provider, direction, {planId,selected
     // tracker scan is needed just to close that gap.
     backup=await createWatchHistoryBackup({reason:'pre-tracker-full-sync',mirrorRemote:false});verifyWatchBackup(backup.name);
     const verify=()=>runInTrackerGeneration(provider,connection.id,()=>collectPreviewState(provider,{
-      fresh:true,includeLan:!plan.outboundOnly,activityGroupKey:plan.activityGroupKey || null,
+      fresh:true,includeLan:!plan.outboundOnly,activityGroupKey:plan.activityGroupKey || null,period:plan.period || null,
     }));
     // Simkl sends no longer need to fit today's quota: they become a durable
     // paced run that continues after each daily reset (step 8c).

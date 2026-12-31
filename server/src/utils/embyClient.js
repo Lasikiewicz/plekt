@@ -1,4 +1,4 @@
-import { fetchWithTimeout } from "./outbound.js"; import { prepareEpisodeOrderTarget, episodeOrderSkipResult, hasEpisodeOrderIdentity } from "./episodeOrderWatch.js"; import { unmonitoredLibraryIds, unmonitoredLibraryDetail } from "./unmonitoredLibraryDetail.js";
+import { fetchWithTimeout } from "./outbound.js"; import { prepareEpisodeOrderTarget, episodeOrderSkipResult, isOrderProgress, writesExactItems } from "./episodeOrderWatch.js"; import { unmonitoredLibraryIds, unmonitoredLibraryDetail } from "./unmonitoredLibraryDetail.js";
 import { compoundEpisodeItemsForMedia } from "./compoundEpisode.js";
 import { restoreLookupKey } from "./restoreLookupCache.js";
 import { nativeProviderItemIds } from "./providerItemIds.js";
@@ -191,6 +191,7 @@ async function findEmbyItemsForMutation(config, media = {}) {
     return [];
   }
   const direct = media.__skipDirectIds ? [] : nativeEmbyItems(media, config);
+  if (!direct.length && writesExactItems(media)) return []; // Never by aired numbers, which can be another episode here
   let items = direct;
   if (!items.length) {
     const cache = media?.restoreLookupCache;
@@ -450,6 +451,14 @@ function invalidateEmbySeriesIdentity(config, media) {
     if (entry) deleteEmbyEntry(entry);
   }
   media?.restoreLookupCache?.delete?.(restoreLookupKey("emby", config, media));
+}
+
+// A show that was removed and added again has a new ID on the server. Forgets the one kept for this show, unless it is the announced one.
+export function forgetReplacedEmbySeries(config, media) {
+  for (const alias of embySeriesAliases(config, media)) {
+    const entry = embySeriesCache.get(alias);
+    if (entry && !entry.series.some((item) => String(item.Id) === String(media.seriesItemId || ""))) deleteEmbyEntry(entry);
+  }
 }
 
 async function searchEmbyFallback(config, media, targetType) {
@@ -728,7 +737,7 @@ async function showEmbyInResume(config, itemId, lane) {
   }
 }
 
-export async function setEmbyProgress(config, media, { protectNewerView = false, orderState = "watched" } = {}) {
+export async function setEmbyProgress(config, media, { protectNewerView = false, orderState = "progress" } = {}) {
   try {
     requireEmbyConfig(config);
     if (embyLibraryEnforced(config) && !getProviderLibrarySelection(config, "emby").hasSelectedLibraries) {
@@ -737,7 +746,7 @@ export async function setEmbyProgress(config, media, { protectNewerView = false,
 
     // An episode with an order identity is written only at its verified item,
     // never at its aired numbers (see prepareEpisodeOrderTarget).
-    if (hasEpisodeOrderIdentity(media)) {
+    if (isOrderProgress(media)) {
       media = await prepareEpisodeOrderTarget(media,"emby",config,orderState);
       const orderSkip = episodeOrderSkipResult(media,"emby",config);
       if (orderSkip) return orderSkip;
@@ -808,7 +817,7 @@ export async function setEmbyProgress(config, media, { protectNewerView = false,
   } catch (error) {
     if (error?.status === 404 && !media.__identityRetry && (media.type === "episode" || nativeEmbyItems(media, config).length > 0)) {
       invalidateEmbySeriesIdentity(config, media);
-      return setEmbyProgress(config, { ...media, __identityRetry: true, __skipDirectIds: true }, { protectNewerView });
+      return setEmbyProgress(config, { ...media, __identityRetry: true, __skipDirectIds: true }, { protectNewerView, orderState });
     }
     console.error("Emby progress client failed", error);
     throw error;

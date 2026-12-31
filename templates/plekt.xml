@@ -7,7 +7,7 @@
   <MyIP/>
   <Shell>sh</Shell>
   <Privileged>false</Privileged>
-  <Icon>https://raw.githubusercontent.com/Lasikiewicz/plekt/main/public/favicon.svg</Icon>
+  <Icon>https://raw.githubusercontent.com/Lasikiewicz/plekt/main/public/icon-512.png</Icon>
   <WebUI>http://[IP]:[PORT:5055]</WebUI>
   <Overview>Self-hosted watch history and playstate sync for Plex, Emby, Jellyfin, and Trakt.</Overview>
   <Description>Plekt keeps watched state, playback progress, watch history, ratings, and the Plex watchlist aligned across connected media services. Open the WebUI to claim a fresh install and complete the guided setup.</Description>

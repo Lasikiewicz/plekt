@@ -12,6 +12,7 @@ import { initialSyncMatchCandidates, watchRowsForTitle } from '../utils/initialS
 import { clusterRowsByIdentity, neverWatchedScopeForAnchor } from '../utils/dataRepo.js';
 import { getTargetConnectionsForSource } from '../utils/syncConnectionRouting.js';
 import { listTrackerConnections } from '../utils/trackerConnectionRepo.js';
+import { trackerWritesAllowed } from '../utils/trackers/direction.js';
 import { manualUnwatchRecords } from './sync.js';
 
 // The summary the page draws, with any server that no longer matches what was approved shown as it is now.
@@ -159,11 +160,13 @@ async function neverWatchedTargets() {
     .map((target) => ({ kind: 'server', provider: target.provider, label: target.serverName ? `${titleCase(target.provider)} (${target.serverName})` : titleCase(target.provider) }));
   const trackers = listTrackerConnections().filter((entry) => entry.status !== 'disabled')
     .map((entry) => ({ kind: 'tracker', provider: entry.provider, label: titleCase(entry.provider) }));
+  const importOnly = new Set(listTrackerConnections().filter((entry) => !trackerWritesAllowed(entry)).map((entry) => entry.provider));
+  const leftAlone = (entry) => TRACKERS_WITHOUT_UNWATCH.has(entry.provider) || importOnly.has(entry.provider);
   // Simkl never receives unwatches (simklDispatch.js: removing a play there can also remove list membership), so
   // the page must not promise it. It is listed apart so the person knows to remove those plays there themselves.
   return {
-    targets: [...servers, ...trackers.filter((entry) => !TRACKERS_WITHOUT_UNWATCH.has(entry.provider))],
-    notSent: trackers.filter((entry) => TRACKERS_WITHOUT_UNWATCH.has(entry.provider)),
+    targets: [...servers, ...trackers.filter((entry) => !leftAlone(entry))],
+    notSent: trackers.filter(leftAlone),
   };
 }
 

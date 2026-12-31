@@ -1,4 +1,5 @@
 import { getActiveUserName } from "./userContext.js";
+import { forgetWithUserFolder } from "./userFolders.js";
 
 // Guided webhook delivery test. The person starts a test in Settings, marks one
 // item played in their media app, and Plekt shows whether the mark arrived.
@@ -17,6 +18,7 @@ export const WEBHOOK_TEST_HOLD_MS = 10 * 60 * 1000;
 export const WEBHOOK_TEST_ECHO_MS = 60 * 1000;
 
 const sessions = new Map();
+forgetWithUserFolder(sessions);
 
 function tenantKey() {
   return String(getActiveUserName?.() || "admin");

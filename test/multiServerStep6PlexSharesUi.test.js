@@ -126,7 +126,6 @@ test("collectShareConnectionPatches reads each share section's settings", () => 
         '[data-share-field]': field(""),
         '[data-share-field="syncPreset"]': field("source_only"),
         '[data-share-field="fastLocal"]': field("", true),
-        '[data-share-field="upNextMirror"]': field("", false),
         '[data-share-field="seerrInclude"]': field("", true),
         '[data-share-field="historicalWatchedSync"]': field("", false),
       };
@@ -139,7 +138,6 @@ test("collectShareConnectionPatches reads each share section's settings", () => 
       provider: "plex",
       sync: { preset: "source_only" },
       pacing: { profile: "fast", fastLocal: true },
-      upNextMirror: false,
       seerrInclude: true,
       historicalWatchedSync: false,
     },

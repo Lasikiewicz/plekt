@@ -1,6 +1,6 @@
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.1";
-import { escapeHtml, escapeAttribute } from "./utils.js?v=2.8.0.0.1";
-import { state } from "./state.js?v=2.8.0.0.1";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.2";
+import { escapeHtml, escapeAttribute } from "./utils.js?v=2.8.0.0.2";
+import { state } from "./state.js?v=2.8.0.0.2";
 
 const API = "/api/episode-order";
 const ORDERS = ["official", "dvd", "absolute", "alternate", "regional", "altdvd", "alttwo"];
@@ -15,6 +15,7 @@ let data = null;
 let viewOrder = "";
 let busy = false;
 let message = "";
+let doneMessage = ""; // the message that says that something worked
 let showAll = false;
 let simklAck = false;
 
@@ -80,7 +81,7 @@ function previewRows(order) {
 function render() {
   if (!dialog) return;
   if (!data) {
-    dialog.innerHTML = `<h3 id="episode-order-title">Episode order</h3><p class="edit-dialog-status is-muted" role="status">${escapeHtml(message || "Loading episode order…")}</p><div class="edit-dialog-actions"><button class="button-ghost" type="button" data-episode-order-action="close">Close</button></div>`;
+    dialog.innerHTML = `<h3 id="episode-order-title">Episode order</h3><p class="edit-dialog-status${message ? "" : " is-muted"}" role="status">${escapeHtml(message || "Loading episode order…")}</p><div class="edit-dialog-actions"><button class="button-ghost" type="button" data-episode-order-action="close">Close</button></div>`;
     return;
   }
   const current = data.order || "official";
@@ -122,7 +123,7 @@ function render() {
     <div class="episode-order-cards" role="group" aria-label="Episode order">${cards || `<p class="muted-copy">No episode orders are available for this show.</p>`}</div>
     <div class="episode-order-body">${body}</div>
     ${simklNotice}
-    <footer class="episode-order-footer"><p class="edit-dialog-status${message ? "" : " is-muted"} episode-order-status" role="status" aria-live="polite">${escapeHtml(busy ? "Saving…" : message || `Current order: ${name(current)}. Changing it does not rewrite existing watch history.`)}</p><div class="edit-dialog-actions"><button class="button-ghost" type="button" data-episode-order-action="close">Close</button>${hasAlternatives ? `<button class="button-primary" type="button" data-episode-order-action="use-order" ${canSwitch ? "" : "disabled"}>Use ${escapeHtml(name(view))}</button>` : ""}</div></footer>
+    <footer class="episode-order-footer"><p class="edit-dialog-status${message ? (message === doneMessage ? " is-success" : "") : " is-muted"} episode-order-status" role="status" aria-live="polite">${escapeHtml(busy ? "Saving…" : message || `Current order: ${name(current)}. Changing it does not rewrite existing watch history.`)}</p><div class="edit-dialog-actions"><button class="button-ghost" type="button" data-episode-order-action="close">Close</button>${hasAlternatives ? `<button class="button-primary" type="button" data-episode-order-action="use-order" ${canSwitch ? "" : "disabled"}>Use ${escapeHtml(name(view))}</button>` : ""}</div></footer>
   `;
 }
 
@@ -163,7 +164,8 @@ async function save(method, payload, done) {
     busy = false;
     if (payload.order) { dialog.close(); window.location.reload(); return; }
     await load();
-    message = done;
+    // Unless reloading the state failed, which is said instead.
+    if (data) { message = done; doneMessage = done; }
   } catch (error) {
     busy = false;
     message = `Could not save: ${error.message}`;

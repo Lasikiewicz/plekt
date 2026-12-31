@@ -3,7 +3,7 @@
   "generatedAt": "2026-09-05T11:40:40.873Z",
   "durationMs": 4865,
   "workload": {
-    "dataDir": "C:\\Users\\lasik\\AppData\\Local\\Temp\\plembfin-synthetic-10x",
+    "dataDir": "<temp>/plembfin-synthetic-10x",
     "runsPerSurface": 5,
     "explorerPageSize": 240,
     "dashboardPreviewLimit": 120,

@@ -3,7 +3,12 @@ import assert from "node:assert/strict";
 
 import { fetchEmbyWatchedItems } from "../server/src/utils/embyClient.js";
 import { fetchJellyfinWatchedItems } from "../server/src/utils/jellyfinClient.js";
+import { __setOutboundDnsLookupForTest } from "../server/src/utils/outbound.js";
 import { applyTuningConfig, resetTuningForTests } from "../server/src/utils/tuning.js";
+
+// The hosts do not exist, and asking the real DNS for them can take seconds.
+__setOutboundDnsLookupForTest(async () => [{ address: "192.0.2.10", family: 4 }]);
+test.after(() => __setOutboundDnsLookupForTest(null));
 
 function jsonResponse(body) {
   return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });

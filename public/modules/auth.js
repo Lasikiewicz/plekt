@@ -127,6 +127,16 @@ export function onAuthChange(callback) {
   return () => {};
 }
 
+// Which account is open, after signing in without a page load.
+async function readOpenAccount() {
+  try {
+    const statusRes = await fetch("/api/auth/status", { credentials: "same-origin" });
+    const statusData = await statusRes.json().catch(() => ({}));
+    if (cachedUser) cachedUser.activeUser = String(statusData.activeUser || "").trim();
+    applyTenantStatusFlags(statusData);
+  } catch { /* best-effort */ }
+}
+
 export async function signInAdmin(username, password, remember = false) {
   const res = await fetch("/api/login", {
     method: "POST",
@@ -139,12 +149,7 @@ export async function signInAdmin(username, password, remember = false) {
     throw new Error(data.error || "Invalid username or password");
   }
   setSession(data.username);
-  try {
-    const statusRes = await fetch("/api/auth/status", { credentials: "same-origin" });
-    const statusData = await statusRes.json().catch(() => ({}));
-    applyTenantStatusFlags(statusData);
-    if (cachedUser) cachedUser.activeUser = String(statusData.activeUser || "").trim();
-  } catch { /* best-effort */ }
+  await readOpenAccount();
   await Promise.all([fetchAndCacheApiKey(), fetchAndCacheWebhookToken()]);
   return { user: cachedUser, token: "session" };
 }
@@ -165,7 +170,7 @@ export async function claimAdminAccount(username, password, confirmPassword) {
     throw error;
   }
   setSession(data.username);
-  await Promise.all([fetchAndCacheApiKey(), fetchAndCacheWebhookToken()]);
+  await Promise.all([readOpenAccount(), fetchAndCacheApiKey(), fetchAndCacheWebhookToken()]);
   return { user: cachedUser, token: "session" };
 }
 
@@ -187,7 +192,9 @@ export async function updateAdminCredentials({ username, currentPassword, newPas
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || "Login update failed");
+  const { activeUser = "" } = cachedUser || {};
   setSession(data.username);
+  cachedUser.activeUser = activeUser;
   await fetchAndCacheApiKey();
   return { user: cachedUser, token: "session" };
 }

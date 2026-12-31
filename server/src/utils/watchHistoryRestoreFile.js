@@ -70,7 +70,7 @@ const RESTORE_TABLES = {
   ],
   playback_progress: [
     "media_key", "title", "media_type", "source", "imdb_id", "tmdb_id", "tvdb_id", "season", "episode",
-    "position_ms", "duration_ms", "progress", "updated_at",
+    "position_ms", "duration_ms", "progress", "updated_at", "episode_order",
   ],
 };
 
@@ -139,7 +139,8 @@ export async function restoreBackupFile({ file, dbPath, mode, dryRun = false, ow
     const { personal, watchHistory, playstate, playbackProgress, companionDeletions } = document.data;
     stageRows(database, "watch_history", function* () { for (const row of watchHistory) yield restoredWatchRow(row); }());
     stageRows(database, "playstate", playstate);
-    stageRows(database, "playback_progress", playbackProgress);
+    // Files from before the proof was saved have none. It is not guessed.
+    stageRows(database, "playback_progress", playbackProgress.map((row) => ({ ...row, episode_order: row.episode_order || null })));
     await ready();
     const personalRestored = database.transaction(() => {
       assertStillOwned(database, ownerId);

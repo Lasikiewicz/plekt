@@ -1,6 +1,7 @@
-import { getWebhookPath, getWebhookToken } from "./auth.js?v=2.8.0.0.1";
-import { escapeHtml, escapeAttribute, serviceIconMarkup } from "./utils.js?v=2.8.0.0.1";
-import { webhookTestButton } from "./webhook-test.js?v=2.8.0.0.1";
+import { getWebhookPath, getWebhookToken } from "./auth.js?v=2.8.0.0.2";
+import { escapeHtml, escapeAttribute, serviceIconMarkup } from "./utils.js?v=2.8.0.0.2";
+import { webhookTestButton } from "./webhook-test.js?v=2.8.0.0.2";
+import { loopbackWebhookWarning } from "./webhook-address.js?v=2.8.0.0.2";
 
 function webhookAckMethod(ack) {
   const method = String(ack?.method || "").trim();
@@ -102,8 +103,8 @@ export function plexCredentialGuide() {
       <b>PLEX_URL and PLEX_TOKEN Credential Extraction</b>
       <h3>Finding your PLEX_URL</h3>
       <ul>
-        <li>If Plex is running on the same computer or local network, it usually defaults to <code>http://127.0.0.1:32400</code> or <code>http://localhost:32400</code>.</li>
-        <li>If Plex is running on another machine, use that server's local IP address with port <code>32400</code>, such as <code>http://192.168.1.50:32400</code>.</li>
+        <li>Use the local network address of the computer running Plex with port <code>32400</code>, such as <code>http://192.168.1.50:32400</code>.</li>
+        <li>In Docker, <code>localhost</code> means the Plekt container itself. Use <code>localhost</code> only when Plekt runs directly on the same computer as Plex, without Docker.</li>
         <li>If you use a secure remote domain like <code>https://plex.example.com</code>, confirm it by opening Plex Web and checking the browser URL bar while connected to your server.</li>
         <li>You can also confirm the advertised LAN and remote addresses in Plex server network settings.</li>
       </ul>
@@ -142,8 +143,8 @@ export function embyCredentialGuide() {
       <b>EMBY_URL, EMBY_API_KEY, and EMBY_USER_ID Credential Extraction</b>
       <h3>Finding your EMBY_URL</h3>
       <ul>
-        <li>If Emby is running locally, it is usually <code>http://localhost:8096</code>.</li>
-        <li>If Emby is on another local server, use that server IP address with port <code>8096</code>.</li>
+        <li>Use the local network address of the computer running Emby with port <code>8096</code>, such as <code>http://192.168.1.50:8096</code>.</li>
+        <li>In Docker, <code>localhost</code> means the Plekt container itself. Use <code>localhost</code> only when Plekt runs directly on the same computer as Emby, without Docker.</li>
         <li>If you use a reverse proxy or public domain, use the secure URL you normally open in the browser, such as <code>https://emby.example.com</code>.</li>
       </ul>
       <h3>Generating your EMBY_API_KEY</h3>
@@ -187,8 +188,8 @@ export function jellyfinCredentialGuide() {
       <b>JELLYFIN_URL, JELLYFIN_API_KEY, and JELLYFIN_USER_ID Credential Extraction</b>
       <h3>Finding your JELLYFIN_URL</h3>
       <ul>
-        <li>If Jellyfin is running locally, it defaults to <code>http://localhost:8096</code> or <code>http://127.0.0.1:8096</code>.</li>
-        <li>If Jellyfin is on another local server, use that server IP address with port <code>8096</code>.</li>
+        <li>Use the local network address of the computer running Jellyfin with port <code>8096</code>, such as <code>http://192.168.1.50:8096</code>.</li>
+        <li>In Docker, <code>localhost</code> means the Plekt container itself. Use <code>localhost</code> only when Plekt runs directly on the same computer as Jellyfin, without Docker.</li>
         <li>If you use a reverse proxy or public domain, use the secure URL you normally open in the browser, such as <code>https://jellyfin.example.com</code>.</li>
       </ul>
       <h3>Generating your JELLYFIN_API_KEY</h3>
@@ -343,8 +344,8 @@ export function buildWebhookUrl() {
 function singleSenderWarning(choice) {
   return `
     <div class="guide-callout warning-callout" style="gap: var(--space-1); border-color: rgba(234, 179, 8, 0.45); background: rgba(234, 179, 8, 0.08); margin-top: 0;">
-      <b style="color: var(--yellow); font-size: 0.85rem; display: block;">Set up one, not both</b>
-      <p style="margin: 0; font-size: 0.82rem; line-height: 1.4; color: var(--text-muted, var(--muted));">
+      <b class="guide-callout-warning">Set up one, not both</b>
+      <p style="margin: 0; font-size: 0.82rem; line-height: 1.4; color: var(--muted);">
         Use ${escapeHtml(choice)} for this server, not both. Both send the same playback and watched events to Plekt, so running them together makes every event arrive twice.
       </p>
     </div>`;
@@ -357,6 +358,7 @@ export function embyWebhookSetup({ ack = null, confirmationAttr = "", namePrefix
   return `
     <div class="webhook-guide-content" style="display: grid; gap: var(--space-2); padding-top: var(--space-1);">
       ${singleSenderWarning("the Plekt plugin or the built-in Emby webhook")}
+      ${loopbackWebhookWarning(url, webhookUrl)}
       <details class="sync-tool-details" open>
         <summary class="accordion-header">
           <div class="sync-tool-summary-title">
@@ -375,6 +377,7 @@ export function embyWebhookSetup({ ack = null, confirmationAttr = "", namePrefix
               <pre><code>${escapeHtml(url)}</code></pre>
             </div>
           </li>
+          <li><b>Plekt webhook address</b> already filled with another Plekt's address? Do not replace it. In <b>Additional user 1</b> (or the next free one) choose the Emby user this Plekt is connected as, and paste this address into that user's <b>webhook address</b> box.</li>
           <li>Use a hostname or LAN address reachable from Emby. In Docker, <code>localhost</code> and <code>127.0.0.1</code> refer to Emby's own container.</li>
           <li>Disable any built-in Emby webhook posting to the same Plekt server, then play and pause an item and check Plekt's <b>Sync Activity</b> for incoming events.</li>
         </ol>
@@ -433,6 +436,7 @@ export function jellyfinWebhookSetup({ ack = null, confirmationAttr = "", namePr
   return `
     <div class="webhook-guide-content" style="display: grid; gap: var(--space-2); padding-top: var(--space-1);">
       ${singleSenderWarning("the Plekt plugin or the Jellyfin Webhooks plugin")}
+      ${loopbackWebhookWarning(url, webhookUrl)}
       <details class="sync-tool-details" open>
         <summary class="accordion-header">
           <div class="sync-tool-summary-title">
@@ -460,7 +464,7 @@ export function jellyfinWebhookSetup({ ack = null, confirmationAttr = "", namePr
           </li>
           <li>Open <b>Plugins → Catalog</b>, install <b>Plekt</b>, then restart Jellyfin.</li>
           <li>
-            Open <b>Dashboard → Plugins → Plekt</b>, paste the webhook address below into the <b>Plekt webhook address</b> field, and save.
+            Open <b>Dashboard → Plugins → Plekt</b>, paste the webhook address below into the <b>Plekt webhook address</b> field, and save. If that field already holds another Plekt's address, do not replace it: under <b>Additional users</b> select <b>Add user</b>, choose the Jellyfin user this Plekt is connected as, and paste this address there.
             <div class="copy-block" style="overflow: visible; align-self: start; margin-top: var(--space-1);">
               <button class="copy-button" type="button" data-copy="${escapeAttribute(url)}" aria-label="Copy Webhook URL" style="top: 50%; transform: translateY(-50%);">Copy</button>
               <pre style="overflow-x: auto; overflow-y: hidden;"><code>${escapeHtml(url)}</code></pre>

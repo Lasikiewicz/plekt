@@ -1,19 +1,21 @@
-import { state, elements } from "./state.js?v=2.8.0.0.1";
-import { escapeHtml, escapeAttribute, safeHttpUrl, safeCssBackgroundUrl, formatDate, formatTmdbDate, isDemoMode } from "./utils.js?v=2.8.0.0.1";
-import { posterUrlFor, tmdbImage, tmdbPoster, bestTmdbLogo, proxiedArtworkUrl, hydratePosters } from "./images.js?v=2.8.0.0.1";
-import { isWatchedHistoryAction, isMediaSyncing, mediaSyncNoticeHtml } from "./sync.js?v=2.8.0.0.1";
-import { fetchTmdbDetails, fetchMediaPageCore, enrichPageMetadata, mediaPageCardMetadata, anidbDisplayTitle, anidbAttributionHtml } from "./tmdb.js?v=2.8.0.0.1";
-import { renderWatchDatePrompt, isMovieSavingWatchAction } from "./watch-action.js?v=2.8.0.0.1";
-import { authHeaders, mediaDetailRoot, mediaDetailLoaderHtml, setMediaDetailActions, mediaInfoActionHtml, mediaForceSyncActionHtml, mediaToolsActionHtml, setMediaInfoContext, bumpMediaRenderToken, currentMediaRenderToken } from "./media-detail-context.js?v=2.8.0.0.1";
-import { personalRatingPillHtml, personalMediaActionsHtml } from "./personal-media.js?v=2.8.0.0.1";
-import { droppedTitleActionHtml } from "./dropped-titles.js?v=2.8.0.0.1";
+import { state, elements } from "./state.js?v=2.8.0.0.2";
+import { escapeHtml, escapeAttribute, safeHttpUrl, safeCssBackgroundUrl, formatDate, formatTmdbDate, isDemoMode } from "./utils.js?v=2.8.0.0.2";
+import { posterUrlFor, tmdbImage, tmdbPoster, bestTmdbLogo, proxiedArtworkUrl, hydratePosters } from "./images.js?v=2.8.0.0.2";
+import { isWatchedHistoryAction, isMediaSyncing, mediaSyncNoticeHtml } from "./sync.js?v=2.8.0.0.2";
+import { fetchTmdbDetails, fetchMediaPageCore, enrichPageMetadata, mediaPageCardMetadata, anidbDisplayTitle, anidbAttributionHtml } from "./tmdb.js?v=2.8.0.0.2";
+import { renderWatchDatePrompt, isMovieSavingWatchAction } from "./watch-action.js?v=2.8.0.0.2";
+import { authHeaders, mediaDetailRoot, mediaDetailLoaderHtml, setMediaDetailActions, mediaInfoActionHtml, mediaForceSyncActionHtml, mediaToolsActionHtml, setMediaInfoContext, bumpMediaRenderToken, currentMediaRenderToken } from "./media-detail-context.js?v=2.8.0.0.2";
+import { personalRatingPillHtml, personalMediaActionsHtml } from "./personal-media.js?v=2.8.0.0.2";
+import { droppedTitleActionHtml } from "./dropped-titles.js?v=2.8.0.0.2";
 import {
   renderCastSection, renderTrailersSection, renderReviewsSection, renderMediaImagesSection, renderMediaFacts,
-  renderExternalRatingPills, ratingPillHtml, renderSeerrRequestPill, fetchSeerrMediaStatus,
-  refreshActiveMediaDetailAfterSeerrStatus, rankedRecommendations, recommendedTvShowsForMovie,
+  renderExternalRatingPills, ratingPillHtml,
+  rankedRecommendations, recommendedTvShowsForMovie,
   renderRecommendationSection, hydrateMediaAppLinks, renderCollectionSection, mediaAppLinksHtml,
   markDetailPrimaryReady,
-} from "./media-detail-shared.js?v=2.8.0.0.1";
+  applyMobileHeroLayout,
+} from "./media-detail-shared.js?v=2.8.0.0.2";
+import { refreshSeerrStatus, renderSeerrRequestPill } from "./seerr-requests.js?v=2.8.0.0.2";
 
 // Watch history list - playHistory (every { id, watched_at, source } entry for
 // this movie, collapsed server-side in dedupeMovies/collapseMovieCluster) has
@@ -214,10 +216,7 @@ async function loadMoviePage(tmdbId, seed = null) {
   }
 
   const resolvedId = tmdbData?.id || movie?.tmdb_id || tmdbId;
-  if (resolvedId) {
-    fetchSeerrMediaStatus("movie", resolvedId)
-      .then((status) => { if (status && stillCurrent()) refreshActiveMediaDetailAfterSeerrStatus("movie", resolvedId); });
-  }
+  void refreshSeerrStatus("movie", resolvedId);
   if (!details && movie?.youtube_url) {
     fetch(`/api/youtube-meta?url=${encodeURIComponent(movie.youtube_url)}`, { headers: authHeaders() })
       .then((response) => response.json())
@@ -361,7 +360,7 @@ function _renderWatchedMovieContent(root, movie, {
   const safeBackdropUrl = safeCssBackgroundUrl(backdropUrl || posterUrl || localPoster);
   root.innerHTML = `
       <div class="modal-backdrop-image"${safeBackdropUrl ? ` style="background-image: url('${escapeAttribute(safeBackdropUrl)}');"` : ""}></div>
-      <div class="immersive-container media-detail-page${loading ? " is-loading-metadata" : ""}">
+      <div class="immersive-container media-detail-page media-detail-movie-page${loading ? " is-loading-metadata" : ""}">
         ${mediaSyncNoticeHtml([movie], "this movie")}
         <header class="immersive-header">
           <img class="immersive-poster-img" src="${escapeAttribute(posterUrl || localPoster)}" alt="${escapeHtml(movieTitle)} poster" data-err="fav" data-lightbox-src="${escapeAttribute(posterUrl || localPoster)}" />
@@ -369,7 +368,7 @@ function _renderWatchedMovieContent(root, movie, {
             ${logoUrl && !tmdbData?.anidb ? `<img class="immersive-logo" data-err="logo-title" src="${escapeAttribute(logoUrl)}" alt="${escapeAttribute(movieTitle)}" /><h2 class="immersive-title sr-only">${escapeHtml(movieTitle)}</h2>` : `<h2 class="immersive-title">${escapeHtml(anidbDisplayTitle(tmdbData, movieTitle))}</h2>`}
             ${youtubeMeta?.channelName ? `<p class="immersive-subtitle">${escapeHtml(youtubeMeta.channelName)}</p>` : ""}
             <div class="media-detail-bottom-stack">
-              ${renderSeerrRequestPill("movie", tmdbData?.id || movie.tmdb_id, true)}
+              ${renderSeerrRequestPill("movie", tmdbData?.id || movie.tmdb_id, true, { title: movieTitle })}
               <p class="immersive-overview">${escapeHtml(overview)}</p>${anidbAttributionHtml(tmdbData)}
               <section class="progress-section" style="border: 0; padding-top: 0; margin-top: 0.5rem; width: 100%;">
                 <h3>Watch Status</h3>
@@ -398,6 +397,7 @@ function _renderWatchedMovieContent(root, movie, {
     `;
   hydratePosters(root);
   hydrateMediaAppLinks(root);
+  applyMobileHeroLayout(root);
   syncRewatchHistoryToggle(root);
   // Title, artwork, synopsis, watch state, and actions are all real once the
   // TMDB pass has rendered (loading=false).
@@ -585,14 +585,14 @@ function renderUnwatchedMovieContent(root, tmdbId, tmdbData, { tvRecommendations
   const safeUnwatchedBackdropUrl = safeCssBackgroundUrl(backdropUrl || posterUrl);
   root.innerHTML = `
     <div class="modal-backdrop-image"${safeUnwatchedBackdropUrl ? ` style="background-image: url('${escapeAttribute(safeUnwatchedBackdropUrl)}');"` : ""}></div>
-    <div class="immersive-container media-detail-page">
+    <div class="immersive-container media-detail-page media-detail-movie-page">
       ${mediaSyncNoticeHtml([{ media_type: "movie", title: movieTitle, tmdb_id: tmdbId }], "this movie")}
       <header class="immersive-header">
         <img class="immersive-poster-img" src="${escapeAttribute(posterUrl)}" alt="${escapeHtml(movieTitle)} poster" data-err="fav" data-lightbox-src="${escapeAttribute(posterUrl)}" />
         <div class="immersive-meta">
           ${logoUrl && !tmdbData?.anidb ? `<img class="immersive-logo" data-err="logo-title" src="${escapeAttribute(logoUrl)}" alt="${escapeAttribute(movieTitle)}" /><h2 class="immersive-title sr-only">${escapeHtml(movieTitle)}</h2>` : `<h2 class="immersive-title">${escapeHtml(anidbDisplayTitle(tmdbData, movieTitle))}</h2>`}
           <div class="media-detail-bottom-stack">
-            ${renderSeerrRequestPill("movie", tmdbId, false)}
+            ${renderSeerrRequestPill("movie", tmdbId, false, { title: movieTitle })}
             <p class="immersive-overview">${escapeHtml(overview)}</p>${anidbAttributionHtml(tmdbData)}
             <section class="progress-section" style="border: 0; padding-top: 0; margin-top: 0.5rem; width: 100%;">
               <h3>Watch Status</h3>
@@ -631,5 +631,6 @@ function renderUnwatchedMovieContent(root, tmdbId, tmdbData, { tvRecommendations
 
   hydratePosters(root);
   hydrateMediaAppLinks(root);
+  applyMobileHeroLayout(root);
   if (!watchPending) markDetailPrimaryReady("movie");
 }

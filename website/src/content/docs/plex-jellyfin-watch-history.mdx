@@ -1,0 +1,43 @@
+---
+title: Plex and Jellyfin watch history
+seoTitle: "Plex and Jellyfin Watch History: One Durable Archive"
+description: Keep one durable, searchable watch history for Plex, Jellyfin, Emby and Silo in Plekt, with backups and two-way Trakt and Simkl sync. No Trakt VIP or Plex Pass needed.
+category: Guides
+order: 4.2
+sourceVersion: "2.8.0"
+sourcePaths:
+  - docs/history-search.md
+  - docs/watch-history-backups.md
+  - docs/plex.md
+  - docs/jellyfin.md
+screenshots: []
+---
+
+Plekt keeps your watch history for Plex, Jellyfin, Emby and Silo in one durable SQLite archive. Same-event echoes are collapsed, so one play counts once, and every record keeps the app that reported it.
+
+## One history for every server
+
+Plekt is the local source of truth for watch history, so one archive can cover several media servers at once. Adding, removing or rebuilding a server does not change what is already recorded in Plekt. For setup across more than one server, see [Connect several media servers](/docs/multi-server/).
+
+## Search and review plays
+
+Open **History** to search watches by title, filter to **Movies** or **TV Shows**, and switch between the **List** and **Days** views. The **Days** view groups watches by calendar date with daily totals. Use **Dropped only** to find titles you have dropped.
+
+Genuine later rewatches stay as separate watch dates. For the full set of controls, see [History](/docs/history-search/).
+
+## Back up before a server or library rebuild
+
+Before you replace a server, reinstall its operating system or rescan a library, create a Watch History backup in **Settings → Backup → Local**. Then check it under **Settings → Restore → Local** with **Validate**. Follow [Protect watch history before a rebuild](/docs/watch-history-before-library-rebuild/) for the restore steps and the choice between merge and replace.
+
+Watch History backups contain personal viewing history, so do not publish them.
+
+## Two-way Trakt and Simkl sync
+
+Plekt can sync watched and unwatched state with Trakt and Simkl in both directions. A play in Plex, Jellyfin, Emby or Silo can reach your tracker, and a change made on a tracker can reach your media servers.
+
+- **Trakt:** the built-in device connection needs no Trakt VIP subscription and no Trakt plugin. Plex sync also needs no Plex Pass. See [Sync Plex with Trakt](/docs/sync-plex-with-trakt/) and [Sync Jellyfin with Trakt](/docs/sync-jellyfin-with-trakt/).
+- **Simkl:** Simkl sync needs no Plex Pass either. Rewatches are not sent to Simkl. See [Simkl](/docs/simkl/) and [Rewatch tracking](/docs/rewatch-tracking/).
+
+## Next steps
+
+New to Plekt? Start with [Getting started](/docs/getting-started/) to choose an install type and connect your first server.

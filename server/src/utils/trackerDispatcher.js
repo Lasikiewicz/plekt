@@ -9,6 +9,7 @@ import { assertTrackerEnabled, getTrackerAdapter, trackerProviderForSource } fro
 import { traktNotFoundCount, traktDispatchErrorDetail } from "./trackers/trakt.js";
 import { runTraktWrite, withTraktRateLimitRetry } from "./trackers/traktWrites.js";
 import { dispatchSimklWatchState } from "./trackers/simklDispatch.js";
+import { IMPORT_ONLY_REASON, trackerWritesAllowed } from "./trackers/direction.js"; import { openTraktReplay } from "./trackers/traktReplay.js";
 import { trackerBacklogSkipReason, trackerHeldSkipReason } from "./trackers/backlogGate.js";
 import { TARGET_DECISIONS } from "./watchSyncPolicy.js"; import { resolveOrderWatch } from "./episodeOrderWatch.js"; import { loadMediaConfig } from "./configStore.js";
 import { partitionTraktNotFoundBatch } from "./traktNotFoundPartition.js";
@@ -205,11 +206,14 @@ async function performTraktDispatch(connection, trackerMedia, state, isCanonical
   // guarantee and can expose a temporary unwatched state to the poller.
   return withTraktRateLimitRetry(async () => {
     if (isCancelled()) return { cancelled: true };
-    let removeResult = null;
-    if (isCanonicalReplay) {
-      removeResult = await runTraktWrite(() => setTraktWatchState(connection, trackerMedia, "unwatched", { lane, replay: true }));
-    }
-    const result = await runTraktWrite(() => setTraktWatchState(connection, trackerMedia, state, { lane, replay: isCanonicalReplay }));
+    const replay = isCanonicalReplay ? openTraktReplay(connection, "title", [trackerMedia]) : null;
+    const removeResult = replay && await runTraktWrite(() => setTraktWatchState(connection, trackerMedia, "unwatched", { lane, replay: true }))
+      .catch((error) => { replay.removeFailed([trackerMedia], error); replay.settle(() => false); throw error; });
+    replay?.removed([trackerMedia]);
+    let result = null;
+    try {
+      result = await runTraktWrite(() => setTraktWatchState(connection, trackerMedia, state, { lane, replay: isCanonicalReplay }));
+    } finally { replay?.settle(() => Boolean(result)); }
     return { removeResult, result };
   });
 }
@@ -728,8 +732,9 @@ export async function dispatchTraktWatchStateBatch(items = [], state = "watched"
     for (const { index, sourceMedia } of eligible) results[index] = batchDispatchResult(index, sourceMedia, "failed", detail);
     return batchDispatchSummary(results);
   }
-  if (!connection) {
-    for (const { index, sourceMedia } of eligible) results[index] = batchDispatchResult(index, sourceMedia, "skipped", "Trakt is not connected");
+  const blocked = !connection ? "Trakt is not connected" : trackerWritesAllowed(connection) ? "" : IMPORT_ONLY_REASON;
+  if (blocked) {
+    for (const { index, sourceMedia } of eligible) results[index] = { ...batchDispatchResult(index, sourceMedia, "skipped", blocked), ...(connection ? { dismissed: true } : {}) };
     return batchDispatchSummary(results);
   }
 
@@ -795,6 +800,7 @@ export async function dispatchTraktWatchStateBatch(items = [], state = "watched"
   const batches = trackerHistoryEntryBatches(resolved.filter((entry) => !isRewatchAdd(entry)), batchSize);
   const addable = [];
   const removeBeforeAdd = String(state) === "unwatched" || canonicalReplay;
+  const replay = removeBeforeAdd && String(state) === "watched" ? openTraktReplay(connection, "batch", batches.flat().map(({ media }) => media)) : null;
   for (const batch of batches) {
     if (!removeBeforeAdd) {
       addable.push(batch);
@@ -807,9 +813,11 @@ export async function dispatchTraktWatchStateBatch(items = [], state = "watched"
       if (String(state) === "unwatched") {
         for (const entry of batch) results[entry.index] = batchDispatchResult(entry.index, entry.media, "success", "Marked unwatched on Trakt");
       } else {
+        replay.removed(batch.map(({ media }) => media));
         addable.push(batch);
       }
     } catch (error) {
+      replay?.removeFailed(batch.map(({ media }) => media), error);
       const detail = error.message || String(error);
       for (const entry of batch) results[entry.index] = batchDispatchResult(entry.index, entry.media, "failed", detail);
     }
@@ -868,6 +876,12 @@ export async function dispatchTraktWatchStateBatch(items = [], state = "watched"
     }
   }
 
+  // A title Trakt could not match was never removed, so it is not owed.
+  if (replay) {
+    const settled = new Set(resolved.filter(({ index }) => ["success", "not_found"].includes(results[index]?.status) || results[index]?.dismissed).map(({ media }) => media));
+    replay.settle((media) => settled.has(media));
+  }
+
   const successfulWatchedAt = resolved
     .filter(({ index }) => results[index]?.status === "success")
     .map(({ media }) => Date.parse(String(media.watched_at || "")))
@@ -894,6 +908,7 @@ export async function replayTraktWatchHistory(rows = [], {
 } = {}) {
   let connection = await withFreshTraktConnection();
   if (!connection) return { skipped: true, reason: "Trakt is not connected", replayed: 0 };
+  if (!trackerWritesAllowed(connection)) return { skipped: true, reason: IMPORT_ONLY_REASON, replayed: 0 };
 
   const rawSourceRows = (Array.isArray(rows) ? rows : [])
     .filter((row) => !["unwatched", "unplayed"].includes(String(row.sync_action || row.syncAction || "watched").toLowerCase()))
@@ -1161,6 +1176,7 @@ export async function retryTraktRestoreItem(row = {}, {
     return { success: false, code: error.code || "connection", error: error.message || String(error) };
   }
   if (!connection) return { success: false, code: "not_connected", error: "Trakt is not connected." };
+  if (!trackerWritesAllowed(connection)) return { success: false, code: "import_only", error: IMPORT_ONLY_REASON };
 
   const sourceRows = (Array.isArray(rows) && rows.length ? rows : [row])
     .filter((candidate) => !["unwatched", "unplayed"].includes(String(candidate?.sync_action || candidate?.syncAction || "watched").toLowerCase()))
@@ -1391,7 +1407,7 @@ export async function primeTrackerWatchStateIntents(entries = [], {
   detailsResolver = getTmdbDetails,
 } = {}) {
   const connection = getTrackerConnection("trakt");
-  if (!connection || connection.status !== "connected") return 0;
+  if (!connection || connection.status !== "connected" || !trackerWritesAllowed(connection)) return 0;
   const eligible = entries.filter(({ media }) => trackerProviderForSource(media?.source) !== "trakt");
   // Resolve every item first, then publish the entire title under one SQLite
   // transaction. A poll in another process must never observe only the first
@@ -1451,7 +1467,7 @@ export async function dispatchTrackerWatchState(media, state, { lane = "sync", i
       }
       // Show rewatch: Simkl repeat plays are unverified, so a rewatch play never reaches Simkl.
       if (provider === "simkl" && state === "watched" && isRewatchSimklPlay(media)) return { target: provider, status: "skipped", decision: TARGET_DECISIONS.SKIPPED_BY_POLICY, dismissed: true, detail: SIMKL_REWATCH_SKIP };
-      const held = trackerHeldSkipReason(connection, media, adapter.label, { state });
+      const held = trackerWritesAllowed(connection) && trackerHeldSkipReason(connection, media, adapter.label, { state });
       if (held) {
         holdOpenTrackerWriteIntents(provider, connection, media, state, held);
         return { target: provider, status: "skipped", decision: TARGET_DECISIONS.SKIPPED_BY_POLICY, dismissed: true, held: true, detail: held };
@@ -1464,7 +1480,11 @@ export async function dispatchTrackerWatchState(media, state, { lane = "sync", i
       }
       return await trackerDispatchHandlers.get(provider)(media, state, lane, isCancelled);
     } catch (error) {
-      if (!error.stale) updateTrackerConnectionStatus(provider, { lastError: error.message, connectionId: generation });
+      // Changed to Import only while this was on its way: nothing was sent and nothing is wrong with the connection.
+      if (error.code === "TRACKER_IMPORT_ONLY") return { target: provider, status: "skipped", decision: TARGET_DECISIONS.SKIPPED_BY_POLICY, dismissed: true, detail: error.message };
+      // Trakt answered and does not have this exact episode: no fault of the connection, and nothing to retry.
+      if (error.episodeOrderUnmatched) closeUnsentTrackerWriteIntent(provider, media, state, "rejected", `Not sent: ${error.message}`);
+      else if (!error.stale) updateTrackerConnectionStatus(provider, { lastError: error.message, connectionId: generation });
       const status = error.code === "not_found" ? "not_found" : "failed";
       const detail = provider === "trakt" ? traktDispatchErrorDetail(error) : error.message || String(error);
       return { target: provider, status, detail };

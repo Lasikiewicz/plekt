@@ -124,7 +124,7 @@
   gap: var(--space-2);
   padding-top: var(--space-2);
   margin-top: var(--space-2);
-  border-top: 1px solid var(--line-subtle);
+  border-top: 1px solid var(--line);
   min-width: 0;
 }
 .setup-step-body .setup-destination-list {
@@ -431,8 +431,8 @@ html .setup-step-body .setup-server-row > .setup-server-row-actions { margin-top
   .setup-service-summary { align-items: flex-start; }
   .setup-service-summary-end { flex-wrap: wrap; justify-content: flex-end; }
 }
-.setup-webhook-accordion-body { display: grid; gap: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line-subtle); }
-.setup-webhook-confirmation { display: flex; flex-direction: row; align-items: center; justify-content: flex-end; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--line-subtle); font-size: 0.95rem; font-weight: 600; }
+.setup-webhook-accordion-body { display: grid; gap: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line); }
+.setup-webhook-confirmation { display: flex; flex-direction: row; align-items: center; justify-content: flex-end; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--line); font-size: 0.95rem; font-weight: 600; }
 /* In the setup row both controls sit on the right: the Test button, then the confirmation styled as a toggle button (the radio stays in the DOM, visually hidden). */
 .setup-webhook-confirmation-row { justify-content: flex-end !important; }
 .setup-webhook-confirmation-row .setup-webhook-confirmation { position: relative; min-height: 2.05rem; padding: 0.45rem 0.9rem; border: 1px solid var(--line-strong); border-radius: 4px; background: #111820; color: var(--soft); cursor: pointer; user-select: none; font-size: 0.78rem !important; font-weight: 800 !important; letter-spacing: 0.5px !important; text-transform: none !important; transition: border-color 0.15s, background 0.15s, color 0.15s; }
@@ -450,6 +450,7 @@ html.light-mode .setup-webhook-confirmation-row .setup-webhook-confirmation:hove
 html.light-mode .setup-webhook-confirmation-row .setup-webhook-confirmation:has(input:checked) { background: color-mix(in srgb, var(--accent) 14%, #fff); }
 /* Mobile: 44 px minimum tap targets for the setup-step Test button, the confirmation toggle and the pop-up close button. */
 @media (max-width: 760px) {
+  .setup-webhook-row-heading { flex-wrap: wrap; }
   /* The settings pane forces min-height 2.05rem on ghost buttons with !important, so restate it here. */
   html .settings-pane .setup-webhook-confirmation-row button[data-webhook-test-open],
   .setup-webhook-confirmation-row [data-webhook-test-open],
@@ -487,7 +488,7 @@ html.light-mode .webhook-test-modal .status-pill.status-error { color: #b91c1c; 
 .webhook-test-callout p { margin: 0; font-size: 0.98rem; line-height: 1.5; color: var(--text); }
 .webhook-test-callout-title { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
 .webhook-test-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
-.webhook-test-steps li { display: grid; row-gap: 2px; padding: var(--space-3); border: 1px solid var(--line-subtle); border-radius: 10px; background: color-mix(in srgb, var(--text) 3%, transparent); }
+.webhook-test-steps li { display: grid; row-gap: 2px; padding: var(--space-3); border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--text) 3%, transparent); }
 .webhook-test-step-title { font-weight: 600; font-size: 1rem; }
 .webhook-test-step-text { color: var(--muted); font-size: 0.92rem; line-height: 1.45; }
 .webhook-test-step-text b { color: var(--text); font-weight: 600; }
@@ -504,12 +505,12 @@ html.light-mode .webhook-test-modal .status-pill.status-error { color: #b91c1c; 
 html.light-mode .webhook-test-success-icon { color: #fff; }
 .webhook-test-item .webhook-test-note { color: var(--soft); }
 .webhook-test-success-icon { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: #04130d; font-weight: 700; font-size: 1.1rem; }
-.webhook-test-item { display: flex; gap: var(--space-3); align-items: center; padding: var(--space-3); border: 1px solid var(--line-subtle); border-radius: 10px; background: color-mix(in srgb, var(--text) 3%, transparent); }
+.webhook-test-item { display: flex; gap: var(--space-3); align-items: center; padding: var(--space-3); border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--text) 3%, transparent); }
 .webhook-test-item > div { display: grid; gap: 3px; min-width: 0; }
-.webhook-test-poster { flex: none; width: 76px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 6px; background: var(--line-subtle); }
+.webhook-test-poster { flex: none; width: 76px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 6px; background: var(--line); }
 .webhook-test-item-kind { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
 .webhook-test-item-title { font-size: 1.1rem; overflow-wrap: anywhere; }
-.webhook-test-question { display: grid; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--line-subtle); }
+.webhook-test-question { display: grid; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--line); }
 .webhook-test-question p { margin: 0; font-size: 1.02rem; }
 .webhook-test-question .webhook-test-note { font-size: 0.85rem; }
 .webhook-test-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
@@ -647,7 +648,13 @@ html .setup-shell .settings-choice-option:has(input:checked) {
 .setup-tracker-options .tracker-initial-sync { margin: 0; font-size: 0.88rem; }
 .tracker-date-preference { display: flex; align-items: flex-start; gap: var(--space-2); margin: 0 0 var(--space-3); }
 .tracker-date-preference > span { min-width: 0; }
-.setup-trakt-card .tracker-full-sync { grid-column: 1 / -1; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--line-subtle); }
+.tracker-direction { display: grid; gap: var(--space-2); min-width: 0; margin: 0 0 var(--space-3); padding: 0; border: 0; }
+.setup-tracker-choice-box .tracker-direction { margin: 0; }
+.tracker-direction legend { margin-bottom: var(--space-2); padding: 0; font-weight: 600; }
+.tracker-direction .checkbox-label { display: flex; align-items: flex-start; gap: var(--space-2); margin: 0; }
+.tracker-direction .checkbox-label > span { min-width: 0; }
+.tracker-direction small { display: block; font-size: 0.74rem; font-weight: 400; line-height: 1.45; }
+.setup-trakt-card .tracker-full-sync { grid-column: 1 / -1; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--line); }
 .setup-trakt-card .tracker-full-sync > p { max-width: 72rem; line-height: 1.5; }
 .setup-trakt-card .tracker-full-sync .settings-actions { justify-content: flex-end; margin-top: var(--space-1); }
 .setup-trakt-card .tracker-full-sync .tracker-completion-status { margin-right: auto; }
@@ -760,7 +767,7 @@ html .setup-shell .setup-one-time-imports-host .sync-tool-details > summary.acco
   text-align: left;
 }
 html .setup-shell .setup-one-time-imports-host .sync-tool-details[open] > summary.accordion-header {
-  border-bottom: 1px solid var(--line-subtle) !important;
+  border-bottom: 1px solid var(--line) !important;
 }
 html .setup-shell .setup-one-time-imports-host .sync-tool-details .tool-item-row,
 html .setup-shell .setup-one-time-imports-host .sync-tool-details .tautulli-import-panel {
@@ -814,9 +821,9 @@ html .setup-shell .setup-step-body .setup-backup-remote > summary { min-height: 
 .setup-backup-remote > summary::-webkit-details-marker { display: none; }
 .setup-backup-remote-body { display: grid; gap: var(--space-3); padding-top: 0; margin-top: var(--space-3); }
 .setup-backblaze-signup { margin: 0; font-size: 0.88rem; }
-.setup-backblaze-workflow { display: grid; border-block: 1px solid var(--line-subtle); }
+.setup-backblaze-workflow { display: grid; border-block: 1px solid var(--line); }
 .setup-backblaze-stage { display: grid; grid-template-columns: minmax(16rem, 1.2fr) minmax(18rem, 1fr); gap: clamp(var(--space-4), 4vw, var(--space-6)); padding: var(--space-4) 0; align-items: start; }
-.setup-backblaze-stage + .setup-backblaze-stage { border-top: 1px solid var(--line-subtle); }
+.setup-backblaze-stage + .setup-backblaze-stage { border-top: 1px solid var(--line); }
 .setup-backblaze-guide { display: grid; gap: var(--space-2); }
 .setup-backblaze-guide h3 { margin: 0; font-size: 0.95rem; }
 .setup-backblaze-steps { margin: 0; padding-left: 1.25rem; display: grid; gap: 0.35em; font-size: 0.85rem; }
@@ -834,16 +841,16 @@ html .setup-shell .setup-step-body .setup-backup-remote > summary { min-height: 
 .setup-review-lead p { margin: var(--space-1) 0 0; color: var(--muted); font-size: 0.9rem; }
 .setup-review-list { overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); }
 .setup-review-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-height: 4rem; padding: var(--space-3) var(--space-4); }
-.setup-review-row + .setup-review-row { border-top: 1px solid var(--line-subtle); }
+.setup-review-row + .setup-review-row { border-top: 1px solid var(--line); }
 .setup-review-copy { display: grid; grid-template-columns: minmax(8.5rem, 0.55fr) minmax(0, 2fr); align-items: baseline; gap: var(--space-3); min-width: 0; }
 .setup-review-copy b { font-size: 0.95rem !important; }
 .setup-review-copy span { color: var(--muted); font-size: 0.88rem; line-height: 1.45; }
 .setup-review-row > .badge { flex-shrink: 0; }
-.setup-actions { display: flex; justify-content: space-between; gap: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--line-subtle, var(--line)); }
+.setup-actions { display: flex; justify-content: space-between; gap: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--line); }
 .setup-continue-group { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-3); min-width: 0; }
 .setup-import-continue-note { margin: 0; font-size: 0.85rem; text-align: right; }
 .setup-actions button { font-size: 0.92rem; }
-.badge { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: 0.85rem; border: 1px solid var(--line-subtle, var(--line)); color: var(--muted); }
+.badge { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: 0.85rem; border: 1px solid var(--line); color: var(--muted); }
 .badge-success { color: var(--green); border-color: color-mix(in srgb, var(--green), transparent 45%); }
 .badge-warning { color: var(--yellow); border-color: color-mix(in srgb, var(--yellow), transparent 45%); }
 .badge-error { color: var(--red); border-color: color-mix(in srgb, var(--red), transparent 45%); }
@@ -919,7 +926,7 @@ html .setup-shell .setup-step-body .setup-backup-remote > summary { min-height: 
 
 .settings-service-subsection + .settings-service-subsection {
   padding-top: var(--space-4);
-  border-top: 1px solid var(--line-subtle);
+  border-top: 1px solid var(--line);
 }
 
 .settings-service-subsection > h3 {
@@ -1395,6 +1402,14 @@ html.light-mode .settings-modal-head {
   gap: var(--space-2);
 }
 
+@media (max-width: 760px) {
+  .settings-inline-buttons {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    max-width: 100%;
+  }
+}
+
 @media (max-width: 480px) {
   .settings-inline-footer {
     flex-wrap: wrap !important;
@@ -1508,11 +1523,11 @@ html.light-mode .settings-modal-foot {
   flex-direction: column;
   gap: var(--space-1);
   padding-top: var(--space-2);
-  border-top: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+  border-top: 1px solid var(--line-strong);
 }
 
 .tracker-full-sync small {
-  color: var(--text-muted, var(--muted));
+  color: var(--muted);
   overflow-wrap: anywhere;
 }
 
@@ -1604,7 +1619,7 @@ html.light-mode .settings-modal-foot {
 
 .jellyfin-quick-connect-code b {
   color: var(--accent);
-  font-family: var(--font-mono);
+  font-family: monospace;
   font-size: 1.75rem;
   letter-spacing: 0.16em;
 }
@@ -1868,6 +1883,8 @@ html.light-mode .settings-modal-help {
   font-family: 'JetBrains Mono', monospace;
   font-size: 0.78rem;
   font-weight: 600;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 html.light-mode .settings-modal-help code,

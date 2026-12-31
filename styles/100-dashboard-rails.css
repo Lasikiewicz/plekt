@@ -339,13 +339,27 @@
   min-width: 0;
 }
 
-/* Phones keep the same sideways fold with a smaller poster and open card.
-   8.5rem is exact 2:3 for the 12.75rem-tall mobile cards. */
+/* Phones show three compact posters in view with a peek of the fourth.
+   6.6rem × 9.9rem keeps the exact 2:3 poster aspect ratio. */
 @media (max-width: 640px) {
   :is(#timeline-view, [data-view-panel="search"]) .dashboard-row-compact,
   #timeline-view[data-dash-state] .dashboard-row-compact {
-    --compact-poster-width: 8.5rem;
+    --compact-poster-width: 6.6rem;
     --compact-open-width: min(21rem, calc(100vw - 3rem));
+  }
+
+  :is(#timeline-view, [data-view-panel="search"]) .dashboard-row-compact :is(#tvHistoryRow, #movieHistoryRow, #upNextPanel, .dashboard-history-row) {
+    gap: 0.5rem;
+  }
+
+  :is(#timeline-view, [data-view-panel="search"]) .dashboard-row-compact :is(#tvHistoryRow, #movieHistoryRow, #upNextPanel, .dashboard-history-row) > .dashboard-history-page-card:not(.is-open):not(.is-expanded) {
+    height: 9.9rem;
+    min-height: 9.9rem;
+  }
+
+  :is(#timeline-view, [data-view-panel="search"]) .dashboard-row-compact :is(#tvHistoryRow, #movieHistoryRow, #upNextPanel, .dashboard-history-row) > .dashboard-history-page-card:not(.is-open):not(.is-expanded) > .history-card-poster-wrapper {
+    flex: 0 0 6.6rem;
+    width: 6.6rem;
   }
 }
 
@@ -560,6 +574,55 @@ html.light-mode #timeline-view .source-badge--icon-only {
   background: transparent;
   gap: 0;
   padding: 0.1rem;
+}
+
+/* Open-in-app buttons on part watched cards: the icon keeps its size inside a
+   larger click and touch target that does not make the footer taller. */
+#timeline-view .source-badge.dashboard-app-badge {
+  box-sizing: border-box;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+  margin-block: -5px;
+  position: relative;
+  z-index: 1;
+}
+
+#timeline-view .source-badge.dashboard-app-badge:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+@media (max-width: 760px) {
+  #timeline-view .source-badge.dashboard-app-badge {
+    min-width: 32px;
+    min-height: 32px;
+    margin-block: -8px;
+  }
+}
+
+/* The featured part watched card is short below full desktop widths. One line
+   per row keeps the open-in-app buttons inside it. */
+@media (min-width: 761px) and (max-width: 1023px) {
+  .page-shell[data-active-view="dashboard"] #timeline-view:has(#nowPlayingGrid [data-up-next-queue-kind="resume"]) {
+    grid-template-rows: minmax(12.5rem, 1fr) repeat(3, minmax(0, 1fr));
+  }
+
+  #timeline-view #nowPlayingGrid .modern-idle-feature [data-up-next-queue-kind="resume"] :is(.history-card-title, .history-card-episode) {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  #timeline-view #nowPlayingGrid .modern-idle-feature [data-up-next-queue-kind="resume"] :is(.history-card-meta-row, .history-card-footer) {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: var(--space-1);
+    white-space: nowrap;
+  }
 }
 
 /* Keep inline progress cards horizontally scrollable in the alternate poster
@@ -1167,6 +1230,66 @@ html.light-mode #timeline-view .source-badge--icon-only {
 
 }
 
+/* The menu button, wherever the side menu is collapsed (see 230-mobile-shell). */
+@media (max-width: 1023px) {
+  .hamburger-button {
+    display: flex !important;
+    flex-direction: column;
+    gap: 0.3rem;
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: 0.4rem;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    cursor: pointer;
+    justify-content: center;
+    align-items: center;
+    color: var(--soft);
+    flex-shrink: 0;
+    margin-left: 0;
+    order: 1;
+    position: relative;
+    z-index: 2;
+  }
+
+  .hamburger-button span {
+    width: 1.2rem;
+    height: 0.15rem;
+    background: currentColor;
+    border-radius: 1px;
+    transition: all 200ms ease;
+  }
+
+  .hamburger-button:hover {
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  .hamburger-button.active span:nth-child(1) {
+    transform: rotate(45deg) translateY(0.4rem);
+  }
+
+  .hamburger-button.active span:nth-child(2) {
+    opacity: 0;
+  }
+
+  .hamburger-button.active span:nth-child(3) {
+    transform: rotate(-45deg) translateY(-0.4rem);
+  }
+
+  .hamburger-button.active::after {
+    content: "✕";
+    position: absolute;
+    font-size: 1.5rem;
+    font-weight: 300;
+    color: currentColor;
+  }
+
+  .hamburger-button.active span {
+    display: none;
+  }
+}
+
 @media (max-width: 760px) {
   .app-chassis {
     display: flex;
@@ -1235,14 +1358,14 @@ html.light-mode #timeline-view .source-badge--icon-only {
     align-items: center;
     position: relative;
     gap: 0.5rem;
-    padding: 0.65rem 0.75rem;
+    padding: 0.375rem 0.75rem;
     width: 100%;
     flex-wrap: wrap;
   }
 
   .brand-block {
     position: absolute;
-    top: 0.65rem;
+    top: 0.375rem;
     left: 50%;
     z-index: 1;
     min-width: auto;
@@ -1274,63 +1397,6 @@ html.light-mode #timeline-view .source-badge--icon-only {
     flex-basis: 100%;
     min-width: 0;
     margin-top: 0.5rem;
-  }
-
-  .hamburger-button {
-    display: flex !important;
-    flex-direction: column;
-    gap: 0.35rem;
-    width: 2.75rem;
-    height: 2.75rem;
-    padding: 0.60rem;
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: 4px;
-    cursor: pointer;
-    justify-content: center;
-    align-items: center;
-    color: var(--soft);
-    flex-shrink: 0;
-    margin-left: 0;
-    order: 1;
-    position: relative;
-    z-index: 2;
-  }
-
-  .hamburger-button span {
-    width: 1.2rem;
-    height: 0.15rem;
-    background: currentColor;
-    border-radius: 1px;
-    transition: all 200ms ease;
-  }
-
-  .hamburger-button:hover {
-    background: rgba(255, 255, 255, 0.05);
-  }
-
-  .hamburger-button.active span:nth-child(1) {
-    transform: rotate(45deg) translateY(0.4rem);
-  }
-
-  .hamburger-button.active span:nth-child(2) {
-    opacity: 0;
-  }
-
-  .hamburger-button.active span:nth-child(3) {
-    transform: rotate(-45deg) translateY(-0.4rem);
-  }
-
-  .hamburger-button.active::after {
-    content: "✕";
-    position: absolute;
-    font-size: 1.5rem;
-    font-weight: 300;
-    color: currentColor;
-  }
-
-  .hamburger-button.active span {
-    display: none;
   }
 
   .sidebar-primary,
@@ -1496,17 +1562,6 @@ html.light-mode #timeline-view .source-badge--icon-only {
     width: 4.8rem;
   }
 
-  .immersive-header {
-    grid-template-columns: 1fr;
-    min-height: auto;
-    justify-items: center;
-    text-align: center;
-  }
-
-  .immersive-poster-img {
-    width: min(13rem, 54vw);
-  }
-
   .modal-backdrop-image {
     left: 0;
     top: 0;
@@ -1635,13 +1690,13 @@ html.light-mode #timeline-view .source-badge--icon-only {
 
   body .mobile-controls-row .mobile-control-tab.active {
     opacity: 1 !important;
-    color: var(--primary, #0088cc) !important;
+    color: var(--accent) !important;
   }
 
   body .mobile-controls-row .mobile-control-tab:hover {
     opacity: 1;
-    color: var(--primary, #0088cc) !important;
-    background: var(--bg-hover, rgba(128, 128, 128, 0.08)) !important;
+    color: var(--accent) !important;
+    background: var(--surface-hover) !important;
   }
 
   body .mobile-controls-row .mobile-control-tab svg {
@@ -1720,76 +1775,15 @@ html.light-mode #timeline-view .source-badge--icon-only {
     text-align: center !important;
   }
 
-  /* Cast members - optimize for mobile */
-  .cast-compact-row {
-    display: grid !important;
-    grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)) !important;
-    gap: 0.75rem 0.5rem !important;
-  }
-
-  .cast-member-card {
-    display: flex !important;
-    flex-direction: column !important;
-    gap: 0.3rem !important;
-  }
-
-  .cast-avatar-img {
-    width: 100% !important;
-    height: auto !important;
-    aspect-ratio: 2 / 3 !important;
-    object-fit: cover !important;
-    border-radius: 6px !important;
-  }
-
-  .cast-avatar-missing {
-    width: 100% !important;
-    aspect-ratio: 2 / 3 !important;
-    border-radius: 6px !important;
-  }
-
-  .cast-actor-name,
-  .cast-compact-row b,
-  .cast-compact-row strong {
-    font-size: 0.81rem !important;
-    line-height: 1.2 !important;
-    white-space: normal !important;
-  }
-
-  .cast-character-name {
-    font-size: 0.71rem !important;
-    line-height: 1.2 !important;
-    color: var(--muted) !important;
-  }
-
   /* Fix accordion scroll */
   details summary {
     scroll-margin-top: 0;
     padding: 0.5rem 0;
   }
 
-  .explorer-heading-sticky.is-media-detail {
-    position: relative !important;
-  }
-
-  /* Detail page spacing */
-  .media-detail-page {
-    padding: 0.5rem 0.5rem 1rem !important;
-  }
-
   .section-heading {
     gap: 0.3rem;
     padding: 0.5rem 0;
-  }
-
-  /* Immersive header optimization */
-  .immersive-header {
-    gap: 0.75rem;
-    padding: 0;
-  }
-
-  .immersive-meta {
-    gap: 0.5rem;
-    align-items: center;
   }
 
   /* Button layout */
@@ -1808,8 +1802,6 @@ html.light-mode #timeline-view .source-badge--icon-only {
     font-size: 0.81rem !important;
   }
 
-  /* Text overflow fix */
-  .immersive-meta p,
   .section-heading p,
   .section-heading h2 {
     white-space: normal;
@@ -1958,6 +1950,87 @@ html.light-mode #timeline-view .source-badge--icon-only {
   }
 }
 
+@media (max-width: 1023px) {
+
+  .immersive-header {
+    grid-template-columns: 1fr;
+    min-height: auto;
+    justify-items: center;
+    text-align: center;
+  }
+
+  .immersive-poster-img {
+    width: min(13rem, 54vw);
+  }
+
+  /* Cast members - optimize for mobile */
+  .cast-compact-row {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)) !important;
+    gap: 0.75rem 0.5rem !important;
+  }
+
+  .cast-member-card {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 0.3rem !important;
+  }
+
+  .cast-avatar-img {
+    width: 100% !important;
+    height: auto !important;
+    aspect-ratio: 2 / 3 !important;
+    object-fit: cover !important;
+    border-radius: 6px !important;
+  }
+
+  .cast-avatar-missing {
+    width: 100% !important;
+    aspect-ratio: 2 / 3 !important;
+    border-radius: 6px !important;
+  }
+
+  .cast-actor-name,
+  .cast-compact-row b,
+  .cast-compact-row strong {
+    font-size: 0.81rem !important;
+    line-height: 1.2 !important;
+    white-space: normal !important;
+  }
+
+  .cast-character-name {
+    font-size: 0.71rem !important;
+    line-height: 1.2 !important;
+    color: var(--muted) !important;
+  }
+
+  .explorer-heading-sticky.is-media-detail {
+    position: relative !important;
+  }
+
+  /* Detail page spacing */
+  .media-detail-page {
+    padding: 0.5rem 0.5rem 1rem !important;
+  }
+
+  /* Immersive header optimization */
+  .immersive-header {
+    gap: 0.75rem;
+    padding: 0;
+  }
+
+  .immersive-meta {
+    gap: 0.5rem;
+    align-items: center;
+  }
+
+  /* Text overflow fix */
+  .immersive-meta p {
+    white-space: normal;
+    word-wrap: break-word;
+  }
+}
+
 @media (max-width: 640px) {
   body .topnav {
     position: sticky !important;
@@ -1965,40 +2038,18 @@ html.light-mode #timeline-view .source-badge--icon-only {
     z-index: 100 !important;
   }
 
-  /* Only the Back/title row stays pinned below the navbar; the controls row
-     (mediaDetailActions) stays in normal flow and scrolls away with the page.
-     #appShell is `display: grid`, and Chromium/Blink silently fails to keep
-     `position: sticky` working for an element nested two levels inside a grid
-     container (verified: a sticky child of a plain <div> that is itself a
-     grid item never clamps; the same sticky child promoted via
-     `display: contents` on the wrapper works correctly). So .page-topbar is
-     flattened here to promote .page-topbar-title/.page-topbar-actions to
-     direct grid items of #appShell, which is what makes the title's sticky
-     positioning actually take effect. */
-  body.media-detail-active .page-topbar,
   body:has(.page-shell[data-active-view="explorer"]) .page-topbar,
   body:has(.page-shell[data-active-view="history"]) .page-topbar {
     display: contents !important;
   }
 
-  /* #appShell (display: grid) puts a var(--space-3) gap between EVERY row -
-     title/actions, and also actions/content. Canceling just the title-actions
-     gap with a negative margin left the second gap in place: once the
-     (non-sticky) actions row scrolls past, that gap is exposed as a bare
-     white strip directly under the sticky title, because it belongs to the
-     content row, not to anything that scrolls away with the actions row.
-     Simplest correct fix: kill the grid gap entirely here and re-add
-     breathing room only where it can scroll away with its owning row
-     (padding-bottom on the actions row, not a gap belonging to the next row). */
-  body.media-detail-active #appShell,
   body:has(.page-shell[data-active-view="explorer"]) #appShell,
   body:has(.page-shell[data-active-view="history"]) #appShell {
     gap: 0 !important;
   }
 
-  body.media-detail-active .page-topbar-title,
-  body:has(.page-shell[data-active-view="explorer"]) .page-topbar-title,
-  body:has(.page-shell[data-active-view="history"]) .page-topbar-title {
+  body:not(.media-detail-active):has(.page-shell[data-active-view="explorer"]) .page-topbar-title,
+  body:not(.media-detail-active):has(.page-shell[data-active-view="history"]) .page-topbar-title {
     position: sticky !important;
     top: 0 !important;
     z-index: 90 !important;
@@ -2010,22 +2061,11 @@ html.light-mode #timeline-view .source-badge--icon-only {
     box-sizing: border-box !important;
   }
 
-  body.media-detail-active .page-topbar-actions,
   body:has(.page-shell[data-active-view="explorer"]) .page-topbar-actions,
-  body:has(.page-shell[data-active-view="history"]) .page-topbar-actions,
-  body.media-detail-active #mediaDetailActions {
+  body:has(.page-shell[data-active-view="history"]) .page-topbar-actions {
     overflow: visible !important;
   }
 
-  /* Controls row matches the navbar/title background and sits flush against
-     the title row (no more grid gap to cancel now that #appShell's gap is 0).
-     It also needs its own stacking position: .modal-backdrop-image is
-     `position: fixed` with z-index: 0, and a non-positioned (position:
-     static) element always paints *below* any positioned element in the
-     same context regardless of DOM order - so without this, the fixed
-     backdrop art was painting over the controls row instead of the other
-     way around. */
-  body.media-detail-active .page-topbar-actions,
   body:has(.page-shell[data-active-view="explorer"]) .page-topbar-actions,
   body:has(.page-shell[data-active-view="history"]) .page-topbar-actions {
     position: relative !important;
@@ -2039,244 +2079,8 @@ html.light-mode #timeline-view .source-badge--icon-only {
     box-sizing: border-box !important;
   }
 
-  body.media-detail-active #mediaDetailActions {
-    display: flex !important;
-    align-items: center !important;
-    flex-direction: row !important;
-    width: 100% !important;
-    margin: 0.25rem 0 0 0 !important;
-    padding: 0.25rem 0 0.4rem 0 !important;
-    background: transparent !important;
-    border: none !important;
-    box-shadow: none !important;
-    gap: 0.15rem !important;
-    flex-shrink: 0 !important;
-  }
-
-  body.media-detail-active #mediaDetailActions .actions-tools-dropdown {
-    display: flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    min-width: 0 !important;
-  }
-
-  body.media-detail-active #mediaDetailActions .actions-tools-trigger {
-    width: 100% !important;
-    max-width: 100% !important;
-    justify-content: center !important;
-  }
-
   body:not(.media-detail-active) #mediaDetailActions {
     display: none !important;
-  }
-
-  body #mediaDetailActions::-webkit-scrollbar {
-    display: none !important;
-  }
-
-  body #mediaDetailActions .action-pill,
-  body #mediaDetailActions .seerr-request-btn,
-  body #mediaDetailActions .rating-pill {
-    display: inline-flex !important;
-    flex-direction: column !important;
-    align-items: center !important;
-    justify-content: center !important;
-    gap: 0.15rem !important;
-    background: transparent !important;
-    border: none !important;
-    box-shadow: none !important;
-    color: var(--text) !important;
-    padding: 0.2rem 0.25rem !important;
-    min-width: 3.2rem !important;
-    max-width: 4.8rem !important;
-    width: auto !important;
-    height: auto !important;
-    font-size: 0.55rem !important;
-    font-weight: 700 !important;
-    text-transform: uppercase !important;
-    letter-spacing: 0.01em !important;
-    text-align: center !important;
-    white-space: normal !important;
-    flex-shrink: 0 !important;
-    cursor: pointer;
-    opacity: 0.85;
-    transition: color 0.15s ease, opacity 0.15s ease, background-color 0.15s ease;
-    border-radius: 4px !important;
-    outline: none !important;
-  }
-
-  body #mediaDetailActions .action-pill:hover,
-  body #mediaDetailActions .seerr-request-btn:hover,
-  body #mediaDetailActions .rating-pill:hover {
-    opacity: 1;
-    color: var(--primary, #0088cc) !important;
-    background: var(--bg-hover, rgba(128, 128, 128, 0.08)) !important;
-  }
-
-  body #mediaDetailActions .action-pill:disabled,
-  body #mediaDetailActions .seerr-request-btn:disabled,
-  body #mediaDetailActions .rating-pill:disabled {
-    opacity: 0.3 !important;
-    color: var(--text) !important;
-    cursor: not-allowed !important;
-    background: transparent !important;
-  }
-
-  body #mediaDetailActions .personal-media-detail-action.has-personal-state {
-    color: var(--accent) !important;
-    opacity: 1;
-  }
-
-  body #mediaDetailActions .media-up-next-show-btn.is-added {
-    color: var(--green) !important;
-  }
-
-  body #mediaDetailActions .action-pill svg,
-  body #mediaDetailActions .seerr-request-btn svg,
-  body #mediaDetailActions .seerr-request-btn img,
-  body #mediaDetailActions .rating-pill svg {
-    width: 1.2rem !important;
-    height: 1.2rem !important;
-    margin: 0 !important;
-    flex-shrink: 0 !important;
-    color: inherit !important;
-    fill: currentColor !important;
-  }
-
-  body #mediaDetailActions .action-pill span,
-  body #mediaDetailActions .seerr-request-btn span,
-  body #mediaDetailActions .rating-pill span {
-    display: block !important;
-    color: inherit !important;
-    line-height: 1.2 !important;
-    margin-top: 0.15rem !important;
-    text-align: center !important;
-    overflow-wrap: break-word !important;
-    word-break: break-word !important;
-    font-size: 0.55rem !important;
-    min-height: 2.4em !important;
-  }
-
-  /* "Expand All"/"Collapse All" seasons stays reachable without scrolling
-     the (potentially collapsed/overflowing) actions row - pin it to the
-     right edge of the row's own scroll area, like Sonarr's season toolbar. */
-  body #mediaDetailActions .media-toggle-all-seasons-btn {
-    position: sticky !important;
-    right: 0 !important;
-    z-index: 2 !important;
-    background: var(--panel-3) !important;
-    flex-shrink: 0 !important;
-    margin-left: auto !important;
-  }
-
-  body #mediaDetailActions.actions-collapsed .actions-tools-dropdown {
-    position: relative !important;
-    display: flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-  }
-
-  body #mediaDetailActions > *:not(.media-toggle-all-seasons-btn) {
-    flex: 1 1 0% !important;
-    min-width: 0 !important;
-    max-width: none !important;
-  }
-
-  body #mediaDetailActions .action-pill,
-  body #mediaDetailActions .seerr-request-btn,
-  body #mediaDetailActions .rating-pill {
-    min-width: 0 !important;
-    max-width: none !important;
-    width: 100% !important;
-  }
-
-  body #mediaDetailActions.actions-collapsed .actions-tools-dropdown[open] {
-    z-index: 99 !important;
-  }
-
-  body #mediaDetailActions summary::-webkit-details-marker {
-    display: none !important;
-  }
-
-  body #mediaDetailActions summary,
-  body #mediaDetailActions .actions-tools-trigger {
-    outline: none !important;
-    border: none !important;
-    box-shadow: none !important;
-    list-style: none !important;
-  }
-
-  body #mediaDetailActions summary:focus,
-  body #mediaDetailActions summary:active,
-  body #mediaDetailActions .actions-tools-trigger:focus,
-  body #mediaDetailActions .actions-tools-trigger:active {
-    outline: none !important;
-    border: none !important;
-    box-shadow: none !important;
-  }
-
-  /* Sonarr-style dropdown card, shown whenever Tools is opened */
-  body #mediaDetailActions.actions-collapsed .actions-tools-panel {
-    display: none;
-    position: absolute !important;
-    right: 0 !important;
-    top: calc(100% + 4px) !important;
-    background: var(--brand-menu) !important;
-    border: 1px solid var(--line) !important;
-    box-shadow: var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.25)) !important;
-    border-radius: 6px !important;
-    z-index: 999 !important;
-    flex-direction: column !important;
-    overflow: hidden !important;
-    padding: 0.25rem 0 !important;
-    width: max-content !important;
-    min-width: min(12rem, calc(100vw - 1rem)) !important;
-    max-width: calc(100vw - 1rem) !important;
-  }
-
-  body #mediaDetailActions.actions-collapsed .actions-tools-dropdown[open] .actions-tools-panel {
-    display: flex !important;
-  }
-
-  /* Tools actions stay in a readable stacked list inside the grouped menu. */
-  body #mediaDetailActions.actions-collapsed .actions-tools-panel .action-pill,
-  body #mediaDetailActions.actions-collapsed .actions-tools-panel .seerr-request-btn,
-  body #mediaDetailActions.actions-collapsed .actions-tools-panel .rating-pill {
-    flex-direction: row !important;
-    align-items: center !important;
-    justify-content: flex-start !important;
-    gap: 0.6rem !important;
-    width: 100% !important;
-    min-width: 9.5rem !important;
-    max-width: none !important;
-    padding: 0.5rem 0.8rem !important;
-    font-size: 0.81rem !important;
-    text-transform: none !important;
-    border-radius: 0 !important;
-    opacity: 0.95 !important;
-    text-align: left !important;
-    letter-spacing: normal !important;
-  }
-
-  body #mediaDetailActions.actions-collapsed .actions-tools-panel .action-pill:hover,
-  body #mediaDetailActions.actions-collapsed .actions-tools-panel .seerr-request-btn:hover,
-  body #mediaDetailActions.actions-collapsed .actions-tools-panel .rating-pill:hover {
-    color: var(--primary) !important;
-    background: var(--bg-hover) !important;
-  }
-
-  body #mediaDetailActions.actions-collapsed .actions-tools-panel .action-pill svg,
-  body #mediaDetailActions.actions-collapsed .actions-tools-panel .seerr-request-btn svg,
-  body #mediaDetailActions.actions-collapsed .actions-tools-panel .rating-pill svg {
-    width: 1rem !important;
-    height: 1rem !important;
-  }
-
-  body #mediaDetailActions.actions-collapsed .actions-tools-panel .action-pill span,
-  body #mediaDetailActions.actions-collapsed .actions-tools-panel .seerr-request-btn span,
-  body #mediaDetailActions.actions-collapsed .actions-tools-panel .rating-pill span {
-    margin: 0 !important;
-    font-size: 0.81rem !important;
   }
 
   /* Stats: collapse toolbar to stacked column on narrow screens */
@@ -2327,5 +2131,308 @@ html.light-mode #timeline-view .source-badge--icon-only {
   /* Stats podium: single column on small screens */
   .stats-lb-podium {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 1023px) {
+
+  /* Only the Back/title row stays pinned below the navbar; the controls row
+     (mediaDetailActions) stays in normal flow and scrolls away with the page.
+     #appShell is `display: grid`, and Chromium/Blink silently fails to keep
+     `position: sticky` working for an element nested two levels inside a grid
+     container (verified: a sticky child of a plain <div> that is itself a
+     grid item never clamps; the same sticky child promoted via
+     `display: contents` on the wrapper works correctly). So .page-topbar is
+     flattened here to promote .page-topbar-title/.page-topbar-actions to
+     direct grid items of #appShell, which is what makes the title's sticky
+     positioning actually take effect. */
+  body.media-detail-active:not(:where(.stacked-detail-off)) .page-topbar {
+    display: contents !important;
+  }
+
+  /* #appShell (display: grid) puts a var(--space-3) gap between EVERY row -
+     title/actions, and also actions/content. Canceling just the title-actions
+     gap with a negative margin left the second gap in place: once the
+     (non-sticky) actions row scrolls past, that gap is exposed as a bare
+     white strip directly under the sticky title, because it belongs to the
+     content row, not to anything that scrolls away with the actions row.
+     Simplest correct fix: kill the grid gap entirely here and re-add
+     breathing room only where it can scroll away with its owning row
+     (padding-bottom on the actions row, not a gap belonging to the next row). */
+  body.media-detail-active:not(:where(.stacked-detail-off)) #appShell {
+    gap: 0 !important;
+  }
+
+  body.media-detail-active:not(:where(.stacked-detail-off)) .page-topbar-actions,
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions {
+    overflow: visible !important;
+  }
+
+  /* Controls row matches the navbar/title background and sits flush against
+     the title row (no more grid gap to cancel now that #appShell's gap is 0).
+     It also needs its own stacking position: .modal-backdrop-image is
+     `position: fixed` with z-index: 0, and a non-positioned (position:
+     static) element always paints *below* any positioned element in the
+     same context regardless of DOM order - so without this, the fixed
+     backdrop art was painting over the controls row instead of the other
+     way around. */
+  body.media-detail-active:not(:where(.stacked-detail-off)) .page-topbar-actions {
+    position: relative !important;
+    z-index: 10 !important;
+    background: var(--brand-menu) !important;
+    margin-inline: calc(var(--control-inline-padding) * -1) !important;
+    width: calc(100% + (var(--control-inline-padding) * 2)) !important;
+    max-width: calc(100% + (var(--control-inline-padding) * 2)) !important;
+    padding-inline: var(--control-inline-padding) !important;
+    padding-bottom: var(--space-3) !important;
+    box-sizing: border-box !important;
+  }
+
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions {
+    display: flex !important;
+    align-items: center !important;
+    flex-direction: row !important;
+    width: 100% !important;
+    margin: 0.25rem 0 0 0 !important;
+    padding: 0.25rem 0 0.4rem 0 !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    gap: 0.15rem !important;
+    flex-shrink: 0 !important;
+  }
+
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions .actions-tools-dropdown {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    min-width: 0 !important;
+  }
+
+  body.media-detail-active:not(:where(.stacked-detail-off)) #mediaDetailActions .actions-tools-trigger {
+    width: 100% !important;
+    max-width: 100% !important;
+    justify-content: center !important;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions::-webkit-scrollbar {
+    display: none !important;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .action-pill,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .seerr-request-btn,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .rating-pill {
+    display: inline-flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 0.15rem !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    color: var(--text) !important;
+    padding: 0.2rem 0.25rem !important;
+    min-width: 3.2rem !important;
+    max-width: 4.8rem !important;
+    width: auto !important;
+    height: auto !important;
+    font-size: 0.55rem !important;
+    font-weight: 700 !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.01em !important;
+    text-align: center !important;
+    white-space: normal !important;
+    flex-shrink: 0 !important;
+    cursor: pointer;
+    opacity: 0.85;
+    transition: color 0.15s ease, opacity 0.15s ease, background-color 0.15s ease;
+    border-radius: 4px !important;
+    outline: none !important;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .action-pill:hover,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .seerr-request-btn:hover,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .rating-pill:hover {
+    opacity: 1;
+    color: var(--accent) !important;
+    background: var(--surface-hover) !important;
+  }
+
+  html.light-mode body:not(:where(.stacked-detail-off)) #mediaDetailActions .action-pill:hover,
+  html.light-mode body:not(:where(.stacked-detail-off)) #mediaDetailActions .seerr-request-btn:hover,
+  html.light-mode body:not(:where(.stacked-detail-off)) #mediaDetailActions .rating-pill:hover {
+    color: #1d4ed8 !important;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .action-pill:disabled,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .seerr-request-btn:disabled,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .rating-pill:disabled {
+    opacity: 0.3 !important;
+    color: var(--text) !important;
+    cursor: not-allowed !important;
+    background: transparent !important;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .personal-media-detail-action.has-personal-state {
+    color: var(--accent) !important;
+    opacity: 1;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .media-up-next-show-btn.is-added {
+    color: var(--green) !important;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .action-pill svg,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .seerr-request-btn svg,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .seerr-request-btn img,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .rating-pill svg {
+    width: 1.2rem !important;
+    height: 1.2rem !important;
+    margin: 0 !important;
+    flex-shrink: 0 !important;
+    color: inherit !important;
+    fill: currentColor !important;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .action-pill span,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .seerr-request-btn span,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .rating-pill span {
+    display: block !important;
+    color: inherit !important;
+    line-height: 1.2 !important;
+    margin-top: 0.15rem !important;
+    text-align: center !important;
+    overflow-wrap: break-word !important;
+    word-break: break-word !important;
+    font-size: 0.55rem !important;
+    min-height: 2.4em !important;
+  }
+
+  /* "Expand All"/"Collapse All" seasons stays reachable without scrolling
+     the (potentially collapsed/overflowing) actions row - pin it to the
+     right edge of the row's own scroll area, like Sonarr's season toolbar. */
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .media-toggle-all-seasons-btn {
+    position: sticky !important;
+    right: 0 !important;
+    z-index: 2 !important;
+    background: var(--panel-3) !important;
+    flex-shrink: 0 !important;
+    margin-left: auto !important;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-dropdown {
+    position: relative !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions > *:not(.media-toggle-all-seasons-btn) {
+    flex: 1 1 0% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .action-pill,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .seerr-request-btn,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .rating-pill {
+    min-width: 0 !important;
+    max-width: none !important;
+    width: 100% !important;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-dropdown[open] {
+    z-index: 99 !important;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions summary::-webkit-details-marker {
+    display: none !important;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions summary,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .actions-tools-trigger {
+    outline: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    list-style: none !important;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions summary:focus,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions summary:active,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .actions-tools-trigger:focus,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions .actions-tools-trigger:active {
+    outline: none !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+
+  /* Sonarr-style dropdown card, shown whenever Tools is opened */
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel {
+    display: none;
+    position: absolute !important;
+    right: 0 !important;
+    top: calc(100% + 4px) !important;
+    background: var(--brand-menu) !important;
+    border: 1px solid var(--line) !important;
+    box-shadow: var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.25)) !important;
+    border-radius: 6px !important;
+    z-index: 999 !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+    padding: 0.25rem 0 !important;
+    width: max-content !important;
+    min-width: min(12rem, calc(100vw - 1rem)) !important;
+    max-width: calc(100vw - 1rem) !important;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-dropdown[open] .actions-tools-panel {
+    display: flex !important;
+  }
+
+  /* Tools actions stay in a readable stacked list inside the grouped menu. */
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .action-pill,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .seerr-request-btn,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .rating-pill {
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 0.6rem !important;
+    width: 100% !important;
+    min-width: 9.5rem !important;
+    max-width: none !important;
+    padding: 0.5rem 0.8rem !important;
+    font-size: 0.81rem !important;
+    text-transform: none !important;
+    border-radius: 0 !important;
+    opacity: 0.95 !important;
+    text-align: left !important;
+    letter-spacing: normal !important;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .action-pill:hover,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .seerr-request-btn:hover,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .rating-pill:hover {
+    color: var(--accent) !important;
+    background: var(--surface-hover) !important;
+  }
+
+  html.light-mode body:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .action-pill:hover,
+  html.light-mode body:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .seerr-request-btn:hover,
+  html.light-mode body:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .rating-pill:hover {
+    color: #1d4ed8 !important;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .action-pill svg,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .seerr-request-btn svg,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .rating-pill svg {
+    width: 1rem !important;
+    height: 1rem !important;
+  }
+
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .action-pill span,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .seerr-request-btn span,
+  body:not(:where(.stacked-detail-off)) #mediaDetailActions.actions-collapsed .actions-tools-panel .rating-pill span {
+    margin: 0 !important;
+    font-size: 0.81rem !important;
   }
 }

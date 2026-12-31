@@ -4,6 +4,7 @@ import { showNumberMap } from "./showSeasonTranslation.js";
 import { translateEpisode } from "./episodeNumberMap.js";
 import { withFreshTraktConnection, withTraktRateLimitRetry } from "./trackerDispatcher.js";
 import { fetchTraktSeasonEpisodes, fetchTraktShowByProviderId, fetchTraktShowPlayHistory, removeTraktHistoryIds, setTraktWatchHistoryBatch, trackerMediaKey } from "./traktClient.js";
+import { beginTrackerReplay, endTrackerReplay, IMPORT_ONLY_REASON, trackerWritesAllowed, updateTrackerReplay } from "./trackers/direction.js";
 import { getTrackerConnection, recordTrackerOutboundBatch, recordTrackerPlay } from "./trackerConnectionRepo.js";
 import { buildWatchProvenance, normalizeWatchProvenance } from "./watchProvenance.js";
 import { normalizeImportedTraktRow, safeTraktReplaceItems, traktPlayKey } from "./showTraktHistorySafety.js";
@@ -154,6 +155,7 @@ function writeTraktOverrides(moves, tmdbId, now) {
 export async function replaceShowOnTrakt({ show, tvdbId, tmdbId, logger = () => {} }) {
   const connectionState = getTrackerConnection("trakt");
   if (!connectionState || connectionState.status !== "connected") return { ok: false, error: "Trakt is not connected." };
+  if (!trackerWritesAllowed(connectionState)) return { ok: false, error: IMPORT_ONLY_REASON };
   let plan = await planShowTraktReplace({ show, tvdbId, tmdbId });
   if (!plan) return { ok: false, error: "This show does not use a translated season choice, so there is nothing to replace on Trakt." };
   if (!plan.moves.length) return { ok: false, error: "No watched episode of this show has a match in the new numbering." };
@@ -184,6 +186,9 @@ export async function replaceShowOnTrakt({ show, tvdbId, tmdbId, logger = () => 
   }
   const addKeys = new Map([...safe.desired.values()].map((media) => [trackerMediaKey(media), media]));
   recordTrackerOutboundBatch("trakt", [...addKeys.entries()].map(([mediaKey, media]) => ({ mediaKey, media, state: "watched" })));
+  // Trakt's direction cannot change between the adds and the removes.
+  const replayId = beginTrackerReplay("trakt", connection, "show_replace", [{ showTitle }]);
+  try {
   let added = 0;
   let rejected = 0;
   for (const batch of playBatches(addItems)) {
@@ -203,6 +208,7 @@ export async function replaceShowOnTrakt({ show, tvdbId, tmdbId, logger = () => 
   recordTrackerOutboundBatch("trakt", safe.remove.map((entry) => ({ mediaKey: trackerMediaKey(entry.media), media: entry.media,
     state: final.some((kept) => trackerMediaKey(kept.media) === trackerMediaKey(entry.media)) ? "watched" : "unwatched" })));
   for (const batch of batches(safe.remove)) {
+    updateTrackerReplay(replayId, "removing");
     await withTraktRateLimitRetry(() => removeTraktHistoryIds(connection, batch.map((entry) => entry.historyId)));
     cleared += batch.length;
   }
@@ -219,4 +225,5 @@ export async function replaceShowOnTrakt({ show, tvdbId, tmdbId, logger = () => 
   bumpDataVersion("show-trakt-replace");
   if (plan.moves.some((move) => move.stored)) { queueShowProgressUpdate(showTitle); await flushShowProgressUpdates(); }
   return { ok: true, episodes: plan.episodes, plays: plan.plays, added, preserved: before.length - cleared, cleared, rejected, updatedRows, review: plan.review };
+  } finally { endTrackerReplay(replayId); }
 }

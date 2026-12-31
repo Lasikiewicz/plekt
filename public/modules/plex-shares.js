@@ -5,12 +5,13 @@
 // its own: the main Plex card shows a Shares row, and each share's settings
 // and Disconnect live in its section here.
 
-import { state } from "./state.js?v=2.8.0.0.1";
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.1";
-import { escapeAttribute, escapeHtml, serviceIconMarkup } from "./utils.js?v=2.8.0.0.1";
-import { formatLibraryDisambiguator, monitoringStateForTarget, renderLibraryMonitoringForConnection } from "./library-monitoring.js?v=2.8.0.0.1";
-import { PLEX_HISTORICAL_SYNC_HELP_HTML, plexHistoricalSyncEnabled } from "./plex-history-policy.js?v=2.8.0.0.1";
-import { listConfiguredConnections } from "./server-disambiguation.js?v=2.8.0.0.1";
+import { state } from "./state.js?v=2.8.0.0.2";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.2";
+import { escapeAttribute, escapeHtml, serviceIconMarkup } from "./utils.js?v=2.8.0.0.2";
+import { formatLibraryDisambiguator, monitoringStateForTarget, renderLibraryMonitoringForConnection } from "./library-monitoring.js?v=2.8.0.0.2";
+import { PLEX_HISTORICAL_SYNC_HELP_HTML, plexHistoricalSyncEnabled } from "./plex-history-policy.js?v=2.8.0.0.2";
+import { fastLocalOn, fastLocalPatch } from "./server-sync-switches.js?v=2.8.0.0.2";
+import { listConfiguredConnections } from "./server-disambiguation.js?v=2.8.0.0.2";
 
 const SHARE_CHEVRON_SVG = '<svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>';
 
@@ -79,9 +80,7 @@ function checkboxField({ field, title, help, checked }) {
 }
 
 function shareSettingsHtml(conn, config, syncRoleOptions) {
-  const fastLocal = conn.pacing?.fastLocal === true || (conn.pacing?.fastLocal == null && conn.pacing?.profile === "fast");
   const historical = conn.historicalWatchedSync !== null ? Boolean(conn.historicalWatchedSync) : plexHistoricalSyncEnabled(config);
-  const mirror = conn.upNextMirror !== null ? Boolean(conn.upNextMirror) : Boolean(config.upNextSync?.mirror?.plex);
   const preset = conn.sync?.preset || "bidirectional";
   return `
     <div class="plex-share-settings server-editor-settings">
@@ -99,9 +98,8 @@ function shareSettingsHtml(conn, config, syncRoleOptions) {
       </label>
       </div>
       <div class="server-editor-section server-editor-toggles">
-        ${checkboxField({ field: "fastLocal", title: "Fast Local-Network Sync", help: "Removes most outbound pacing delays during bulk sync. Only enable when this server is on your trusted local network.", checked: fastLocal })}
+        ${checkboxField({ field: "fastLocal", title: "Fast Local-Network Sync", help: "Removes most outbound pacing delays during bulk sync. Only enable when this server is on your trusted local network.", checked: fastLocalOn(conn, config) })}
         ${checkboxField({ field: "historicalWatchedSync", title: "Sync historical watched items to Plex", help: PLEX_HISTORICAL_SYNC_HELP_HTML, checked: historical })}
-        ${checkboxField({ field: "upNextMirror", title: "Mirror Plex Continue Watching", help: "Reorders this server's Continue Watching to match Plekt's Up Next queue.", checked: mirror })}
         ${checkboxField({ field: "seerrInclude", title: "Include in Seerr \"Available\" checks", help: "Checks this server's libraries before offering Seerr requests. Defaults off for shared servers.", checked: conn.seerrInclude !== false })}
       </div>
     </div>
@@ -115,12 +113,10 @@ export function collectShareConnectionPatches(root) {
     const id = section.dataset.shareConnectionId;
     if (!id || !section.querySelector("[data-share-field]")) return;
     const value = (field) => section.querySelector(`[data-share-field="${field}"]`);
-    const fastLocal = Boolean(value("fastLocal")?.checked);
     patches[id] = {
       provider: "plex",
       sync: { preset: String(value("syncPreset")?.value || "bidirectional") },
-      pacing: { profile: fastLocal ? "fast" : "standard", fastLocal },
-      upNextMirror: Boolean(value("upNextMirror")?.checked),
+      ...fastLocalPatch(value("fastLocal")),
       seerrInclude: Boolean(value("seerrInclude")?.checked),
       historicalWatchedSync: Boolean(value("historicalWatchedSync")?.checked),
     };

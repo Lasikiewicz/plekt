@@ -30,12 +30,12 @@ each server has its own item IDs and different library contents.
 - **Decide what each server syncs.** Open **Settings → Media Servers → Add Media
   Server** for Emby, Jellyfin, or your first Plex sign-in. Choose sync direction
   and monitored libraries for each server.
-  **Two-way** sync is the default. Use **Send only** to import activity from a
-  server without writing anything to it, **Receive only** to write to a server
+  **Two-way** sync is the default. Use **Plekt reads from this server only** to import activity from a
+  server without writing anything to it, **Plekt writes to this server only** to write to a server
   without taking changes from it, or **Monitor only** to sync nothing.
 - **Control where changes go.** Choose individual Force Sync targets. Configure
-  Personal Rating Sync, Continue Watching and Next Up mirroring, and LAN pacing
-  per server. Plex also has a per-server setting for historical watched sync.
+  Personal Rating Sync and LAN pacing per server, and Continue Watching or Next Up
+  mirroring on the main server of each app, the one Plekt sends Up Next to. Plex also has a per-server setting for historical watched sync.
   Friend-shared servers are excluded from Seerr availability checks by default
   and can be included per connection.
 - **Set up each server's plugin or webhook in its own card.** Every Emby and

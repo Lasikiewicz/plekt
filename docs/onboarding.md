@@ -7,7 +7,7 @@ claim flow, the setup wizard, and how to reach either one again later.
 ## Pristine-install account claim
 
 On a brand-new install with no `ADMIN_PASSWORD` set and no in-app credentials yet, the app
-shows **Claim this Plekt instance** instead of the normal sign-in form. No password is
+shows **Claim account** instead of the normal sign-in form. No password is
 generated or logged anywhere - the first administrator sets their own username and
 password directly.
 
@@ -70,8 +70,8 @@ any depth, keeps its chevron at the right, and named services show their icons, 
   server is actually required - Plekt also works from manually marking titles watched (via
   search), so this step can be skipped like any other optional one.   Connecting Emby or Jellyfin keeps the connect dialog open for a Plex-style library picker
   (Silo already asks in its connect dialog). You can also expand a card's **Monitored libraries**
-  checklist, tick the ones you want (or use **Select all**), then **Save libraries**; the card
-  stays open. Nothing is ticked beforehand, matching the Plex library picker. Continue stays
+  checklist, tick the ones you want (or use **Select all**), then **Save libraries** (the card
+  stays open) or the card's **Save**. Nothing is ticked beforehand, matching the Plex library picker. Continue stays
   disabled until every connected server has at least one saved library, because server imports
   only read selected libraries. Tested Plex,
   Emby and Jellyfin servers offer **Import watched status from** their name; that choice starts when you press
@@ -82,7 +82,7 @@ any depth, keeps its chevron at the right, and named services show their icons, 
   Settings, including how-to steps with links for obtaining each key. OMDb uses the IMDb
   badge. TheTVDB and Fanart.tv show when Plekt's built-in keys are available. Saving a key
   here or on **Connections** confirms with "Saved." under the field.
-- **Plugins** - the same per-provider setup instructions and webhook URL shown in
+- **Plugins** (marked done only once a server is connected and each Emby or Jellyfin server is confirmed) - the same per-provider setup instructions and webhook URL shown in
   Settings. Emby and Jellyfin each ask you to confirm either the Plekt plugin or the
   webhook path inside that box (only one at a time); each row checks and displays the
   server's plugin or webhook status, with its platform icon. A detected plugin or webhook
@@ -97,6 +97,9 @@ any depth, keeps its chevron at the right, and named services show their icons, 
   same device-authorization flow as Settings → Import. Connect none, one, or several;
   connecting any tracker satisfies the dashboard reminder. Simkl stays out of this grid
   while its sync safety gate is closed, even if its auth-only Settings connection exists.
+  Each tracker asks for **Two-way** or **Import only** before you connect it, with nothing preselected. Import only means
+  Plekt reads from the tracker and never changes it. It can be changed later; see
+  [Two-way or Import only](settings.md#two-way-or-import-only).
   Selecting **Import watch history** starts importing eligible missing watches after you press
   Continue. The wizard saves that intent with the setup goal so Back still shows the same
   checkboxes, and an interrupted pull can restart from Import & sync. The wizard advances
@@ -106,7 +109,8 @@ any depth, keeps its chevron at the right, and named services show their icons, 
   back in the browser session that started it, and no other session can see or cancel it. A cancelled sign-in never
   connects, even if the tracker approves it a moment later.
 - **Connections** (optional) - its own skippable wizard step after Plugins. Expand Seerr
-  to edit and test its connection inline using the Settings controls. Tautulli (administrator
+  to edit and test its connection inline using the Settings controls. A user whose administrator has a
+  Seerr is told they can use that one, and that their own is used instead if they save one. Tautulli (administrator
   only) is the same **Tautulli live connection** card as Settings → Connections → Tautulli:
   the Tautulli URL and API key Plekt keeps using to list Plex users when you add people,
   bring in their Plex history and check Plex watch reviews. The one-time Tautulli import on
@@ -177,7 +181,7 @@ any depth, keeps its chevron at the right, and named services show their icons, 
   Chosen tracker imports run in parallel, with separate progress and reconcile passes.
   Media-server pulls wait for all importing trackers under one shared 30-minute cap,
   so earlier tracker watch dates are available before server history is pulled.
-- **Options** - chooses how app-marked watched flags are dated or sent to Manual Watch
+- **Options** (marked done once you press Continue on it) - chooses how app-marked watched flags are dated or sent to Manual Watch
   review. The default is **Require review**. It also includes the opt-in
   **Fast Local-Network Sync** toggle, which is only appropriate when all connected
   media services are on the same trusted local network. The **Sync Up Next to media
@@ -381,8 +385,9 @@ any depth, keeps its chevron at the right, and named services show their icons, 
   and **Advanced merge or overwrite** have the preview, confirm and cancel steps. The wizard does surface whether it's
   even possible yet (disabled with an explanation when local watch history is empty).
 - **Review** - a summary of account security, connected/tested servers, metadata,
-  Updates (Emby/Jellyfin plugin or webhook confirmation, matching the Plugins step),
-  and tracker status. A live plugin or webhook counts as ready without a separate
+  Updates (Emby/Jellyfin plugin or webhook confirmation, matching the Plugins step; with no
+  server it says there is nothing to set up), and tracker status, including a tracker whose history was
+  imported and that was disconnected afterwards. A live plugin or webhook counts as ready without a separate
   acknowledgement. No item here is required to finish - a build with no tested server
   shows a neutral "no server connected, tracking will be manual" notice rather than
   blocking completion, since `POST /api/setup/complete` (`handleSetupComplete` in
@@ -416,3 +421,18 @@ TMDB, per-server webhook acknowledgement, a watch tracker, Seerr, and an encrypt
 backup/credential-key reminder. The dashboard does not display a separate task panel; the sidebar
 **Finish Setup** button opens the wizard while tasks remain and setup is not yet completed. Dismissing the button dismisses the
 task reminder for the current onboarding run.
+
+While you set up:
+
+- Browser **Back** and **Forward** move between steps, and on a narrow screen the step strip
+  scrolls to the current one.
+- A step looks done only when it is. **Import & sync** turns done after its imports are in and you press Continue.
+- A webhook address that points at `localhost` or `127.0.0.1` carries a warning: open Plekt on its
+  local network address and copy it again. In help text and examples, use a local network address;
+  in Docker, `localhost` means the Plekt container itself.
+- If a plugin already holds another Plekt's address, add a row for your user under Additional users
+  (Jellyfin) or Additional user 1 to 5 (Emby) instead of replacing it.
+- TMDB is recommended. Without it, search, Discover, cast and some posters and episode details are
+  missing; a card with no artwork shows its title.
+- After **Start fresh** with nothing picked for import, Import & sync says nothing older is imported or sent.
+- The anonymous install check question waits until setup is finished.

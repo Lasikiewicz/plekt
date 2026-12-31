@@ -5,16 +5,35 @@
 // usually sits inside an <a> card - portaling the menu items out of that
 // anchor means clicking them never triggers card navigation.
 
-import { isRouteModuleLoaded, loadRouteModule } from "./route-modules.js?v=2.8.0.0.1";
-import { currentTenantCacheKey, state } from "./state.js?v=2.8.0.0.1";
-import { customListsForPersonalItem, isPersonalWatchlisted, loadPersonalMedia, personalItemFromPosterMenuDataset } from "./personal-media.js?v=2.8.0.0.1";
-import { isShowInUpNext, upNextRemovalMatches } from "./up-next-shared.js?v=2.8.0.0.1";
-import { playlistAcceptsItem, playlistItemKind } from "./playlists.js?v=2.8.0.0.1";
-import { loadDroppedTitleState, handleDroppedTitleAction, isDroppedUnDropBusy } from "./dropped-titles.js?v=2.8.0.0.1";
+import { isRouteModuleLoaded, loadRouteModule } from "./route-modules.js?v=2.8.0.0.2";
+import { currentTenantCacheKey, state } from "./state.js?v=2.8.0.0.2";
+import { customListsForPersonalItem, isPersonalWatchlisted, loadPersonalMedia, personalItemFromPosterMenuDataset } from "./personal-media.js?v=2.8.0.0.2";
+import { isShowInUpNext, upNextRemovalMatches } from "./up-next-shared.js?v=2.8.0.0.2";
+import { playlistAcceptsItem, playlistItemKind } from "./playlists.js?v=2.8.0.0.2";
+import { loadDroppedTitleState, handleDroppedTitleAction, isDroppedUnDropBusy } from "./dropped-titles.js?v=2.8.0.0.2";
 
-let openMenu = null; // { dropdown, button, submenu, submenuTrigger, actionPending, keepOpen, actionButton }
+let openMenu = null; // { dropdown, button, submenu, submenuTrigger, inlineSubmenu, actionPending, keepOpen, actionButton, openScrollY, openScrollX }
+
+function isMobileMenuViewport() {
+  return window.innerWidth <= 760;
+}
+
+function restoreInlineSubmenu() {
+  if (!openMenu?.inlineSubmenu) return;
+  const { savedNodes, container } = openMenu.inlineSubmenu;
+  container.replaceChildren(...savedNodes);
+  openMenu.submenuTrigger?.setAttribute("aria-expanded", "false");
+  openMenu.submenu = null;
+  openMenu.submenuTrigger = null;
+  openMenu.inlineSubmenu = null;
+  positionDropdown(openMenu.dropdown, openMenu.button, false);
+}
 
 function closeSubmenu() {
+  if (openMenu?.inlineSubmenu) {
+    restoreInlineSubmenu();
+    return;
+  }
   if (!openMenu?.submenu) return;
   openMenu.submenu.remove();
   openMenu.submenuTrigger?.setAttribute("aria-expanded", "false");
@@ -301,6 +320,28 @@ function positionSubmenu(submenu, trigger) {
   submenu.style.visibility = "visible";
 }
 
+function mountInlineSubmenu(submenu, trigger) {
+  if (!openMenu) return;
+  const container = openMenu.dropdown;
+  const savedNodes = [...container.childNodes];
+  const backBtn = document.createElement("button");
+  backBtn.type = "button";
+  backBtn.className = "poster-overflow-item poster-overflow-item-back";
+  backBtn.textContent = "← Back";
+  backBtn.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    restoreInlineSubmenu();
+  });
+  submenu.classList.add("poster-overflow-submenu--inline");
+  container.replaceChildren(backBtn, submenu);
+  openMenu.inlineSubmenu = { savedNodes, container };
+  openMenu.submenu = submenu;
+  openMenu.submenuTrigger = trigger;
+  trigger.setAttribute("aria-expanded", "true");
+  positionDropdown(container, openMenu.button, false);
+}
+
 function toggleCustomListSubmenu(trigger) {
   if (!openMenu) return;
   if (openMenu.submenuTrigger === trigger) {
@@ -312,18 +353,30 @@ function toggleCustomListSubmenu(trigger) {
   // has none yet, so load them here and rebuild once they arrive.
   const needsLoad = !state.personalMediaLoadedAt;
   const submenu = needsLoad ? buildLoadingSubmenu() : buildCustomListSubmenu(trigger);
-  positionSubmenu(submenu, trigger);
-  trigger.setAttribute("aria-expanded", "true");
-  openMenu.submenu = submenu;
-  openMenu.submenuTrigger = trigger;
+  const inline = isMobileMenuViewport();
+  if (inline) {
+    mountInlineSubmenu(submenu, trigger);
+  } else {
+    positionSubmenu(submenu, trigger);
+    trigger.setAttribute("aria-expanded", "true");
+    openMenu.submenu = submenu;
+    openMenu.submenuTrigger = trigger;
+  }
   if (!needsLoad) return;
   const menu = openMenu;
   loadPersonalMedia().catch(() => { }).finally(() => {
     if (openMenu !== menu || menu.submenu !== submenu) return;
-    submenu.remove();
     const loaded = buildCustomListSubmenu(trigger);
-    positionSubmenu(loaded, trigger);
-    menu.submenu = loaded;
+    if (inline && menu.inlineSubmenu) {
+      loaded.classList.add("poster-overflow-submenu--inline");
+      submenu.replaceWith(loaded);
+      menu.submenu = loaded;
+      positionDropdown(menu.dropdown, menu.button, false);
+    } else {
+      submenu.remove();
+      positionSubmenu(loaded, trigger);
+      menu.submenu = loaded;
+    }
   });
 }
 
@@ -519,12 +572,13 @@ function buildDropdown(button) {
       discoverMarkWatched: "1",
       ...discoverItem,
     }));
-    dropdown.appendChild(menuItem("", "Request on Seerr", {
-      discoverSeerrRequest: "1",
-      seerrMediaType: discoverItem.discoverMediaType,
-      seerrMediaId: discoverItem.discoverTmdbId,
-      ...discoverItem,
-    }));
+    // Seerr knows titles only by their TMDB ID.
+    if (state.seerrConfigured && discoverItem.discoverTmdbId) {
+      dropdown.appendChild(menuItem("", `Request on Seerr${state.seerrActsFor ? ` as ${state.seerrActsFor}` : ""}`, {
+        discoverSeerrRequest: "1",
+        ...discoverItem,
+      }));
+    }
     dropdown.appendChild(menuItem("", "Rate", {
       discoverRate: "1",
       ...discoverItem,
@@ -563,24 +617,38 @@ function buildDropdown(button) {
   return dropdown;
 }
 
-function positionDropdown(dropdown, button) {
+function positionDropdown(dropdown, button, append = true) {
   // Set position: absolute (and hide) before appending/measuring - body is a
   // flex column with stretch-aligned children, so an in-flow flex item would
   // measure at the full body width instead of its own compact width, which
   // throws off the right-edge clamp below and pins the menu to the left.
   dropdown.style.position = "absolute";
   dropdown.style.visibility = "hidden";
-  document.body.appendChild(dropdown);
+  if (append || !dropdown.isConnected) document.body.appendChild(dropdown);
   const rect = button.getBoundingClientRect();
   const dropdownRect = dropdown.getBoundingClientRect();
-  // Open below and to the right of the button, clamped so it never runs off
-  // the right edge of the page.
-  const maxLeft = document.documentElement.scrollWidth - dropdownRect.width - 8;
+  const edge = 8;
+  const gap = 4;
+  const viewportLeft = window.scrollX;
+  const viewportRight = viewportLeft + window.innerWidth;
+  const viewportTop = window.scrollY;
+  const viewportBottom = viewportTop + window.innerHeight;
+  // Clamp horizontally to the visible viewport (never documentElement.scrollWidth).
+  const maxLeft = Math.max(viewportLeft + edge, viewportRight - dropdownRect.width - edge);
   const left = Math.min(
-    Math.max(8, rect.left + window.scrollX),
-    Math.max(8, maxLeft),
+    Math.max(viewportLeft + edge, rect.left + window.scrollX),
+    maxLeft,
   );
-  const top = rect.bottom + window.scrollY + 4;
+  // Open below when it fits; otherwise flip above if there is more room above,
+  // and clamp vertically inside the visible viewport.
+  const spaceBelow = window.innerHeight - rect.bottom - edge - gap;
+  const spaceAbove = rect.top - edge - gap;
+  let top = rect.bottom + window.scrollY + gap;
+  if (dropdownRect.height > spaceBelow && spaceAbove > spaceBelow) {
+    top = rect.top + window.scrollY - dropdownRect.height - gap;
+  }
+  const maxTop = Math.max(viewportTop + edge, viewportBottom - dropdownRect.height - edge);
+  top = Math.min(Math.max(viewportTop + edge, top), maxTop);
   dropdown.style.left = `${left}px`;
   dropdown.style.top = `${top}px`;
   dropdown.style.visibility = "visible";
@@ -619,7 +687,18 @@ export function initPosterOverflowMenu(setMessage = () => {}) {
       positionDropdown(dropdown, toggle);
       toggle.setAttribute("aria-expanded", "true");
       toggle.classList.add("is-open");
-      openMenu = { dropdown, button: toggle, submenu: null, submenuTrigger: null, actionPending: false, keepOpen: false, actionButton: null };
+      openMenu = {
+        dropdown,
+        button: toggle,
+        submenu: null,
+        submenuTrigger: null,
+        inlineSubmenu: null,
+        actionPending: false,
+        keepOpen: false,
+        actionButton: null,
+        openScrollX: window.scrollX,
+        openScrollY: window.scrollY,
+      };
       return;
     }
 
@@ -692,8 +771,19 @@ export function initPosterOverflowMenu(setMessage = () => {}) {
     if (event.key === "Escape" && openMenu) closeOpenMenu();
   });
 
-  const closeMenuOnViewportChange = () => {
+  const closeMenuOnViewportChange = (event) => {
     if (openMenu?.actionPending || openMenu?.keepOpen) return;
+    // Ignore scrolling inside the menu itself or tiny mobile touch bounce.
+    if (event?.type === "scroll") {
+      if (event.target instanceof Element && (openMenu?.dropdown?.contains(event.target) || openMenu?.submenu?.contains(event.target))) {
+        return;
+      }
+      if (openMenu && event.target === document) {
+        const dx = Math.abs(window.scrollX - (openMenu.openScrollX ?? window.scrollX));
+        const dy = Math.abs(window.scrollY - (openMenu.openScrollY ?? window.scrollY));
+        if (dx < 8 && dy < 8) return;
+      }
+    }
     closeOpenMenu();
   };
   window.addEventListener("resize", closeMenuOnViewportChange);

@@ -100,6 +100,11 @@ async function refresh() {
     return;
   }
   renderPanel();
+  // Ask after setup, not over it: leave the question unsettled so a later page entry asks.
+  if (status.setupPending || location.pathname === "/setup") {
+    removePrompt();
+    return;
+  }
   if (promptChecked) return;
   promptChecked = true;
   if (status.needsAnswer && !status.demo) showPrompt();

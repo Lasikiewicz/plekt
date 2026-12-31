@@ -53,3 +53,22 @@ export function setUserAdministratorForTest(setUserAdministrator, options) {
     Date.now = realNow;
   }
 }
+
+// Text that gzip cannot make smaller, for the rows storage compaction passes
+// over. The mix of character widths spreads the bytes; JSON never looks like this.
+export function incompressibleText(seed) {
+  let state = seed;
+  const random = () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  let text = "";
+  while (text.length < 600) {
+    const kind = random();
+    const [first, count] = kind < 0.88 ? [1, 127] : kind < 0.975 ? [0x80, 0x780] : [0x800, 0xc800];
+    text += String.fromCharCode(first + Math.floor(random() * count));
+  }
+  return text;
+}

@@ -3,7 +3,7 @@
   "generatedAt": "2026-09-06T00:02:26.794Z",
   "durationMs": 3856,
   "workload": {
-    "dataDir": "C:\\Users\\lasik\\AppData\\Local\\Temp\\plembfin-synth-dev",
+    "dataDir": "<temp>/plembfin-synth-dev",
     "runsPerSurface": 5,
     "explorerPageSize": 240,
     "dashboardPreviewLimit": 120,

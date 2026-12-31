@@ -3,7 +3,7 @@ import { getCachedTvdbOrderCatalogue, getTvdbOrderCatalogue } from "./tvdbOrderG
 import { AIRED_ORDER, isAlternateOrder } from "./tvdbOrderTypes.js";
 import { loadMediaConfig } from "./configStore.js";
 import { getConnectionConfig } from "./connectionConfig.js";
-import { fetchPlexSeriesEpisodes } from "./plexClient.js";
+import { fetchEveryPlexCopyEpisodes } from "./plexSeriesCopies.js";
 
 // Full Sync wizard, Pull in: a server numbers a show in an alternate order (such as DVD) by its own
 // numbers, while Plekt stores aired numbers. Before the two are compared, each server episode of such a
@@ -79,7 +79,7 @@ const plexEpisodeTvdbId = (item) => {
  */
 export async function fillPlexEpisodeIds(inventories = [], orders, deps = {}) {
   if (!orders?.size) return inventories;
-  const d = { loadConfig: loadMediaConfig, connectionOf: getConnectionConfig, fetchEpisodes: fetchPlexSeriesEpisodes, ...deps };
+  const d = { loadConfig: loadMediaConfig, connectionOf: getConnectionConfig, fetchEpisodes: fetchEveryPlexCopyEpisodes, ...deps };
   let config = null;
   const out = [];
   for (const inventory of inventories) {

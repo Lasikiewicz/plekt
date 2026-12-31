@@ -391,4 +391,19 @@ test("portable settings backup restores DVD preference and mappings, then invali
   assert.equal(getCachedTvdbOrderCatalogue(SHOW_ID), null);
 });
 
+test("an ordered season list is dated from that order's own episodes", async () => {
+  const id = Number(SHOW_ID);
+  const episode = (offset, season, number, aired) => ({ id: id * 10 + offset, seriesId: id, seasonNumber: season, number, name: `E${offset}`, aired });
+  await seedCatalogue(SHOW_ID, {
+    dvdEntries: [episode(101, 1, 1, "2020-01-08"), episode(102, 1, 2, "2020-01-01"), episode(103, 1, 3, ""), episode(104, 2, 1, "")],
+  });
+  await selectDvd();
+  const { episodeOrderDetails } = await import("../server/src/utils/episodeOrder.js");
+  const details = await withoutOutbound(() => episodeOrderDetails(
+    { external_ids: { tvdb_id: SHOW_ID }, seasons: [{ season_number: 2, air_date: "2019-05-05" }] },
+    { cachedOnly: true },
+  ));
+  assert.deepEqual(details.seasons.map((season) => [season.season_number, season.air_date]), [[1, "2020-01-01"], [2, ""]]);
+});
+
 test.after(() => db.close());

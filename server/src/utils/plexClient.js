@@ -1,4 +1,5 @@
-import { isVerboseLogging, traceLog } from "./logVerbose.js"; import { unmonitoredLibraryIds, unmonitoredLibraryDetail } from "./unmonitoredLibraryDetail.js"; import { prepareEpisodeOrderTarget, episodeOrderSkipResult, hasEpisodeOrderIdentity } from "./episodeOrderWatch.js";
+import { dedupePlexItemsByRatingKey, onePlexItemPerWatchState } from "./plexWatchCopies.js";
+import { isVerboseLogging, traceLog } from "./logVerbose.js"; import { unmonitoredLibraryIds, unmonitoredLibraryDetail } from "./unmonitoredLibraryDetail.js"; import { prepareEpisodeOrderTarget, episodeOrderSkipResult, isOrderProgress, writesExactItems } from "./episodeOrderWatch.js";
 import { plexRatingSnapshotPage, ratingSnapshotArray } from "./ratingSnapshotSafety.js";
 import { fetchPlexWithRefresh } from "./plexFetch.js";
 import { compoundEpisodeForMedia, compoundEpisodeItemsForMedia } from "./compoundEpisode.js";
@@ -251,25 +252,13 @@ function showIdsConflict(media = {}, ids = {}) {
   });
 }
 
-function dedupePlexItemsByRatingKey(items = []) {
-  const seen = new Set();
-  const out = [];
-  for (const item of items) {
-    const key = String(item?.ratingKey || "").trim();
-    if (!key || seen.has(key)) continue;
-    seen.add(key);
-    out.push(item);
-  }
-  return out;
-}
-
 function packPlexMatchItems(items = []) {
   const unique = dedupePlexItemsByRatingKey(items);
   if (!unique.length) return undefined;
   return unique.length > 1 ? { ...unique[0], __compoundItems: unique } : unique[0];
 }
 
-function samePlexIdentityAcrossLibraries(primary = {}, candidate = {}) {
+export function samePlexIdentityAcrossLibraries(primary = {}, candidate = {}) {
   const primaryKey = String(primary?.ratingKey || "").trim();
   const candidateKey = String(candidate?.ratingKey || "").trim();
   if (!primaryKey || !candidateKey || primaryKey === candidateKey) return false;
@@ -306,7 +295,7 @@ async function pickShowSearchResultByIds(config, media, candidates, { requireSha
       try {
         item = (await fetchPlexMetadataItem(config, item.ratingKey, { lane: media?.lane || "sync" })) || candidate;
       } catch (error) {
-        console.warn(`Plex search fallback could not read Guids for ${candidate.ratingKey}`, error.message);
+        media.unreadCopies.push(candidate); console.warn(`Plex search fallback could not read Guids for ${candidate.ratingKey}`, error.message);
       }
     }
     const ids = plexGuidIds(item);
@@ -342,7 +331,7 @@ async function pickMovieSearchResultByIds(config, media, candidates) {
       try {
         item = (await fetchPlexMetadataItem(config, item.ratingKey, { lane: media?.lane || "sync" })) || candidate;
       } catch (error) {
-        console.warn(`Plex movie search fallback could not read Guids for ${candidate.ratingKey}`, error.message);
+        media.unreadCopies.push(candidate); console.warn(`Plex movie search fallback could not read Guids for ${candidate.ratingKey}`, error.message);
       }
     }
     const ids = plexGuidIds(item);
@@ -376,7 +365,7 @@ function removeTrailingQualifier(title) {
 
 async function searchPlexFallback(config, media, targetType) {
   const baseUrl = trimTrailingSlash(config.baseUrl);
-
+  media = { ...media, unreadCopies: media.unreadCopies || [] };
   const parsed = parseShowTitle(media.title);
   const isShowSearch = targetType === "show" || targetType === "series";
   const primaryQueryTitle = isShowSearch ? parsed.title : media.title;
@@ -418,6 +407,7 @@ async function searchPlexFallback(config, media, targetType) {
     }
 
     if (matched?.ratingKey) {
+      if (media.unreadCopies.length) partialMatches.add(matched);
       traceLog("Plex search fallback matched item", { ratingKey: matched.ratingKey, title: matched.title, year: matched.year, query: queryTitle });
       return matched;
     }
@@ -432,6 +422,8 @@ async function searchPlexFallback(config, media, targetType) {
 
 // In-memory cache for resolved Plex rating keys to avoid repetitive slow queries/searches.
 const plexRatingKeyCache = new Map();
+// Matches of a search that could not read every copy. A caller that passes `unreadCopies` does not use them from the cache.
+const partialMatches = new WeakSet();
 const plexSeriesIdentityCache = new Map();
 const plexSeriesInFlight = new Map();
 const plexEpisodeSeriesMetadataCache = new Map();
@@ -483,19 +475,19 @@ function plexSeriesAliases(config, media) {
   return [...new Set(aliases)];
 }
 
-function getRatingKeyCache(key) {
+function getRatingKeyCache(key, media) {
   const entry = plexRatingKeyCache.get(key);
-  if (!entry) return null;
+  if (!entry || (entry.partial && media.unreadCopies)) return null;
   if (entry.expiresAt <= plexCacheNow()) { plexRatingKeyCache.delete(key); return null; }
   return entry.ratingKeys || (entry.ratingKey ? [entry.ratingKey] : null);
 }
 
-function setRatingKeyCache(key, ratingKeyOrKeys) {
+function setRatingKeyCache(key, ratingKeyOrKeys, partial = false) {
   const ratingKeys = [...new Set((Array.isArray(ratingKeyOrKeys) ? ratingKeyOrKeys : [ratingKeyOrKeys])
     .map((value) => String(value || "").trim())
     .filter(Boolean))];
   if (!ratingKeys.length) return;
-  plexRatingKeyCache.set(key, { ratingKey: ratingKeys[0], ratingKeys, expiresAt: plexCacheNow() + PLEX_IDENTITY_TTL_MS });
+  plexRatingKeyCache.set(key, { ratingKey: ratingKeys[0], ratingKeys, partial, expiresAt: plexCacheNow() + PLEX_IDENTITY_TTL_MS });
   while (plexRatingKeyCache.size > PLEX_IDENTITY_MAX_ENTRIES * 4) {
     plexRatingKeyCache.delete(plexRatingKeyCache.keys().next().value);
   }
@@ -548,7 +540,7 @@ async function findPlexSeries(config, media) {
   // whose /allLeaves is empty, so the episode stops matching.
   const cacheKey = `series:${getCacheKey(media, config, { series: true })}`;
   {
-    const ratingKeys = getRatingKeyCache(cacheKey);
+    const ratingKeys = getRatingKeyCache(cacheKey, media);
     if (ratingKeys?.length) {
       try {
         const items = (await Promise.all(
@@ -567,7 +559,6 @@ async function findPlexSeries(config, media) {
   const baseUrl = trimTrailingSlash(config.baseUrl);
   const candidates = plexGuidCandidates(media);
   let series;
-
   if (candidates.length > 0) {
     // One line for the whole fan-out. Logging per candidate meant three or more
     // near-identical entries for every single lookup.
@@ -597,13 +588,11 @@ async function findPlexSeries(config, media) {
     }
   }
 
-  if (!series) {
-    series = await searchPlexFallback(config, media, "show");
-  }
+  series ||= await searchPlexFallback(config, media, "show");
 
   if (series?.ratingKey) {
     const seriesKeys = (series.__compoundItems || [series]).map((s) => s.ratingKey).filter(Boolean);
-    setRatingKeyCache(cacheKey, seriesKeys);
+    setRatingKeyCache(cacheKey, seriesKeys, partialMatches.has(series));
   }
 
   return series;
@@ -645,7 +634,7 @@ async function findPlexMovie(config, media) {
       if (isVerboseLogging()) console.log("Plex movie lookup started", { guid });
       const response = await fetchPlexWithRefresh(config, url, { lane: media?.lane || "sync" });
       if (!response.ok) {
-        console.error("Plex movie lookup failed", { status: response.status, guid });
+        media.lookupIssues?.push("id lookup failed"); console.error("Plex movie lookup failed", { status: response.status, guid });
         return [];
       }
       const body = await response.json();
@@ -657,6 +646,7 @@ async function findPlexMovie(config, media) {
     const matchedMovies = dedupePlexItemsByRatingKey(
       lookups.flatMap((r) => (r.status === "fulfilled" && Array.isArray(r.value) ? r.value : [])),
     );
+    if (lookups.some((r) => r.status === "rejected")) media.lookupIssues?.push("id lookup failed");
     if (matchedMovies.length) {
       if (isVerboseLogging()) console.log("Plex movie lookup matched item", { ratingKey: matchedMovies[0].ratingKey, ratingKeys: matchedMovies.map((m) => m.ratingKey) });
       return packPlexMatchItems(matchedMovies);
@@ -689,13 +679,12 @@ function deletePlexSeriesEntry(entry) {
   for (const [alias, value] of plexSeriesIdentityCache) if (value === entry) plexSeriesIdentityCache.delete(alias);
 }
 
-function invalidatePlexSeriesIdentity(config, media) {
-  for (const alias of plexSeriesAliases(config, media)) {
-    const entry = plexSeriesIdentityCache.get(alias);
-    if (entry) deletePlexSeriesEntry(entry);
-  }
-  plexRatingKeyCache.delete(getCacheKey(media, config));
-  plexRatingKeyCache.delete(`series:${getCacheKey(media, config, { series: true })}`);
+export function invalidatePlexSeriesIdentity(config, media) {
+  for (const entry of plexSeriesAliases(config, media).map((alias) => plexSeriesIdentityCache.get(alias))) if (entry) deletePlexSeriesEntry(entry);
+  // Series, season and episode lookups each keep the show's copies under their own type and first known ID.
+  const ids = Object.entries(media?.ids || {}).filter(([, id]) => id).map(([kind, id]) => `:${kind}:${id}`);
+  for (const key of plexRatingKeyCache.keys()) if (key.includes(`${plexConnectionScope(config)}:`) && ids.some((id) => key.endsWith(id))) plexRatingKeyCache.delete(key);
+  for (const key of [getCacheKey(media, config), `series:${getCacheKey(media, config, { series: true })}`]) plexRatingKeyCache.delete(key);
   media?.restoreLookupCache?.delete?.(restoreLookupKey("plex", config, media));
 }
 
@@ -872,7 +861,7 @@ async function findPlexItemUncached(config, media) {
   // first local part. Resolve the series leaves so a split Plex catalogue can
   // receive both items instead of reusing only the cached first half.
   if (compoundEpisode?.sourceRepresentation !== "combined") {
-    const ratingKeys = getRatingKeyCache(cacheKey);
+    const ratingKeys = getRatingKeyCache(cacheKey, media);
     if (ratingKeys?.length) {
       try {
         const items = (await Promise.all(
@@ -900,7 +889,7 @@ async function findPlexItemUncached(config, media) {
 
   if (item?.ratingKey) {
     const itemKeys = (item.__compoundItems || [item]).map((x) => x.ratingKey).filter(Boolean);
-    setRatingKeyCache(cacheKey, itemKeys);
+    setRatingKeyCache(cacheKey, itemKeys, partialMatches.has(item));
   }
 
   return item;
@@ -930,17 +919,16 @@ async function findPlexItemForMutation(config, media, { includeAllMatches = fals
   if (plexLibraryEnforced(config) && !getProviderLibrarySelection(config, "plex").hasSelectedLibraries) {
     return null;
   }
-  const directKeys = media?.__skipDirectIds
-    ? []
-    : nativeProviderItemIds(media, "plex", { connectionId: config?.connectionId, serverId: config?.serverId });
-  const canSearchBeyondDirect = includeAllMatches
-    && directKeys.length > 0
+  const directKeys = media?.__skipDirectIds ? [] : nativeProviderItemIds(media, "plex", { connectionId: config?.connectionId, serverId: config?.serverId });
+  // Aired numbers can be another episode in Plex, so an exact target is never looked up by them.
+  const exact = writesExactItems(media);
+  const canSearchBeyondDirect = includeAllMatches && !exact && directKeys.length > 0
     && Boolean(media?.title || Object.values(media?.ids || {}).some(Boolean));
 
-  let resolved = canSearchBeyondDirect
-    ? await findPlexItem(config, { ...media, __skipDirectIds: true })
-    : await findPlexItem(config, media);
-  if (!resolved?.ratingKey && media.type === "episode" && !media.__identityRetry) {
+  let resolved = exact
+    ? packPlexMatchItems(directKeys.map((ratingKey) => ({ ratingKey })))
+    : await findPlexItem(config, canSearchBeyondDirect ? { ...media, __skipDirectIds: true } : media);
+  if (!resolved?.ratingKey && !exact && media.type === "episode" && !media.__identityRetry) {
     // The cached allLeaves list can predate an item added or reindexed in Plex.
     // Refresh once on an exact episode miss before reporting not_found.
     traceLog("Plex episode lookup missed; refreshing the cached series index", {
@@ -1052,8 +1040,10 @@ export async function markPlexPlayed(config, media) {
         itemIds: items.map((targetItem) => targetItem.ratingKey),
       };
     }
+    const lane = media?.lane || "sync";
+    const writes = await onePlexItemPerWatchState(itemsToWrite, (ratingKey) => fetchPlexMetadataItem(config, ratingKey, { lane }));
     let lastHttpStatus = 200;
-    await Promise.all(itemsToWrite.map(async (targetItem) => {
+    await Promise.all(writes.map(async (targetItem) => {
       const url = new URL(`${trimTrailingSlash(config.baseUrl)}/:/scrobble`);
       url.searchParams.set("key", targetItem.ratingKey);
       url.searchParams.set("identifier", "com.plexapp.plugins.library");
@@ -1136,7 +1126,7 @@ export async function markPlexUnplayed(config, media) {
   }
 }
 
-export async function setPlexProgress(config, media, { protectNewerView = false, orderState = "watched" } = {}) {
+export async function setPlexProgress(config, media, { protectNewerView = false, orderState = "progress" } = {}) {
   try {
     requirePlexConfig(config);
     if (plexLibraryEnforced(config) && !getProviderLibrarySelection(config, "plex").hasSelectedLibraries) {
@@ -1145,7 +1135,7 @@ export async function setPlexProgress(config, media, { protectNewerView = false,
 
     // An episode with an order identity is written only at its verified item,
     // never at its aired numbers (see prepareEpisodeOrderTarget).
-    if (hasEpisodeOrderIdentity(media)) {
+    if (isOrderProgress(media)) {
       media = await prepareEpisodeOrderTarget(media,"plex",config,orderState);
       const orderSkip = episodeOrderSkipResult(media,"plex",config);
       if (orderSkip) return orderSkip;
@@ -1241,7 +1231,7 @@ export async function setPlexProgress(config, media, { protectNewerView = false,
   } catch (error) {
     if (error?.status === 404 && media.type === "episode" && !media.__identityRetry) {
       invalidatePlexSeriesIdentity(config, media);
-      return setPlexProgress(config, { ...media, __identityRetry: true }, { protectNewerView });
+      return setPlexProgress(config, { ...media, __identityRetry: true }, { protectNewerView, orderState });
     }
     console.error("Plex progress client failed", error);
     throw error;

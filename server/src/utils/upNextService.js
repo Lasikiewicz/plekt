@@ -3,7 +3,7 @@ import { episodeOrderDisplay } from "./episodeOrder.js";
 import { createLoopPause, runInSlices, yieldToEventLoop } from "./eventLoop.js";
 import { loadPlaystateSnapshot } from "./playstateSnapshot.js";
 import { getCachedShows, loadTrackedEpisodeRowsYielding, queryShowDetail, showTitleFrom } from "./dataRepo.js";
-import { availableUpNextEpisode, createUpNextMetadataCache, orderDetails as getCachedTmdbDetails, orderDisplayMap, orderSeason as getCachedTmdbSeason } from "./episodeOrderUpNext.js";
+import { isProvenProgress } from "./episodeOrder.js"; import { airedObservation, availableUpNextEpisode, createUpNextMetadataCache, orderDetails as getCachedTmdbDetails, orderDisplayMap, orderSeason as getCachedTmdbSeason } from "./episodeOrderUpNext.js";
 import { getCanonicalPosterUrl, getCanonicalSeasonPosterUrls } from "./mediaArtwork.js";
 import { minResumePositionMs, watchedThresholdPercent } from "./tuning.js";
 import {
@@ -160,7 +160,7 @@ function rowStateAliases(row = {}, { showIdentities = null, ambiguousTitles = nu
 // by the same series id as the provider observations instead of becoming a
 // second, tvdb-keyed card. Ids the profile does hold always win.
 function titleShowIdsFilledFromRow(titleShowIds = null, rowIds = null) {
-  if (!titleShowIds) return {};
+  if (!titleShowIds) return rowIds || {}; // a show without watch history has no profile
   const shares = rowIds && ["imdb", "tmdb", "tvdb"].some((provider) => {
     const own = text(rowIds[provider]).toLowerCase();
     return own && titleShowIds[provider] && own === String(titleShowIds[provider]).toLowerCase();
@@ -1434,7 +1434,7 @@ export async function buildUpNextProjection({
   // Only the production path (real library lookups) logs its summary.
   const lookupStats = mediaConfig && !resolveProviderItems && !resolveProviderEpisodes ? {} : null;
   const deferredLookups = lookupStats ? [] : null;
-  const rawProgressRows = progressRows || selectProgressRowsStmt.all();
+  const rawProgressRows = (progressRows || selectProgressRowsStmt.all()).filter(isProvenProgress); // Up Next is sent to the servers
   const feedKindOf = (item) => item?.feed_kind || item?.feedKind || item?.queue_kind || item?.queueKind || "resume";
   const activeProviderItems = (providerItems || listActiveUpNextProviderItems())
     .filter((item) => UP_NEXT_PROVIDERS.has(String(item?.source || item?.provider || "").toLowerCase()));
@@ -1448,7 +1448,7 @@ export async function buildUpNextProjection({
     .filter((item) => String(feedKindOf(item)).toLowerCase() === "resume"
       && !isPlektPrimaryUpNextFeed(item?.source || item?.provider, "resume"))
     .slice(0, MAX_PROVIDER_OBSERVATIONS);
-  const rawProviderCandidates = observations.map((item) => normalizeUpNextCandidate(item));
+  const rawProviderCandidates = observations.flatMap((item) => airedObservation(normalizeUpNextCandidate(item)) || []);
   const baseShowRows = shows || ((localFallback || rawProviderCandidates.some((candidate) => candidate.queue_kind === "next_up"))
     ? await getCachedShows() : []);
   const manualShows = listManualUpNextShows();
@@ -1613,7 +1613,7 @@ export async function buildUpNextProjection({
   // representative: the row adds its native id and nothing else, and it can
   // never create or keep a card on its own.
   const resumeNativeSecondary = secondaryResumeObservations
-    .map((item) => normalizeUpNextCandidate(withLocalShowIdentity(normalizeUpNextCandidate(item), showIdentities)))
+    .flatMap((item) => airedObservation(normalizeUpNextCandidate(withLocalShowIdentity(normalizeUpNextCandidate(item), showIdentities))) || [])
     .filter(isRegularUpNextEpisode)
     .filter(aliasesCanonicalResume)
     .filter((candidate) => rewatchNative(candidate) || !stateIsWatched(candidate, playstateIndex))

@@ -1,5 +1,6 @@
 import { db } from "../db.js";
 import { claimTrackerWriteIntent, correlateTrackerObservation, finishTrackerWriteIntent, reopenUnsentTrackerWriteIntent, trackerIntentForDispatch, trackerIntentConnectionCurrent } from "./trackerWriteIntents.js";
+import { assertTrackerWriteAllowed } from "./trackers/direction.js";
 import { partitionTraktNotFoundBatch } from "./traktNotFoundPartition.js";
 
 const HISTORY_WINDOW_MS = 60_000;
@@ -14,6 +15,8 @@ export async function trackerIntentRequest(connection, items, action, send, fetc
   // Standalone client consumers (including protocol tests) have no managed
   // connection. Application dispatch always supplies the persisted connection.
   if (!connection.id) return send(items);
+  // Before any write is recorded, so an Import only tracker leaves nothing queued.
+  assertTrackerWriteAllowed("trakt", connection);
   const pending = [];
   for (const media of items) {
     let intent = trackerIntentForDispatch("trakt", connection, media, action);
@@ -78,6 +81,7 @@ export async function trackerIntentRequest(connection, items, action, send, fetc
   } catch (error) {
     const rejected = [400, 401, 403, 404, 422, 429].includes(Number(error.status));
     for (const { intent } of pending) {
+      if (error.code === "TRACKER_IMPORT_ONLY") { finishTrackerWriteIntent(intent.id, "cancelled", error.message); continue; }
       const attempts = Number(intent.attempts || 0) + 1;
       finishTrackerWriteIntent(intent.id, rejected ? (attempts >= 10 ? "review" : "retry") : "uncertain", error.message || String(error));
     }

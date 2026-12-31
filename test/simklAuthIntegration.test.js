@@ -31,7 +31,7 @@ async function call(path, req = request(), connections = false) {
   await (connections ? handleTrackerConnections : handleTrackerAuth)(req, res, path);
   return res;
 }
-const begin = () => call("tracker-auth/simkl/start", request("POST"));
+const begin = () => call("tracker-auth/simkl/start", request("POST", { syncDirection: "two_way" }));
 const status = (id) => call(`tracker-auth/simkl/${id}/status`);
 const due = (id) => db.prepare("UPDATE tracker_auth_flows SET last_polled_at=NULL WHERE id=?").run(id);
 

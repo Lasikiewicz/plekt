@@ -1,6 +1,6 @@
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.1";
-import { state, elements } from "./state.js?v=2.8.0.0.1";
-import { escapeAttribute } from "./utils.js?v=2.8.0.0.1";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.2";
+import { state, elements } from "./state.js?v=2.8.0.0.2";
+import { escapeAttribute } from "./utils.js?v=2.8.0.0.2";
 
 const API = "/api/dropped-titles";
 let unDropInProgress = false;
@@ -89,6 +89,9 @@ function matches(item, row) {
   return Boolean(titleSlug(title) && titleSlug(title) === titleSlug(rowTitle));
 }
 
+const DROP_ICON_SVG = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M4.2 11.8 11.8 4.2"/></svg>`;
+const UNDROP_ICON_SVG = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.5 3 7l3.5 3.5"/><path d="M3.5 7H10a3 3 0 0 1 0 6H8"/></svg>`;
+
 function setButtonState(button, dropped, message = "") {
   if (!button.isConnected) return;
   button.classList.toggle("has-personal-state", dropped);
@@ -110,7 +113,7 @@ function setButtonState(button, dropped, message = "") {
   const text = button.querySelector("[data-dropped-label]");
   if (text) text.textContent = message ? `${label} (error)` : label;
   const icon = button.querySelector("[data-dropped-icon]");
-  if (icon) icon.innerHTML = message ? "!" : dropped ? "&#x21a9;" : "&#x2298;";
+  if (icon) icon.innerHTML = message ? "!" : dropped ? UNDROP_ICON_SVG : DROP_ICON_SVG;
 }
 
 export function droppedTitleActionHtml(item = {}, { card = false, dropped = false } = {}) {
@@ -122,7 +125,7 @@ export function droppedTitleActionHtml(item = {}, { card = false, dropped = fals
   const className = `${card ? "poster-overflow-item" : "action-pill personal-media-detail-action"}${dropped ? " has-personal-state" : ""}`;
   const style = card ? ' role="menuitem"' : "";
   const label = `<span data-dropped-label>${labelText}</span>`;
-  const markup = `<button class="${className}" type="button" data-plekt-dropped-title-action data-dropped-card="${card}" data-dropped-type="${type}" data-dropped-title="${escapeAttribute(title)}" data-dropped-tmdb="${escapeAttribute(item.tmdb_id || "")}" data-dropped-tvdb="${escapeAttribute(item.tvdb_id || "")}" data-dropped-imdb="${escapeAttribute(item.imdb_id || "")}" data-dropped-year="${escapeAttribute(item.year || item.release_date || item.first_air_date || "")}" data-dropped-poster="${escapeAttribute(item.poster_url || item.show_poster_url || "")}" aria-label="${escapeAttribute(description)}" aria-pressed="${dropped}" title="${escapeAttribute(description)}"${style}><span data-dropped-icon aria-hidden="true">${dropped ? "&#x21a9;" : "&#x2298;"}</span>${label}</button>`;
+  const markup = `<button class="${className}" type="button" data-plekt-dropped-title-action data-dropped-card="${card}" data-dropped-type="${type}" data-dropped-title="${escapeAttribute(title)}" data-dropped-tmdb="${escapeAttribute(item.tmdb_id || "")}" data-dropped-tvdb="${escapeAttribute(item.tvdb_id || "")}" data-dropped-imdb="${escapeAttribute(item.imdb_id || "")}" data-dropped-year="${escapeAttribute(item.year || item.release_date || item.first_air_date || "")}" data-dropped-poster="${escapeAttribute(item.poster_url || item.show_poster_url || "")}" aria-label="${escapeAttribute(description)}" aria-pressed="${dropped}" title="${escapeAttribute(description)}"${style}><span data-dropped-icon aria-hidden="true">${dropped ? UNDROP_ICON_SVG : DROP_ICON_SVG}</span>${label}</button>`;
   if (typeof document !== "undefined") queueMicrotask(() => {
     const buttons = Array.from(document.querySelectorAll?.("[data-plekt-dropped-title-action]:not([data-dropped-loaded])") || []);
     for (const button of buttons) {

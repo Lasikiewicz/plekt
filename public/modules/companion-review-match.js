@@ -1,14 +1,14 @@
 // The Choose match dialog of the Companion review page: search for a film or a
 // show, then pick episodes when their titles do not say which they are. And the season dialog, for "Episode 5".
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.1";
-import { tmdbImage } from "./images.js?v=2.8.0.0.1";
-import { openCompanionConfirmDialog } from "./companion-review-confirm.js?v=2.8.0.0.1";
-import { code } from "./companion-review-issues.js?v=2.8.0.0.1";
-import { filterEpisodes, suggestEpisodesForItem } from "./companion-review-suggestions.js?v=2.8.0.0.1";
-import { serviceName } from "./companion-review-view.js?v=2.8.0.0.1";
-import { dayText, watchedOn } from "./companion-review-episodes.js?v=2.8.0.0.1";
-import { state } from "./state.js?v=2.8.0.0.1";
-import { escapeAttribute, escapeHtml, trapDialogKey } from "./utils.js?v=2.8.0.0.1";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.2";
+import { tmdbImage } from "./images.js?v=2.8.0.0.2";
+import { openCompanionConfirmDialog } from "./companion-review-confirm.js?v=2.8.0.0.2";
+import { code } from "./companion-review-issues.js?v=2.8.0.0.2";
+import { filterEpisodes, suggestEpisodesForItem } from "./companion-review-suggestions.js?v=2.8.0.0.2";
+import { serviceName } from "./companion-review-view.js?v=2.8.0.0.2";
+import { dayText, watchedOn } from "./companion-review-episodes.js?v=2.8.0.0.2";
+import { state } from "./state.js?v=2.8.0.0.2";
+import { escapeAttribute, escapeHtml, setQuietStatus, trapDialogKey } from "./utils.js?v=2.8.0.0.2";
 
 export async function companionRequest(path, body) {
   const response = await fetch(path, {
@@ -47,7 +47,7 @@ export function openCompanionSeasonDialog({ items }) {
       <h3 id="companionSeasonTitle">Which season of ${escapeHtml(show.title)}?</h3>
       <p class="muted-copy">${escapeHtml(`${serviceName(items[0].service)} sent ${items.length === 1 ? `"${items[0].episodeTitle}"` : `episodes ${numbers.toSorted((a, b) => a - b).join(", ")}`} and no season.`)}</p>
       <ul class="companion-match-options"></ul>
-      <p class="edit-dialog-status" role="status" aria-live="polite">Loading seasons...</p>
+      <p class="edit-dialog-status" role="status" aria-live="polite"><span class="is-muted">Loading seasons...</span></p>
       <div class="edit-dialog-actions"><button class="button-ghost" type="button" data-match-cancel>Cancel</button></div>
     </div>`;
     const status = overlay.querySelector(".edit-dialog-status");
@@ -64,7 +64,7 @@ export function openCompanionSeasonDialog({ items }) {
       if (event.target === overlay || event.target.closest("[data-match-cancel]")) { close(null); return; }
       const choice = event.target.closest("[data-season]");
       if (!choice) return;
-      status.textContent = "Saving the season...";
+      setQuietStatus(status, "Saving the season...");
       for (const other of list.querySelectorAll("button")) other.disabled = true;
       companionRequest("/api/companion-review/match", { ids: items.map((item) => item.id), mediaType: "tv", tmdbId: show.tmdbId, season: Number(choice.dataset.season) }).then(close, fail);
     });
@@ -150,7 +150,7 @@ export function openCompanionMatchDialog({ items, search: searchFirst = false, w
     // While the confirm window is open, the keys are its own.
     const onKeydown = (event) => { if (!overlay.style.display) trapDialogKey(event, overlay, () => close(null)); };
     const busy = (text) => {
-      status.textContent = text;
+      setQuietStatus(status, text);
       for (const control of overlay.querySelectorAll("[data-match-option], [data-match-save], [data-match-back], .companion-match-search button")) control.disabled = Boolean(text);
     };
     const showOptions = () => { list.innerHTML = options.map(optionHtml).join(""); };

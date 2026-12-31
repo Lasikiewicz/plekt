@@ -378,8 +378,8 @@ dialog.episode-order-dialog:not([open]) {
 }
 
 .episode-order-badge.is-warning {
-  border-color: var(--danger);
-  color: var(--danger);
+  border-color: var(--red);
+  color: var(--red);
 }
 
 .episode-order-pick {
@@ -459,6 +459,9 @@ dialog.episode-order-dialog:not([open]) {
     flex: 1 1 100%;
   }
 
+  .up-next-sync-status[data-sync-status="succeeded"]:not([aria-busy="true"]) .up-next-sync-label,
+  .up-next-sync-status[data-sync-status="partial"]:not([aria-busy="true"]) .up-next-sync-label,
+  .up-next-sync-status[data-sync-status="failed"]:not([aria-busy="true"]) .up-next-sync-label,
   .up-next-sync-status:not([aria-busy="true"]) .up-next-sync-label {
     display: none;
   }
@@ -614,7 +617,7 @@ html.light-mode .backup-oauth-panel {
 }
 
 .backup-oauth-code {
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 1.35rem;
   letter-spacing: 0.12em;
   color: var(--text);
@@ -710,7 +713,7 @@ html.light-mode .backup-dest-field {
   gap: var(--space-2);
   margin-top: var(--space-3);
   padding-top: var(--space-3);
-  border-top: 1px solid var(--line-subtle);
+  border-top: 1px solid var(--line);
 }
 
 .backup-help-guides-heading {
@@ -734,6 +737,40 @@ html.light-mode .backup-dest-field {
   .backup-dest-fields,
   .backup-dest-types {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .backup-dest-field {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.35rem;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .backup-dest-field-label {
+    white-space: normal;
+  }
+
+  .settings-help-content,
+  .backup-help-guides,
+  .backup-help-guides-list,
+  .backup-dest-guide-body,
+  .tautulli-backup-step {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  .settings-help-content li,
+  .settings-help-content span,
+  .settings-help-content p,
+  .settings-help-content b,
+  .settings-help-content code {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
 }
 
@@ -787,7 +824,7 @@ html.light-mode .backup-dest-type-card {
   gap: var(--space-2);
   flex-wrap: wrap;
   padding-top: var(--space-2);
-  border-top: 1px solid var(--line-subtle);
+  border-top: 1px solid var(--line);
 }
 
 .backup-dest-type-meta {
@@ -821,7 +858,7 @@ html.light-mode .backup-dest-type-card {
 
 .backup-remote-schedule-section + .backup-remote-schedule-section {
   padding-top: var(--space-4);
-  border-top: 1px solid var(--line-subtle);
+  border-top: 1px solid var(--line);
 }
 
 .backup-remote-schedule-head {
@@ -866,7 +903,7 @@ html.light-mode .remote-restore-group {
   gap: var(--space-2);
   flex-wrap: wrap;
   padding-bottom: var(--space-2);
-  border-bottom: 1px solid var(--line-subtle);
+  border-bottom: 1px solid var(--line);
 }
 
 .remote-restore-group-title {

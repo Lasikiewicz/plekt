@@ -1,6 +1,6 @@
-import { readStoredAdminToken } from "./auth.js?v=2.8.0.0.1";
-import { readStoredDebugLogs } from "./logs.js?v=2.8.0.0.1";
-import { isDemoMode, storageGet } from "./utils.js?v=2.8.0.0.1";
+import { readStoredAdminToken } from "./auth.js?v=2.8.0.0.2";
+import { readStoredDebugLogs } from "./logs.js?v=2.8.0.0.2";
+import { isDemoMode, storageGet } from "./utils.js?v=2.8.0.0.2";
 
 const TOKEN_KEY = "adminToken";
 const LEGACY_UPPER_TOKEN_KEY = "ADMIN_TOKEN";
@@ -32,7 +32,7 @@ export const HISTORY_FILTER_KEY = "plembfin:historyFilter";
 export const HISTORY_VIEW_MODES = ["grid", "list", "cards", "days"];
 export const HISTORY_FILTERS = ["all", "movies", "shows"];
 export const PERSONAL_MEDIA_VIEWS = ["watchlist", "ratings", "playlists"];
-export const PRIMARY_VIEWS = ["dashboard", "stats", "explorer", "upcoming", "discover", ...PERSONAL_MEDIA_VIEWS, "settings", "help", "search", "history", "syncActivity", "initialSync", "manualWatchReview", "companionReview", "setup"];
+export const PRIMARY_VIEWS = ["dashboard", "stats", "explorer", "upcoming", "discover", ...PERSONAL_MEDIA_VIEWS, "requests", "settings", "help", "search", "history", "syncActivity", "initialSync", "manualWatchReview", "companionReview", "setup"];
 
 function _startOfWeek(value) {
   const date = new Date(value);
@@ -162,12 +162,6 @@ const initialState = {
   hideWatchedShows: storageGet(HIDE_WATCHED_KEY_SHOWS) === "true",
   hideEndedShows: storageGet(HIDE_ENDED_KEY_SHOWS) === "true",
   partWatchedRaw: [],
-  partWatchedOffset: 0,
-  partWatchedHasMore: true,
-  partWatchedLoading: false,
-  partWatchedQueryKey: "",
-  partWatchedRequestVersion: 0,
-  partWatchedAbortController: null,
   upNextItems: [],
   upNextManualShows: [],
   upNextDismissed: [],
@@ -319,7 +313,11 @@ const initialState = {
   nowPlayingLastFetchAt: 0,
   configLoaded: false,
   seerrConfigured: false,
+  seerrMode: "",
+  seerrConnection: "",
+  seerrActsFor: "",
   seerrSupports4k: { movie: false, tv: false },
+  seerrCapabilitiesKnown: false,
   seerrMediaStatusCache: new SessionCache(),
   fullSyncActive: false,
   // Shared live sync snapshot used by media detail pages to pause controls

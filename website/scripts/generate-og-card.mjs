@@ -7,15 +7,15 @@ const websiteRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "
 const assetsRoot = path.join(websiteRoot, "public", "assets");
 const outputPath = path.join(assetsRoot, "og-card.png");
 const logoPath = path.resolve(websiteRoot, "..", "public", "plekt_header_logo_dark.png");
-const dashboardPath = path.join(path.dirname(fileURLToPath(import.meta.url)), "assets", "og-card-dashboard-capture.png");
+const dashboardPath = path.join(assetsRoot, "app-captures", "dashboard-dark.png");
 const canvas = Buffer.from(`<svg width="1200" height="630" viewBox="0 0 1200 630" xmlns="http://www.w3.org/2000/svg">
   <rect width="1200" height="630" fill="#05080c"/>
-  <text x="60" y="132" fill="#f8fafc" font-family="Arial, sans-serif" font-size="34" font-weight="700" letter-spacing="-1.1">Self-hosted watch-state sync for Plex, Jellyfin and Emby</text>
+  <text x="60" y="132" fill="#f8fafc" font-family="Arial, sans-serif" font-size="34" font-weight="700" letter-spacing="-1.1">Self-hosted watch-state sync for Plex, Jellyfin, Emby and Silo</text>
 </svg>`);
 
 const screenshotWidth = 1120;
 const screenshot = await sharp(dashboardPath)
-  .extract({ left: 198, top: 0, width: 1198, height: 470 })
+  .extract({ left: 220, top: 0, width: 1176, height: 470 })
   .resize({ width: screenshotWidth })
   .png()
   .toBuffer();

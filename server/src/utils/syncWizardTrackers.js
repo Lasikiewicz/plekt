@@ -1,4 +1,5 @@
 import { getCanonicalWatchState } from "./dataRepo.js";
+import { trackerWritesAllowed } from "./trackers/direction.js";
 import { wizardItemStateToken } from "./manualWatchReview.js";
 import { assertWizardLease, getWizardRun } from "./syncWizardStore.js";
 import { TRACKER_READ_INCOMPLETE } from "./syncWizardTrackerRead.js";
@@ -193,6 +194,7 @@ export function createTrackerHandlers(deps = {}) {
         if (run.scope?.trackers?.[provider] !== true) continue;
         const connection = d.ops.connection(provider);
         if (!connection || connection.status !== "connected") { excluded.push({ provider, reason: "not_connected" }); continue; }
+        if (connection.syncDirection && !trackerWritesAllowed(connection)) { excluded.push({ provider, reason: "import_only" }); continue; }
         if (!connection.baselineComplete) { excluded.push({ provider, reason: "baseline_pending" }); continue; }
         let state;
         try { state = await trackerState(ctx, provider, connection, { fresh: true }); } catch (error) {

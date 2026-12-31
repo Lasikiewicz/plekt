@@ -6,6 +6,7 @@ import { createLoopStore } from "./loopStore.js";
 import { watchedPlayedSyncEnabled } from "./syncFlags.js";
 import { leftOutTitleReason } from "./leftOutTitles.js";
 import { executeForceSyncPlan } from "./forceSyncExecutor.js";
+import { OTHER_ORDER_REASON, isOtherOrderEpisode } from "./episodeOrder.js";
 import { configuredSyncConnections, groupWatchedItems, mapEmbyLikeWatchedItem, mapPlexWatchedItem } from "./forceSyncPlanner.js";
 import { canReceiveState } from "./syncRoles.js";
 import { deleteWatchRecordById, getCachedHistory, invalidateHistoryDerivedCaches, mediaKeyFor } from "./dataRepo.js";
@@ -90,7 +91,7 @@ export async function runForceSync(logger = console.log, {
     }
 
     if (activeConnectionList.length === 0) {
-      logger("Force Sync: all configured servers are set to Send only or disabled for receiving state; no remote writes are permitted.");
+      logger("Force Sync: all configured servers are set to Plekt reads from this server only or are not receiving state; no remote writes are permitted.");
       return { success: true, activeTargets, activeConnections, stats: { totalWatchedFoundAcrossServers: 0, addedToHistory: 0, deletedFromHistory: 0, propagatedUpdates: 0 } };
     }
 
@@ -335,6 +336,7 @@ export async function runForceSync(logger = console.log, {
     }
 
     if (!mediaObj) return true;
+    if (isOtherOrderEpisode(mediaObj)) { logger(`Skipping "${mediaObj.title}": ${OTHER_ORDER_REASON}`); return true; }
     mediaObj = {
       ...mediaObj,
       source: "force_sync",

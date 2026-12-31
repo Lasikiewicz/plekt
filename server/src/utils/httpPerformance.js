@@ -18,7 +18,6 @@ export function mediaImageOrigins(config = {}) {
     config.plex?.baseUrl || config.plex?.serverUrl,
     config.emby?.baseUrl || config.emby?.serverUrl,
     config.jellyfin?.baseUrl || config.jellyfin?.serverUrl,
-    config.seerr?.baseUrl,
   ];
   return [...new Set(urls.map(originFromUrl).filter(Boolean))];
 }

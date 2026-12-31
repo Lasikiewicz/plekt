@@ -13,8 +13,13 @@ const updateWatchRowWatchedAtStmt = db.prepare("UPDATE watch_history SET watched
 export function createHistoryMutations({
   assertRestoreWriteAllowed, queueProgressUpdateForRecord, normalizeWatchedAt,
   resolveTelemetryFields, relatedTrackedWatchRowsForDateEdit, isPlektTrackedWatchRow,
-  upsertPlaystateStmt, invalidateHistoryDerivedCaches, showGroupKeys,
+  upsertPlaystateStmt, invalidateHistoryDerivedCaches, showGroupKeys, recordDeletedWatchSuppression,
 }) {
+  // A manual mark in Silo has no date, so its deletion must be remembered or the next scan imports it again (Decision 93).
+  const rememberDeletedSiloWatches = (rows) => {
+    for (const row of rows) if (String(row.source || "").toLowerCase() === "silo") recordDeletedWatchSuppression(row);
+  };
+
   async function updateWatchRecord(id, fields = {}, { preserveDispatchState = false, auditSource = "manual" } = {}) {
     assertRestoreWriteAllowed(auditSource);
     if (!id) return { ok: false, error: "id is required" };
@@ -317,6 +322,7 @@ export function createHistoryMutations({
     // and the Movies/TV Shows/History pages disagree with each other.
     if (row?.media_key) {
       const remaining = selectByMediaKeyStmt.all(row.media_key).filter(isPlektTrackedWatchRow);
+      if (byUser) rememberDeletedSiloWatches([row]);
       if (byUser) recordDeletedWatches([row], { othersKept: remaining.length > 0 });
       if (remaining.length) {
         const remainingRow = remaining.reduce((best, r) => (String(r.watched_at || "") > String(best.watched_at || "") ? r : best));
@@ -410,6 +416,7 @@ export function createHistoryMutations({
     const mediaKeys = new Set();
     transaction(() => {
       recordDeletedWatches(matches);
+      rememberDeletedSiloWatches(matches);
       for (const row of matches) {
         deleteByIdStmt.run(row.id);
         if (row.media_key) mediaKeys.add(row.media_key);
@@ -454,6 +461,7 @@ export function createHistoryMutations({
     const mediaKeys = new Set();
     transaction(() => {
       recordDeletedWatches(matches, { wholeShow: !isUnmatched });
+      rememberDeletedSiloWatches(matches);
       for (const row of matches) {
         deleteByIdStmt.run(row.id);
         if (row.media_key) mediaKeys.add(row.media_key);

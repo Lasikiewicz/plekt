@@ -21,8 +21,10 @@ export function setOutboundWriteCheck(check) {
   outboundWriteCheck = check;
 }
 
-export function withOutboundRequestGuard(shouldDefer, work) {
-  return outboundRequestGuard.run(shouldDefer, work);
+/** keepOuter also checks the guard this work already runs under, instead of replacing it. */
+export function withOutboundRequestGuard(shouldDefer, work, { keepOuter = false } = {}) {
+  const outer = keepOuter ? outboundRequestGuard.getStore() : null;
+  return outboundRequestGuard.run(outer ? () => outer() || shouldDefer() : shouldDefer, work);
 }
 
 const OUTBOUND_POLICY_CODES = Object.freeze({
@@ -585,7 +587,7 @@ export async function fetchWithTimeout(url, options = {}, timeoutMs = undefined)
   // longPoll: a request the server deliberately holds open (the plugin event feed's
   // 25-second wait) takes no per-host slot and leaves the host's 429 cooldown alone,
   // so it never blocks ordinary requests to that server.
-  const releaseSlot = options.longPoll ? () => {} : await acquireOutboundSlot(safeUrl.hostname, { lane, signal: options.signal });
+  const releaseSlot = options.longPoll ? () => {} : await acquireOutboundSlot(safeUrl, { lane, signal: options.signal });
   trackOutbound(safeUrl);
   const controller = new AbortController();
   const upstreamSignal = options.signal;
@@ -607,7 +609,7 @@ export async function fetchWithTimeout(url, options = {}, timeoutMs = undefined)
   try {
     const { lane: _lane, allowDemoAnalytics: _allowDemoAnalytics, longPoll, timeoutMs: _timeoutMs, ...fetchOptions } = options;
     const response = await fetchFollowingSafeRedirects(safeUrl, { ...fetchOptions, signal: controller.signal });
-    if (!longPoll) noteOutboundResponse(safeUrl.hostname, response.status, response.headers.get("retry-after") || "");
+    if (!longPoll) noteOutboundResponse(safeUrl, response.status, response.headers.get("retry-after") || "");
     if (!response.body) return response;
 
     // Preserve streaming: a caller may use text/json, a reader, or clone().
@@ -687,7 +689,7 @@ export async function uploadFileWithTimeout(url, { method = "PUT", headers = {},
   }
   const resolvedTimeoutMs = boundedFetchTimeoutMs(timeoutMs ?? outboundTimeoutMs());
   const safeUrl = assertSafeOutboundUrl(url, { label: "Outbound URL" });
-  const releaseSlot = await acquireOutboundSlot(safeUrl.hostname, { lane });
+  const releaseSlot = await acquireOutboundSlot(safeUrl, { lane });
   trackOutbound(safeUrl);
   const timeoutError = createUpstreamTimeoutError(resolvedTimeoutMs);
   const emptyBody = !filePath || (start != null && end != null && end < start);
@@ -740,7 +742,7 @@ export async function uploadFileWithTimeout(url, { method = "PUT", headers = {},
         response.on("error", networkFail);
         response.on("end", () => {
           clearTimeout(timer);
-          noteOutboundResponse(safeUrl.hostname, response.statusCode, response.headers["retry-after"] || "");
+          noteOutboundResponse(safeUrl, response.statusCode, response.headers["retry-after"] || "");
           resolve({
             ok: response.statusCode >= 200 && response.statusCode < 300,
             status: response.statusCode,

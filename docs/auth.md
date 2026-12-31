@@ -25,8 +25,8 @@ password protects the entire instance.
 
 First boot: if `ADMIN_PASSWORD` is unset and the instance has no prior in-app credentials,
 media connection, watch history, or configured metadata key, it's treated as pristine and
-**no password is generated at all**. The app shows a one-time **Claim this Plekt
-instance** screen instead of sign-in; `POST /api/auth/claim` sets the administrator
+**no password is generated at all**. The app shows a one-time **Claim
+account** screen instead of sign-in; `POST /api/auth/claim` sets the administrator
 username/password atomically (inside a SQLite immediate transaction guarding
 `accountClaimed`, so two simultaneous claims can't both win) and behaves like
 `POST /api/login` (issuing the session cookie and audit-logging `claim.success`).
@@ -160,7 +160,7 @@ The access logger redacts the `token` query parameter.
 | `POST /api/logout` | `handleLogout` | Revokes that cookie in the install database and clears it; replay stays invalid after restart |
 | `GET /api/auth/status` | `handleAuthStatus` | `{ authenticated, username, role, activeUser, supervised, webhookPath, mustChangePassword, claimRequired }` - never 401s |
 | `POST /api/auth/claim` | `handleAuthClaim` | One-time pristine-install account claim; public route, rate-limited and origin-checked like login, with an artificial delay |
-| `GET /api/auth/apikey` | `handleAuthApiKey` | Returns the active user's API key; fetched on demand by the UI |
+| `GET /api/auth/apikey` | `handleAuthApiKey` | Returns the active user's API key; fetched on demand by the UI. The install's own key goes only to the original administrator, not to a user given Make admin |
 | `GET/POST /api/auth/webhook-secret` | `handleAuthWebhookSecret` | GET returns the active user's webhook secret, POST rotates it |
 | `POST /api/auth/credentials` | `handleAuthCredentials` | Admin-only (in root context); requires current password; rotates session secret; re-issues cookie |
 | `POST /api/auth/sessions/revoke-all` | `handleRevokeAllSessions` | The install administrator signs out every session on the install; any other user, including a promoted administrator on their own data, signs out only their own. The calling browser gets a new cookie. Companion tokens keep working |
@@ -176,8 +176,8 @@ The access logger redacts the `token` query parameter.
 The frontend boots through `app.js` → `checkAuth()`:
 
 - Calls `GET /api/auth/status`.
-- If `{ claimRequired: true }`, the single-page app presents the **Claim this Plekt
-  instance** screen (`renderClaimScreen()`) so the operator sets the admin credentials
+- If `{ claimRequired: true }`, the single-page app presents the **Claim
+  account** screen (`renderClaimScreen()`) so the operator sets the admin credentials
   directly without needing terminal access.
 - If `{ authenticated: false }`, the app presents the login form (`renderLogin()`).
 - If `{ mustChangePassword: true }`, the user is forced to choose a new password before

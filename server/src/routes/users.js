@@ -28,9 +28,12 @@ import {
   setUserStopped,
   signOutUser,
   tenantDataDir,
+  userAccountId,
   validateNewPassword,
 } from "../utils/tenancy.js";
 import { runAsAdmin, runWithUserContext } from "../utils/userContext.js";
+import { deleteOwnSeerrInFolder } from "../utils/seerrAccess.js";
+import { removeSeerrMatch } from "../utils/seerrMatches.js";
 import { deleteCompanionTokensInFolder } from "../utils/companion/tokens.js";
 import { listCreatedSiloKeys, removeLinksForUser, renameLinkedUser } from "../utils/userLinks.js";
 import { deleteCreatedSiloKeys } from "./userSetupSilo.js";
@@ -211,7 +214,7 @@ export async function handleUserManage(req, res) {
     result = setUserStopped({ dataDir: DATA_DIR, name, stopped: true });
     if (result.status === 200) {
       const dir = tenantDataDir(name, DATA_DIR);
-      closeTenantDatabase(dir);
+      closeTenantDatabase(dir, { retire: true });
       clearTenantAuthConfigCache(dir);
     }
   } else if (action === "start" || action === "restart") {
@@ -233,13 +236,15 @@ export async function handleUserManage(req, res) {
       name,
       newName: body.newName,
       beforeFolderMove: (folder) => {
-        closeTenantDatabase(folder);
+        closeTenantDatabase(folder, { retire: true });
         clearTenantAuthConfigCache(folder);
       },
     });
     if (result.status === 200) renameLinkedUser(name, result.body.user.name);
   } else if (action === "remove") {
     let tokenWarning = "";
+    let seerrWarning = "";
+    const accountId = userAccountId(name);
     result = removeUserAccount({
       dataDir: DATA_DIR,
       name,
@@ -251,21 +256,27 @@ export async function handleUserManage(req, res) {
           console.error("Could not delete a removed user's Companion tokens", error.message);
           tokenWarning = "Their Companion browsers could not be disconnected. Delete their data before adding a user with the same name.";
         }
+        try { deleteOwnSeerrInFolder(name, folder); }
+        catch (error) {
+          console.error("Could not delete a removed user's Seerr key", error.message);
+          seerrWarning = "Their saved Seerr key could not be deleted. Delete their data before adding a user with the same name.";
+        }
         // A kept folder can be reused by a new user of the same name, so held plays go with the person.
         try {
           if (fs.existsSync(folder)) runWithUserContext({ name, dataDir: folder }, () => clearHeldMoves());
         } catch (error) {
           console.error("Could not clear the removed user's held Plex plays:", error?.message || error);
         }
-        closeTenantDatabase(folder);
+        closeTenantDatabase(folder, { retire: true });
         clearTenantAuthConfigCache(folder);
       },
     });
     if (result.status === 200) {
       const createdKeys = listCreatedSiloKeys(name);
       removeLinksForUser(name);
+      removeSeerrMatch(accountId);
       const keyWarning = await deleteCreatedSiloKeys(createdKeys);
-      if (keyWarning || tokenWarning) result.body.warning = [result.body.warning, tokenWarning, keyWarning].filter(Boolean).join(" ");
+      if (keyWarning || tokenWarning || seerrWarning) result.body.warning = [result.body.warning, tokenWarning, seerrWarning, keyWarning].filter(Boolean).join(" ");
     }
   }
 

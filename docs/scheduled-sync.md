@@ -768,12 +768,19 @@ An exception after a recovery snapshot also finishes failed. Cancellation stays 
 
 Force Sync is a canonical replay from Plekt history. It never imports a watched item
 that exists only on a connected server, and it never writes to a server whose watched
-library scan failed. **Send only** and **Monitor only** sync roles are scanned for information
+library scan failed. **Plekt reads from this server only** and **Monitor only** sync roles are scanned for information
 but are excluded from outbound writes. Force Sync, Full Sync Watchstates, backup restore,
 and rebuild operations use one owner-scoped SQLite operation marker, so they cannot run
 concurrently. Inbound callbacks received during an authoritative operation are suppressed
 as echoes; scheduled-sync callbacks remain eligible for normal echo-ledger checks. Delayed
 unplayed callbacks are additionally matched against a 14-day outbound unmark ledger.
+A library-wide Force Sync and the first sync of a new server compare episodes by number, so they
+leave out shows that use another episode order in Plekt and say so. Force Sync on the show's own
+page matches those episodes by their TVDB IDs.
+
+A queued send is checked against Plekt's current state just before it goes out. When a newer
+watch or unwatch of the same title has replaced it, it is not sent and its Sync Activity entry
+is closed as "Not sent, because Plekt holds a newer state of this title".
 
 The detail-page endpoint is deliberately separate from that library-wide policy. It is a
 user-requested repair for one title, with two independent, explicit operations. Import
@@ -995,7 +1002,9 @@ membership and selection revision before dispatch.
      history as identity context, and runs up to six different media identities
      concurrently. Alias rows for the same movie or episode remain serialized so
      mixed-source loop keys cannot suppress one another. Bulk historical imports
-     remain behind ordinary pending work.
+     remain behind ordinary pending work (`pendingRetryBatch.js`). Grouping looks at
+     every history row, so it runs in short slices (`dispatchGroups.js`); a row that
+     changes meanwhile is caught by the snapshot check above.
    - Records whose targets keep failing are retried with **exponential backoff**
      (1 m → 5 m → 15 m → 1 h → 6 h, tracked in the `sync_retry_count` /
      `sync_next_retry_at` columns on `watch_history`). After 10 failed attempts a
@@ -1003,7 +1012,7 @@ membership and selection revision before dispatch.
      and only a manual **Retry Sync** (which resets the counters) re-queues it.
      A `sync_history` row is only written when the outcome changes (first
      failure, success, or giving up), not on every identical failed attempt.
-     A server whose sync role does not receive the state (**Send only**, **Monitor only**)
+     A server whose sync role does not receive the state (**Plekt reads from this server only**, **Monitor only**)
      never counts as waiting, so it does not put a delivered watch in this queue.
    - **Trakt** is retried the same way, but only while Trakt is connected and only
      when the row's Trakt line is an error caused by a rate limit (429), a Trakt
@@ -1135,7 +1144,7 @@ already in flight is not cancelled; the guard only prevents new competing outbou
      still completes normally.
 4. **Catch-up library sync** - **runs every 15 minutes** (configurable via `CATCHUP_SYNC_INTERVAL_MS` env variable) to avoid heavy redundant API queries:
    - Pulls recently-watched and continue-watching (resumable) items from each active server: `syncRecentlyWatchedFromPlex` (and the Emby/Jellyfin equivalents) in `server/src/utils/recentWatchImport.js`, and `syncRecentlyResumableFromPlex` (and the Emby/Jellyfin equivalents) in `scheduled.js`.
-   - Runs a full paginated availability reconciliation after watched imports. For every active provider, an item must be present in that provider's successful library inventory, explicitly unplayed there, and canonically watched in Plekt before the scheduler marks it played. This catches bulk-added 4K/alternate-library copies, uses the exact native item id on the server it was read from (other servers of that kind are matched by title and ids), and is positive-only: missing items, failed/partial scans, and canonical unwatches never trigger an unwatch.
+   - Runs a full paginated availability reconciliation after watched imports. For every active provider, an item must be present in that provider's successful library inventory, explicitly unplayed there, and canonically watched in Plekt before the scheduler marks it played. For a show in another episode order, the server's episode is matched to its aired episode by its TVDB episode ID first; without that proof it is skipped. This catches bulk-added 4K/alternate-library copies, uses the exact native item id on the server it was read from (other servers of that kind are matched by title and ids), and is positive-only: missing items, failed/partial scans, and canonical unwatches never trigger an unwatch.
    - If an Emby or Jellyfin library entry only has episode-level provider IDs, the scan checks for a local watch at the same show, season, and episode before looking up the series IDs. It verifies the watch against the resolved series IDs before marking that copy played.
    - Refreshes the provider Up Next feeds in the same catch-up window. Plekt uses Plex's
      account-scoped **Continue Watching** hub, Emby's user-scoped **Continue Watching/Resume**
@@ -1202,7 +1211,9 @@ already in flight is not cancelled; the guard only prevents new competing outbou
      provider item id for a watch that came from another server, so they leave out every row
      with an alternate-order identity (`isAlternateOrderEpisodeRow`) rather than look it up by
      aired numbers: a DVD-order watch was otherwise unwatched about 14 minutes later, because
-     Emby's item at the aired numbers is a different, unplayed episode. The polls are only a backstop, since their
+     Emby's item at the aired numbers is a different, unplayed episode. For a cleared resume position,
+     the Plex poll finds such an episode by its TVDB episode ID, and only when no library still holds the
+     position; one without that proof is left out. The polls are only a backstop, since their
      webhooks natively report unwatch and these polls only ever backstop a missed or
      misconfigured webhook. `EMBY_JELLYFIN_UNWATCHED_POLL_ENABLED` is enabled by default
      and permits both polls. With `JELLYFIN_UNWATCHED_POLL_ENABLED` unset, Jellyfin polls

@@ -1,18 +1,14 @@
-import { state, elements } from "./state.js?v=2.8.0.0.1";
-import { escapeHtml, escapeAttribute, formatDate, toDateTimeInputValue, episodeCode, seasonLabel, formatSeasonTitle, formatTmdbDate, showEpisodeKey } from "./utils.js?v=2.8.0.0.1";
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.1";
-import { mergeShowDetail } from "./explorer.js?v=2.8.0.0.1";
-import { dedupeMediaRecords } from "./media-records.js?v=2.8.0.0.1"; import { preflightEpisodeOrderAction } from "./episode-order.js?v=2.8.0.0.1";
-import { tvSeasonAvailability } from "./media-detail-shared.js?v=2.8.0.0.1";
-import { calendarStateFromIso, mountCalendarPicker } from "./calendar-picker.js?v=2.8.0.0.1";
-import { fetchTmdbDetails, fetchTmdbSeasonDetails } from "./tmdb.js?v=2.8.0.0.1";
-import { episodeStillUrl } from "./images.js?v=2.8.0.0.1";
-import { mergeProviderOutcomes, providerOutcomeNotice } from "./plex-history-policy.js?v=2.8.0.0.1";
-import { ifLoaded } from "./route-modules.js?v=2.8.0.0.1";
-import { loadMoviePartWatchedAt, partWatchedAt, partWatchedPickHtml } from "./part-watched-time.js?v=2.8.0.0.1";
+import { state, elements } from "./state.js?v=2.8.0.0.2";
+import { escapeHtml, escapeAttribute, formatDate, toDateTimeInputValue, episodeCode, seasonLabel, formatTmdbDate, showEpisodeKey } from "./utils.js?v=2.8.0.0.2";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.2";
+import { mergeShowDetail } from "./explorer.js?v=2.8.0.0.2";
+import { dedupeMediaRecords } from "./media-records.js?v=2.8.0.0.2"; import { preflightEpisodeOrderAction } from "./episode-order.js?v=2.8.0.0.2";
+import { calendarStateFromIso, mountCalendarPicker } from "./calendar-picker.js?v=2.8.0.0.2";
+import { fetchTmdbDetails, fetchTmdbSeasonDetails } from "./tmdb.js?v=2.8.0.0.2";
+import { episodeStillUrl } from "./images.js?v=2.8.0.0.2";
+import { mergeProviderOutcomes, providerOutcomeNotice } from "./plex-history-policy.js?v=2.8.0.0.2";
+import { loadMoviePartWatchedAt, partWatchedAt, partWatchedPickHtml } from "./part-watched-time.js?v=2.8.0.0.2";
 
-const resetPartWatchedView = ifLoaded("dashboard", "resetPartWatchedView");
-const renderPartWatched = ifLoaded("dashboard", "renderPartWatched");
 
 // Callbacks injected by app.js at startup to break circular-import chains.
 let _setMessage = () => {};
@@ -22,8 +18,6 @@ let _loadHistory = async () => {};
 let _closeMediaDetail = () => {};
 let _renderActiveView = () => {};
 let _showErrorExplainModal = () => {};
-let _fetchSeerrMediaStatus = async () => null;
-let _refreshActiveMediaDetailAfterSeerrStatus = () => {};
 let _renderImmersiveShowModal = async () => {};
 let _openShowImmersiveModalByTmdbId = async () => {};
 let _openShowImmersiveModalByTvdbId = async () => {};
@@ -47,8 +41,6 @@ export function initWatchAction(callbacks) {
   if (callbacks.closeMediaDetail) _closeMediaDetail = callbacks.closeMediaDetail;
   if (callbacks.renderActiveView) _renderActiveView = callbacks.renderActiveView;
   if (callbacks.showErrorExplainModal) _showErrorExplainModal = callbacks.showErrorExplainModal;
-  if (callbacks.fetchSeerrMediaStatus) _fetchSeerrMediaStatus = callbacks.fetchSeerrMediaStatus;
-  if (callbacks.refreshActiveMediaDetailAfterSeerrStatus) _refreshActiveMediaDetailAfterSeerrStatus = callbacks.refreshActiveMediaDetailAfterSeerrStatus;
   if (callbacks.renderImmersiveShowModal) _renderImmersiveShowModal = callbacks.renderImmersiveShowModal;
   if (callbacks.openShowImmersiveModalByTmdbId) _openShowImmersiveModalByTmdbId = callbacks.openShowImmersiveModalByTmdbId;
   if (callbacks.openShowImmersiveModalByTvdbId) _openShowImmersiveModalByTvdbId = callbacks.openShowImmersiveModalByTvdbId;
@@ -915,8 +907,6 @@ function watchRecordFromMovie(movie, watchedAt, syncIntent = "manual") {
   };
 }
 
-// ── Seerr request ──────────────────────────────────────────────────────────
-
 function localWatchRowFromMovie(movie, watchedAt, id = "") {
   return {
     id: id || `local-movie-${movie.tmdbId || movie.title}-${Date.now()}`,
@@ -947,147 +937,6 @@ function rememberLocalWatchedMovie(movieRow) {
     }),
   ];
   state.moviesRaw = dedupeMediaRecords([movieRow, ...state.moviesRaw], "movies");
-}
-
-export async function submitSeerrRequest(mediaType, mediaId, button) {
-  if (!mediaId || !mediaType) {
-    _setMessage("Cannot send Seerr request - missing media info.", "error");
-    return false;
-  }
-  const is4k = button?.getAttribute("data-seerr-request-4k") === "true";
-  const seasonNumber = Number(button?.getAttribute("data-seerr-season") || 0);
-  const seasonsJson = button?.getAttribute("data-seerr-seasons");
-  const seasonsArray = seasonsJson ? JSON.parse(seasonsJson).filter((s) => Number.isInteger(s) && s > 0) : [];
-  const originalText = button?.textContent;
-  if (button) {
-    button.disabled = true;
-    button.textContent = "Requesting…";
-  }
-  try {
-    const tvSeasons = mediaType === "tv"
-      ? seasonNumber > 0
-        ? [seasonNumber]
-        : seasonsArray.length > 0 ? seasonsArray : undefined
-      : undefined;
-    const res = await fetch("/api/seerr/request", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...authHeaders() },
-      body: JSON.stringify({
-        mediaType,
-        mediaId,
-        is4k,
-        ...(tvSeasons ? { seasons: tvSeasons } : {}),
-      }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (res.ok && data.ok) {
-      _setMessage(`✔ ${is4k ? "4K request" : "Request"} submitted to Seerr!`, "success");
-      if (button) button.textContent = "✔ Requested";
-      state.seerrMediaStatusCache.delete(`${mediaType}:${mediaId}`);
-      _fetchSeerrMediaStatus(mediaType, mediaId)
-        .then((status) => {
-          if (!status) return;
-          if (mediaType === "tv" && state.activeShowModalKey) {
-            _renderImmersiveShowModal(state.activeShowModalKey, state.activeShowModalSeason, state.activeShowModalEpisode);
-            return;
-          }
-          _refreshActiveMediaDetailAfterSeerrStatus(mediaType, mediaId);
-        });
-      return true;
-    } else {
-      const errMsg = data.error || `Seerr returned ${res.status}`;
-      _setMessage(`Seerr error: ${errMsg}`, "error");
-      if (button) {
-        button.disabled = false;
-        button.textContent = originalText;
-      }
-      return false;
-    }
-  } catch (err) {
-    _setMessage(`Seerr request failed: ${err.message}`, "error");
-    if (button) {
-      button.disabled = false;
-      button.textContent = originalText;
-    }
-    return false;
-  }
-}
-
-// ── Seerr TV season picker ─────────────────────────────────────────────────
-
-export function openSeerrSeasonRequestDialog(mediaType, mediaId, { is4k = false } = {}) {
-  if (mediaType !== "tv" || !mediaId) return;
-  const ctx = state.activeShowRenderContext;
-  const tmdbData = ctx?.tmdbData;
-  const showTitle = ctx?.show?.title || tmdbData?.name || tmdbData?.title || "this show";
-  const seasons = (tmdbData?.seasons || [])
-    .filter((season) => Number(season.season_number) > 0)
-    .sort((a, b) => Number(a.season_number) - Number(b.season_number));
-  if (!seasons.length) {
-    _setMessage("Season information hasn't loaded yet - try again in a moment.", "error");
-    return;
-  }
-  const status = state.seerrMediaStatusCache.get(`tv:${mediaId}`) || {};
-  const latestSeasonNumber = Math.max(...seasons.map((season) => Number(season.season_number)));
-
-  document.querySelectorAll(".edit-dialog-overlay").forEach((el) => el.remove());
-  const overlay = document.createElement("div");
-  overlay.className = "edit-dialog-overlay";
-  overlay.addEventListener("click", (event) => { if (event.target === overlay) overlay.remove(); });
-
-  const rowsHtml = seasons.map((season) => {
-    const seasonNumber = Number(season.season_number);
-    const availability = tvSeasonAvailability(status, seasonNumber);
-    const released = Number(availability?.released || availability?.total || season.episode_count || 0);
-    const availableForKind = Number((is4k ? availability?.available4k : availability?.available) || 0);
-    const isFullyAvailable = released > 0 && availableForKind >= released;
-    const isDefaultChecked = !isFullyAvailable && seasonNumber === latestSeasonNumber;
-    const availabilityLabel = released
-      ? (isFullyAvailable ? `All ${released} available${is4k ? " in 4K" : ""}` : `${availableForKind}/${released} available${is4k ? " in 4K" : ""}`)
-      : "Episode count unknown";
-    return `
-      <label class="seerr-season-row">
-        <input type="checkbox" class="seerr-season-checkbox" value="${seasonNumber}" ${isDefaultChecked ? "checked" : ""} ${isFullyAvailable ? "disabled" : ""} />
-        <span class="seerr-season-row-label">${escapeHtml(formatSeasonTitle(seasonNumber, season.name))}</span>
-        <span class="seerr-season-row-status">${escapeHtml(availabilityLabel)}</span>
-      </label>
-    `;
-  }).join("");
-
-  overlay.innerHTML = `
-    <div class="edit-dialog seerr-season-dialog glass-panel">
-      <h3>Request ${is4k ? "4K " : ""}Seasons</h3>
-      <p class="muted-copy">Choose which seasons of ${escapeHtml(showTitle)} to request${is4k ? " in 4K" : ""} on Seerr.</p>
-      <div class="seerr-season-list">${rowsHtml}</div>
-      <div class="edit-dialog-actions">
-        <button class="button-ghost seerr-season-select-all" type="button">Select all</button>
-        <button class="button-ghost edit-dialog-cancel" type="button">Cancel</button>
-        <button class="button-primary seerr-season-submit" type="button"
-          ${is4k ? 'data-seerr-request-4k="true"' : ""}>Request selected</button>
-      </div>
-      <p class="edit-dialog-status"></p>
-    </div>
-  `;
-
-  overlay.querySelector(".edit-dialog-cancel").addEventListener("click", () => overlay.remove());
-  overlay.querySelector(".seerr-season-select-all").addEventListener("click", () => {
-    overlay.querySelectorAll(".seerr-season-checkbox:not(:disabled)").forEach((checkbox) => { checkbox.checked = true; });
-  });
-
-  const submitButton = overlay.querySelector(".seerr-season-submit");
-  submitButton.addEventListener("click", async () => {
-    const statusEl = overlay.querySelector(".edit-dialog-status");
-    const selected = [...overlay.querySelectorAll(".seerr-season-checkbox:checked")].map((checkbox) => Number(checkbox.value));
-    if (!selected.length) {
-      statusEl.textContent = "Select at least one season.";
-      return;
-    }
-    submitButton.setAttribute("data-seerr-seasons", JSON.stringify(selected));
-    const ok = await submitSeerrRequest(mediaType, mediaId, submitButton);
-    if (ok) overlay.remove();
-  });
-
-  document.body.appendChild(overlay);
 }
 
 // ── Mark watched ───────────────────────────────────────────────────────────
@@ -1456,56 +1305,8 @@ function applyOptimisticWatchedEpisodes(action, watchedRows) {
   state.showModalEpisodeIndex = new Map(state.showModalEpisodes.map((episode) => [episode.key, episode]));
 }
 
-async function applyPartWatchedWatchDateChoice(choice) {
-  const action = state.pendingWatchAction;
-  if (!action) return;
-
-  const customDate = getCustomWatchDateValue();
-
-  const episode = action.episodes?.[0] || {};
-  const airDate = action.scope === "movie" ? action.movie?.releaseDate : episode.airDate;
-  const watchedAt = watchedAtForChoice(choice, { airDate, lastPlayedAt: action.lastPlayedAt }, customDate);
-  const ids = action.scope === "movie"
-    ? {
-        tmdb_id: action.movie?.tmdbId || null,
-        imdb_id: action.movie?.imdbId || null,
-        tvdb_id: action.movie?.tvdbId || null,
-      }
-    : {
-        tmdb_id: episode.showTmdbId || null,
-        imdb_id: episode.imdbId || null,
-        tvdb_id: episode.tvdbId || null,
-      };
-
-  document.querySelector(".watch-date-overlay")?.querySelectorAll("[data-watch-date-choice], [data-watch-date-cancel]").forEach((button) => {
-    button.disabled = true;
-  });
-
-  closeWatchDatePrompt();
-  _setMessage(`Marking "${action.title}" as watched…`, "muted");
-
-  try {
-    const res = await fetch("/api/playback-progress/watch", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...authHeaders() },
-      body: JSON.stringify({ media_key: action.mediaKey, watched_at: watchedAt, ...ids }),
-    });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
-    _removeWatchedUpNextItems(action);
-    await refreshUpNextAfterWatchSync();
-    _setMessage(`"${action.title}" marked as watched`, "success");
-    resetPartWatchedView("default");
-    await _loadHistory({ force: true }).catch(() => null);
-    renderPartWatched();
-  } catch (error) {
-    _showErrorExplainModal(`Failed to mark "${action.title}" as watched`, error.message);
-  }
-}
-
 export async function applyWatchDateChoice(choice) {
   const action = state.pendingWatchAction;
-  if (action?.origin === "part-watched") return applyPartWatchedWatchDateChoice(choice);
   if (action?.scope === "movie") return applyMovieWatchDateChoice(choice);
   if (!action?.episodes?.length) return;
 

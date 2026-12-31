@@ -1,14 +1,17 @@
-import { requireAdmin } from "./auth.js";
+import { requireAdmin, viewsOwnAccount } from "./auth.js";
 import { createPerUserState } from "./perUserState.js";
 import { sendJson, sendOptions, methodNotAllowed } from "./http.js";
-import { fetchWithTimeout, assertSafeOutboundUrl } from "./outbound.js";
+import { fetchWithTimeout } from "./outbound.js";
 import { loadMediaConfig } from "./configStore.js";
 import { isConnectionSeerrIncluded, listEffectiveServerConnections } from "./connectionConfig.js";
-import { findPlexItem, fetchPlexSeriesEpisodes } from "./plexClient.js";
+import { findPlexItem } from "./plexClient.js";
+import { fetchEveryPlexCopyEpisodes } from "./plexSeriesCopies.js";
 import { findEmbyItems, fetchEmbySeriesEpisodes } from "./embyClient.js";
 import { findJellyfinItems, fetchJellyfinSeriesEpisodes } from "./jellyfinClient.js";
 import { findSiloItem } from "./siloSyncClient.js";
-import { getTmdbDetails } from "./tmdbGateway.js";
+import { getTmdbDetails, getTmdbSeason, getTmdbSeasonEpisodes } from "./tmdbGateway.js";
+import { callSeerr, isReportable, readBlockedState, readRequestStates, seasonRequestStates, seerrTakesSpecials } from "./seerrClient.js";
+import { isOtherAccount, publicSeerrAccess, readSeerrAccountFor, resolveSeerr, seerrRefusal, visibleSeerrFailure } from "./seerrAccess.js";
 
 const PROVIDER_LABELS = Object.freeze({
   plex: "Plex",
@@ -135,37 +138,62 @@ function mediaItemResolutionLabel(item = {}) {
 }
 
 function episodeCoordinate(item = {}) {
-  const season = Number(item.parentIndex ?? item.ParentIndexNumber ?? item.SeasonNumber ?? item.seasonNumber ?? item.ParentIndex ?? 0);
+  // Season 0 is the specials. An item without a season number is not one of them.
+  const season = Number(item.parentIndex ?? item.ParentIndexNumber ?? item.SeasonNumber ?? item.seasonNumber ?? item.ParentIndex ?? -1);
   const episode = Number(item.index ?? item.IndexNumber ?? item.EpisodeNumber ?? item.episodeNumber ?? item.Index ?? 0);
-  if (!Number.isFinite(season) || !Number.isFinite(episode) || season <= 0 || episode <= 0) return null;
+  if (!Number.isFinite(season) || !Number.isFinite(episode) || season < 0 || episode <= 0) return null;
   return { season, episode, key: `${season}|${episode}` };
 }
 
-function tmdbSeasonEpisodeIndex(details = {}) {
-  const seasons = [];
-  const releasedKeys = new Set();
-  for (const season of details.seasons || []) {
-    const seasonNumber = Number(season.season_number);
-    if (!Number.isFinite(seasonNumber) || seasonNumber <= 0) continue;
-    const total = Math.max(0, Number(season.episode_count || 0));
-    seasons.push({
-      seasonNumber,
-      total,
-      released: total,
-      available: 0,
-      available4k: 0,
-      missingEpisodes: [],
-      missing4kEpisodes: [],
-    });
-    for (let episode = 1; episode <= total; episode += 1) {
-      releasedKeys.add(`${seasonNumber}|${episode}`);
-    }
-  }
-  return { seasons, releasedKeys };
+const isEnded = (details) => /^(ended|cancell?ed)$/i.test(String(details.status || ""));
+const listedSeasons = (details) => (details.seasons || [])
+  .map((season) => ({ seasonNumber: Number(season.season_number), total: Math.max(0, Number(season.episode_count || 0)) }))
+  .filter((season) => Number.isInteger(season.seasonNumber));
+const regularSeasons = (details) => listedSeasons(details).filter((season) => season.seasonNumber > 0);
+const specialsOf = (details) => listedSeasons(details).find((season) => season.seasonNumber === 0 && season.total > 0) || null;
+
+/** The episodes of one season, numbered as availability counts them. */
+export async function seasonEpisodeList({ tmdbId, tvdbId, seasonNumber }) {
+  const lane = "interactive";
+  const byTmdb = () => getTmdbSeasonEpisodes({ tmdbId, seasonNumber, lane });
+  return tvdbId ? getTmdbSeason({ tmdbId, tvdbId, seasonNumber, lane }).catch(byTmdb) : byTmdb();
 }
 
-function summarizeTvAvailability(details = {}, sources = []) {
-  const { seasons, releasedKeys } = tmdbSeasonEpisodeIndex(details);
+const datedEpisodes = (answer, today = new Date().toISOString().slice(0, 10)) => (answer?.episodes || []).map((episode) => ({
+  number: Number(episode.episode_number),
+  aired: Boolean(episode.air_date) && String(episode.air_date).slice(0, 10) <= today,
+}));
+
+/**
+ * Which episodes have aired: `seasons` maps a season number to its episodes as { number, aired }.
+ * A season missing from it has aired in full, and an empty list means nothing has. The show
+ * details carry no episode dates, so the newest seasons are read until one with an aired episode
+ * turns up; every season before it is out. `known` is false when the dates could not be read.
+ */
+export async function airedEpisodesBySeason(details = {}, tmdbId = "", { loadSeason = seasonEpisodeList, today = new Date().toISOString().slice(0, 10) } = {}) {
+  const seasons = new Map();
+  if (isEnded(details)) return { seasons, known: true };
+  const newestFirst = regularSeasons(details).sort((a, b) => b.seasonNumber - a.seasonNumber);
+  if (String(details.first_air_date || "") > today) {
+    for (const { seasonNumber } of newestFirst) seasons.set(seasonNumber, []);
+    return { seasons, known: true };
+  }
+  for (const { seasonNumber } of newestFirst) {
+    let answer;
+    try {
+      answer = await loadSeason({ tmdbId, tvdbId: details.external_ids?.tvdb_id || "", seasonNumber });
+    } catch {
+      return { seasons, known: false };
+    }
+    const episodes = datedEpisodes(answer, today);
+    seasons.set(seasonNumber, episodes);
+    if (episodes.some((episode) => episode.aired)) return { seasons, known: true };
+  }
+  // Not one dated episode anywhere: the dates are missing, not the episodes.
+  return { seasons: new Map(), known: true };
+}
+
+function summarizeTvAvailability(details = {}, sources = [], aired = { seasons: new Map(), known: true }, specials = null) {
   const availableKeys = new Set();
   const available4kKeys = new Set();
   const resolutionByKey = new Map();
@@ -177,7 +205,8 @@ function summarizeTvAvailability(details = {}, sources = []) {
       availableKeys.add(coordinate.key);
       if (mediaItemLooks4k(episode)) available4kKeys.add(coordinate.key);
       const resolutionLabel = mediaItemResolutionLabel(episode);
-      if (resolutionLabel) {
+      // Specials do not count for the show, so their resolution does not either.
+      if (resolutionLabel && coordinate.season > 0) {
         const existing = resolutionByKey.get(coordinate.key);
         if (!existing || RESOLUTION_RANK[resolutionLabel] > RESOLUTION_RANK[existing]) {
           resolutionByKey.set(coordinate.key, resolutionLabel);
@@ -186,24 +215,30 @@ function summarizeTvAvailability(details = {}, sources = []) {
     }
   }
 
-  const seasonSummaries = seasons.map((season) => {
-    const missingEpisodes = [];
-    const missing4kEpisodes = [];
-    let available = 0;
-    let available4k = 0;
-    for (let episode = 1; episode <= season.released; episode += 1) {
-      const key = `${season.seasonNumber}|${episode}`;
-      if (availableKeys.has(key)) available += 1;
-      else missingEpisodes.push(episode);
-      if (available4kKeys.has(key)) available4k += 1;
-      else missing4kEpisodes.push(episode);
+  const summarize = ({ seasonNumber, total }) => {
+    const summary = { seasonNumber, total, released: 0, available: 0, available4k: 0 };
+    const listed = aired.seasons.get(seasonNumber);
+    const numbers = new Set((listed || []).map((episode) => episode.number));
+    for (let index = 0; index < (listed?.length || total); index += 1) {
+      const position = index + 1;
+      const { number, aired: isOut } = listed?.[index] || { number: position, aired: !listed };
+      // Some shows count on across seasons, so season 2 starts at 13. A server may still start it at 1.
+      const keys = [number, ...(numbers.has(position) ? [] : [position])].map((value) => `${seasonNumber}|${value}`);
+      const owned = keys.some((key) => availableKeys.has(key));
+      // An episode somebody already has is out, whatever its date says.
+      if (!owned && !isOut) continue;
+      summary.released += 1;
+      if (owned) summary.available += 1;
+      if (keys.some((key) => available4kKeys.has(key))) summary.available4k += 1;
     }
-    return { ...season, available, available4k, missingEpisodes, missing4kEpisodes };
-  });
+    return summary;
+  };
+  const seasons = regularSeasons(details).map(summarize);
 
-  const totalEpisodes = seasonSummaries.reduce((sum, season) => sum + season.released, 0);
-  const availableEpisodes = [...availableKeys].filter((key) => releasedKeys.has(key)).length;
-  const available4kEpisodes = [...available4kKeys].filter((key) => releasedKeys.has(key)).length;
+  const sum = (field) => seasons.reduce((count, season) => count + season[field], 0);
+  const totalEpisodes = sum("released");
+  const availableEpisodes = sum("available");
+  const available4kEpisodes = sum("available4k");
 
   return {
     checked: true,
@@ -214,27 +249,32 @@ function summarizeTvAvailability(details = {}, sources = []) {
     totalEpisodes,
     availableEpisodes,
     available4kEpisodes,
-    seasons: seasonSummaries,
+    seasons,
+    // Kept apart from the seasons, so nothing about the show counts them.
+    ...(specials ? { specials: summarize(specials) } : {}),
+    // A problem with a special can be reported to a Seerr that takes no requests for specials too.
+    ...([...availableKeys].some((key) => key.startsWith("0|")) ? { ownsSpecials: true } : {}),
     episodeResolutions: Object.fromEntries(resolutionByKey),
-    sources: sources.map((source) => ({
-      target: source.target,
-      connectionId: source.connectionId || "",
-      serverId: source.serverId || "",
-      serverName: source.serverName || "",
-      serverOwned: source.serverOwned ?? null,
-      availableEpisodes: source.episodes?.length || 0,
-      error: source.error,
-    })),
+    ...(aired.known ? {} : { datesUnknown: true }),
+    sources: sources.map(({ episodes, ...source }) => ({ ...source, availableEpisodes: episodes.length })),
   };
+}
+
+// A server that did not answer may hold the title, so what the others lack is not known rather
+// than missing. The same goes for a title whose details could not be read.
+function withUnknownAvailability(result, media = {}) {
+  const uncertain = Boolean(media.detailsMissing) || result.sources.some((source) => source.failed);
+  return { ...result, unknown: uncertain && !result.available, unknown4k: uncertain && !result.available4k };
 }
 
 async function mediaFromTmdbStatusRequest(mediaType, mediaId) {
   const type = mediaType === "movie" ? "movie" : "series";
   let details = {};
+  let detailsMissing = false;
   try {
-    details = await getTmdbDetails({ mediaType: mediaType === "movie" ? "movie" : "tv", tmdbId: mediaId });
+    details = await getTmdbDetails({ mediaType: mediaType === "movie" ? "movie" : "tv", tmdbId: mediaId }) || {};
   } catch {
-    details = {};
+    detailsMissing = true;
   }
   const externalIds = details.external_ids || {};
   return {
@@ -246,6 +286,7 @@ async function mediaFromTmdbStatusRequest(mediaType, mediaId) {
       tvdb: externalIds.tvdb_id ? String(externalIds.tvdb_id) : undefined,
     },
     details,
+    ...(detailsMissing ? { detailsMissing } : {}),
   };
 }
 
@@ -314,7 +355,7 @@ export async function plexMachineIdentifier(config = {}) {
   }
 }
 
-async function plexWebUrl(config = {}, item = {}) {
+async function plexLinks(config = {}, item = {}, type) {
   const ratingKey = item?.ratingKey || item?.key;
   if (!config.baseUrl || !ratingKey) return "";
   const baseUrl = trimTrailingSlash(config.baseUrl);
@@ -323,7 +364,14 @@ async function plexWebUrl(config = {}, item = {}) {
   const route = machineId
     ? `#!/server/${encodeURIComponent(machineId)}/details?key=${encodeURIComponent(key)}`
     : `#!/details?key=${encodeURIComponent(key)}`;
-  return `${baseUrl}/web/index.html${route}`;
+  const links = { url: baseUrl + "/web/index.html" + route };
+  if (["movie", "series"].includes(type) && /^[a-zA-Z0-9_-]{1,128}$/.test(machineId)
+      && /^[0-9]{1,20}$/.test(String(ratingKey)) && !/[?#@]/.test(baseUrl)) {
+    const prefix = type === "series" ? "tv/" : "";
+    const route = "plex://libraries/" + machineId + "/unmatched/" + prefix + encodeURIComponent(key);
+    links.appUrls = { ios: route, android: route };
+  }
+  return links;
 }
 
 async function embyServerId(config = {}) {
@@ -397,13 +445,20 @@ export async function lookupAppLink(target, config = {}, media = {}, conn = null
 
   if (provider === "plex") {
     const item = await findPlexItem(serverConfig, media);
-    const url = await plexWebUrl(serverConfig, item);
-    return url ? { ...meta, url, iconUrl: appIconUrl(serverConfig, provider) } : null;
+    const links = await plexLinks(serverConfig, item, media.type);
+    return links ? { ...meta, ...links, iconUrl: appIconUrl(serverConfig, provider) } : null;
   }
   if (provider === "emby") {
     const items = await findEmbyItems(serverConfig, media);
     const url = await embyWebUrl(serverConfig, items?.[0], media);
-    return url ? { ...meta, url, iconUrl: appIconUrl(serverConfig, provider) } : null;
+    if (!url) return null;
+    const link = { ...meta, url, iconUrl: appIconUrl(serverConfig, provider) };
+    // The iOS app opens Home for every known item link, so only Android gets one.
+    const item = /#!\/item\?id=([0-9]{1,20})&serverId=([a-zA-Z0-9]{1,64})&context=/.exec(url);
+    if (item && ["movie", "series"].includes(media.type)) {
+      link.appUrls = { android: "emby://items/" + item[2] + "/" + item[1] };
+    }
+    return link;
   }
   if (provider === "jellyfin") {
     const items = await findJellyfinItems(serverConfig, media);
@@ -413,7 +468,17 @@ export async function lookupAppLink(target, config = {}, media = {}, conn = null
   if (provider === "silo") {
     const item = await findSiloItem(serverConfig, media);
     const url = siloWebUrl(serverConfig, item);
-    return url ? { ...meta, url, iconUrl: appIconUrl(serverConfig, provider) } : null;
+    if (!url) return null;
+    const link = { ...meta, url, iconUrl: appIconUrl(serverConfig, provider) };
+    // Silo uses its active server. Never silently choose between sibling connections.
+    const id = /\/item\/((?:movie-tmdb|series-tvdb)-[0-9]{1,20})$/.exec(url)?.[1];
+    const matchesType = (media.type === "movie" && id?.startsWith("movie-"))
+      || (media.type === "series" && id?.startsWith("series-"));
+    if (matchesType && !/[?#@]/.test(url)
+        && listEffectiveServerConnections(config, { provider: "silo", includeDisabled: true }).length <= 1) {
+      link.appUrls = { ios: "silo://item/" + id, android: "silo://item/" + id };
+    }
+    return link;
   }
   return null;
 }
@@ -466,30 +531,46 @@ export async function fetchConfiguredAppLinks(config = {}, media = {}, requested
 }
 
 const SEERR_MEDIA_STATUS_TTL_MS = 3 * 60 * 1000;
-// Per user: Seerr availability depends on the signed-in user's own Seerr settings
-// (10 November 2026 audit, step 2).
-const seerrMediaStatusCaches = createPerUserState(() => new Map(), { maxEntries: 8 });
+// Per user, and within that per connection: availability depends on the user's own servers, and request
+// states on which Seerr account they are. A changed match or address is a new connection.
+let revisionCount = 0;
+const nextRevision = () => { revisionCount += 1; return revisionCount; };
+const seerrMediaStatusCaches = createPerUserState(() => ({ entries: new Map(), revision: nextRevision() }), { maxEntries: 8 });
 
-function seerrMediaStatusCacheKey(mediaType, mediaId) {
-  return `${mediaType}:${mediaId}`;
-}
+// Titles changed through Plekt, for every user at once: they can share one Seerr. An answer that was asked
+// for before the change is not used, whether it was stored already or was still on its way.
+const changedTitles = new Map();
+let changeCount = 0;
+// Longer than anything that was found out before a change is kept, or that would count again (utils/seerrNextSeasons.js).
+const CHANGE_KEPT_MS = 60 * 60 * 1000;
+
+/** Goes up with each change to a title (`movie:603`) made through Plekt. */
+export const seerrTitleChange = (title) => changedTitles.get(title)?.change || 0;
+
+/** Another number once the open account's media servers or Seerr were changed. No two accounts ever share one. */
+export const seerrStatusRevision = () => seerrMediaStatusCaches().revision;
 
 export function invalidateSeerrMediaStatus(mediaType, mediaId) {
-  seerrMediaStatusCaches().delete(seerrMediaStatusCacheKey(mediaType, mediaId));
+  const now = Date.now();
+  for (const [title, { at }] of changedTitles) if (now - at > CHANGE_KEPT_MS) changedTitles.delete(title);
+  changeCount += 1;
+  changedTitles.set(`${mediaType}:${mediaId}`, { change: changeCount, at: now });
 }
 
 export function clearSeerrMediaStatusCache() {
-  seerrMediaStatusCaches().clear();
+  const cache = seerrMediaStatusCaches();
+  cache.entries.clear();
+  cache.revision = nextRevision();
 }
 
 // Sweep expired entries on every write so the map can't grow without bound on a
 // long-lived instance.
-function setSeerrMediaStatusCache(key, entry) {
+function setSeerrMediaStatusCache(cache, key, entry) {
   const cutoff = Date.now() - SEERR_MEDIA_STATUS_TTL_MS;
-  for (const [existingKey, existing] of seerrMediaStatusCaches()) {
-    if (Number(existing?.cachedAtMs || 0) < cutoff) seerrMediaStatusCaches().delete(existingKey);
+  for (const [existingKey, existing] of cache.entries) {
+    if (Number(existing?.cachedAtMs || 0) < cutoff) cache.entries.delete(existingKey);
   }
-  seerrMediaStatusCaches().set(key, entry);
+  cache.entries.set(key, entry);
 }
 
 function sourceMetadata(conn) {
@@ -502,25 +583,48 @@ function sourceMetadata(conn) {
   };
 }
 
-export async function fetchConfiguredAppAvailability(config = {}, media = {}) {
+// The specials of a show with their dates, for a Seerr that takes requests for them. Without dates they all count as aired.
+async function readSpecials(media, takesSpecials) {
+  const specials = await takesSpecials === true ? specialsOf(media.details || {}) : null;
+  if (!specials || isEnded(media.details)) return { specials, episodes: null };
+  const { tmdb: tmdbId = "", tvdb: tvdbId = "" } = media.ids || {};
+  return { specials, episodes: await seasonEpisodeList({ tmdbId, tvdbId, seasonNumber: 0 }).then((answer) => datedEpisodes(answer), () => null) };
+}
+
+/** `takesSpecials` may be a promise: the servers are asked meanwhile. */
+export async function fetchConfiguredAppAvailability(config = {}, media = {}, { takesSpecials = false } = {}) {
   const connections = activeMediaConnections(config, null, { seerrOnly: true });
   if (!connections.length) {
     return { checked: false, available: false, available4k: false, sources: [] };
   }
 
+  // The lookups carry on past some errors and note them in lookupIssues. An empty answer with a
+  // failed lookup behind it does not say the title is missing. A Plex copy whose details could not be
+  // read leaves a gap also when another copy was found.
+  const lookUp = async (conn, find) => {
+    const lookup = { ...media, lookupIssues: [], unreadCopies: [] };
+    try {
+      const found = await find(lookup);
+      const empty = Array.isArray(found) ? !found.length : !found?.ratingKey;
+      return { found, failed: Boolean(found?.incomplete || lookup.unreadCopies.length) || (empty && lookup.lookupIssues.some((issue) => /failed/.test(issue))) };
+    } catch (error) {
+      console.warn(`Seerr availability lookup failed for ${conn.connectionId || conn.provider}: ${error.message || error}`);
+      return { found: null, failed: true };
+    }
+  };
+
   if (media.type === "series" || media.type === "show") {
-    const sources = await Promise.all(connections.map(async (conn) => {
-      const meta = sourceMetadata(conn);
-      try {
-        if (conn.provider === "plex") return { ...meta, episodes: await fetchPlexSeriesEpisodes(conn, media) };
-        if (conn.provider === "emby") return { ...meta, episodes: await fetchEmbySeriesEpisodes(conn, media) };
-        if (conn.provider === "jellyfin") return { ...meta, episodes: await fetchJellyfinSeriesEpisodes(conn, media) };
-      } catch (error) {
-        return { ...meta, episodes: [], error: error.message || "Lookup failed" };
-      }
-      return { ...meta, episodes: [] };
-    }));
-    return summarizeTvAvailability(media.details || {}, sources);
+    const fetchEpisodes = { plex: fetchEveryPlexCopyEpisodes, emby: fetchEmbySeriesEpisodes, jellyfin: fetchJellyfinSeriesEpisodes };
+    const [aired, { specials, episodes: listedSpecials }, ...sources] = await Promise.all([
+      airedEpisodesBySeason(media.details || {}, media.ids?.tmdb || ""),
+      readSpecials(media, takesSpecials),
+      ...connections.map(async (conn) => {
+        const { found, failed } = await lookUp(conn, (lookup) => fetchEpisodes[conn.provider]?.(conn, lookup) ?? []);
+        return { ...sourceMetadata(conn), episodes: found || [], ...(failed ? { failed } : {}) };
+      }),
+    ]);
+    if (listedSpecials?.length) aired.seasons.set(0, listedSpecials);
+    return withUnknownAvailability(summarizeTvAvailability(media.details || {}, sources, aired, specials), media);
   }
 
   // Best resolution across a target's matched item(s), same walk TV episodes
@@ -531,29 +635,25 @@ export async function fetchConfiguredAppAvailability(config = {}, media = {}) {
     return label && (!best || RESOLUTION_RANK[label] > RESOLUTION_RANK[best]) ? label : best;
   }, null);
 
+  const findItems = {
+    plex: findPlexItem,
+    emby: findEmbyItems,
+    jellyfin: findJellyfinItems,
+  };
   const jobs = connections.map(async (conn) => {
-    const meta = sourceMetadata(conn);
-    try {
-      if (conn.provider === "plex") {
-        const item = await findPlexItem(conn, media);
-        return { ...meta, available: Boolean(item?.ratingKey), available4k: mediaItemLooks4k(item), resolution: item ? mediaItemResolutionLabel(item) : null };
-      }
-      if (conn.provider === "emby") {
-        const items = await findEmbyItems(conn, media);
-        return { ...meta, available: items.length > 0, available4k: items.some(mediaItemLooks4k), resolution: bestResolution(items) };
-      }
-      if (conn.provider === "jellyfin") {
-        const items = await findJellyfinItems(conn, media);
-        return { ...meta, available: items.length > 0, available4k: items.some(mediaItemLooks4k), resolution: bestResolution(items) };
-      }
-    } catch (error) {
-      return { ...meta, available: false, available4k: false, resolution: null, error: error.message || "Lookup failed" };
-    }
-    return { ...meta, available: false, available4k: false, resolution: null };
+    const { found, failed } = await lookUp(conn, (lookup) => findItems[conn.provider]?.(conn, lookup) ?? []);
+    const items = Array.isArray(found) ? found : found?.__compoundItems || (found?.ratingKey ? [found] : []);
+    return {
+      ...sourceMetadata(conn),
+      available: items.length > 0,
+      available4k: items.some(mediaItemLooks4k),
+      resolution: bestResolution(items),
+      ...(failed ? { failed } : {}),
+    };
   });
 
   const sources = await Promise.all(jobs);
-  return {
+  return withUnknownAvailability({
     checked: true,
     available: sources.some((source) => source.available),
     available4k: sources.some((source) => source.available4k),
@@ -563,20 +663,99 @@ export async function fetchConfiguredAppAvailability(config = {}, media = {}) {
       source.resolution && (!best || RESOLUTION_RANK[source.resolution] > RESOLUTION_RANK[best]) ? source.resolution : best
     ), null),
     sources,
+  }, media);
+}
+
+// An answer with a gap in it is asked for again soon, instead of standing for three minutes.
+const SEERR_INCOMPLETE_STATUS_TTL_MS = 15 * 1000;
+
+// Both sides are asked at once, and either can fail without hiding the other. `listed` is what Seerr itself says about
+// the show, for what is decided on the server.
+async function readSeerrMediaStatus(config, access, mediaType, mediaId) {
+  const takesSpecials = access.seerr && mediaType === "tv" ? seerrTakesSpecials(access.seerr) : Promise.resolve(false);
+  const readAvailability = async () => {
+    const media = await mediaFromTmdbStatusRequest(mediaType, mediaId);
+    try {
+      return { media, availability: await fetchConfiguredAppAvailability(config, media, { takesSpecials }) };
+    } catch (error) {
+      console.warn(`Seerr availability check failed: ${error.message || error}`);
+      return { media, availability: { checked: false, available: false, available4k: false, sources: [], unknown: true, unknown4k: true } };
+    }
   };
+  const readRequests = async () => {
+    if (!access.seerr) return { answer: null, states: readRequestStates(null), blocked: { known: true, standard: false, fourK: false } };
+    const who = await readSeerrAccountFor(access);
+    const answer = visibleSeerrFailure(access, who.ok ? await callSeerr(access.seerr, mediaType, { actor: access.actor, mediaId }) : who);
+    const mediaInfo = answer.ok ? answer.body.mediaInfo : null;
+    const canReport = Boolean(who.account?.reportsIssues) && isReportable(mediaInfo, { mediaType, mediaId });
+    return { answer, canReport, states: readRequestStates(mediaInfo, who.account), blocked: await readBlockedState(access.seerr, mediaInfo) };
+  };
+  const [{ media, availability }, { answer, canReport, states: { standard, fourK }, blocked }] = await Promise.all([readAvailability(), readRequests()]);
+
+  const body = {
+    ok: true,
+    ...availability,
+    // Without a usable answer from Seerr, the empty request fields mean "not known". Nobody asked it when the
+    // account has no Seerr to use, and `seerrReachable` is then left out.
+    ...(answer ? { seerrReachable: answer.ok } : {}),
+    ...(!answer || answer.ok ? {} : { seerrCode: answer.code, seerrError: answer.error }),
+    requestState: standard.state,
+    requestState4k: fourK.state,
+    canRetry: standard.canRetry,
+    canRetry4k: fourK.canRetry,
+    downloading: standard.downloading,
+    downloading4k: fourK.downloading,
+    blocked: blocked.standard,
+    blocked4k: blocked.fourK,
+    ...(blocked.known ? {} : { blockedUnknown: true }),
+    ...(canReport ? { canReport } : {}),
+  };
+  if (mediaType === "tv") {
+    const unchecked = (season) => ({ ...season, released: season.total, available: 0, available4k: 0 });
+    const withStates = (season) => ({ ...season, ...seasonRequestStates({ standard, fourK }, season.seasonNumber) });
+    body.seasons = (availability.seasons || regularSeasons(media.details).map(unchecked)).map(withStates);
+    // Only a Seerr that takes requests for specials has them here.
+    const listed = await takesSpecials === true && !availability.specials ? specialsOf(media.details) : null;
+    const specials = availability.specials || (listed && unchecked(listed));
+    if (specials) body.specials = withStates(specials);
+  }
+  const incomplete = await takesSpecials === null || !blocked.known || media.detailsMissing || availability.datesUnknown || body.unknown || availability.sources.some((source) => source.failed);
+  const listed = { media, seasons: answer?.ok && Array.isArray(answer.body.seasons) ? answer.body.seasons.map(({ seasonNumber, airDate }) => ({ seasonNumber, airDate })) : [] };
+  return { body, incomplete, listed };
+}
+
+/** The status of a title through `access`, at most a few minutes old: { body, incomplete, listed }. */
+export async function loadSeerrMediaStatus(config, access, mediaType, mediaId, { forceRefresh = false } = {}) {
+  const cache = seerrMediaStatusCaches();
+  const title = `${mediaType}:${mediaId}`;
+  const cacheKey = `${access.connection}:${title}`;
+  const change = seerrTitleChange(title);
+  const cached = cache.entries.get(cacheKey);
+  if (cached && cached.change === change && Date.now() - cached.cachedAtMs < cached.ttlMs && !forceRefresh) return cached.status;
+  const { revision } = cache;
+
+  const status = await readSeerrMediaStatus(config, access, mediaType, mediaId);
+  // Seerr not answering is never remembered, so the next check asks it again.
+  if (status.body.seerrReachable !== false && cache.revision === revision && seerrTitleChange(title) === change) {
+    setSeerrMediaStatusCache(cache, cacheKey, {
+      cachedAtMs: Date.now(),
+      change,
+      ttlMs: status.incomplete ? SEERR_INCOMPLETE_STATUS_TTL_MS : SEERR_MEDIA_STATUS_TTL_MS,
+      status,
+    });
+  }
+  return status;
 }
 
 export async function handleSeerrMediaStatus(req, res) {
   if (req.method === "OPTIONS") return sendOptions(res);
   if (req.method !== "GET") return methodNotAllowed(res);
-  if (!(await requireAdmin(req, res))) return;
+  const principal = await requireAdmin(req, res);
+  if (!principal) return;
 
   const config = await loadMediaConfig();
-  const { baseUrl, apiKey, disabled } = config.seerr || {};
-
-  if (disabled || !baseUrl || !apiKey) {
-    return sendJson(res, { ok: false, error: "Seerr is not configured or disabled." }, 503);
-  }
+  const access = await resolveSeerr(principal);
+  if (isOtherAccount(access, req.query.account)) return sendJson(res, seerrRefusal("stale_page"));
 
   const mediaType = String(req.query.mediaType || "").trim().toLowerCase();
   const mediaId = Number(req.query.mediaId);
@@ -584,99 +763,17 @@ export async function handleSeerrMediaStatus(req, res) {
     return sendJson(res, { ok: false, error: "Valid mediaType ('movie' or 'tv') and positive integer mediaId are required." }, 400);
   }
 
-  const cacheKey = seerrMediaStatusCacheKey(mediaType, mediaId);
-  const cached = seerrMediaStatusCaches().get(cacheKey);
-  if (cached && Date.now() - cached.cachedAtMs < SEERR_MEDIA_STATUS_TTL_MS && !req.query.forceRefresh) {
-    return sendJson(res, cached.body);
+  // Seerr's address goes only to the person whose own view this is, so it stays out of the cache.
+  const baseUrl = access.mode === "own" && viewsOwnAccount(principal) ? access.seerr.baseUrl : "";
+  const seerrUrl = /^https?:\/\//i.test(baseUrl) ? `${trimTrailingSlash(baseUrl)}/${mediaType}/${mediaId}` : "";
+  const send = (body, current = access) => sendJson(res, { ...body, seerr: publicSeerrAccess(current), ...(seerrUrl ? { seerrUrl } : {}) });
+
+  const { body } = await loadSeerrMediaStatus(config, access, mediaType, mediaId, { forceRefresh: Boolean(req.query.forceRefresh) });
+  // The match has just turned out to be broken, so this is what the page shows from now on.
+  const current = body.seerrCode === "unmatched" ? await resolveSeerr(principal) : access;
+  if (current.mode !== access.mode) {
+    const { seerrReachable, seerrCode, seerrError, ...rest } = body;
+    return send(rest, current);
   }
-
-  try {
-    assertSafeOutboundUrl(baseUrl, { label: "Seerr baseUrl" });
-  } catch (error) {
-    return sendJson(res, { ok: false, error: error.message || "Invalid Seerr baseUrl" }, 400);
-  }
-
-  const localMedia = await mediaFromTmdbStatusRequest(mediaType, mediaId);
-  const configuredAppStatus = await fetchConfiguredAppAvailability(config, localMedia);
-  const headers = { "X-Api-Key": apiKey, Accept: "application/json" };
-  const paths = [
-    `/api/v1/media/${mediaType}/${mediaId}`,
-    `/api/v1/${mediaType}/${mediaId}`,
-  ];
-
-  try {
-    let media = null;
-    let lastErrorMsg = "";
-    for (const path of paths) {
-      try {
-        const seerrRes = await fetchWithTimeout(`${baseUrl}${path}`, {
-          headers,
-        }, 8000);
-        if (!seerrRes.ok) {
-          const body = await seerrRes.json().catch(() => ({}));
-          lastErrorMsg = body?.message || body?.error || `Seerr returned ${seerrRes.status}`;
-          continue;
-        }
-        const body = await seerrRes.json().catch(() => ({}));
-        media = body?.mediaInfo || body;
-        break;
-      } catch (err) {
-        lastErrorMsg = err.message || "Connection failed";
-        continue;
-      }
-    }
-
-    if (!media) {
-      if (configuredAppStatus.checked) {
-        const body = {
-          ok: true,
-          found: false,
-          ...configuredAppStatus,
-          available: configuredAppStatus.available,
-          available4k: configuredAppStatus.available4k,
-          pending: false,
-          pending4k: false,
-          status: 0,
-          status4k: 0,
-          availabilitySource: "configured_apps",
-          configuredAppStatus,
-          seerrError: lastErrorMsg || "Media not found on Seerr",
-        };
-        setSeerrMediaStatusCache(cacheKey, { cachedAtMs: Date.now(), body });
-        return sendJson(res, body);
-      }
-      return sendJson(res, { ok: false, error: lastErrorMsg || "Media not found on Seerr" }, 502);
-    }
-
-    const status = Number(media?.status ?? media?.mediaStatus ?? 0);
-    const status4k = Number(media?.status4k ?? media?.mediaStatus4k ?? 0);
-    const requested = Boolean(media?.requests?.some?.((request) => !request?.is4k) || media?.request || media?.requested);
-    const requested4k = Boolean(media?.requests?.some?.((request) => request?.is4k) || media?.request4k || media?.requested4k);
-    const seerrAvailable = Boolean(media?.available || status === 5);
-    const seerrAvailable4k = Boolean(media?.available4k || status4k === 5);
-    const available = configuredAppStatus.checked ? configuredAppStatus.available : false;
-    const available4k = configuredAppStatus.checked ? configuredAppStatus.available4k : false;
-    const pending = !available && Boolean(requested || [2, 3, 4].includes(status));
-    const pending4k = !available4k && Boolean(requested4k || [2, 3, 4].includes(status4k));
-
-    const body = {
-      ok: true,
-      found: Boolean(media),
-      ...configuredAppStatus,
-      available,
-      available4k,
-      pending,
-      pending4k,
-      status,
-      status4k,
-      availabilitySource: configuredAppStatus.checked ? "configured_apps" : "none",
-      configuredAppStatus,
-      seerrAvailable,
-      seerrAvailable4k,
-    };
-    setSeerrMediaStatusCache(cacheKey, { cachedAtMs: Date.now(), body });
-    return sendJson(res, body);
-  } catch (err) {
-    return sendJson(res, { ok: false, error: err.message || "Connection to Seerr failed" }, 502);
-  }
+  return send(body);
 }

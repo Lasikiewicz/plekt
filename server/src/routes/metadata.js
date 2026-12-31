@@ -22,6 +22,7 @@ import { withDisplaySeasons } from "../utils/showSeasonTranslation.js";
 import { getCanonicalPosterUrl } from "../utils/mediaArtwork.js";
 import { getUpNextCacheSnapshot } from "../utils/upNextCache.js";
 import { buildUpNextProjection } from "../utils/upNextService.js";
+import { withSiloSources } from "../utils/upNextSiloSources.js";
 import { refreshUpNextProviderFeeds } from "../utils/upNextProviderSync.js";
 import { getActiveUpNextProviderItemById } from "../utils/upNextRepository.js";
 import { readUpNextSyncStatus } from "../utils/upNextAutoSync.js";
@@ -1201,9 +1202,8 @@ export async function handleUpNext(req, res) {
   const revalidate = ["1", "true", "yes"].includes(String(req.query.revalidate || "").toLowerCase());
   const allowStale = ["1", "true", "yes"].includes(String(req.query.allowStale || "").toLowerCase());
   try {
-    // An explicit dashboard refresh must re-check provider rails too.
-    // Otherwise a persisted failure from an earlier outage can keep showing
-    // after the same feed endpoints have recovered.
+    // An explicit dashboard refresh must re-check provider rails too, or a persisted
+    // failure from an earlier outage keeps showing after the feeds have recovered.
     let mediaConfig = null;
     if (refresh) {
       mediaConfig = await loadMediaConfig().catch(() => null);
@@ -1221,7 +1221,7 @@ export async function handleUpNext(req, res) {
     // The body carries live provider feed status and the server keeps its own
     // snapshot cache, so an HTTP-cached copy would only hide an outage.
     return sendJson(res, {
-      items: snapshot.items, builtAt: snapshot.builtAt, upNextVersion: snapshot.upNextVersion,
+      items: await withSiloSources(snapshot.items), builtAt: snapshot.builtAt, upNextVersion: snapshot.upNextVersion,
       sourceVersion: snapshot.sourceVersion, sourceStatus: snapshot.sourceStatus,
       cacheStale: snapshot.stale, manualShows: listManualUpNextShows(),
       syncStatus: await readUpNextSyncStatus().catch(() => null),

@@ -270,6 +270,13 @@ html {
   font-size: clamp(15px, calc(24px - 0.3125vw), 18px);
 }
 
+/* On mobile, respect the user's system/browser font size instead of capping at 18px. */
+@media (max-width: 760px) {
+  html {
+    font-size: 100%;
+  }
+}
+
 body {
   height: 100%;
   margin: 0;
@@ -431,16 +438,17 @@ h2 {
   }
 }
 
-.sync-preview-warning { color: var(--warning); margin: 0; }
-.sync-preview-state.error { color: var(--danger); }
+.sync-preview-warning { color: var(--yellow); margin: 0; }
+html.light-mode .sync-preview-warning { color: #b45309; }
+.sync-preview-state.error { color: var(--red); }
 .sync-health-panel { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
 .sync-health-panel:empty { display: none; margin-top: 0; }
 #cacheStatsPanel:empty { display: none; }
 .sync-health-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-2); }
-.sync-health-metric { display: grid; gap: 3px; padding: 10px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); }
-.sync-health-metric span, .sync-health-metric small, .sync-health-destinations span { color: var(--text-muted); font-size: .78rem; }
+.sync-health-metric { display: grid; gap: 3px; padding: 10px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); }
+.sync-health-metric span, .sync-health-metric small, .sync-health-destinations span { color: var(--muted); font-size: .78rem; }
 .sync-health-destinations { display: grid; gap: 6px; }
-.sync-health-destinations div { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--border-color) 60%, transparent); }
+.sync-health-destinations div { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--line-strong) 60%, transparent); }
 /* Card status text: plain coloured text where a card used to show a status pill. No box, border or fill;
    the words carry the meaning and the colour only reinforces it. */
 .card-status-text { display: inline; font-size: 0.8rem; font-weight: 600; line-height: 1.35; color: var(--soft); white-space: normal; overflow-wrap: anywhere; }
@@ -496,7 +504,7 @@ h2 {
 .full-sync-tiles-stack { grid-template-columns: minmax(0, 1fr); }
 .full-sync-tile { display: grid; gap: var(--space-2); min-width: 0; margin: 0; padding: var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--panel-3); }
 fieldset.full-sync-tile { padding-top: var(--space-2); }
-.full-sync-order { border-color: var(--warning, var(--line-strong)); }
+.full-sync-order { border-color: var(--yellow); }
 .full-sync-lines { margin: 0; padding-left: 1.1rem; display: grid; gap: var(--space-1); color: var(--muted); font-size: .85rem; line-height: 1.45; }
 .full-sync-recommend { display: grid; gap: var(--space-1); }
 .full-sync-recommend > strong { font-size: .9rem; }
@@ -803,7 +811,7 @@ a.media-fact-chip:hover {
   justify-content: space-between;
 }
 
-@media (min-width: 761px) {
+@media (min-width: 1024px) {
   .immersive-sidebar .media-facts-details {
     display: contents !important;
   }
@@ -1145,7 +1153,7 @@ a.media-fact-chip:hover {
   gap: 0.5rem;
   min-height: 2.6rem;
   padding: 0.35rem 0.9rem 0.35rem 0.55rem;
-  border: 1px solid color-mix(in srgb, var(--border), transparent 20%);
+  border: 1px solid color-mix(in srgb, var(--line-strong), transparent 20%);
   border-radius: 999px;
   background: transparent;
   color: var(--text);
@@ -1310,6 +1318,9 @@ a.media-fact-chip:hover {
     align-self: center !important;
     padding: 0 !important;
   }
+}
+
+@media (max-width: 1023px) {
 
   .media-detail-page .immersive-header,
   .media-detail-page .immersive-header:has(.media-facts-rail--sidebar) {
@@ -1343,7 +1354,7 @@ a.media-fact-chip:hover {
   border: 1px solid rgba(59, 130, 246, 0.35);
   border-radius: 0.75rem;
   background: rgba(59, 130, 246, 0.1);
-  color: var(--text-muted, #64748b);
+  color: var(--muted);
   font-size: 0.68rem;
   line-height: 1.4;
 }
@@ -1359,7 +1370,7 @@ a.media-fact-chip:hover {
   border: 1px solid rgba(59, 130, 246, 0.35);
   border-radius: var(--radius);
   background: rgba(59, 130, 246, 0.1);
-  color: var(--text-muted, #64748b);
+  color: var(--muted);
   font-size: 0.82rem;
   line-height: 1.45;
 }
@@ -1378,6 +1389,14 @@ body.demo-mode #manualWatchReviewButton {
 }
 
 @media (max-width: 640px) {
+
+  .rating-pill {
+    min-height: 2.25rem;
+    padding: 0.35rem 0.6rem;
+  }
+}
+
+@media (max-width: 1023px) {
   .media-detail-page {
     padding: var(--space-3);
   }
@@ -1503,11 +1522,6 @@ body.demo-mode #manualWatchReviewButton {
     justify-content: center;
   }
 
-  .rating-pill {
-    min-height: 2.25rem;
-    padding: 0.35rem 0.6rem;
-  }
-
   .media-facts-rail--sidebar {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     width: 100%;
@@ -1551,9 +1565,16 @@ body.demo-mode #manualWatchReviewButton {
   }
 }
 
-@media (min-width: 761px) and (max-width: 1180px) {
+@media (min-width: 1024px) and (max-width: 1180px) {
   .media-detail-page .immersive-header:has(.immersive-sidebar) {
     grid-template-columns: auto minmax(0, 3fr) minmax(0, 2fr);
+  }
+}
+
+/* The facts column is too narrow here for a label beside its value. */
+@media (min-width: 1024px) and (max-width: 1280px) {
+  .media-detail-page .immersive-sidebar .media-fact-table-row {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -1568,8 +1589,7 @@ body.demo-mode #manualWatchReviewButton {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
-
-@media (max-width: 760px) {
+@media (max-width: 1023px) {
   .media-detail-page .show-episode-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1793,6 +1813,14 @@ body.demo-mode #manualWatchReviewButton {
   background: transparent;
   color: var(--muted);
   cursor: pointer;
+}
+
+@media (max-width: 760px) {
+  .up-next-sync-status {
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+    justify-content: center;
+  }
 }
 
 .up-next-sync-status.hidden {
@@ -2157,7 +2185,7 @@ body.auth-locked .topnav {
    avoid a reload shift, but the login itself is a viewport-level surface. The
    page shell would otherwise center it in the remaining right-hand column,
    leaving the logo and form half a sidebar width off-centre. */
-@media (min-width: 761px) {
+@media (min-width: 1024px) {
   body.auth-locked .auth-view {
     position: relative;
     left: calc(var(--sidebar-width) / -2);
@@ -2305,7 +2333,7 @@ body.auth-locked .topnav {
   border: none !important;
   border-radius: 0 !important;
   background: transparent !important;
-  color: var(--text-muted, var(--text)) !important;
+  color: var(--text) !important;
   padding: 0.2rem 0.4rem !important;
   font-size: 0.85rem;
   font-weight: 700;
@@ -2315,7 +2343,7 @@ body.auth-locked .topnav {
 
 .page-topbar .immersive-back-button:hover {
   background: transparent !important;
-  color: var(--primary) !important;
+  color: var(--accent) !important;
 }
 
 .mobile-settings-nav {

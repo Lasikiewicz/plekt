@@ -1,7 +1,8 @@
 import fs from "node:fs/promises";
 import { renameSync } from "node:fs";
 import path from "node:path";
-import { getActiveDataDir } from "./userContext.js";
+import { createPerUserState } from "./perUserState.js";
+import { getActiveDataDir, isFormerOwnerContext } from "./userContext.js";
 import { getCachedShows, getStoredHistoryVersion } from "./dataRepo.js";
 import { getCachedTmdbDetails, getStoredCalendarSeason, getTmdbDetails, getTmdbSeason } from "./tmdbGateway.js";
 import { getCanonicalSeasonPosterUrls } from "./mediaArtwork.js";
@@ -23,29 +24,19 @@ const BACKGROUND_HISTORY_MONTHS = 24;
 const BACKGROUND_FUTURE_MONTHS = 12;
 const UPCOMING_CONCURRENCY = 4;
 
-const cacheStates = new Map();
-
-function cacheState(dataDir = getActiveDataDir()) {
-  const directory = path.resolve(dataDir);
-  let state = cacheStates.get(directory);
-  if (!state) {
-    state = {
-      directory,
-      memoryCache: null,
-      memoryMtimeMs: 0,
-      writeChain: Promise.resolve(),
-      buildsInFlight: new Map(),
-      storedReads: new Map(),
-      queuedMonths: new Set(),
-      drainingQueue: false,
-      checkedAtByMonth: new Map(),
-      membership: null,
-      preferHistoricalBuild: true,
-    };
-    cacheStates.set(directory, state);
-  }
-  return state;
-}
+const cacheState = createPerUserState(() => ({
+  directory: path.resolve(getActiveDataDir()),
+  memoryCache: null,
+  memoryMtimeMs: 0,
+  writeChain: Promise.resolve(),
+  buildsInFlight: new Map(),
+  storedReads: new Map(),
+  queuedMonths: new Set(),
+  drainingQueue: false,
+  checkedAtByMonth: new Map(),
+  membership: null,
+  preferHistoricalBuild: true,
+}));
 
 function emptyCache() {
   return { version: CACHE_VERSION, updatedAt: 0, months: {} };
@@ -97,6 +88,8 @@ async function storeMonth(month, payload, showKeys, state, version, baseline, { 
       updatedAt: now,
       months: trimMonths({ ...cache.months, [month]: { builtAt: now, historyVersion: incremental ? baseline?.historyVersion : version, failureSince, showKeys: normalizedKeys, payload } }),
     };
+    // The folder may already belong to a new account with this name.
+    if (isFormerOwnerContext()) return;
     const cacheFile = path.join(state.directory, "upcoming-calendar-cache.json");
     const tempFile = `${cacheFile}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`;
     await fs.mkdir(state.directory, { recursive: true });

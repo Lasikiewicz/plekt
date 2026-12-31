@@ -32,7 +32,7 @@ import {
 } from "./upNextRepository.js";
 import { getPlaystateForMediaSync, getCachedShows } from "./dataRepo.js";
 import { evaluatePlaybackAgainstDismissal } from "./upNextDismissals.js";
-import { guardPlaybackProgressAgainstDismissal, runSerializedForUpNextItem } from "./upNextRemovalPropagation.js";
+import { airedObservation } from "./episodeOrderUpNext.js"; import { guardPlaybackProgressAgainstDismissal, runSerializedForUpNextItem } from "./upNextRemovalPropagation.js";
 import { createDroppedTitleFilter } from "./droppedTitles.js";
 import { normalizeUpNextCandidate, upNextIdentityAliases } from "./upNextIdentity.js";
 import { createLoopStore } from "./loopStore.js";
@@ -45,9 +45,10 @@ import { buildUpNextRailReport } from "./upNextRailReport.js";
 import { providerSeriesEpisodes, resolveUpNextProviderTargets, upNextLookupMedia } from "./upNextLibraryLookup.js";
 import { isUpNextRailSeedPosition, listUpNextRailSeeds } from "./upNextSeedLedger.js";
 import { plexHistoricalSyncAllowed } from "./watchSyncPolicy.js";
+import { isUpNextMirrorOn } from "./connectionConfig.js";
 import { loadRuntimeState, setRuntimeState } from "./configStore.js";
 import { classifyUpNextPush } from "./upNextPushFailures.js";
-import { applyUpNextMirrorHides, finishedMirrorShows, planUpNextMirrorHides, upNextMirrorDestination, upNextMirrorDestinationApproved } from "./upNextMirror.js";
+import { applyUpNextMirrorHides, finishedMirrorShows, planUpNextMirrorHides, renewUpNextMirrorApprovals, sameUpNextMirrorOrder, upNextMirrorDestination, upNextMirrorOrderShown, upNextMirrorsWaiting } from "./upNextMirror.js";
 
 // All three media servers participate in Up Next. Jellyfin was briefly
 // excluded; see docs/decisions.md entry 20 for why that was reversed.
@@ -537,7 +538,7 @@ function providersAlreadyAtPosition(item, media, feeds = []) {
     const holdsPosition = (feed.items || []).some((candidate) => (
       candidate.playback_position_known === true
       && Math.abs(Number(candidate.position_ms || 0) - media.positionMs) <= RESUME_POSITION_MATCH_TOLERANCE_MS
-      && upNextIdentityAliases(candidate).some((alias) => aliases.has(alias))
+      && [airedObservation(candidate)].filter(Boolean).flatMap(upNextIdentityAliases).some((alias) => aliases.has(alias))
     ));
     if (holdsPosition) current.add(feed.provider);
   }
@@ -595,7 +596,7 @@ async function propagateKnownProgress(items, config, { isStale = null, feeds = [
         title: media.title,
         status: summary.status || "skipped",
         position_ms: media.positionMs,
-        provider_item_ids: providerIdValues(media.providerItems),
+        identity_aliases: [...candidateAliases(normalizeUpNextCandidate(queueItem))],
         targetStates: summary.targetStates || [],
         details: summary.details || "",
       };
@@ -1146,9 +1147,11 @@ export async function syncUpNextToProviders({ desiredItems = [], config = {}, is
       item_count: 0,
       items: [],
     }));
-  const mirrorProviders = providers.filter((provider) => config.upNextSync?.mirror?.[provider] === true);
+  const mirrorRuntime = providers.some((provider) => isUpNextMirrorOn(config, provider)) ? await loadRuntimeState() : {};
+  const mirrorWaiting = upNextMirrorsWaiting(config, mirrorRuntime);
+  await renewUpNextMirrorApprovals(config, mirrorRuntime);
+  const mirrorProviders = providers.filter((provider) => isUpNextMirrorOn(config, provider) && !mirrorWaiting.includes(provider));
   const mirrorPrior = mirrorProviders.length ? listActiveUpNextProviderItems() : [];
-  const mirrorRuntime = mirrorProviders.length ? await loadRuntimeState() : {};
   const feeds = await Promise.all(configuredDefinitions.map(fetchAndRecordFeed));
   const plan = planUpNextProviderSync({ desiredItems, feeds });
   const writeStartedAt = Date.now();
@@ -1180,12 +1183,10 @@ export async function syncUpNextToProviders({ desiredItems = [], config = {}, is
   ]));
   const mirrorPlans = new Map();
   const incompleteMirrorFeeds = new Set();
-  const finished = mirrorProviders.some((provider) => provider !== "jellyfin" && upNextMirrorDestinationApproved(config, mirrorRuntime, provider))
-    ? await finishedMirrorShows() : [];
+  const finished = mirrorProviders.some((provider) => provider !== "jellyfin") ? await finishedMirrorShows() : [];
   let mirrorQueueVersion = getUpNextVersion();
   const mirrorStale = () => isStale?.() || getUpNextVersion() !== mirrorQueueVersion;
   for (const provider of mirrorProviders) {
-    if (!upNextMirrorDestinationApproved(config, mirrorRuntime, provider)) continue;
     const providerFeeds = feeds.filter((feed) => feed.provider === provider);
     const primary = providerFeeds.find((feed) => isPlektPrimaryUpNextFeed(provider, feed.feed_kind));
     if (!primary || providerFeeds.some((feed) => feed.status !== "succeeded")) {
@@ -1202,9 +1203,10 @@ export async function syncUpNextToProviders({ desiredItems = [], config = {}, is
     const eligibleIds = new Set(eligible.map((target) => target.providerItemId));
     const ordered = eligible.filter(targetVisible);
     const missing = targets.filter((target) => !targetVisible(target));
-    const signature = JSON.stringify([upNextMirrorDestination(config, provider), eligible.map((target) => target.providerItemId)]);
+    const orderIds = eligible.map((target) => target.providerItemId);
+    const signature = JSON.stringify([upNextMirrorDestination(config, provider), orderIds]);
     const runtimeKey = `upNextMirrorOrder:${provider}`;
-    const orderChanged = mirrorRuntime[runtimeKey] !== signature;
+    const orderChanged = !sameUpNextMirrorOrder(mirrorRuntime[runtimeKey], config, provider, orderIds);
     const mirrorTargets = orderChanged
       ? targets.filter((target) => eligibleIds.has(target.providerItemId) || !targetVisible(target))
       : missing;
@@ -1282,7 +1284,7 @@ export async function syncUpNextToProviders({ desiredItems = [], config = {}, is
     const mirror = mirrorPlans.get(provider) || null;
     const changed = providerHadAttemptedRailChanges({ provider, rail, mirrorHides, legacyRailCleanup, progress });
     if (!changed) {
-      if (mirror?.orderChanged && rail?.status !== "failed" && rail?.status !== "partial" && !mirrorStale()) {
+      if (mirror?.orderChanged && rail?.status !== "failed" && rail?.status !== "partial" && !mirrorStale() && upNextMirrorOrderShown(mirror, provider, primaryFeedByProvider[provider]?.items)) {
         await setRuntimeState({ [mirror.runtimeKey]: mirror.signature });
       }
       continue;
@@ -1315,7 +1317,7 @@ export async function syncUpNextToProviders({ desiredItems = [], config = {}, is
     if (mirror?.orderChanged) {
       if (mirrorStale()) {
         mirrorIncompleteProviders.add(provider);
-      } else if (verification.verified && verification.orderPassed && rail?.status !== "partial" && rail?.status !== "failed" && rail?.status !== "unverified") {
+      } else if (verification.verified && verification.orderPassed && (rail?.results?.some((entry) => entry.write_accepted) || upNextMirrorOrderShown(mirror, provider, readback.items)) && rail?.status !== "partial" && rail?.status !== "failed" && rail?.status !== "unverified") {
         await setRuntimeState({ [mirror.runtimeKey]: mirror.signature });
       }
     }
@@ -1345,7 +1347,7 @@ export async function syncUpNextToProviders({ desiredItems = [], config = {}, is
     readbackFeeds,
     providerRails,
     mirrorPlans,
-    mirrorHides,
+    mirrorHides, mirrorWaiting,
     progress,
     targetsByProvider,
     unreachableProviders,

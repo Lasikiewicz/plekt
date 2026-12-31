@@ -33,10 +33,12 @@ keeps every one of them up to date.
 
 ## Quick start (Docker Compose)
 
-1. Create a `.env` file beside the Compose file with a unique admin password:
+1. Create a `.env` file beside the Compose file with a unique admin password and the place to keep your data:
    ```dotenv
    ADMIN_PASSWORD=
+   PLEKT_DATA=plekt-data
    ```
+   If your current Compose file says `./data:/data`, use `PLEKT_DATA=./data` instead to keep that data.
 2. Create `docker-compose.yml`:
    ```yaml
    services:
@@ -46,17 +48,27 @@ keeps every one of them up to date.
        ports:
          - "5056:5055"
        volumes:
-         - ./data:/data
+         - "${PLEKT_DATA:?Set PLEKT_DATA in .env before starting}:/data"
        environment:
+         PLEKT_PUBLISHED_PORT: "5056"
          ADMIN_USERNAME: admin
          ADMIN_PASSWORD: "${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env before starting}"
        restart: unless-stopped
+
+   volumes:
+     plekt-data:
    ```
 3. Run `docker compose up -d`, open `http://localhost:5056`, and log in. A setup wizard
    walks you through connecting your media servers, metadata, webhooks, and Trakt.
 
-On **Docker Desktop for macOS or Windows**, use a named volume (`plekt-data:/data`)
-instead of a folder bind mount; bind mounts there can corrupt the SQLite database under
+To use another port, change both the left number under `ports:` and `PLEKT_PUBLISHED_PORT`.
+
+The first sync in the setup wizard marks watches as watched on connected servers and Two-way trackers
+that are missing them. To avoid that, choose **Start fresh**, set a server to **Plekt reads from this
+server only**, or set a tracker to **Import only**.
+
+On **Docker Desktop for macOS or Windows**, keep `PLEKT_DATA=plekt-data` (a named volume)
+instead of a folder such as `./data`; folders there can corrupt the SQLite database under
 heavy writes. Linux hosts are not affected.
 
 For a hardened setup (read-only filesystem, required secrets, secure cookies), see the
@@ -85,4 +97,4 @@ Every other setting is in the
 
 ## Moving from Plembfin
 
-Change only the image from `plembfin/plembfin` to `plembfin/plekt`, keeping the same tag, volume and settings. Both old image names receive updates for at least six months after the rebrand release. Existing databases, sign-in, provider connections, environment variables and webhook-secret headers remain supported. New backups use Plekt names and do not restore on older builds. This overview is prepared locally for the unreleased rebrand; publication and new registry targets still require live verification.
+Change only the image from `plembfin/plembfin` to `plembfin/plekt`, keeping the same tag, volume and settings. Both old image names receive updates for at least six months after the rebrand release. Existing databases, sign-in, provider connections, environment variables and webhook-secret headers remain supported. New backups use Plekt names and do not restore on older builds.

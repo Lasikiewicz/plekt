@@ -1,7 +1,8 @@
 import { markActiveRewatchRows, rewatchSummaryForShow } from "../utils/rewatchRunner.js";
 import { requireAdmin } from "../utils/auth.js";
 import { readJson } from "../utils/requestBody.js";
-import { sendJson, sendOptions, methodNotAllowed } from "../utils/http.js";
+import { createRequestAbortSignal, sendJson, sendOptions, methodNotAllowed } from "../utils/http.js";
+import { isAbortError } from "../utils/historySearch.js";
 import { db, writeAuditLog } from "../db.js";
 import { createLoopStore } from "../utils/loopStore.js";
 import { activeSyncOperation, claimSyncOperation, clearRestoreSyncState, isAuthoritativeRestoreKind, loadMediaConfig, releaseSyncOperation, loadRuntimeState, RESTORE_KIND_FULL_SYNC, setRuntimeState, touchSyncOperation } from "../utils/configStore.js";
@@ -112,21 +113,22 @@ export async function handleHistory(req, res) {
   const includeStats = !["0", "false", "no"].includes(statsMode);
   if (req.query.artworkIds !== undefined || (req.query.pagination === "cursor" && !dedupe && !includeStats && historyCursorEnabled())) return handleHistoryPage(req, res);
   const requestedLimit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 500);
-  const historyPromise = queryWatchHistory({ search: req.query.search || "", mediaType: req.query.mediaType || "", limit: requestedLimit + 1, offset: req.query.offset || 0, dedupe });
-  const historyVersionPromise = getHistoryCacheVersion();
-  if (!includeStats) {
-    const [historyRows, historyVersion] = await Promise.all([historyPromise, historyVersionPromise]);
-    const hasMore = historyRows.length > requestedLimit;
-    return sendJson(res, { history: historyRows.slice(0, requestedLimit), hasMore, historyVersion });
-  }
-
-  const [historyRows, stats, historyVersion] = await Promise.all([
-    historyPromise,
-    getWatchStats(requireDb()),
-    historyVersionPromise,
-  ]);
-  const hasMore = historyRows.length > requestedLimit;
-  return sendJson(res, { history: historyRows.slice(0, requestedLimit), hasMore, stats, historyVersion });
+  const { signal, cleanup } = createRequestAbortSignal(res);
+  try {
+    const historyPromise = queryWatchHistory({ search: req.query.search || "", mediaType: req.query.mediaType || "", limit: requestedLimit + 1, offset: req.query.offset || 0, dedupe, signal });
+    const historyVersionPromise = getHistoryCacheVersion();
+    if (!includeStats) {
+      const [historyRows, historyVersion] = await Promise.all([historyPromise, historyVersionPromise]);
+      if (signal.aborted || res.writableEnded) return;
+      return sendJson(res, { history: historyRows.slice(0, requestedLimit), hasMore: historyRows.length > requestedLimit, historyVersion });
+    }
+    const [historyRows, stats, historyVersion] = await Promise.all([historyPromise, getWatchStats(requireDb()), historyVersionPromise]);
+    if (signal.aborted || res.writableEnded) return;
+    return sendJson(res, { history: historyRows.slice(0, requestedLimit), hasMore: historyRows.length > requestedLimit, stats, historyVersion });
+  } catch (error) {
+    if (isAbortError(error) || signal.aborted || res.writableEnded) return;
+    throw error;
+  } finally { cleanup(); }
 }
 
 function queryList(value) {

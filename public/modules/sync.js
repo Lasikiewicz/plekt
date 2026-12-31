@@ -1,8 +1,8 @@
-import { buildAuthHeaders, buildNowPlayingUrl } from "./auth.js?v=2.8.0.0.1";
-import { state, elements } from "./state.js?v=2.8.0.0.1";
-import { escapeHtml, escapeAttribute, platformBadge, serviceIconMarkup, sourceBadgeHtml, computeProgress, formatDate, formatPlaybackClock, showName } from "./utils.js?v=2.8.0.0.1";
-import { hydratePosters, posterMarkup } from "./images.js?v=2.8.0.0.1";
-import { listConfiguredConnections, normalizeTargetDispatchStates, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.8.0.0.1";
+import { buildAuthHeaders, buildNowPlayingUrl } from "./auth.js?v=2.8.0.0.2";
+import { state, elements } from "./state.js?v=2.8.0.0.2";
+import { escapeHtml, escapeAttribute, platformBadge, serviceIconMarkup, sourceBadgeHtml, computeProgress, formatDate, formatPlaybackClock, showName } from "./utils.js?v=2.8.0.0.2";
+import { hydratePosters, posterMarkup } from "./images.js?v=2.8.0.0.2";
+import { listConfiguredConnections, normalizeTargetDispatchStates, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.8.0.0.2";
 
 const NOW_PLAYING_POLL_MS = 10000;
 
@@ -432,7 +432,7 @@ export function renderIssueCategory(categoryName, jobs = [], helpText = "") {
           ${jobs.map(job => {
             const telemetry = String(job.sync_dispatch_telemetry || "");
             return `
-            <details class="sync-issue-card" style="background: rgba(0,0,0,0.02); border-left: 3px solid var(--color-warning); border-radius: var(--radius-sm); overflow: hidden;">
+            <details class="sync-issue-card" style="background: rgba(0,0,0,0.02); border-left: 3px solid var(--yellow); border-radius: var(--radius-sm); overflow: hidden;">
               <summary class="accordion-header" style="display: flex; gap: var(--space-2); align-items: center; padding: var(--space-2); cursor: pointer; list-style: none;">
                 <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
                 <div style="flex: 1; min-width: 0;">

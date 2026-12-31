@@ -50,6 +50,8 @@ import { rewatchResumeBlockReason, rewatchResumeBlocksStored } from "./utils/rew
 import { deletePlaybackProgress, getPlaybackProgressForMedia, getPlaystateForMedia, mediaToPlaybackProgressRecord, updatePlaybackProgressTelemetry, upsertPlaybackProgress } from "./utils/dataRepo.js";
 import { loadLiveTrackingCache } from "./utils/liveTrackingCache.js";
 import { withSeriesIdentity } from "./utils/seriesIdentity.js";
+import { resolveOrderProgress } from "./utils/episodeOrderProgress.js";
+import { UNPROVEN_PROGRESS } from "./utils/episodeOrderWatch.js";
 import { drainManagedMove } from "./utils/managedProfileDrain.js";
 import { isManagedMovePaused, isOwnMoveMark, managedMoveConnectionIds } from "./utils/managedProfilePause.js";
 import { firstSyncLeftOut, initialSyncHoldsScheduledSync } from "./utils/initialSyncStore.js";
@@ -317,6 +319,14 @@ async function syncResumableMedia(media, config, loopStore, logger = console.log
     logResumeSkip(logger, media, "setup: waiting for Continue");
     return false;
   }
+
+  // The feed gives the server's own episode numbers.
+  const proven = await resolveOrderProgress(media, config, () => null);
+  if (!proven) {
+    logResumeSkip(logger, media, UNPROVEN_PROGRESS);
+    return false;
+  }
+  media = proven;
 
   return runSerializedForUpNextItem(media, async () => {
     const [existingPlaystate, existingProgress] = await Promise.all([

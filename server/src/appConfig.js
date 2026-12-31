@@ -5,6 +5,7 @@ import { CONFIG_PATH, ensureDataDirs } from "./paths.js";
 import { detectAndMarkPristineInstall, isAccountClaimed } from "./utils/onboardingStore.js";
 import { getActiveDataDir, getUserContext, isNonAdminTenantContext } from "./utils/userContext.js";
 import { forgetParsedFile } from "./utils/tenancy.js";
+import { forgetWithUserFolder } from "./utils/userFolders.js";
 
 ensureDataDirs();
 
@@ -111,6 +112,7 @@ function resolveAuthConfig() {
 
 const config = resolveAuthConfig();
 const tenantConfigs = new Map();
+forgetWithUserFolder(tenantConfigs);
 
 function resolveTenantAuthConfig(dataDir, defaultUsername = "user") {
   const resolvedDir = path.resolve(dataDir);

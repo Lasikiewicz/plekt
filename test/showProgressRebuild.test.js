@@ -88,3 +88,19 @@ test("a show watched or unwatched while a rebuild runs keeps the newer count", a
   assert.equal(saved()["show-2"], undefined);
   assert.equal(progress.getCachedShowProgress("show-1").episode_count, 51);
 });
+
+test("a cache file that Windows holds for a moment is still saved", async (t) => {
+  seed(1, 2);
+  await progress.rebuildShowProgressCache();
+  const rename = fs.renameSync;
+  let refused = 0;
+  t.mock.method(fs, "renameSync", (...args) => {
+    if (refused < 2) { refused += 1; throw Object.assign(new Error("held"), { code: "EPERM" }); }
+    return rename(...args);
+  });
+  watch("Show 1", 3);
+  progress.queueShowProgressUpdate("Show 1");
+  await progress.flushShowProgressUpdates();
+  assert.equal(refused, 2);
+  assert.equal(saved()["show-1"].episode_count, 3);
+});

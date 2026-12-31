@@ -98,24 +98,28 @@ test("a fully read series with no file for the exact episode is skipped, not ref
   assert.match(result.skipped.jellyfin, /^No matching episode was found: Jellyfin has no file/);
 });
 
-test("an empty, partly unread, failed, duplicate or multi-episode read still refuses", async () => {
+test("a target that is missing the show, unread or ambiguous never stops the other targets", async () => {
   const exact = { Id: "one", ParentIndexNumber: 1, IndexNumber: 2, ProviderIds: { Tvdb: "42" } };
   const partial = Object.defineProperty([{ ...exact, ProviderIds: { Tvdb: "77" } }], "incomplete", { value: true });
+  const warning = "^DVD order mapping warning: Emby cannot safely match TVDB episode 42 .*";
   const cases = [
-    [async () => [], /no episode with an exact matching TVDB episode id/],
-    [async () => partial, /no episode with an exact matching TVDB episode id/],
-    [async () => { throw new Error("HTTP 500"); }, /HTTP 500/],
-    [async () => [exact, { ...exact, Id: "two" }], /multiple episodes/],
-    [async () => [{ ...exact, IndexNumberEnd: 3 }], /spans multiple episodes/],
+    [async () => [], /^No matching episode was found: Emby does not have this show, so TVDB episode 42 \(aired S02E01\) was skipped$/, false],
+    [async () => partial, /^Emby was not changed, because .*could not be read .* Retry it later/, true],
+    [async () => { throw new Error("HTTP 500"); }, /could not be read \(HTTP 500\)\. Retry it later/, true],
+    // The search for the show failed but gave an empty answer: that is not a missing show.
+    [async (_config, media) => { media.lookupIssues.push("id lookup failed"); return []; }, /could not be read \(the search for the show failed\)/, true],
+    [async (_config, media) => { media.lookupIssues.push("ambiguous title"); return []; }, new RegExp(`${warning}more than one show`), false],
+    [async () => [exact, { ...exact, Id: "two" }], new RegExp(`${warning}multiple episodes.*Nothing was changed on Emby$`), false],
+    [async () => [{ ...exact, IndexNumberEnd: 3 }], new RegExp(`${warning}spans multiple episodes`), false],
+    [async () => [{ ...exact, ProviderIds: {} }], /^No matching episode was found: Emby has no file .*without a TVDB episode ID: 1/, false],
   ];
-  for (const [emby, pattern] of cases) {
+  for (const [emby, pattern, incomplete] of cases) {
     const ok = async () => [{ ...exact, Id: "other-app" }];
     const plex = async () => [{ ratingKey: "p", parentIndex: 1, index: 2, Guid: [{ id: "tvdb://42" }] }];
-    await assert.rejects(resolveEpisodeOrderTargets(noFileOptions({ plex, emby, jellyfin: ok })), (error) => {
-      assert.match(error.message, /^DVD order mapping warning: emby /);
-      assert.match(error.message, pattern);
-      return true;
-    });
+    const result = await resolveEpisodeOrderTargets(noFileOptions({ plex, emby, jellyfin: ok }));
+    assert.deepEqual(result.providerItems, { plex: ["p"], jellyfin: ["other-app"] });
+    assert.match(result.skipped.emby, pattern);
+    assert.deepEqual(result.incomplete, incomplete ? ["emby"] : []);
   }
 });
 
@@ -229,7 +233,17 @@ test("Trakt verifies the exact leaf under its parent before returning native coo
     assert.equal(result.targets.trakt.season,4);
     assert.equal(result.targets.trakt.episode,3);
     wrongLeaf = true;
-    await assert.rejects(resolveEpisodeOrderTargets(options),/does not belong to the verified parent/);
+    const unmatched = await resolveEpisodeOrderTargets(options);
+    assert.equal(unmatched.targets.traktOverride, undefined);
+    assert.match(unmatched.traktProblem.detail,/does not belong to the verified parent/);
+    assert.equal(unmatched.traktProblem.retryable, false);
+    globalThis.fetch = async () => new Response("{}", { status: 503 });
+    const down = await resolveEpisodeOrderTargets(options);
+    assert.match(down.traktProblem.detail, /HTTP 503/);
+    assert.equal(down.traktProblem.retryable, true);
+    // Trackers get no resume positions, so a progress event asks Trakt nothing.
+    globalThis.fetch = async () => { throw new Error("no request expected"); };
+    assert.equal((await resolveEpisodeOrderTargets({ ...options, stateType: "progress" })).traktProblem, null);
     assert.ok(calls.every(call=>call.method === "GET"));
   } finally { globalThis.fetch = previousFetch; }
 });

@@ -70,10 +70,11 @@ leaves the affected episode unmatched instead of combining watch history. Saved 
 stored watch provenance record their order; ones saved before alternate orders existed count as DVD.
 
 When a new watch in a non-Aired order is requested, Plekt resolves it to the linked aired episode before
-saving local history or queuing outbound writes. Ambiguous or missing links block the entire
-watch. Each configured Plex, Emby, or Jellyfin destination must yield exactly one episode with
-the same TVDB episode ID in the verified series; Trakt must return the exact episode and its
-verified parent TVDB series. Simkl has no read path that proves an exact episode ID, so a
+saving local history or queuing outbound writes. Ambiguous or missing links, and an episode that is
+unclear on the server the watch came from, block the entire watch. A Plex, Emby, or Jellyfin
+destination is written only when it yields exactly one episode with the same TVDB episode ID in the
+verified series; Trakt must return the exact episode and its verified parent TVDB series. A
+destination that does not is left out, and the watch itself is kept (see below). Simkl has no read path that proves an exact episode ID, so a
 watch resolved from a non-Aired order is never sent to Simkl: the dispatcher records it as
 skipped by policy and every other destination still receives it. While Simkl is connected,
 choosing a non-Aired order in the dialog shows this warning with a checkbox that must be
@@ -97,14 +98,27 @@ watched flag, a finished Silo playback, a Silo Manual Watch review and its **Con
 **Dismiss** are read at those aired numbers and then go through the same exact-ID check for every
 other destination.
 
-When Plex, Emby or Jellyfin lists the show in full but none of its episodes carries the exact
-TVDB episode id (for example a DVD-order library with no file for that aired episode), that app is
-skipped and named in the result and in Sync Activity ("No matching episode was found: Emby has no
-file for TVDB episode ... so it was skipped"). It is never written at the aired numbers, which in
-its own order can be a different episode; this covers the resume-progress clear that runs before
-an unwatch as well. Every other app still gets the change. Plekt refuses instead, changing nothing
-and leaving the review pending, when an app's episode list is empty or could not be read in full,
-when two episodes share the id, or when the file spans several episodes.
+A destination that cannot take the change never costs the watch or unwatch: Plekt records it and
+updates every other app. What happens to that destination depends on the reason:
+
+| Destination | Result | Shown in Sync Activity |
+|---|---|---|
+| Does not have the show | Skipped | "No matching episode was found: Emby does not have this show ..." |
+| Has the show, but no file for the exact episode | Skipped | "No matching episode was found: Emby has no file for TVDB episode ..." |
+| Has the episode, but it cannot be told apart (two episodes share the ID, or a file spans several) | Skipped, nothing is written | "DVD order mapping warning: Emby cannot safely match ... Nothing was changed on Emby" |
+| Could not be read | Failed, and can be retried | "... could not be read ... Retry it later" |
+| Trakt has no such exact episode | Skipped | "Not sent: ..." |
+
+A skipped app is never written at the aired numbers, which in its own order can be a different
+episode; this covers the resume-progress clear that runs before an unwatch as well. When it gets
+the show or the file later, [new item sync](webhooks.md) marks the episode there.
+
+Resume positions follow the same rule. A server reports a position under its own numbers, so Plekt
+finds the aired episode by its TVDB episode ID before it stores or sends the position, and keeps
+that proof with it. A position whose episode is not proven is neither stored nor sent, and the log
+says why. Positions stored before 30 December 2026 have no proof, and their numbers can be a
+server's own: they stay in the database, but are not sent, not shown in Up Next and cannot be marked
+as watched. The next position of that episode is stored with its proof.
 
 For episodes skipped by Simkl because of alternate numbering, expand the show in Sync Activity
 and use **Review Simkl updates**. Plekt finds the show on Simkl and matches each skipped watch to

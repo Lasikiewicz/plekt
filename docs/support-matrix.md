@@ -10,7 +10,7 @@ changes reach Plekt and how you sign in. Each provider has its own section, so a
   tracker is brought in line with that record.
 - **Multiple servers per user.** Connect multiple owned and/or friend-shared Plex, Emby, and
   Jellyfin servers under one canonical history, each with its own sync role (**Two-way** by
-  default, or **Send only**, **Receive only**, or **Monitor only**) and monitored libraries.
+  default, or **Plekt reads from this server only**, **Plekt writes to this server only**, or **Monitor only**) and monitored libraries.
 - **No pairs.** You do not set up "Plex to Trakt" or "Emby to Jellyfin" links. Connect each
   server or tracker once and a change on any of them reaches all the others.
 - **Every connected service in sync.** A watch, unwatch, rating or resume position made on one
@@ -41,7 +41,7 @@ Supports multiple owned and/or friend-shared Plex servers per user, all from one
 
 | | |
 | --- | --- |
-| Direction | Both ways (configurable per server: Two-way default, Send only, Receive only, or Monitor only) |
+| Direction | Both ways (configurable per server: Two-way default, Plekt reads from this server only, Plekt writes to this server only, or Monitor only) |
 | Sign-in | Plex authorization with a PIN tied to a device key Plekt generates (select one or more owned or shared servers), or a manual server URL, token and account name |
 | Changes arrive by | Owned: Plex webhooks (needs Plex Pass), Plex notification WebSocket, `/status/sessions` polling, and scheduled catch-up/unwatched polling. Friend-shared: Plex notification WebSocket (live Now Playing & playback) and scheduled library/unwatched polling |
 
@@ -70,7 +70,7 @@ Supports multiple owned and/or friend-shared Emby servers per user.
 
 | | |
 | --- | --- |
-| Direction | Both ways (configurable per server: Two-way default, Send only, Receive only, or Monitor only) |
+| Direction | Both ways (configurable per server: Two-way default, Plekt reads from this server only, Plekt writes to this server only, or Monitor only) |
 | Sign-in | Emby server URL, username and password (separate login per server; Plekt keeps only the token), or a manual server URL, API key and user ID |
 | Changes arrive by | Owned (or granted): the Plekt Emby plugin or Emby's built-in webhook (`?server=<connectionId>` when multiple Emby servers are connected), `/Sessions` polling, and scheduled catch-up/unwatched polling. Non-admin / friend-shared: the Plekt Emby plugin event feed (plugin 0.1.3 or later), `/Sessions` polling and scheduled library/unwatched polling |
 
@@ -99,7 +99,7 @@ Supports multiple owned and/or friend-shared Jellyfin servers per user.
 
 | | |
 | --- | --- |
-| Direction | Both ways (configurable per server: Two-way default, Send only, Receive only, or Monitor only) |
+| Direction | Both ways (configurable per server: Two-way default, Plekt reads from this server only, Plekt writes to this server only, or Monitor only) |
 | Sign-in | Quick Connect, or Jellyfin server URL, username and password (separate login per server; Plekt keeps only the token), or a manual server URL, API key and user ID |
 | Changes arrive by | Owned (or granted): the Plekt Jellyfin plugin or the Jellyfin Webhook plugin (`?server=<connectionId>` when multiple Jellyfin servers are connected), `/Sessions` polling, and scheduled catch-up/unwatched polling. Non-admin / friend-shared: the Plekt Jellyfin plugin event feed (plugin 0.1.3 or later), `/Sessions` polling and scheduled library/unwatched polling |
 
@@ -124,7 +124,7 @@ Details: [jellyfin.md](jellyfin.md), [personal-ratings.md](personal-ratings.md),
 ## Silo
 
 Plekt binds each personal or household connection to one Silo server and one
-profile. Tests against shared Saltbox libraries covered profile history import,
+profile. Tests against shared libraries covered profile history import,
 two-way movie and episode state with Jellyfin, and Silo playback delivery to
 Trakt and Simkl. Continue Watching removal and recovery were verified on Silo
 `b21744ba`.
@@ -147,16 +147,15 @@ Trakt and Simkl. Continue Watching removal and recovery were verified on Silo
 | Continue Watching / Next Up | Continue Watching removals and newer playback sync. Full Up Next queue mirroring is unavailable | Verified removal and revival with Silo as a source and destination across Plex, Emby, Jellyfin and Plekt |
 | Now Playing | Yes, movies and episodes with a direct or inherited monitoring key. Household sessions also work when Silo grants the credential access | A regular scoped primary-profile key received 403 from household sessions on `b21744ba`. The primary profile's native Silo login returned 200 for the same endpoint |
 | Preserve original watch dates | Yes, through timestamped writeback | Distinct timestamps are supported; identical plays of one title in the exact same second collapse into one Silo history row |
-| Failed writes and repair | A failed Silo write is retried by the background sweep; rows written before Silo was connected are left to initial sync. Deleting a Silo-sourced watch stops Silo from importing that play again. Restore repair offers Retry on Silo | Sweep retry, deleted-watch suppression and Retry on Silo live-verified 18 December 2026 |
-| Watch-history restore | Replays the restored state to Silo with original dates. Silo keeps a newer change of its own, which counts as an expected skip. The full wipe does not clear Silo | Unit-tested; a full restore run was not live-tested |
+| Failed writes and repair | A failed Silo write is retried by the background sweep; rows written before Silo was connected are left to initial sync. Deleting a Silo-sourced watch records a suppression at that watch's exact timestamp so Silo cannot re-import the same dated play. A manual mark in Silo has no date, so a deleted one stays deleted until the title is marked again or played in Silo. Restore repair offers Retry on Silo | Sweep retry, deleted-watch suppression row creation and Retry on Silo live-verified 18 December 2026. Deleted movie and episode marks stayed deleted on later scans under `WATCH_IMPORT_MODE=now`, and returned after a new mark, on `b21744ba` (30 December 2026) |
+| Watch-history restore | Replays the restored state to Silo with original dates. Silo keeps a newer change of its own, which counts as an expected skip. The full wipe does not clear Silo | Live-verified 30 December 2026 on `b21744ba`: restored original date (`2026-11-15T12:00:00Z`), kept newer Silo play and unwatch as expected skips (`0` failures/issues), and full wipe left an unrelated watched movie played |
 
 Plekt reads profile state before retrying an uncertain timestamped webhook
 delivery. If you unwatch a title in Silo while Plekt is sending an older watch,
 Silo keeps the unwatch and Plekt records an expected skip instead of marking it
 watched again. Plekt sees this when the item was watched before the send, or
 from Silo's webhook log, which only the account's primary profile can read
-(live-verified on `b21744ba`, 18 December 2026). Native Silo app links and
-Seerr availability checks are unavailable.
+(live-verified on `b21744ba`, 18 December 2026). Seerr availability checks are unavailable.
 See [Silo connection settings](settings.md#silo-watch-sync).
 
 ## Trakt
@@ -167,7 +166,7 @@ Written from the Trakt adapter's capability table. Do not edit the block between
 
 | | |
 | --- | --- |
-| Direction | Both ways: Plekt reads your Trakt history and sends new watches, ratings and unwatches back |
+| Direction | Both ways: Plekt reads your Trakt history and sends new watches, ratings and unwatches back. With Import only it never writes to Trakt |
 | Sign-in | Device code: Plekt shows a code and you approve it on trakt.tv |
 | Changes arrive by | scheduled sync, media-server events, your own actions (Check now, Sync now) |
 
@@ -198,7 +197,7 @@ Written from the Simkl adapter's capability table. Do not edit the block between
 
 | | |
 | --- | --- |
-| Direction | Both ways: Plekt reads your Simkl library and sends new watches and ratings back |
+| Direction | Both ways: Plekt reads your Simkl library and sends new watches and ratings back. With Import only it never writes to Simkl |
 | Sign-in | Device code: Plekt shows a code and you approve it on simkl.com |
 | Changes arrive by | media-server events, your own actions (Check now, Sync now) |
 
@@ -249,13 +248,23 @@ Overseerr and Jellyseerr.
 | | |
 | --- | --- |
 | Direction | Availability into Plekt, requests out of Plekt. No watch state moves. |
-| Sign-in | Seerr server URL and API key |
-| Changes arrive by | Your own actions: Plekt asks Seerr when you open a detail page or press Request |
+| Sign-in | Seerr server URL and API key. Other Plekt users can share the administrator's, each matched to their own Seerr account |
+| Changes arrive by | Your own actions: Plekt asks Seerr when you open a detail page, the watchlist or the Requests page, or press a request button |
 
 | What syncs | Status | Item types |
 | --- | --- | --- |
 | Availability labels on detail pages | Yes | movies, shows |
-| Requesting a title from Plekt | Yes | movies, shows |
+| Requesting a title from Plekt: detail pages, watchlist cards, Discover menu | Yes | movies, seasons |
+| Requesting specials | Jellyseerr and Seerr, when special episode requests are on there. Not Overseerr, which has no setting for it | specials |
+| Choosing the server, quality profile, root folder and tags | Yes, for accounts with that permission on Seerr | movies, seasons |
+| How many requests are left | Yes, in the request dialog | movies, seasons |
+| Several Plekt users on one Seerr, each as themselves | Yes, once matched. A reverse proxy has to forward `X-API-User` | movies, seasons |
+| Request state (downloading, awaiting approval, approved, failed, declined, blocked) | Yes | movies, seasons, separately for 4K |
+| Requests page: your own requests, and cancelling a pending one | Yes | movies, seasons |
+| Offering the next season when you finish the last one in your library | Yes, on the show page and the Requests page. Each user can turn it off | seasons |
+| Reporting a video, audio, subtitle or other issue | Yes, for accounts with that permission, when Seerr has the title | movies, shows, seasons, episodes |
+| Everybody's requests, approving and declining | Yes, for request managers | movies, seasons |
+| Retrying a failed request | Yes, for request managers | movies, seasons |
 | Watch state, ratings, watchlist, playlists | No | - |
 
 See [media-detail.md](media-detail.md) and [settings.md](settings.md).
@@ -266,3 +275,7 @@ TMDB, TheTVDB, Fanart.tv, OMDb, YouTube and optional AniDB supply posters, summa
 lists, trailer details and external ratings. They are read-only sources, not sync targets, so
 they have no direction or watch state. What each one provides, how keys are entered and how
 results are cached is in [metadata.md](metadata.md).
+
+## Mobile title links
+
+Movie and series details can open the title in the media app, and so can the App Used buttons on the dashboard's part watched cards (an episode opens its show). On Android, Plex, Emby and Silo are on by default and open the web page if the app is missing. On iOS, Plex and Silo are off by default; enable each installed app in Appearance. Silo uses its active server and supports movie TMDB and series TVDB item links. Jellyfin on both systems, Emby on iOS, multiple Silo connections and other Silo ID formats retain web links, because those apps do not open a given title from a link.

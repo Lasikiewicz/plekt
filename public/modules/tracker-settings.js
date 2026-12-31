@@ -1,6 +1,7 @@
-import { state } from "./state.js?v=2.8.0.0.1";
-import { plexHistoricalSyncEnabled } from "./plex-history-policy.js?v=2.8.0.0.1";
-import { initTrackerFullSync, renderTrackerFullSync } from "./tracker-full-sync.js?v=2.8.0.0.1";
+import { state } from "./state.js?v=2.8.0.0.2";
+import { plexHistoricalSyncEnabled } from "./plex-history-policy.js?v=2.8.0.0.2";
+import { initTrackerFullSync, renderTrackerFullSync } from "./tracker-full-sync.js?v=2.8.0.0.2";
+import { chosenTrackerDirection, TRACKER_DIRECTION_REQUIRED, trackerDirectionMarkup } from "./tracker-direction.js?v=2.8.0.0.2";
 
 let getHeaders = () => ({ "Content-Type": "application/json" });
 let bound = false;
@@ -54,10 +55,23 @@ export function traktSyncCompletionMessage(result = {}) {
   return `Trakt sync complete: ${remoteItems.toLocaleString()} item${remoteItems === 1 ? "" : "s"} checked; ${watched} watched and ${unwatched} unwatched change${changes === 1 ? "" : "s"} applied.${deferredCopy}`;
 }
 
+// Shown only before connecting. Afterwards the choice is on the connected card.
+function renderDirectionChoice(provider, name, connected) {
+  const root = el(`${provider}DirectionChoice`);
+  if (!root) return;
+  root.classList.toggle("hidden", connected);
+  if (connected) root.innerHTML = "";
+  else if (!root.innerHTML) root.innerHTML = trackerDirectionMarkup(provider, name, "", { scope: "connect" });
+}
+
+const traktSyncText = (connection) => (connection.syncDirection === "import_only" ? "Import only. Plekt reads from Trakt and never changes it."
+  : connection.syncDirection === "two_way" ? "Two-way sync is active." : "Choose Two-way or Import only below. Nothing is sent until you do.");
+
 function renderConnection(connection) {
   const connected = connection?.status === "connected" || connection?.status === "reauth_required";
   lastConnected = connected;
   renderTrackerFullSync("trakt", connection);
+  renderDirectionChoice("trakt", "Trakt", connected);
   const summary = el("traktConnectedSummary");
   const fields = el("traktConnectForm")?.querySelector(".sync-tuning-fields");
   el("traktConnectButton")?.classList.toggle("hidden", connected);
@@ -77,7 +91,7 @@ function renderConnection(connection) {
     return;
   }
   setStatus(connection.status === "connected" ? "Live - Connected" : "Reconnect required", connection.status === "connected" ? "ready" : "warning");
-  if (summary) summary.innerHTML = `<b>${escapeText(connection.remoteUsername || "Trakt account")}</b><span>${connection.baselineComplete ? "Live bidirectional sync is active." : "The first complete Trakt snapshot is waiting to run."}</span>${connection.lastError ? `<small>${escapeText(connection.lastError)}</small>` : ""}`;
+  if (summary) summary.innerHTML = `<b>${escapeText(connection.remoteUsername || "Trakt account")}</b><span>${connection.baselineComplete ? traktSyncText(connection) : "The first complete Trakt snapshot is waiting to run."}</span>${connection.lastError ? `<small>${escapeText(connection.lastError)}</small>` : ""}`;
 }
 
 /**
@@ -166,6 +180,7 @@ function renderSimkl(connection) {
   const connected = Boolean(connection);
   const reauth = connection?.status === "reauth_required";
   renderTrackerFullSync("simkl", connection);
+  renderDirectionChoice("simkl", "Simkl", connected);
   const status = el("simklConnectionStatus");
   if (status) {
     status.textContent = reauth ? "Reconnect required" : connected ? "Connected" : "Not connected";
@@ -200,6 +215,9 @@ async function refreshSimklSettings() {
 async function connectSimkl(event) {
   event.preventDefault();
   if (simklBusy) return;
+  const choice = el("simklDirectionChoice");
+  const syncDirection = chosenTrackerDirection(choice);
+  if (!syncDirection && choice?.querySelector("[data-tracker-direction]")) { simklMessage(TRACKER_DIRECTION_REQUIRED("Simkl"), "error"); return; }
   simklBusy = true;
   ++simklViewRevision;
   const flow = ++simklFlow;
@@ -210,7 +228,7 @@ async function connectSimkl(event) {
   simklMessage("Starting Simkl sign-in…");
   try {
     const start = await api("/api/tracker-auth/simkl/start", {
-      method: "POST", body: JSON.stringify({ initialSyncMode: el("simklInitialSyncMode")?.value || "baseline" }),
+      method: "POST", body: JSON.stringify({ initialSyncMode: el("simklInitialSyncMode")?.value || "baseline", ...(syncDirection ? { syncDirection } : {}) }),
     });
     if (flow !== simklFlow) return;
     const url = new URL(start.verificationUrl);
@@ -284,6 +302,9 @@ async function disconnectSimkl() {
 }
 
 async function startTraktFlow({ clientId = "", clientSecret = "" } = {}) {
+  const choice = el("traktDirectionChoice");
+  const syncDirection = chosenTrackerDirection(choice);
+  if (!syncDirection && choice?.querySelector("[data-tracker-direction]")) { setMessage(TRACKER_DIRECTION_REQUIRED("Trakt"), "error"); return; }
   const flow = ++traktFlow;
   const isManual = Boolean(clientId || clientSecret);
   const connectBtn = el("traktConnectButton");
@@ -300,6 +321,7 @@ async function startTraktFlow({ clientId = "", clientSecret = "" } = {}) {
         clientId: isManual ? clientId : (traktProvider.appConfigured ? "" : el("traktClientId")?.value.trim() || ""),
         clientSecret: isManual ? clientSecret : (traktProvider.appConfigured ? "" : el("traktClientSecret")?.value.trim() || ""),
         initialSyncMode: el("traktInitialSyncMode")?.value || "baseline",
+        ...(syncDirection ? { syncDirection } : {}),
       }),
     });
     if (!flowActive()) return;
@@ -425,4 +447,8 @@ export function initTrackerSettings({ authHeaders } = {}) {
   // very first paint - in practice, nothing, because savedConfig was still
   // empty. Re-render when the config arrives or changes.
   document.addEventListener("plembfin:config-changed", refreshTrackerPolicyNotes);
+  document.addEventListener("plekt:tracker-direction-changed", ({ detail }) => {
+    const text = detail.provider === "trakt" && detail.connection.baselineComplete && el("traktConnectedSummary")?.querySelector("span");
+    if (text) text.textContent = traktSyncText(detail.connection);
+  });
 }
