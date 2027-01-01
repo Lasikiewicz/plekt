@@ -1,9 +1,9 @@
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.8";
-import { state } from "./state.js?v=2.8.0.0.8";
-import { platformName, showTitleFrom } from "./utils.js?v=2.8.0.0.8";
-import { formatServerLabel } from "./server-disambiguation.js?v=2.8.0.0.8";
-import { beginButtonBusy, formatCount } from "./sync-activity-copy.js?v=2.8.0.0.8";
-import { canonicalShowKey } from "./sync-activity-issues.js?v=2.8.0.0.8";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.9";
+import { state } from "./state.js?v=2.8.0.0.9";
+import { platformName, showTitleFrom } from "./utils.js?v=2.8.0.0.9";
+import { formatServerLabel } from "./server-disambiguation.js?v=2.8.0.0.9";
+import { beginButtonBusy, formatCount } from "./sync-activity-copy.js?v=2.8.0.0.9";
+import { canonicalShowKey } from "./sync-activity-issues.js?v=2.8.0.0.9";
 
 let attentionRequestToken = 0;
 let syncAttentionLoadPromise = null;

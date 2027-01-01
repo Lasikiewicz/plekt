@@ -1,9 +1,9 @@
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.8";
-import { state, elements } from "./state.js?v=2.8.0.0.8";
-import { escapeHtml, escapeAttribute, platformName, formatNumber, formatDate, formatListDate, shortMonthLabel, movieHref, tvShowBaseHrefFromEpisode } from "./utils.js?v=2.8.0.0.8";
-import { posterMarkup, hydratePosterFallbacks } from "./images.js?v=2.8.0.0.8";
-import { renderDroppedStats } from "./dropped-title-views.js?v=2.8.0.0.8";
-import { MEDIA_SERVER_PROVIDERS, formatServerLabel, formatServerTooltip, hasMultipleConnectionsForProvider } from "./server-disambiguation.js?v=2.8.0.0.8";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.9";
+import { state, elements } from "./state.js?v=2.8.0.0.9";
+import { escapeHtml, escapeAttribute, platformName, formatNumber, formatDate, formatListDate, shortMonthLabel, movieHref, tvShowBaseHrefFromEpisode } from "./utils.js?v=2.8.0.0.9";
+import { posterMarkup, hydratePosterFallbacks } from "./images.js?v=2.8.0.0.9";
+import { renderDroppedStats } from "./dropped-title-views.js?v=2.8.0.0.9";
+import { MEDIA_SERVER_PROVIDERS, formatServerLabel, formatServerTooltip, hasMultipleConnectionsForProvider } from "./server-disambiguation.js?v=2.8.0.0.9";
 
 let _cb = {};
 

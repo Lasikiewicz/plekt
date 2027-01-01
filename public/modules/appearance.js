@@ -1,6 +1,6 @@
-import { bindNativeApp } from "./media-app-launch.js?v=2.8.0.0.8";
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.8";
-import { state, elements } from "./state.js?v=2.8.0.0.8";
+import { bindNativeApp } from "./media-app-launch.js?v=2.8.0.0.9";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.9";
+import { state, elements } from "./state.js?v=2.8.0.0.9";
 
 export const APPEARANCE_DEFAULTS = {
   showLogoArt: true,

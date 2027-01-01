@@ -1,5 +1,5 @@
 // Browser Back and Forward move between setup steps, and a narrow screen keeps the current step in view in the strip.
-import { state } from "./state.js?v=2.8.0.0.8";
+import { state } from "./state.js?v=2.8.0.0.9";
 
 export function createSetupHistory({ currentStep, showStep }) {
   if (typeof window !== "undefined" && window.addEventListener) {

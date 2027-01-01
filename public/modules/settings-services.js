@@ -2,17 +2,17 @@
 // settings backed by /api/config. Multi-server cards, the add-server picker,
 // multi-select Plex OAuth picker, and per-server editor live in
 // settings-servers.js.
-import { refreshSeerrCapabilities } from "./seerr-capabilities.js?v=2.8.0.0.8";
-import { renderNextSeasonSetting } from "./next-season-setting.js?v=2.8.0.0.8";
-import { state } from "./state.js?v=2.8.0.0.8";
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.8";
-import { notWorking, saveCheckedConfig, testConnectionById } from "./connection-check.js?v=2.8.0.0.8";
-import { openSettingsEditModal, renderFieldRow, collectFieldValues, renderInlineServicePanel } from "./settings-ui.js?v=2.8.0.0.8";
-import { prepareHelpReadMore } from "./settings-shell.js?v=2.8.0.0.8";
-import { applyAdvancedVisibility } from "./settings-advanced.js?v=2.8.0.0.8";
-import { escapeAttribute, escapeHtml, serviceIconMarkup } from "./utils.js?v=2.8.0.0.8";
-import { renderAnidbSettings } from "./anidb-settings.js?v=2.8.0.0.8";
-import { renderLibrarySelectionBanner } from "./library-monitoring.js?v=2.8.0.0.8";
+import { refreshSeerrCapabilities } from "./seerr-capabilities.js?v=2.8.0.0.9";
+import { renderNextSeasonSetting } from "./next-season-setting.js?v=2.8.0.0.9";
+import { state } from "./state.js?v=2.8.0.0.9";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.9";
+import { notWorking, saveCheckedConfig, testConnectionById } from "./connection-check.js?v=2.8.0.0.9";
+import { openSettingsEditModal, renderFieldRow, collectFieldValues, renderInlineServicePanel } from "./settings-ui.js?v=2.8.0.0.9";
+import { prepareHelpReadMore } from "./settings-shell.js?v=2.8.0.0.9";
+import { applyAdvancedVisibility } from "./settings-advanced.js?v=2.8.0.0.9";
+import { escapeAttribute, escapeHtml, serviceIconMarkup } from "./utils.js?v=2.8.0.0.9";
+import { renderAnidbSettings } from "./anidb-settings.js?v=2.8.0.0.9";
+import { renderLibrarySelectionBanner } from "./library-monitoring.js?v=2.8.0.0.9";
 import {
   initSettingsServers,
   openAddServerModal,
@@ -20,13 +20,13 @@ import {
   openServerEditor,
   renderPlexServerPicker,
   renderUnifiedMediaServers,
-} from "./settings-servers.js?v=2.8.0.0.8";
+} from "./settings-servers.js?v=2.8.0.0.9";
 import {
   plexCredentialGuide,
   embyCredentialGuide,
   jellyfinCredentialGuide,
   savedCredentialNote,
-} from "./help-content.js?v=2.8.0.0.8";
+} from "./help-content.js?v=2.8.0.0.9";
 
 export { openAddServerPicker, openServerEditor, renderPlexServerPicker };
 

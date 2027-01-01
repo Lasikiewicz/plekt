@@ -1,11 +1,11 @@
-import { state, elements, explorerCardModeKey } from "./state.js?v=2.8.0.0.8";
-import { escapeHtml, showTitleFrom, slug, episodeTitle, episodeCode, DETAIL_STACKED_MAX } from "./utils.js?v=2.8.0.0.8";
-import { posterMarkup, fitLoadedSeasonPoster, hydratePosters, markArtworkUnavailable } from "./images.js?v=2.8.0.0.8";
-import { isWatchedHistoryAction, startHistoryPolling, stopHistoryPolling } from "./sync.js?v=2.8.0.0.8";
-import { attachSidebarMiddleClickNavigation } from "./sidebar-navigation.js?v=2.8.0.0.8";
-import { applyTextScale } from "./appearance.js?v=2.8.0.0.8";
-import { initMobileSearch } from "./mobile-search.js?v=2.8.0.0.8"; import { PART_WATCHED_ALTERNATE, clearProgressBody, markWatchedWhenPartWatched, partWatchedAt, partWatchedClearOptions } from "./part-watched-time.js?v=2.8.0.0.8";
-import { WATCH_ROUTE_MODULES, ifLoaded, lazyExport, loadRouteModules, onRouteModuleLoaded } from "./route-modules.js?v=2.8.0.0.8";
+import { state, elements, explorerCardModeKey } from "./state.js?v=2.8.0.0.9";
+import { escapeHtml, showTitleFrom, slug, episodeTitle, episodeCode, DETAIL_STACKED_MAX } from "./utils.js?v=2.8.0.0.9";
+import { posterMarkup, fitLoadedSeasonPoster, hydratePosters, markArtworkUnavailable } from "./images.js?v=2.8.0.0.9";
+import { isWatchedHistoryAction, startHistoryPolling, stopHistoryPolling } from "./sync.js?v=2.8.0.0.9";
+import { attachSidebarMiddleClickNavigation } from "./sidebar-navigation.js?v=2.8.0.0.9";
+import { applyTextScale } from "./appearance.js?v=2.8.0.0.9";
+import { initMobileSearch } from "./mobile-search.js?v=2.8.0.0.9"; import { PART_WATCHED_ALTERNATE, clearProgressBody, markWatchedWhenPartWatched, partWatchedAt, partWatchedClearOptions } from "./part-watched-time.js?v=2.8.0.0.9";
+import { WATCH_ROUTE_MODULES, ifLoaded, lazyExport, loadRouteModules, onRouteModuleLoaded } from "./route-modules.js?v=2.8.0.0.9";
 
 // Route modules are not imported statically: that pulled the whole route graph
 // (about 1 MB) into the event wiring every page loads. Actions load their module

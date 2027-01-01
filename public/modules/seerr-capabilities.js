@@ -1,7 +1,7 @@
 // Core module: asked for on every page load, so it stays out of the larger Seerr route module.
-import { state } from "./state.js?v=2.8.0.0.8";
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.8";
-import { isDemoMode } from "./utils.js?v=2.8.0.0.8";
+import { state } from "./state.js?v=2.8.0.0.9";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.9";
+import { isDemoMode } from "./utils.js?v=2.8.0.0.9";
 
 const RETRY_MS = 30 * 1000;
 let running = null;

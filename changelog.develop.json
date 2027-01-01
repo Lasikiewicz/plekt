@@ -1,14 +1,14 @@
 {
-  "version": "2.8.0.0.8",
-  "build": 8,
+  "version": "2.8.0.0.9",
+  "build": 9,
   "resetCommit": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
-  "updatedAt": "2027-01-01T18:45:33.227Z",
+  "updatedAt": "2027-01-01T18:45:54.026Z",
   "entries": [
     {
-      "build": 8,
-      "date": "2027-01-01T18:45:33.227Z",
-      "commit": "f4082860caf570ecd447166a560200589cda68ad",
-      "message": "This update includes scope show Force Sync and detail refresh by provider ID, yield to the event loop in Silo reconcile loops, expand Seerr requests, redesign mobile detail pages, add Import only trackers, and improve sync and scalability, fix mobile episode release dates, bio topbar, restored mobile styles, and TVDB duplicate episodes, read every episode of a multi-episode file from Silo, keep large libraries responsive, cut disk writes and show part watched progress, faster syncs and activity, searches in any language, and Stats and Up Next corrections, and describe how history search treats capital letters.",
+      "build": 9,
+      "date": "2027-01-01T18:45:54.026Z",
+      "commit": "cd90b95757cc288cda5592158f19a6b1709bc092",
+      "message": "This update includes scope show Force Sync and detail refresh by provider ID, yield to the event loop in Silo reconcile loops, expand Seerr requests, redesign mobile detail pages, add Import only trackers, and improve sync and scalability, fix mobile episode release dates, bio topbar, restored mobile styles, and TVDB duplicate episodes, read every episode of a multi-episode file from Silo, and keep large libraries responsive, cut disk writes and show part watched progress.",
       "author": "Lasikiewicz",
       "details": [
         "Pass show provider IDs (TMDB, TVDB, IMDB) when loading local canonical episode states for Force Sync so same-title shows like Doctor Who (1963) and Doctor Who (2023) cannot cross-sync.",
@@ -33,12 +33,22 @@
         "Plekt can now find and update a later episode of a multi-episode file on Silo.",
         "When Silo's watched count really does not match its episodes, the Full Sync error names the show and season.",
         "Trakt checks save only what changed instead of rewriting the whole saved list every minute. With about 17,000 watched items this cuts disk writes from roughly 15 GB a day to almost nothing",
-        "Keep pages responsive during tracker full syncs and Netflix and Tautulli imports on large libraries, and finish full syncs much sooner",
+        "Ratings checks write only ratings that changed, which cuts disk writes",
+        "Keep pages responsive during tracker full syncs, Check now and Netflix and Tautulli imports on large libraries, and finish full syncs much sooner",
+        "Editing, adding or deleting a watch right after a large sync or import no longer waits for episode totals to be looked up",
+        "Sync Activity loads about ten times faster with a long history, so Retry and Dismiss no longer feel slow",
         "Import the newest Plex plays in the scheduled watched check instead of the oldest 20",
         "Stop background episode repairs from writing to watch history while a restore is running",
         "Write watch-history backups in a background thread",
         "Show the result after a tracker full sync instead of the used preview",
+        "Searching watch history and Sync Activity ignores capital letters in Cyrillic, Greek and accented titles, not only A to Z",
+        "An accented letter is found however it was saved, and very long searches no longer fail",
         "Work out Stats percentages from all plays, not only the ten listed titles",
+        "Stats no longer shows an \"undefined\" bar when some watches have no known date, and those watches no longer affect first play, last play or tracking span",
+        "An episode total that arrives late shows on the TV Shows page without another change",
+        "Starting a new season of a finished show keeps it in Up Next while the new episode count is looked up",
+        "With a Plex or Emby Mirror on, a show you just finished is hidden on that server even when its episode total arrives late",
+        "After Fix Match, a show never gets the old show's number of episodes back",
         "Open show pages from the library when TVDB cannot be reached",
         "Raise the memory limit in the hardened and development Compose files from 512 MB to 1 GB, and document sizing for large libraries",
         "Dismissing a title under Check title matches in Sync Activity hides it for every watch and every server at once, so it no longer comes back",
@@ -56,20 +66,7 @@
         "Progress older than a finished watch no longer shows on show pages",
         "Clear progress says plainly when earlier watches will be removed too, on the dashboard and on movie and show pages",
         "An open movie or show page follows progress changes without a reload",
-        "The Open in row on phones no longer disappears from a movie page when its watch changes",
-        "Plekt stays responsive while Check now adds a long list of watches, and the check finishes much sooner on a large library",
-        "Editing, adding or deleting a watch right after a large sync or import no longer waits for episode totals to be looked up",
-        "Large file imports hold up other pages for a shorter time while they are saved",
-        "Sync Activity loads about ten times faster with a long history, so Retry and Dismiss no longer feel slow",
-        "Ratings checks write only ratings that changed, which cuts disk writes",
-        "Searching watch history and Sync Activity now ignores capital letters in Cyrillic, Greek and accented titles, not only A to Z",
-        "An accented letter is found however it was saved, and very long searches no longer fail",
-        "Stats no longer shows an \"undefined\" bar when some watches have no known date, and those watches no longer affect first play, last play or tracking span",
-        "An episode total that arrives late now always shows on the TV Shows page without another change",
-        "Starting a new season of a finished show keeps it in Up Next while the new episode count is looked up",
-        "With a Plex or Emby Mirror on, a show you just finished is hidden on that server even when its episode total arrives late",
-        "After Fix Match, a show never gets the old show's number of episodes back",
-        "The history page documentation now says that search ignores capital letters in every language and that accents have to be typed"
+        "The Open in row on phones no longer disappears from a movie page when its watch changes"
       ],
       "messageFragments": [
         "Fix - Scope show Force Sync and detail refresh by provider ID",
@@ -77,9 +74,7 @@
         "Feature - Expand Seerr requests, redesign mobile detail pages, add Import only trackers, and improve sync and scalability",
         "Fix - Fix mobile episode release dates, bio topbar, restored mobile styles, and TVDB duplicate episodes",
         "Fix - Read every episode of a multi-episode file from Silo",
-        "Fix - Keep large libraries responsive, cut disk writes and show part watched progress",
-        "Fix - Faster syncs and activity, searches in any language, and Stats and Up Next corrections",
-        "Docs - Describe how history search treats capital letters"
+        "Fix - Keep large libraries responsive, cut disk writes and show part watched progress"
       ]
     }
   ]

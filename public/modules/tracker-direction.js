@@ -1,4 +1,4 @@
-import { escapeAttribute, escapeHtml } from "./utils.js?v=2.8.0.0.8";
+import { escapeAttribute, escapeHtml } from "./utils.js?v=2.8.0.0.9";
 
 // The one place that names and draws the Two-way / Import only choice for setup, Settings and the tracker card.
 export const TRACKER_DIRECTION_REQUIRED = (name) => `Choose Two-way or Import only for ${name} first.`;

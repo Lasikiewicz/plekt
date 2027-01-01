@@ -1,8 +1,8 @@
-import { state } from "./state.js?v=2.8.0.0.8";
-import { escapeHtml, registerConfirmDialog, releaseConfirmDialog } from "./utils.js?v=2.8.0.0.8";
-import { hydratePosters, posterMarkup, posterUrlFor } from "./images.js?v=2.8.0.0.8";
-import { mediaCardHref } from "./media-card.js?v=2.8.0.0.8";
-import { formatUpNextRelativeTime, handleUpNextDialogKey, SYNC_PROVIDER_NAMES, syncProviderLabels } from "./up-next-shared.js?v=2.8.0.0.8";
+import { state } from "./state.js?v=2.8.0.0.9";
+import { escapeHtml, registerConfirmDialog, releaseConfirmDialog } from "./utils.js?v=2.8.0.0.9";
+import { hydratePosters, posterMarkup, posterUrlFor } from "./images.js?v=2.8.0.0.9";
+import { mediaCardHref } from "./media-card.js?v=2.8.0.0.9";
+import { formatUpNextRelativeTime, handleUpNextDialogKey, SYNC_PROVIDER_NAMES, syncProviderLabels } from "./up-next-shared.js?v=2.8.0.0.9";
 
 const TILES_PER_GROUP = 12;
 const HIDE_ROW_LIMIT = 20;

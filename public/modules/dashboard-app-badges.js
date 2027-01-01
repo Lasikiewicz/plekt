@@ -2,12 +2,12 @@
 // The "App Used" badge of a media server is the button. One document listener
 // serves the rail and the copies the Now Playing panel makes with cloneNode.
 
-import { escapeAttribute, escapeHtml, isDemoMode, platformBadge, platformIconMarkup, platformSourceValues, safeHttpUrl, showTitleFrom, sourceBadgeHtml, sourceClass } from "./utils.js?v=2.8.0.0.8";
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.8";
-import { state } from "./state.js?v=2.8.0.0.8";
-import { listConfiguredConnections, normalizeAppLinksList } from "./server-disambiguation.js?v=2.8.0.0.8";
-import { lazyExport } from "./route-modules.js?v=2.8.0.0.8";
-import { appPlatform, nativeAppEnabled, showAppActions } from "./media-app-launch.js?v=2.8.0.0.8";
+import { escapeAttribute, escapeHtml, isDemoMode, platformBadge, platformIconMarkup, platformSourceValues, safeHttpUrl, showTitleFrom, sourceBadgeHtml, sourceClass } from "./utils.js?v=2.8.0.0.9";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.9";
+import { state } from "./state.js?v=2.8.0.0.9";
+import { listConfiguredConnections, normalizeAppLinksList } from "./server-disambiguation.js?v=2.8.0.0.9";
+import { lazyExport } from "./route-modules.js?v=2.8.0.0.9";
+import { appPlatform, nativeAppEnabled, showAppActions } from "./media-app-launch.js?v=2.8.0.0.9";
 
 const APP_TARGETS = ["plex", "emby", "jellyfin", "silo"];
 const openAppLinkServerPicker = lazyExport("media-detail-shared", "openAppLinkServerPicker");

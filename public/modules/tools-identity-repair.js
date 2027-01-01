@@ -1,6 +1,6 @@
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.8";
-import { state } from "./state.js?v=2.8.0.0.8";
-import { escapeHtml, formatDate } from "./utils.js?v=2.8.0.0.8";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.9";
+import { state } from "./state.js?v=2.8.0.0.9";
+import { escapeHtml, formatDate } from "./utils.js?v=2.8.0.0.9";
 
 // ── Repair Remake Film Identities ───────────────────────────────────────────
 // Movies stored under a title-only key (no IMDb/TMDB/TVDB id). The upgrade
