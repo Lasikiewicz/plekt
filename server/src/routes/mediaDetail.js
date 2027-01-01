@@ -3,6 +3,7 @@ import { queryMovieDetail } from "../utils/dataRepo.js";
 import { methodNotAllowed, sendJson, sendOptions } from "../utils/http.js";
 import { readSeasonSource } from "../utils/seasonSource.js";
 import { withDisplaySeasons } from "../utils/showSeasonTranslation.js";
+import { moviePartWatched } from "../utils/titlePartWatched.js";
 import { getCachedMediaPageDetails, getTmdbDetails } from "../utils/tmdbGateway.js";
 
 export async function handleMediaDetailCore(req, res) {
@@ -36,11 +37,16 @@ export async function handleMediaDetailCore(req, res) {
 
     const payload = { details };
     if (mediaType === "movie") {
-      payload.movie = queryMovieDetail({
+      const identity = {
         tmdbId: details?.id || tmdbId,
         imdbId: details?.imdb_id || details?.external_ids?.imdb_id || ids.imdbId,
         tvdbId: ids.tvdbId,
         title: details?.title || title,
+      };
+      payload.movie = queryMovieDetail(identity);
+      payload.partWatched = await moviePartWatched(identity).catch((error) => {
+        console.error("Part watched lookup failed", error);
+        return null;
       });
       // No local movie row and no cached details means the watch state is not
       // known yet. Report it as pending, never as unwatched; the client resolves

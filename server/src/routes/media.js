@@ -59,7 +59,7 @@ import {
   deletePosterCacheByMediaKey,
   clearRelatedWatchArtworkUrls,
 } from "../utils/dataRepo.js";
-import { listWatchAuditEvents, watchAuditEventForLegacyRecord } from "../utils/watchAudit.js";
+import { listWatchAuditEvents, watchAuditEventForLegacyRecord } from "../utils/watchAudit.js"; import { visiblePlaybackProgress } from "../utils/titlePartWatched.js";
 
 function isCachedStorageUrl(value = "") {
   const raw = String(value || "").trim();
@@ -75,7 +75,7 @@ export async function handleHistory(req, res) {
   const id = String(req.query.id || "");
   if (id) {
     const row = await getWatchRecordById(id);
-    const progress = row?.media_key ? await getPlaybackProgressForMedia(row).catch(() => null) : null;
+    const progress = row?.media_key ? await getPlaybackProgressForMedia(row).then(visiblePlaybackProgress).catch(() => null) : null;
     return sendJson(res, { row, progress });
   }
 
@@ -87,7 +87,7 @@ export async function handleHistory(req, res) {
       // callers. SSE uses this path for a single changed item, so hydrate the
       // full playHistory array before the browser patches that item's detail.
       const row = latestRow?.id ? await getWatchRecordById(latestRow.id) : latestRow;
-      const progress = await getPlaybackProgressForMedia(row || { media_key: mediaKey }).catch(() => null);
+      const progress = await getPlaybackProgressForMedia(row || { media_key: mediaKey }).then(visiblePlaybackProgress).catch(() => null);
       return { mediaKey, row, progress };
     }));
     return sendJson(res, { items });

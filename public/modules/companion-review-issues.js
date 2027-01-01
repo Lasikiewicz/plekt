@@ -1,5 +1,5 @@
 // What the Companion review page asks about each item, in words and buttons. Pure.
-import { escapeHtml } from "./utils.js?v=2.8.0.0.5";
+import { escapeHtml } from "./utils.js?v=2.8.0.0.8";
 
 const SERVICES = { netflix: "Netflix", primevideo: "Prime Video" };
 export const serviceName = (service) => SERVICES[service] || service;

@@ -7,6 +7,7 @@ const {db}=await import('../server/src/db.js');
 const repo=await import('../server/src/utils/trackerConnectionRepo.js');
 const {saveMediaConfig,saveProviderLibraryMonitoring}=await import('../server/src/utils/configStore.js');
 const {compareTrackerWithPlekt,startTrackerFullSync}=await import('../server/src/utils/trackers/fullSync.js');
+const {insertWatchRecord}=await import('../server/src/utils/dataRepo.js');
 const {listWatchBackups,verifyWatchBackup}=await import('../server/src/utils/watchHistoryBackups.js');
 
 test('Simkl preview recovers audited rejection holds before offering sends without provider calls',async()=>{
@@ -104,7 +105,13 @@ test('approved import propagates only to the listed missing LAN destination afte
     catch(error) {assert.equal(error.code,'FULL_SYNC_PLAN_STALE');}
     assert.equal(writes.length,0);state=repo.getTrackerConnection('trakt').fullSync;
     assert.deepEqual(state.preview.items.find(r=>r.side==='plekt'&&r.selectable).destinations,['plekt','emby']);
+    // Every progress save during the run must stay small: no preview in it.
+    db.exec("CREATE TEMP TABLE saved_progress(body TEXT); CREATE TEMP TRIGGER log_progress AFTER UPDATE OF full_sync_json ON main.tracker_connections BEGIN INSERT INTO saved_progress VALUES(NEW.full_sync_json); END");
     const run=await startTrackerFullSync('trakt','import',{planId:state.preview.id,selectedIds:makeSelection()});await run.promise;
+    const saved=db.prepare('SELECT body FROM saved_progress').all().map(row=>JSON.parse(row.body));
+    db.exec('DROP TRIGGER temp.log_progress; DROP TABLE temp.saved_progress');
+    assert.ok(saved.length>=3);assert.ok(saved.every(row=>!('preview' in row)));
+    assert.equal(saved.at(-1).examples,null);
     const result=repo.getTrackerConnection('trakt').fullSync;
     assert.equal(result.status,'completed',JSON.stringify(result));assert.equal(result.imported,1);
     assert.deepEqual(writes,['/Users/u/PlayedItems/e3']);
@@ -125,4 +132,35 @@ test('the local watched set comes from history, not a bare or unwatched playstat
   history('h4a',4,'watched','2020-01-01T00:00:00Z');history('h4b',4,'unwatched','2021-01-01T00:00:00Z'); // latest is unwatch
   const state=await compareTrackerWithPlekt('trakt');
   assert.deepEqual(state.preview.items.filter(r=>r.side==='tracker'&&r.selectable).map(r=>r.title),['Movie 1']);
+});
+
+// The limit only ends a run that waits for ever; it does not measure speed.
+test('an import completes while show totals still wait for metadata',{timeout:60_000},async()=>{
+  for(const table of ['tracker_connections','tracker_write_intents','tracker_item_state','watch_history','playstate'])db.prepare(`DELETE FROM ${table}`).run();
+  await saveMediaConfig({plex:{disabled:true},emby:{disabled:true},jellyfin:{disabled:true},tmdb:{apiKey:'fake'}});
+  const date='2021-02-03T04:05:06.000Z';
+  repo.saveTrackerConnection({provider:'trakt',clientId:'offline',remoteUserId:'offline-totals',accessToken:'fake',refreshToken:'fake',accessTokenExpiresAt:Date.now()+3600_000,baselineComplete:true});
+  repo.replaceTrackerSnapshot('trakt',[{mediaKey:'movie:tmdb:7',media:{type:'movie',title:'Quick movie',ids:{tmdb:'7'}},watchedAt:Date.parse(date)}]);
+  const previous=globalThis.fetch;
+  let release,asked,stored;
+  const answer=new Promise((resolve)=>{release=resolve;}),lookupStarted=new Promise((resolve)=>{asked=resolve;});
+  globalThis.fetch=async(url)=>{
+    const u=new URL(url);
+    if(u.hostname==='api.trakt.tv')return Response.json(u.pathname==='/sync/watched/movies'?[{last_watched_at:date,movie:{title:'Quick movie',year:2021,ids:{tmdb:7}}}]:[],{headers:{'x-pagination-page-count':'1'}});
+    asked();await answer;
+    return Response.json({},{status:404});
+  };
+  try {
+    // Storing this watch waits for its show totals, which the held lookup blocks.
+    stored=insertWatchRecord({media_type:'episode',title:'Slow show - S01E01',show_title:'Slow show',season:1,episode:1,show_tmdb_id:'70',watched_at:'2021-01-01T00:00:00.000Z',source:'manual'});
+    await lookupStarted;
+    let state=await compareTrackerWithPlekt('trakt');
+    const start=()=>startTrackerFullSync('trakt','import',{planId:state.preview.id,selectedIds:state.preview.items.filter(r=>r.side==='plekt'&&r.selectable).map(r=>r.id)});
+    // The first fresh read adds the year, so its updated preview is the one applied.
+    await assert.rejects(start(),{code:'FULL_SYNC_PLAN_STALE'});
+    state=repo.getTrackerConnection('trakt').fullSync;
+    await (await start()).promise;
+    assert.equal(repo.getTrackerConnection('trakt').fullSync.status,'completed');
+    assert.equal(db.prepare("SELECT COUNT(*) n FROM watch_history WHERE media_type='movie'").get().n,1);
+  } finally {release();await stored;globalThis.fetch=previous;}
 });

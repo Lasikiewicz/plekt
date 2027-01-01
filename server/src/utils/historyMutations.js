@@ -1,14 +1,16 @@
 import { selectMoviesStmt, selectByIdStmt, selectByMediaKeyStmt, selectAllEpisodesStmt, deleteByIdStmt, selectPlaystateStmt, updatePlaystateWatchedAtStmt, deletePlaystateByKeyStmt } from "./watchHistoryStatements.js";
 import { cleanString, normalizeMediaType, canonicalTitleKey, showTitleFrom, mediaKeyFor } from "./mediaRecordIdentity.js";
 import { deleteProgressByKey } from "./playbackProgressRepository.js";
-import { db, parseJson, toJson, transaction } from "../db.js";
+import { bumpDataVersion, db, parseJson, toJson, transaction } from "../db.js";
 import { normalizeProviderOverrides, normalizeWatchProvenance } from "./watchProvenance.js";
 import { recordWatchAuditEvent } from "./watchAudit.js";
 import { recordDeletedWatches } from "./companion/deletions.js";
 import { queueShowProgressUpdate } from "./showProgressCache.js";
 import { persistedWatchDerivedFields } from "./watchDerivedFields.js";
+import { matchTitleIdentity } from "./syncMatchReport.js";
 
 const updateWatchRowWatchedAtStmt = db.prepare("UPDATE watch_history SET watched_at = ?, updated_at = ? WHERE id = ?");
+const dismissMatchByIdStmt = db.prepare("UPDATE watch_history SET sync_match_ignored_at = ? WHERE id = ? AND sync_match_ignored_at IS NULL");
 
 export function createHistoryMutations({
   assertRestoreWriteAllowed, queueProgressUpdateForRecord, normalizeWatchedAt,
@@ -191,18 +193,28 @@ export function createHistoryMutations({
     return { ok: true };
   }
 
-  async function dismissSyncMatchRecord(id) {
+  // Hides the match warning for every current watch of each title, using the
+  // same identity the list is grouped by. The media key alone is not enough:
+  // different non-Latin titles can share one (see matchTitleIdentity).
+  // updated_at must stay as it is: the outbound queue and Up Next read a newer
+  // value as a changed watch. Nothing derived from history depends on this
+  // marker, so the version moves without waiting for show totals or a push.
+  async function dismissSyncMatchRecords(ids = []) {
     assertRestoreWriteAllowed("manual");
-    const requestedId = String(id || "").trim();
-    if (!requestedId) return { ok: false, error: "id is required" };
-    const existing = selectByIdStmt.get(requestedId);
-    if (!existing) return { ok: false, error: "Watch record not found" };
-
     const ignoredAt = Date.now();
-    db.prepare("UPDATE watch_history SET sync_match_ignored_at = ?, updated_at = ? WHERE id = ?")
-      .run(ignoredAt, ignoredAt, existing.id);
-    await invalidateHistoryDerivedCaches("dismissSyncMatchRecord");
-    return { ok: true, id: String(existing.id), ignoredAt };
+    let changed = 0;
+    const results = transaction(() => ids.map((id) => {
+      const existing = selectByIdStmt.get(String(id));
+      if (!existing) return { ok: false, id, error: "Watch record not found" };
+      const identity = matchTitleIdentity(existing);
+      const watches = existing.media_key
+        ? selectByMediaKeyStmt.all(existing.media_key).filter((row) => matchTitleIdentity(row) === identity)
+        : [existing];
+      for (const row of watches) changed += dismissMatchByIdStmt.run(ignoredAt, row.id).changes;
+      return { ok: true, id: String(existing.id), ignoredAt };
+    }));
+    if (changed) bumpDataVersion("dismissSyncMatchRecords", { adoptTrigger: true });
+    return results;
   }
 
   // Update a set of existing watch rows in one transaction. This is deliberately
@@ -503,7 +515,7 @@ export function createHistoryMutations({
   }
 
   return {
-    updateWatchRecord, dismissSyncMatchRecord, updateWatchDates,
+    updateWatchRecord, dismissSyncMatchRecords, updateWatchDates,
     deleteWatchRecordByIdSync, deleteWatchRecordById, deleteWatchRecordSync,
     deleteWatchRecord, deleteMovieByWatchId, deleteShowByWatchId,
     deleteMediaByWatchId, deleteWatchRecordsByIds,

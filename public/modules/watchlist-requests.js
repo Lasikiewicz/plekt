@@ -1,11 +1,11 @@
 // The Seerr state or Request button on the watchlist cards. A long list must not have every title checked on the
 // media servers, so the cards read what Seerr alone says: only for cards on screen, one group at a time. The full
 // check runs when Request is pressed.
-import { state } from "./state.js?v=2.8.0.0.5";
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.5";
-import { escapeHtml } from "./utils.js?v=2.8.0.0.5";
-import { applySeerrAccess, seerrPageFields } from "./seerr-capabilities.js?v=2.8.0.0.5";
-import { renderCardRequest, requestFromSeerrButton } from "./seerr-requests.js?v=2.8.0.0.5";
+import { state } from "./state.js?v=2.8.0.0.8";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.8";
+import { escapeHtml } from "./utils.js?v=2.8.0.0.8";
+import { applySeerrAccess, seerrPageFields } from "./seerr-capabilities.js?v=2.8.0.0.8";
+import { renderCardRequest, requestFromSeerrButton } from "./seerr-requests.js?v=2.8.0.0.8";
 
 const GROUP = 20;
 const FRESH_MS = 3 * 60 * 1000;

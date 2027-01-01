@@ -372,6 +372,15 @@ function queueBackgroundRebuild(build, { force = false, label = "background" } =
   return true;
 }
 
+// The stored items when they match the current data, without starting a build.
+export async function peekUpNextItems() {
+  const cache = await readCache();
+  const current = cache.builtAt
+    && Number(cache.historyVersion || 0) === getDataVersion()
+    && Number(cache.upNextVersion || 0) === getUpNextVersion();
+  return current ? cache.items : [];
+}
+
 // Return a warm snapshot immediately when possible. `revalidate` is used by
 // the dashboard: stale data remains visible while one deduplicated rebuild
 // runs behind the request. Explicit `refresh` keeps the existing manual retry

@@ -147,14 +147,14 @@ function finalizeServerBreakdown(map) {
 
 function addRowToStatsPeriod(period, row = {}, serverLabels = {}) {
   period.total += 1;
-  if (!period.firstPlay || (row.watched_at && row.watched_at < period.firstPlay.latestWatch)) {
+  if (row.watched_at && (!period.firstPlay || row.watched_at < period.firstPlay.latestWatch)) {
     period.firstPlay = compactStatsMedia(row, {
       key: row.media_type === "movie" ? `movie:${statsMovieKey(row)}` : `show:${statsShowKey(row)}`,
       type: row.media_type === "movie" ? "movie" : "episode",
       title: row.media_type === "movie" ? row.title || "Unknown movie" : row.show_title || showTitleFrom(row.title),
     });
   }
-  if (!period.lastPlay || (row.watched_at && row.watched_at > period.lastPlay.latestWatch)) {
+  if (row.watched_at && (!period.lastPlay || row.watched_at > period.lastPlay.latestWatch)) {
     period.lastPlay = compactStatsMedia(row, {
       key: row.media_type === "movie" ? `movie:${statsMovieKey(row)}` : `show:${statsShowKey(row)}`,
       type: row.media_type === "movie" ? "movie" : "episode",
@@ -296,12 +296,7 @@ async function aggregateReference(rows, statsMovieKeys, statsShowKeys, serverLab
     const source = normalizePlatformSource(row.source);
     bySource.set(source, (bySource.get(source) || 0) + 1);
     bumpServerBreakdown(byServer, row, serverLabels);
-    const month = String(row.watched_at || "").slice(0, 7) || "unknown";
-    const year = month.slice(0, 4) || "unknown";
-    byMonth.set(month, (byMonth.get(month) || 0) + 1);
     addRowToStatsPeriod(allPeriod, row, serverLabels);
-    if (!byYear.has(year)) byYear.set(year, createStatsPeriod(year, year));
-    addRowToStatsPeriod(byYear.get(year), row, serverLabels);
     if (row.media_type === "movie") {
       movieKeys.add(row.imdb_id || row.tmdb_id || row.tvdb_id || row.title);
     } else if (row.media_type === "episode") {
@@ -309,6 +304,13 @@ async function aggregateReference(rows, statsMovieKeys, statsShowKeys, serverLab
       const show = statsShowKey(row);
       byShow.set(show, { title: row.show_title || showTitleFrom(row.title), count: (byShow.get(show)?.count || 0) + 1 });
     }
+    // A watch with no known date counts in totals but belongs to no month or year.
+    const month = String(row.watched_at || "").slice(0, 7);
+    if (!month) continue;
+    const year = month.slice(0, 4);
+    byMonth.set(month, (byMonth.get(month) || 0) + 1);
+    if (!byYear.has(year)) byYear.set(year, createStatsPeriod(year, year));
+    addRowToStatsPeriod(byYear.get(year), row, serverLabels);
     const monthPeriod = statsMonthPeriods.get(month) || createStatsPeriod(month, month);
     addRowToStatsPeriod(monthPeriod, row, serverLabels);
     statsMonthPeriods.set(month, monthPeriod);
@@ -331,8 +333,8 @@ async function aggregateReference(rows, statsMovieKeys, statsShowKeys, serverLab
     topSource: sourceBreakdown[0]?.source || "none",
     topSourceCount: sourceBreakdown[0]?.count || 0,
     dbSizeBytes: 0,
-    firstWatch: rows.at(-1)?.watched_at || null,
-    lastWatch: rows[0]?.watched_at || null,
+    firstWatch: rows.findLast((row) => row.watched_at)?.watched_at || null,
+    lastWatch: rows.find((row) => row.watched_at)?.watched_at || null,
     sourceBreakdown,
     serverBreakdown,
     topShows,
@@ -384,10 +386,10 @@ function projectWatch(raw, row, groupKey, labels, dictionary, previous) {
       showPosterUrl: row.show_poster_url, showTmdbId: row.show_tmdb_id, showTvdbId: row.show_tvdb_id, showImdbId: row.show_imdb_id };
     dictionary.displays.set(displayKey, display);
   }
-  const month = String(row.watched_at || "").slice(0, 7) || "unknown";
+  const month = String(row.watched_at || "").slice(0, 7);
   let period = dictionary.periods.get(month);
   if (!period) {
-    period = { month, year: month.slice(0, 4) || "unknown" };
+    period = { month, year: month.slice(0, 4) };
     dictionary.periods.set(month, period);
   }
   const provider = normalizePlatformSource(row.source);
@@ -429,8 +431,8 @@ function projectedMedia(entry, title = entry.display.title) {
 function addProjectionToPeriod(period, entry) {
   period.total += 1;
   const watchedAt = entry.raw.watched_at;
-  if (!period.firstPlay || (watchedAt && watchedAt < period.firstPlay.latestWatch)) period.firstPlay = projectedMedia(entry);
-  if (!period.lastPlay || (watchedAt && watchedAt > period.lastPlay.latestWatch)) period.lastPlay = projectedMedia(entry);
+  if (watchedAt && (!period.firstPlay || watchedAt < period.firstPlay.latestWatch)) period.firstPlay = projectedMedia(entry);
+  if (watchedAt && (!period.lastPlay || watchedAt > period.lastPlay.latestWatch)) period.lastPlay = projectedMedia(entry);
 
   const { provider, providerLabel, connectionId, serverId, serverName, serverKey } = entry.server;
   const { runtime } = entry;
@@ -504,14 +506,16 @@ function* aggregateProjection(history, movies, episodes, previous) {
     for (const raw of batch) {
       const entry = (raw.media_type === "movie" ? movies : episodes).get(raw.id);
       if (!entry) continue;
-      if (!all.total) lastWatch = raw.watched_at || null;
-      firstWatch = raw.watched_at || null;
+      lastWatch ||= raw.watched_at || null;
+      firstWatch = raw.watched_at || firstWatch;
       addProjectionToPeriod(all, entry);
       const { year, month } = entry.period;
-      if (!years.has(year)) years.set(year, kept.years.get(year) || createStatsPeriod(year, year));
-      if (!kept.years.has(year)) addProjectionToPeriod(years.get(year), entry);
-      if (!months.has(month)) months.set(month, kept.months.get(month) || createStatsPeriod(month, month));
-      if (!kept.months.has(month)) addProjectionToPeriod(months.get(month), entry);
+      if (month) {
+        if (!years.has(year)) years.set(year, kept.years.get(year) || createStatsPeriod(year, year));
+        if (!kept.years.has(year)) addProjectionToPeriod(years.get(year), entry);
+        if (!months.has(month)) months.set(month, kept.months.get(month) || createStatsPeriod(month, month));
+        if (!kept.months.has(month)) addProjectionToPeriod(months.get(month), entry);
+      }
       const { movie, groupKey, title } = entry.display;
       if (movie) movieIds.add(raw.imdb_id || raw.tmdb_id || raw.tvdb_id || raw.title);
       else {

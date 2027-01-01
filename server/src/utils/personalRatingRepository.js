@@ -152,17 +152,13 @@ export function upsertCanonicalPersonalRating(media = {}, rating, { origin = "ma
   return getCanonicalPersonalRating(stored.media_key);
 }
 
-export function listRatingSourceRows(provider = "", { generation = null, connectionId = null } = {}) {
+export function listRatingSourceRows(provider = "", { connectionId = null } = {}) {
   const source = provider ? providerOrThrow(provider) : "";
   const clauses = [source ? "provider = ?" : KNOWN_PROVIDER_SQL];
   const params = source ? [source] : [];
   if (connectionId != null) {
     clauses.push("connection_id = ?");
     params.push(String(connectionId).trim());
-  }
-  if (generation != null) {
-    clauses.push("last_snapshot_generation = ?");
-    params.push(Number(generation));
   }
   return db.prepare(`SELECT * FROM personal_rating_sources WHERE ${clauses.join(" AND ")} ORDER BY provider ASC, connection_id ASC, media_key ASC`).all(...params).map(mapSourceRow);
 }
@@ -204,6 +200,11 @@ export function createTraktEpisodeSourceLookup() {
   };
 }
 
+// A check reports every rating each time, nearly all of them unchanged. Those
+// rows are left alone: last_seen_at, last_snapshot_generation and
+// last_complete_snapshot_at date the last change, not the last check. When the
+// last check ran, and whether it was complete, is in personal_rating_sync_runs.
+// Removals come from comparing a check's own list with the stored rated rows.
 export function upsertRatingSourceObservation({
   provider,
   connectionId = null,
@@ -245,6 +246,15 @@ export function upsertRatingSourceObservation({
       last_complete_snapshot_at=COALESCE(excluded.last_complete_snapshot_at, personal_rating_sources.last_complete_snapshot_at),
       last_inbound_at=COALESCE(excluded.last_inbound_at, personal_rating_sources.last_inbound_at),
       sync_status=excluded.sync_status, last_error=excluded.last_error
+    WHERE personal_rating_sources.media_json IS NOT excluded.media_json
+      OR personal_rating_sources.provider_item_id IS NOT COALESCE(excluded.provider_item_id, personal_rating_sources.provider_item_id)
+      OR personal_rating_sources.provider_ids_json IS NOT excluded.provider_ids_json
+      OR personal_rating_sources.remote_rating IS NOT excluded.remote_rating
+      OR personal_rating_sources.remote_state IS NOT excluded.remote_state
+      OR personal_rating_sources.remote_rated_at IS NOT excluded.remote_rated_at
+      OR personal_rating_sources.last_inbound_at IS NOT COALESCE(excluded.last_inbound_at, personal_rating_sources.last_inbound_at)
+      OR personal_rating_sources.sync_status IS NOT excluded.sync_status
+      OR personal_rating_sources.last_error IS NOT excluded.last_error
   `).run({
     provider: source,
     connection_id: connId,

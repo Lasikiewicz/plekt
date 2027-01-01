@@ -4,7 +4,7 @@ import "./domStubs.js";
 
 const { state, elements } = await import("../public/modules/state.js");
 const { openMovieImmersiveModalByTmdbId } = await import("../public/modules/media-detail-movie.js");
-const { openShowImmersiveModalByTvdbId } = await import("../public/modules/media-detail-show.js");
+const { openShowImmersiveModalByTmdbId, openShowImmersiveModalByTvdbId } = await import("../public/modules/media-detail-show.js");
 
 function deferred() {
   let resolve;
@@ -113,4 +113,28 @@ test("direct show fetches its linked season and applies watch history before del
   await tick();
   assert.match(root.innerHTML, /IMDb/);
   assert.match(root.innerHTML, /saved-season\.jpg/);
+});
+
+test("a show whose only TVDB id belongs to an episode still opens from the library without provider metadata", async (t) => {
+  const root = setup(t);
+  const shows = state.showsRaw;
+  t.after(() => { state.showsRaw = shows; });
+  state.showsRaw = [{
+    title: "Local Only Show", tmdb_id: "8112301", episode_count: 1,
+    representative_episode: { title: "Local Only Show - S01E01", tvdb_id: "40112301", season: 1, episode: 1 },
+  }];
+  globalThis.fetch = async (input) => {
+    const url = new URL(input, window.location.origin);
+    if (url.pathname === "/api/show" && url.searchParams.get("tmdbId") === "8112301") {
+      return Response.json({ show: {
+        title: "Local Only Show", tmdb_id: "8112301",
+        episodes: [{ id: "local-watch", title: "Local Only Show - S01E01", media_type: "episode", season: 1, episode: 1, watched_at: "2026-01-02T03:04:05.000Z" }],
+      } });
+    }
+    return Response.json({}, { status: 404 });
+  };
+  await openShowImmersiveModalByTmdbId("8112301");
+  assert.doesNotMatch(root.innerHTML, /Could not load TV show details/);
+  assert.match(root.innerHTML, /Local Only Show/);
+  assert.match(root.innerHTML, /local-watch/);
 });

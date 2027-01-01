@@ -31,7 +31,17 @@ function canonical(value) {
   }
   return value;
 }
-export const canonicalHash = (value) => createHash("sha256").update(JSON.stringify(canonical(value ?? null))).digest("hex").slice(0, 16);
+// Arrays are hashed one element at a time: a single JSON string of a very large
+// history (500,000 watches) is longer than V8 allows.
+export function canonicalHash(value) {
+  const hash = createHash("sha256");
+  if (Array.isArray(value)) {
+    hash.update("[");
+    value.forEach((entry, index) => hash.update(`${index ? "," : ""}${JSON.stringify(canonical(entry)) ?? "null"}`));
+    hash.update("]");
+  } else hash.update(JSON.stringify(canonical(value ?? null)));
+  return hash.digest("hex").slice(0, 16);
+}
 
 export function percentile(samples, fraction) {
   const sorted = [...samples].sort((a, b) => a - b);
@@ -84,6 +94,7 @@ export async function runHistorySuite({ mode, src, dataDir, marker, samples = 30
   const repo = await load("utils/dataRepo.js");
   const { listImportDateBursts } = await load("utils/importDateBursts.js");
   const { createCacheWarmup, WARMUP_QUIET_MS } = await load("utils/cacheWarmup.js");
+  const { initShowProgressCache } = await load("utils/showProgressCache.js");
   const { runWithUserContext } = await load("utils/userContext.js");
   const importMs = performance.now() - importStarted;
 
@@ -153,6 +164,9 @@ export async function runHistorySuite({ mode, src, dataDir, marker, samples = 30
     bumpDataVersion("benchmark-change");
   }
 
+  // The quiet wait above is timing only: the admin's show progress cache must be
+  // complete too before any result is hashed.
+  await initShowProgressCache();
   retained("start");
   const cursor = (options = {}) => repo.queryWatchHistory({ dedupe: false, limit: CURSOR_LIMIT, page: {}, ...options });
 
@@ -243,6 +257,10 @@ export async function runHistorySuite({ mode, src, dataDir, marker, samples = 30
       const target = Math.max(...versions());
       for (const user of users.slice(0, 2)) user.run(() => { while (getDataVersion({ fresh: true }) < target) bumpDataVersion("benchmark-level"); });
       report.workload.tenantVersions = versions();
+      // A history row without ids borrows its show's TMDB id from that user's
+      // show progress cache, which first builds in the background. Finish it
+      // first, or the hashes depend on how far it had got.
+      for (const user of users.slice(0, 2)) await user.run(() => initShowProgressCache());
       for (const [index, user] of users.slice(0, 2).entries()) await measure(`tenant-${index + 1}-cold`, 1, () => page(user));
       await measure("tenants-alternating", samples, (sample) => page(users[sample % 2]), { hash: false });
       for (const [index, user] of users.slice(0, 2).entries()) report.hashes[`tenant-${index + 1}-after`] = canonicalHash(await page(user));

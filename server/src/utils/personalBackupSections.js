@@ -9,7 +9,7 @@
 import { db, parseJson, toJson } from "../db.js";
 import { inRootScope } from "./sharedBackupScope.js";
 import { createWatchlistRestoreRevision } from "./backup.js";
-import { PERSONAL_BACKUP_SECTIONS, SECTION_TABLES, normalizeSections, tableExists } from "./personalSectionTables.js";
+import { PERSONAL_BACKUP_SECTIONS, normalizeSections } from "./personalSectionTables.js";
 
 export { PERSONAL_BACKUP_SECTIONS };
 
@@ -58,18 +58,6 @@ export function backupSectionsStatus() {
   const shared = loadSharedBackupSections();
   const override = loadUserBackupSections();
   return { available: [...PERSONAL_BACKUP_SECTIONS], shared, override, effective: override || shared };
-}
-
-// { ratings: { personal_ratings: [rows] }, ... } for the chosen sections.
-export function collectPersonalSections(sections = backupSectionsStatus().effective) {
-  const personal = {};
-  for (const section of normalizeSections(sections)) {
-    personal[section] = {};
-    for (const table of SECTION_TABLES[section]) {
-      personal[section][table] = tableExists(db, table) ? db.prepare(`SELECT * FROM ${table}`).all() : [];
-    }
-  }
-  return personal;
 }
 
 // After the transaction commits. Playlists need nothing here: their provider links

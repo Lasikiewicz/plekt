@@ -241,7 +241,7 @@ export function publishSimklFullSyncRun(id) {
       total, done: total - run.items.length + sent + held + skipped, sent, notSent: held + skipped,
       imported: run.state.imported || previous.imported || 0, propagationFailed: run.state.propagationFailed || previous.propagationFailed || 0,
       nextRunAt: waiting ? run.nextRunAt : null, pacing: run.state.pacing || null, waitReason: waiting ? run.state.waitReason || '' : '',
-      finishedAt: terminal ? run.updatedAt : null, error, comparedAt: null } });
+      finishedAt: terminal ? run.updatedAt : null, error, comparedAt: null, ...(terminal ? { examples: null } : {}) } });
   }
   const jobId = run.state.initialJobId;
   if (jobId && readInitialSync()?.id === jobId) {

@@ -65,15 +65,15 @@ export function isPlaceholderEpisodeTitleValue(value) {
 
 // ---- sibling watch rows that already hold a real name -----------------------
 
-// `+watched_at` keeps SQLite off the date index. With it, a lookup for a name
-// that is not stored walked every episode row in the table: several seconds on
-// a large history read from disk, once per episode checked.
+// `+` keeps SQLite off an index. By date, a lookup for a name that is not stored
+// walked every episode row in the table; by season and episode, that episode of
+// every show. The id and title indexes leave only the rows of this show.
 const siblingTitleStmt = db.prepare(`
   SELECT episode_title
   FROM watch_history
-  WHERE media_type = 'episode'
-    AND season = @season
-    AND episode = @episode
+  WHERE +media_type = 'episode'
+    AND +season = @season
+    AND +episode = @episode
     AND episode_title IS NOT NULL
     AND TRIM(episode_title) <> ''
     AND (

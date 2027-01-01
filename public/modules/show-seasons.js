@@ -1,19 +1,18 @@
-import { state } from "./state.js?v=2.8.0.0.5";
-import { escapeHtml, escapeAttribute, safeImageUrl, slug, showTitleFrom, episodeTitle, formatDate, formatTmdbDate, formatLongAiringDate, formatEpisodeAirtime, toDateInputValue, showEpisodeKey, episodeCode, sourceBadgeHtml, platformSourceValues, actualWatchHistory, isDemoMode, isStackedDetail } from "./utils.js?v=2.8.0.0.5";
-import { posterUrlFor, tmdbPoster, episodeStillUrl, proxiedArtworkUrl, isLocalArtworkUrl } from "./images.js?v=2.8.0.0.5";
-import { isWatchedHistoryAction, isMediaSyncing, renderSyncStatusDot } from "./sync.js?v=2.8.0.0.5";
-import { seasonsFromShowRecord, representativeEpisode } from "./explorer.js?v=2.8.0.0.5";
-import { seasonUnwatchButtonHtml, hasSavingWatchActionForShow } from "./watch-action.js?v=2.8.0.0.5";
-import { authHeaders } from "./media-detail-context.js?v=2.8.0.0.5";
-import { personalEpisodeRatingButtonHtml } from "./personal-media.js?v=2.8.0.0.5";
-import { episodeCardMenuHtml, rewatchEpisodeSlotHtml, rewatchSeasonSlotHtml } from "./rewatch-dialog.js?v=2.8.0.0.5";
-import { watchSeasonCardSizes } from "./season-card-sizes.js?v=2.8.0.0.5";
-import { episodeReviewNoticeHtml } from "./episode-order.js?v=2.8.0.0.5";
-import { episodeResolutionPillHtml } from "./media-detail-shared.js?v=2.8.0.0.5";
-import { renderSeasonSeerrControls, reportEpisodeHtml, reportSeasonHtml } from "./seerr-requests.js?v=2.8.0.0.5";
+import { state } from "./state.js?v=2.8.0.0.8";
+import { escapeHtml, escapeAttribute, safeImageUrl, slug, showTitleFrom, episodeTitle, formatDate, formatTmdbDate, formatLongAiringDate, formatEpisodeAirtime, toDateInputValue, showEpisodeKey, episodeCode, sourceBadgeHtml, platformSourceValues, actualWatchHistory, isDemoMode, isStackedDetail } from "./utils.js?v=2.8.0.0.8";
+import { posterUrlFor, tmdbPoster, episodeStillUrl, proxiedArtworkUrl, isLocalArtworkUrl } from "./images.js?v=2.8.0.0.8";
+import { isWatchedHistoryAction, isMediaSyncing, renderSyncStatusDot } from "./sync.js?v=2.8.0.0.8";
+import { seasonsFromShowRecord, representativeEpisode } from "./explorer.js?v=2.8.0.0.8";
+import { seasonUnwatchButtonHtml, hasSavingWatchActionForShow } from "./watch-action.js?v=2.8.0.0.8";
+import { authHeaders } from "./media-detail-context.js?v=2.8.0.0.8";
+import { personalEpisodeRatingButtonHtml } from "./personal-media.js?v=2.8.0.0.8";
+import { episodeCardMenuHtml, rewatchEpisodeSlotHtml, rewatchSeasonSlotHtml } from "./rewatch-dialog.js?v=2.8.0.0.8";
+import { watchSeasonCardSizes } from "./season-card-sizes.js?v=2.8.0.0.8";
+import { episodeReviewNoticeHtml } from "./episode-order.js?v=2.8.0.0.8";
+import { episodeResolutionPillHtml } from "./media-detail-shared.js?v=2.8.0.0.8";
+import { renderSeasonSeerrControls, reportEpisodeHtml, reportSeasonHtml } from "./seerr-requests.js?v=2.8.0.0.8";
 
 let _playbackProgressRows = [];
-let _playbackProgressLoaded = false;
 let _playbackProgressLoadPromise = null;
 // The page's actual scrollable element is <main class="page-shell">
 // (window/document never scroll - the app shell layout keeps the sidebar
@@ -221,14 +220,18 @@ export function forgetPlaybackProgress(mediaKey) {
   if (Array.isArray(state.partWatchedRaw)) state.partWatchedRaw = state.partWatchedRaw.filter(keep);
 }
 
+// Read again for every show page: an episode finished since the last one must
+// not keep its old position beside the new watch.
 export async function ensurePlaybackProgressLoaded() {
-  if (_playbackProgressLoaded || _playbackProgressLoadPromise) return _playbackProgressLoadPromise;
-  _playbackProgressLoadPromise = fetch("/api/playback-progress?limit=100", { headers: authHeaders(), cache: "no-store" })
+  if (_playbackProgressLoadPromise) return _playbackProgressLoadPromise;
+  const liveRows = new Set(state.partWatchedRaw || []);
+  _playbackProgressLoadPromise = fetch("/api/playback-progress?limit=100&display=1", { headers: authHeaders(), cache: "no-store" })
     .then(async (response) => {
       const body = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(body.error || `HTTP ${response.status}`);
       _playbackProgressRows = Array.isArray(body.progress) ? body.progress : [];
-      _playbackProgressLoaded = true;
+      // This answer is newer than the live rows held when it was asked for.
+      state.partWatchedRaw = (state.partWatchedRaw || []).filter((row) => !liveRows.has(row));
       return _playbackProgressRows;
     })
     .catch((error) => {
@@ -429,7 +432,7 @@ function episodeWatchHistoryHtml(watched, { loading = false } = {}) {
 }
 
 function episodeProgressBarHtml(episode) {
-  if (episode.watched || !episode.progress) return "";
+  if (!episode.progress) return "";
   const progressPercent = Math.max(0, Math.min(100, Math.round(Number(episode.progress.progress || 0))));
   if (!progressPercent) return "";
   return `

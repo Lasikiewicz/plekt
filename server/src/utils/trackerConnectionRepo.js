@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { db } from "../db.js";
 import { decryptCredential, encryptCredential } from "./credentialVault.js";
 import { trackerMediaIdentityKeys, trackerMediaMatches } from "./traktClient.js";
@@ -21,6 +22,7 @@ const decrypted = (row, prefix) => decryptCredential({
 
 function publicConnection(row) {
   if (!row) return null;
+  let fullSync;
   return {
     id: row.id, provider: row.provider, status: row.status,
     remoteUserId: row.remote_user_id || "", remoteUsername: row.remote_username || "",
@@ -32,7 +34,10 @@ function publicConnection(row) {
     connectedAt: row.connected_at || row.created_at,
     syncDirection: trackerDirectionOf(row.sync_direction), directionEpoch: row.direction_epoch || 0,
     writesAllowedSince: row.writes_allowed_since || 0, importOnlySince: row.import_only_since || 0,
-    initialSync: parseProgress(row.initial_sync_json), fullSync: parseProgress(row.full_sync_json),
+    initialSync: parseProgress(row.initial_sync_json),
+    // Parsed on first use: a waiting preview lists every compared title, and
+    // most readers only need the connection itself.
+    get fullSync() { return (fullSync ??= { value: parseProgress(row.full_sync_json) }).value; },
     createdAt: row.created_at, updatedAt: row.updated_at,
   };
 }
@@ -121,7 +126,7 @@ export function saveTrackerConnection(input) {
   if (accountChanged) {
     clearTrackerAccountState(provider);
     row.baseline_complete = 0;
-    db.prepare(`UPDATE tracker_connections SET writes_allowed_since=NULL,direction_epoch=direction_epoch+1,
+    db.prepare(`UPDATE tracker_connections SET last_snapshot_at=NULL,writes_allowed_since=NULL,direction_epoch=direction_epoch+1,
       import_only_since=CASE WHEN sync_direction=? THEN ? END WHERE provider=?`).run(IMPORT_ONLY, timestamp, provider);
   }
   db.prepare(`INSERT INTO tracker_connections (${Object.keys(row).join(",")}) VALUES (${Object.keys(row).map((key) => `@${key}`).join(",")})
@@ -289,8 +294,22 @@ function nextTrackerOutboundTimestamp(provider) {
 // (decision 80). Nothing about it is sent to a media server or another tracker.
 export const TRACKER_BACKLOG_GAP_MS = 24 * 60 * 60_000;
 
+// A good check writes only the rows that changed and records its time once, on the connection. Every row with a watched
+// time was part of that check, so the connection's time is when it was last seen. Without one (an upgrade or a restore,
+// until the next good check) each row's own last_seen_at still says so.
+export const TRACKER_ITEM_LAST_SEEN_SQL = `CASE WHEN tracker_item_state.remote_watched_at IS NULL THEN tracker_item_state.last_seen_at
+  ELSE COALESCE((SELECT last_snapshot_at FROM tracker_connections c WHERE c.provider=tracker_item_state.provider),tracker_item_state.last_seen_at) END`;
+
+// Gives every row its own last-seen time again. Call in the same transaction, before rows or connections that were not
+// part of the last check are written over these (a backup import).
+export function moveSnapshotTimeToItems() {
+  if (!db.prepare("SELECT 1 FROM tracker_connections WHERE last_snapshot_at IS NOT NULL").get()) return;
+  db.prepare(`UPDATE tracker_item_state SET last_seen_at=${TRACKER_ITEM_LAST_SEEN_SQL}`).run();
+  db.prepare("UPDATE tracker_connections SET last_snapshot_at=NULL").run();
+}
+
 export function listTrackerItemStates(provider) {
-  return db.prepare("SELECT * FROM tracker_item_state WHERE provider=?").all(providerName(provider)).map(trackerItemStateFromRow);
+  return db.prepare(`SELECT *, ${TRACKER_ITEM_LAST_SEEN_SQL} AS last_seen_at FROM tracker_item_state WHERE provider=?`).all(providerName(provider)).map(trackerItemStateFromRow);
 }
 
 // Ground truth for "how many items has this provider's snapshot resolved
@@ -338,6 +357,13 @@ export function findTrackerOutboundSince(provider, item, state, since = 0) {
   return latest?.lastOutboundState === state ? latest : null;
 }
 
+// Key order carries no meaning, so a remote answer that only orders its fields differently is not a change.
+const sameMediaJson = (left, right) => left === right || isDeepStrictEqual(JSON.parse(left), JSON.parse(right));
+const sameSnapshotRow = (row, next) => row.remote_watched_at === next.remote_watched_at && row.last_outbound_state === next.last_outbound_state
+  && row.last_outbound_at === next.last_outbound_at && row.last_outbound_intent_id === next.last_outbound_intent_id
+  && sameMediaJson(row.media_json, next.media_json);
+
+// Makes the stored rows equal to `items`. This runs on every poll, so only added, changed and removed rows are written.
 export function replaceTrackerSnapshot(provider, items) {
   const name = providerName(provider);
   const timestamp = Date.now();
@@ -355,8 +381,7 @@ export function replaceTrackerSnapshot(provider, items) {
         }
       }
     }
-    db.prepare("DELETE FROM tracker_item_state WHERE provider=?").run(name);
-    const insert = db.prepare("INSERT INTO tracker_item_state (provider,media_key,media_json,remote_watched_at,last_seen_at,last_outbound_state,last_outbound_at,last_outbound_intent_id) VALUES (?,?,?,?,?,?,?,?)");
+    const nextRows = new Map();
     for (const item of items) {
       if (!item.mediaKey) continue;
       // An exact snapshot row can predate a newer outbound marker stored
@@ -367,9 +392,23 @@ export function replaceTrackerSnapshot(provider, items) {
         ...trackerMediaIdentityKeys(item.media).map((identity) => previousByIdentity.get(identity)),
       ].filter(Boolean).sort((a, b) => Number(b.last_outbound_at || 0) - Number(a.last_outbound_at || 0));
       const old = aliases[0];
-      insert.run(name, item.mediaKey, JSON.stringify(item.media), item.watchedAt || null, timestamp, old?.last_outbound_state || null, old?.last_outbound_at || null, old?.last_outbound_intent_id || null);
+      nextRows.set(item.mediaKey, {
+        provider: name, media_key: item.mediaKey, media_json: JSON.stringify(item.media), remote_watched_at: item.watchedAt || null, last_seen_at: timestamp,
+        last_outbound_state: old?.last_outbound_state || null, last_outbound_at: old?.last_outbound_at || null, last_outbound_intent_id: old?.last_outbound_intent_id || null,
+      });
     }
-  })();
+    const remove = db.prepare("DELETE FROM tracker_item_state WHERE provider=? AND media_key=?");
+    for (const key of previous.keys()) if (!nextRows.has(key)) remove.run(name, key);
+    const write = db.prepare(`INSERT INTO tracker_item_state (provider,media_key,media_json,remote_watched_at,last_seen_at,last_outbound_state,last_outbound_at,last_outbound_intent_id)
+      VALUES (@provider,@media_key,@media_json,@remote_watched_at,@last_seen_at,@last_outbound_state,@last_outbound_at,@last_outbound_intent_id)
+      ON CONFLICT(provider,media_key) DO UPDATE SET media_json=excluded.media_json,remote_watched_at=excluded.remote_watched_at,last_seen_at=excluded.last_seen_at,
+      last_outbound_state=excluded.last_outbound_state,last_outbound_at=excluded.last_outbound_at,last_outbound_intent_id=excluded.last_outbound_intent_id`);
+    for (const [key, next] of nextRows) {
+      const row = previous.get(key);
+      if (!row || !sameSnapshotRow(row, next)) write.run(next);
+    }
+    db.prepare("UPDATE tracker_connections SET last_snapshot_at=? WHERE provider=?").run(timestamp, name);
+  }).immediate();
 }
 
 export function recordTrackerOutboundBatch(provider, entries = []) {

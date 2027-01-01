@@ -4,6 +4,7 @@ import { applyWatchedTransition } from "../watchStateTransitions.js";
 import { getCanonicalWatchState, getPlaystateForMediaSync, invalidateHistoryDerivedCaches, signalHistoryDataChanged } from "../dataRepo.js";
 import { createLoopStore } from "../loopStore.js";
 import { isEpisodeOrderRefusal, readEpisodeOrder } from "../episodeOrder.js";
+import { createLoopPause } from "../eventLoop.js";
 import { isAlternateOrder } from "../tvdbOrderTypes.js";
 import { assertTrackerSafetyGate } from "./registry.js";
 import { assertTrackerGeneration, runInTrackerGeneration } from "./generation.js";
@@ -32,8 +33,10 @@ export async function syncSimklObservations({ trigger, reconcile = false } = {})
     const config = await loadMediaConfig();
     const loopStore = createLoopStore();
     let watched = 0;
+    const pause = createLoopPause();
     const drain = async () => {
       for (const row of pendingSimklObservations(connection)) {
+        await pause();
         assertTrackerGeneration("simkl");
         if (isAuthoritativeRestoreActive()) return false;
         const item = row.observation;

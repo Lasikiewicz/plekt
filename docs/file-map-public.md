@@ -79,6 +79,7 @@ Part of the file map (with [file-map-server.md](file-map-server.md) and [file-ma
 | `sync-activity-copy.js` | Plain-English translation helpers for Sync Activity providers, actions, status labels, target skip/error reasons, and root-cause diagnoses (`401`/`403`/`429`/offline/match). |
 | `sync-activity-issues.js` | Groups current Sync Activity work by connection and cause, renders the compact Background checks strip, Needs attention cards (failures, DVD episode-order warnings, restore issues, cross-platform match cards, tracker hold/duplicate reviews), and binds tracker review controls. |
 | `sync-activity-history.js` | Renders two-zone Recent Activity group rows, expanded group details (pinned issues, inline completed updates, conditional Earlier activity disclosure, Technical details spoilers), FLIP row patching, pagination controls, group-event cache/fetching, bulk retry queue/polling, and plain-text `.log` export. |
+| `search-fold.js` | The one rule for matching a search against text, shared with the server: capitals ignored in any script, accents required, terms cut at 120 characters. Pure, no imports. |
 | `sync-activity-attention.js` | Sync Attention data loading, client attention state, Fix match resolution, and restore/match/client repair, skip, and dismissal handlers used by `sync-activity.js`. |
 | `media-records.js` | Shared media identity and duplicate-record selection used by dashboard, explorer, detail, and watch-action route modules. |
 | `dashboard.js` | Dashboard rendering: Now Playing grid, completed recent-history rows, and mixed Up Next cards. See [dashboard.md](dashboard.md). |
@@ -98,6 +99,7 @@ Part of the file map (with [file-map-server.md](file-map-server.md) and [file-ma
 | `explorer-search.js` | Search results, collections and pagination. |
 | `mobile-search.js` | Phone search: the dashboard search icon and the four search tabs. |
 | `explorer-shows.js` | Show cards, sorting and cached show details. |
+| `explorer-hover-prefetch.js` | Load on hover for Explorer and History cards: after 100 ms of rest, warms the card's full TMDB details. |
 | `explorer.js` | Movies grid, TV Shows grid, History page: paging, sorting, filters, collection expansion, IntersectionObserver infinite scroll, TMDB prefetch. See [movies.md](movies.md), [tv-shows.md](tv-shows.md), [history-search.md](history-search.md). |
 | `episode-progress-clear.js` | The red X beside "N% watched" on a TV Show episode card: confirms, clears the saved position through the Up Next clear route and patches that one card. |
 | `rewatch-dialog.js` | Show rewatch on TV Show detail: the "Rewatching · N of M" / "Restoring" plain-text progress line, Options **Rewatch show** / **Stop rewatch**, **Rewatch season**, the episode card's three-dot menu (**Rewatch from here**), the **Rewatch pending** thumbnail banner and **Mark Rewatched**, plus the Start, Status (Retry) and Stop dialogs. `media-detail-show.js` only calls its slot helpers; it wires its own clicks. |
@@ -134,6 +136,7 @@ Part of the file map (with [file-map-server.md](file-map-server.md) and [file-ma
 | `edit-matches.js` | Fix matches and merge shows. |
 | `season-posters-panel.js` | Season list, provider poster options, upload selection, and save payload for the Edit Images Season Posters tab. |
 | `watch-action.js` | Manual mark watched/unwatched flows: date prompt (built on `calendar-picker.js`), batched `/api/manual-watch` posts, delete-media, Seerr request submission. |
+| `movie-progress.js` | Part watched bar on a movie page: percentage, time left, last watched, its clear button and live refresh. |
 | `part-watched-time.js` | When an item was last part watched: the **When part watched** date choice and the Clear progress alternative, shared by Up Next, show and movie pages. |
 | `tmdb.js` | Frontend TMDB enrichment helpers (`fetchTmdbDetails`, season details, episode-title resolution) with in-memory caches. |
 | `tools.js` | Settings tools bridge: Trakt/CSV import flows, `initTools()`, and compatibility re-exports for backup/appearance and maintenance tools. |

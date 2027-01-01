@@ -12,6 +12,7 @@ import { getNetflixCatalogue } from "./netflixCatalogue.js";
 import { createPerUserState } from "./perUserState.js";
 import { csvDayReader } from "./companion/csvDays.js";
 import { unwatchTimeLookup } from "./tautulliImport.js";
+import { createLoopPause } from "./eventLoop.js";
 
 export const NETFLIX_SOURCE = "netflix_import";
 
@@ -680,12 +681,16 @@ async function searchNetflixRunShows(saved, previewId, group, query, search, una
 // Tautulli and Silo history imports leave such plays out in the same way.
 async function withoutPlaysBeforeUnwatch(records) {
   const lastUnwatch = unwatchTimeLookup(await getCachedHistory());
-  return records.filter((record) => {
+  const pause = createLoopPause();
+  const kept = [];
+  for (const record of records) {
+    await pause();
     const state = getPlaystateForMediaSync({ type: record.media_type, title: record.title, showTitle: record.show_title,
       ids: { tmdb: record.tmdb_id }, season: record.season, episode: record.episode });
     const unwatchedAt = Math.max(lastUnwatch(record), state?.state === "unwatched" ? Number(state.updated_at) || 0 : 0);
-    return !(unwatchedAt && (Date.parse(record.watched_at) || 0) <= unwatchedAt);
-  });
+    if (!(unwatchedAt && (Date.parse(record.watched_at) || 0) <= unwatchedAt)) kept.push(record);
+  }
+  return kept;
 }
 
 export async function commitNetflixImport(previewId, {

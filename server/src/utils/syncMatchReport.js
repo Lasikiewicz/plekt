@@ -9,8 +9,13 @@
 // keep the two in step.
 
 import { extractTargetStates, parseDispatchTelemetry } from "./syncHistoryTelemetry.js";
+import { showTitleFrom } from "./mediaRecordIdentity.js";
+import { decodeStoredWatchTitle } from "./watchDerivedFields.js";
 
+const PROVIDER_KEY = /:(imdb|tmdb|tvdb):/;
 const SAMPLE_LIMIT = 20;
+// Titles listed on the Sync Activity card. The total beside them is never capped.
+const TITLE_LIMIT = 50;
 
 // A missing provider id means Plembfin never established the media identity.
 // A provider id plus a missing library item is a cross-library availability
@@ -19,7 +24,27 @@ export function isUnresolvedMatchSample(sample = {}) {
   if (sample.imdb_id || sample.tmdb_id || sample.tvdb_id) return false;
   const key = String(sample.media_key || "");
   if (!key) return true;
-  return !/:(imdb|tmdb|tvdb):/.test(key);
+  return !PROVIDER_KEY.test(key);
+}
+
+// Case, spacing, punctuation and HTML encoding do not make a different title.
+// Letters of every script do, and so do + and # (C++ and C#).
+function comparableTitle(value) {
+  const text = decodeStoredWatchTitle(value).normalize("NFC").toLowerCase().replace(/[\uFE00-\uFE0F]/g, "").trim();
+  const letters = text.replace(/[^\p{L}\p{M}\p{N}+#]+/gu, "");
+  return /[\p{L}\p{N}]/u.test(letters) ? letters : text;
+}
+
+// Which watches count as the same title, both when listing and when dismissing.
+// A media key without a provider id keeps only a-z and 0-9 from the title, so
+// every film named in Japanese, Korean or Cyrillic shares one key. The title
+// itself has to agree as well.
+export function matchTitleIdentity(row = {}) {
+  const mediaKey = String(row.media_key || "");
+  if (!mediaKey) return String(row.id || `${row.title || ""}|${row.media_type || ""}`);
+  if (PROVIDER_KEY.test(mediaKey)) return mediaKey;
+  const show = row.media_type === "episode" ? comparableTitle(row.show_title || showTitleFrom(row.title)) : "";
+  return JSON.stringify([mediaKey, comparableTitle(row.title), show]);
 }
 
 export function parseTelemetryTargetStates(rowOrTelemetry = "") {
@@ -48,28 +73,30 @@ function targetStateNotFound(state = {}) {
 }
 
 function createPlatformAggregate() {
-  return { rowCount: 0, media: new Map() };
+  return { media: new Map() };
+}
+
+function mediaTotals(media) {
+  return {
+    rowCount: media.reduce((sum, item) => sum + item.rowCount, 0),
+    uniqueMediaCount: media.length,
+    movies: media.filter((item) => item.media_type === "movie").length,
+    episodes: media.filter((item) => item.media_type === "episode").length,
+  };
 }
 
 function finalizePlatformAggregate(aggregate) {
   const media = [...aggregate.media.values()];
-  return {
-    rowCount: aggregate.rowCount,
-    uniqueMediaCount: media.length,
-    movies: media.filter((item) => item.media_type === "movie").length,
-    episodes: media.filter((item) => item.media_type === "episode").length,
-    samples: media.slice(0, SAMPLE_LIMIT),
-  };
+  return { ...mediaTotals(media), samples: media.slice(0, SAMPLE_LIMIT) };
 }
 
 function addSampleToAggregate(aggregate, row, state) {
-  aggregate.rowCount += 1;
-  const mediaKey = row.media_key || row.id || `${row.title || ""}|${row.media_type || ""}`;
-  const existing = aggregate.media.get(mediaKey);
+  const identity = matchTitleIdentity(row);
+  const existing = aggregate.media.get(identity);
   if (existing) {
     existing.rowCount += 1;
   } else {
-    aggregate.media.set(mediaKey, {
+    aggregate.media.set(identity, {
       media_key: row.media_key || null,
       id: row.id || null,
       // The provider ids say whether this record knows what it is, which is
@@ -91,7 +118,7 @@ function addSampleToAggregate(aggregate, row, state) {
   }
 }
 
-export function buildSyncMatchReport(rows = []) {
+function collectUnmatched(rows) {
   const platforms = {
     plex: createPlatformAggregate(),
     emby: createPlatformAggregate(),
@@ -138,63 +165,55 @@ export function buildSyncMatchReport(rows = []) {
     }
   }
 
+  return { scannedRows, platforms, connections: [...connectionMap.values()] };
+}
+
+const connectionFields = ({ connectionId, provider, serverId, serverName }) => ({ connectionId, provider, serverId, serverName });
+
+function assembleReport({ scannedRows, platforms, connections }, finalize) {
   const report = {
     scannedRows,
     totalUnmatchedRows: 0,
     platforms: {},
-    connections: [...connectionMap.values()]
-      .map((agg) => ({
-        connectionId: agg.connectionId,
-        provider: agg.provider,
-        serverId: agg.serverId,
-        serverName: agg.serverName,
-        ...finalizePlatformAggregate(agg),
-      }))
+    connections: connections
+      .map((agg) => ({ ...connectionFields(agg), ...finalize(agg) }))
+      .filter((entry) => entry.rowCount)
       .sort((a, b) => b.rowCount - a.rowCount || a.provider.localeCompare(b.provider) || a.serverName.localeCompare(b.serverName)),
   };
   for (const [platform, aggregate] of Object.entries(platforms)) {
-    const finalized = finalizePlatformAggregate(aggregate);
-    report.platforms[platform] = finalized;
-    report.totalUnmatchedRows += finalized.rowCount;
+    report.platforms[platform] = finalize(aggregate);
+    report.totalUnmatchedRows += report.platforms[platform].rowCount;
   }
   return report;
 }
 
-export function unresolvedSyncMatchReport(report = {}) {
-  const next = {
-    scannedRows: Number(report.scannedRows) || 0,
-    totalUnmatchedRows: 0,
-    platforms: {},
-    connections: [],
+export function buildSyncMatchReport(rows = []) {
+  return assembleReport(collectUnmatched(rows), finalizePlatformAggregate);
+}
+
+// The Sync Activity card: only titles that were never identified. Each title is
+// listed once with every server that missed it. Filtering and counting use the
+// complete data; only the finished list is shortened.
+export function buildUnresolvedSyncMatchReport(rows = []) {
+  const collected = collectUnmatched(rows);
+  const report = assembleReport(collected, (aggregate) => (
+    mediaTotals([...aggregate.media.values()].filter(isUnresolvedMatchSample))
+  ));
+  const titles = new Map();
+  for (const connection of collected.connections) {
+    for (const [identity, sample] of connection.media) {
+      if (!isUnresolvedMatchSample(sample)) continue;
+      const title = titles.get(identity);
+      if (title) title.servers.push(connectionFields(connection));
+      else titles.set(identity, { ...sample, servers: [connectionFields(connection)] });
+    }
+  }
+  return {
+    ...report,
+    titleCount: titles.size,
+    // Newest watch first, so the order does not depend on which server missed it.
+    titles: [...titles.values()]
+      .sort((a, b) => (a.watched_at === b.watched_at ? 0 : a.watched_at > b.watched_at ? -1 : 1))
+      .slice(0, TITLE_LIMIT),
   };
-  for (const [platform, stats] of Object.entries(report.platforms || {})) {
-    const samples = (Array.isArray(stats?.samples) ? stats.samples : []).filter(isUnresolvedMatchSample);
-    const rowCount = samples.reduce((sum, sample) => sum + (Number(sample.rowCount) || 1), 0);
-    const normalized = {
-      rowCount,
-      uniqueMediaCount: samples.length,
-      movies: samples.filter((sample) => sample.media_type === "movie").length,
-      episodes: samples.filter((sample) => sample.media_type === "episode").length,
-      samples,
-    };
-    next.platforms[platform] = normalized;
-    next.totalUnmatchedRows += rowCount;
-  }
-  for (const entry of Array.isArray(report.connections) ? report.connections : []) {
-    const samples = (Array.isArray(entry?.samples) ? entry.samples : []).filter(isUnresolvedMatchSample);
-    const rowCount = samples.reduce((sum, sample) => sum + (Number(sample.rowCount) || 1), 0);
-    if (!rowCount) continue;
-    next.connections.push({
-      connectionId: String(entry.connectionId || ""),
-      provider: String(entry.provider || ""),
-      serverId: String(entry.serverId || ""),
-      serverName: String(entry.serverName || ""),
-      rowCount,
-      uniqueMediaCount: samples.length,
-      movies: samples.filter((sample) => sample.media_type === "movie").length,
-      episodes: samples.filter((sample) => sample.media_type === "episode").length,
-      samples,
-    });
-  }
-  return next;
 }

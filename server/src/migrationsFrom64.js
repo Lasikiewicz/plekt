@@ -743,4 +743,13 @@ export const migrationsFrom64 = [
       )`);
     },
   },
+  {
+    // When the last good tracker check saved its snapshot. NULL until the next one, so each row's last_seen_at still
+    // gives the time of the last good check before the upgrade (decision 80).
+    id: 94,
+    up(database) {
+      const columns = new Set(database.pragma("table_info(tracker_connections)").map(({ name }) => name));
+      if (columns.size && !columns.has("last_snapshot_at")) database.exec("ALTER TABLE tracker_connections ADD COLUMN last_snapshot_at INTEGER");
+    },
+  },
 ];

@@ -863,7 +863,8 @@ watched and unwatched actions from Plekt, Plex, Emby, Jellyfin, and a connected 
 account. Each accepted transition is committed locally and distributed to every other
 eligible destination. Trakt is read as a complete snapshot each minute: additions become
 watches, removals become unwatches, and a changed watched timestamp updates the canonical
-playstate. Persisted tracker state and echo markers prevent Plekt's own outbound write
+playstate. Only the differences are written to the database, so a check that finds nothing new
+writes almost nothing. Persisted tracker state and echo markers prevent Plekt's own outbound write
 from being read back as a second user action.
 
 An episode Plekt cannot safely match in its show's episode order is skipped, logged and tried again on the next check;

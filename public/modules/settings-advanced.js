@@ -5,9 +5,9 @@
 // To mark another item as advanced, add it to ADVANCED_ITEMS. The switch then
 // appears in the top bar of every Settings page that shows its sub-panel.
 
-import { currentSettingsAnchor } from "./settings-anchors.js?v=2.8.0.0.5";
-import { settingsViewer } from "./user-role-settings.js?v=2.8.0.0.5";
-import { storageGet, storageSet } from "./utils.js?v=2.8.0.0.5";
+import { currentSettingsAnchor } from "./settings-anchors.js?v=2.8.0.0.8";
+import { settingsViewer } from "./user-role-settings.js?v=2.8.0.0.8";
+import { storageGet, storageSet } from "./utils.js?v=2.8.0.0.8";
 
 export const SHOW_ADVANCED_KEY = "plekt_show_advanced_settings";
 const HIDDEN_CLASS = "settings-advanced-hidden";

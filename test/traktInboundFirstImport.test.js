@@ -23,3 +23,12 @@ test("the first Trakt play uses cached media numbering before a per-show choice 
     assert.equal(db.prepare("SELECT count(*) n FROM show_season_source").get().n, 0);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+test("when two stored episodes share a Trakt number, the later title wins whatever order they were stored in", async () => {
+  const insert = db.prepare("INSERT INTO watch_history(id,title,title_lower,media_type,watched_at,source,season,episode,tvdb_id,tmdb_id,watch_provenance) VALUES(?,?,lower(?),'episode','2020-01-01T00:00:00Z','manual',?,?,'777','888',?)");
+  const provenance = toJson({ provider_overrides: { trakt: { tmdb_id: "888", season: 1, episode: 5 } } });
+  for (const [title, season, episode] of [["Zeta - S03E02", 3, 2], ["Alpha - S02E09", 2, 9]]) insert.run(title, title, title, season, episode, provenance);
+  const translate = await buildTraktInboundTranslator();
+  const media = translate({ type: "episode", title: "Zeta - S01E05", ids: { tmdb: "888" }, season: 1, episode: 5 });
+  assert.deepEqual([media.season, media.episode], [3, 2]);
+});

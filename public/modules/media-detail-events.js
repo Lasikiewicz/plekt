@@ -1,9 +1,9 @@
-import { HIDE_EPISODE_SPOILERS_KEY, state } from "./state.js?v=2.8.0.0.5";
-import { escapeAttribute, safeCssBackgroundUrl, formatDate, showTitleFrom, showName, slug, movieHref, movieTmdbHref, tvShowBaseHrefFromEpisode, tvShowTmdbHref, tvShowTvdbHref, normalizePlatformSource, storageSet, isStackedDetail } from "./utils.js?v=2.8.0.0.5";
-import { isCachedStorageImageUrl, proxiedArtworkUrl, rememberPosterLookup } from "./images.js?v=2.8.0.0.5";
-import { triggerRetrySync, loadSyncJobs, loadSyncHistory, showAvailIssuePopup, isWatchedHistoryAction } from "./sync.js?v=2.8.0.0.5";
-import { movieBySlugOrId } from "./media-routing.js?v=2.8.0.0.5";
-import { ifLoaded, lazyExport, loadRouteModules, loadedRouteModule } from "./route-modules.js?v=2.8.0.0.5";
+import { HIDE_EPISODE_SPOILERS_KEY, state } from "./state.js?v=2.8.0.0.8";
+import { escapeAttribute, safeCssBackgroundUrl, formatDate, showTitleFrom, showName, slug, movieHref, movieTmdbHref, tvShowBaseHrefFromEpisode, tvShowTmdbHref, tvShowTvdbHref, normalizePlatformSource, storageSet, isStackedDetail } from "./utils.js?v=2.8.0.0.8";
+import { isCachedStorageImageUrl, proxiedArtworkUrl, rememberPosterLookup } from "./images.js?v=2.8.0.0.8";
+import { triggerRetrySync, loadSyncJobs, loadSyncHistory, showAvailIssuePopup, isWatchedHistoryAction } from "./sync.js?v=2.8.0.0.8";
+import { movieBySlugOrId } from "./media-routing.js?v=2.8.0.0.8";
+import { ifLoaded, lazyExport, loadRouteModules, loadedRouteModule } from "./route-modules.js?v=2.8.0.0.8";
 
 // This module wires document-wide handlers that the dashboard and library
 // pages use too, so it loads with the shell. Its route modules are therefore
@@ -26,7 +26,7 @@ const renderExplorer = ifLoaded("explorer", "renderExplorer"), renderHistoryView
 const openShowInlineDetail = lazyExport("media-detail", "openShowInlineDetail"), ensureAllShowEpisodeDetailsForWatch = lazyExport("media-detail", "ensureAllShowEpisodeDetailsForWatch"), openHistoryDebugModal = lazyExport("media-detail", "openHistoryDebugModal"), openMediaInfoModal = lazyExport("media-detail", "openMediaInfoModal");
 const openAppLinkServerPicker = lazyExport("media-detail-shared", "openAppLinkServerPicker");
 const closeMediaDetail = ifLoaded("media-detail", "closeMediaDetail"), renderImmersiveShowModal = ifLoaded("media-detail", "renderImmersiveShowModal"), openShowImmersiveModalByTmdbId = ifLoaded("media-detail", "openShowImmersiveModalByTmdbId"), openShowImmersiveModalByTvdbId = ifLoaded("media-detail", "openShowImmersiveModalByTvdbId"), renderShowModalContent = ifLoaded("media-detail", "renderShowModalContent"), patchShowModalEpisodeFromLive = ifLoaded("media-detail", "patchShowModalEpisodeFromLive"), scrollSeasonAccordionIntoView = ifLoaded("media-detail", "scrollSeasonAccordionIntoView"), renderMovieImmersiveModalContent = ifLoaded("media-detail", "renderMovieImmersiveModalContent"), patchMovieWatchedState = ifLoaded("media-detail", "patchMovieWatchedState");
-const fetchWatchedMovieByTmdb = lazyExport("media-detail-movie", "fetchWatchedMovieByTmdb"), syncRewatchHistoryToggle = ifLoaded("media-detail-movie", "syncRewatchHistoryToggle");
+const refreshMovieProgress = ifLoaded("media-detail-movie", "refreshMovieProgress"), fetchWatchedMovieByTmdb = lazyExport("media-detail-movie", "fetchWatchedMovieByTmdb"), syncRewatchHistoryToggle = ifLoaded("media-detail-movie", "syncRewatchHistoryToggle");
 const lazyPersonal = (name) => lazyExport("personal-media", name);
 const addToWatchlist = lazyPersonal("addToWatchlist"), removeFromWatchlist = lazyPersonal("removeFromWatchlist"), openAddToListDialog = lazyPersonal("openAddToListDialog"), loadPersonalMedia = lazyPersonal("loadPersonalMedia");
 const personalItemFromDetailDataset = ifLoaded("personal-media", "personalItemFromDetailDataset", {}), refreshRenderedPersonalMediaControls = ifLoaded("personal-media", "refreshRenderedPersonalMediaControls");
@@ -299,10 +299,9 @@ export async function applyLiveHistoryChanges(changes = []) {
   for (const item of items) {
     mergeLiveHistoryState(item);
     patchShowModalEpisodeFromLive(item);
-    if (item.row?.media_type === "movie" && isWatchedHistoryAction(item.row)) {
-      patchMovieWatchedState(item.row);
-    }
+    if (item.row?.media_type === "movie" && isWatchedHistoryAction(item.row)) patchMovieWatchedState(item.row);
   }
+  if (items.some((item) => item.row?.media_type === "movie" || liveChangeKey(item.change).startsWith("movie:"))) void refreshMovieProgress();
   return items.length;
 }
 
@@ -312,7 +311,7 @@ export async function applyLiveHistoryChanges(changes = []) {
 // sync. Reconcile it from the same refetch the date-edit dialog uses; both
 // helpers no-op when their detail view is not the one on screen.
 export async function refreshActiveDetailView() {
-  await refreshActiveMovieAfterDateEdit().catch(() => null);
+  await refreshActiveMovieAfterDateEdit().catch(() => null); void refreshMovieProgress();
   await refreshActiveShowAfterDateEdit().catch(() => null);
 }
 

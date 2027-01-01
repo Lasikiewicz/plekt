@@ -1,13 +1,13 @@
-import { state } from "./state.js?v=2.8.0.0.5";
-import { sanitizeTitle, slug, showTitleFrom, seasonLabel, normalizePlatformSource } from "./utils.js?v=2.8.0.0.5";
-import { hydratePosters } from "./images.js?v=2.8.0.0.5";
-import { isWatchedHistoryAction, isMediaSyncing, mediaSyncNoticeHtml } from "./sync.js?v=2.8.0.0.5";
-import { seasonsFromShowRecord } from "./explorer.js?v=2.8.0.0.5";
-import { savingEpisodeKeysForShow, markSavingEpisodeComplete, hasSavingWatchActionForShow } from "./watch-action.js?v=2.8.0.0.5";
-import { mediaDetailRoot } from "./media-detail-context.js?v=2.8.0.0.5";
-import { replaceEpisodeCard } from "./rewatch-dialog.js?v=2.8.0.0.5";
-import { updateNextSeason } from "./next-season-offers.js?v=2.8.0.0.5";
-import { watchSummaryForRows, seasonEpisodeTotal, seasonCardSummary, updateSeasonCardSummary, showSeasonSummary, renderEpisodeRowHtml } from "./show-seasons.js?v=2.8.0.0.5";
+import { state } from "./state.js?v=2.8.0.0.8";
+import { sanitizeTitle, slug, showTitleFrom, seasonLabel, normalizePlatformSource } from "./utils.js?v=2.8.0.0.8";
+import { hydratePosters } from "./images.js?v=2.8.0.0.8";
+import { isWatchedHistoryAction, isMediaSyncing, mediaSyncNoticeHtml } from "./sync.js?v=2.8.0.0.8";
+import { seasonsFromShowRecord } from "./explorer.js?v=2.8.0.0.8";
+import { savingEpisodeKeysForShow, markSavingEpisodeComplete, hasSavingWatchActionForShow } from "./watch-action.js?v=2.8.0.0.8";
+import { mediaDetailRoot } from "./media-detail-context.js?v=2.8.0.0.8";
+import { replaceEpisodeCard } from "./rewatch-dialog.js?v=2.8.0.0.8";
+import { updateNextSeason } from "./next-season-offers.js?v=2.8.0.0.8";
+import { forgetPlaybackProgress, watchSummaryForRows, seasonEpisodeTotal, seasonCardSummary, updateSeasonCardSummary, showSeasonSummary, renderEpisodeRowHtml } from "./show-seasons.js?v=2.8.0.0.8";
 
 function liveChangeField(change = {}, camelName, snakeName = camelName) {
   return change[camelName] ?? change[snakeName];
@@ -372,6 +372,7 @@ export function patchShowModalEpisodeFromLive({ change = {}, row = null, progres
   const progressOnly = sourceTable === "playback_progress";
   const activeShowTitle = sanitizeTitle(current.show.title) || "Unknown Show";
   const currentWatched = target.watched;
+  const previousProgressKey = target.progress?.media_key || "";
   const previousMediaKey = String(currentWatched?.media_key || liveChangeField(change, "mediaKey", "media_key") || row?.media_key || "");
   const showEpisodes = Array.isArray(current.show.episodes) ? [...current.show.episodes] : [];
   const snapshotEpisode = snapshotEpisodeForLive(showEpisodes, target, change, row);
@@ -384,11 +385,11 @@ export function patchShowModalEpisodeFromLive({ change = {}, row = null, progres
   if (!progressOnly) target.watched = acceptedWatchedRow;
   if (progressOnly) {
     target.progress = progress && Number(progress.progress || 0) > 0 ? progress : null;
-  } else if (target.watched) {
-    target.progress = null;
-  } else if (progress) {
-    target.progress = Number(progress.progress || 0) > 0 ? progress : null;
+  } else if (target.watched || progress) {
+    // The server sends a position for a watched episode only while it is being rewatched.
+    target.progress = Number(progress?.progress || 0) > 0 ? progress : null;
   }
+  if (previousProgressKey && !target.progress) forgetPlaybackProgress(previousProgressKey);
 
   const existingIndex = showEpisodes.findIndex((episode) => (
     (previousMediaKey && String(episode.media_key || "") === previousMediaKey)

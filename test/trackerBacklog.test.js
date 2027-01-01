@@ -66,7 +66,7 @@ async function seedMissingFromTrakt(media, lastSeenAt) {
   await repo.upsertPlaystateForMedia(media, "watched", "2026-01-01T00:00:00.000Z", { skipInvalidate: true });
   await repo.insertWatchRecord(repo.mediaToWatchRecord({ ...media, watched_at: "2026-01-01T00:00:00.000Z" }, "plex"), { skipInvalidate: true });
   trackers.replaceTrackerSnapshot("trakt", [{ mediaKey: trackerMediaKey(media), media, watchedAt: Date.parse("2026-01-01T00:00:00.000Z") }]);
-  db.prepare("UPDATE tracker_item_state SET last_seen_at=? WHERE provider='trakt'").run(lastSeenAt);
+  db.prepare("UPDATE tracker_connections SET last_snapshot_at=? WHERE provider='trakt'").run(lastSeenAt);
   db.prepare("UPDATE playstate SET updated_at=?").run(lastSeenAt);
 }
 
@@ -107,6 +107,48 @@ test("a Trakt removal made while checks work still waits out the grace period an
   const second = await pollConnectedTrackers({ provider: "trakt" });
   assert.equal(second.unwatched, 1);
   assert.equal(await stateOf(media), "unwatched");
+});
+
+test("a title unchanged for days while checks work is still unwatched when Trakt removes it", async () => {
+  connect("trakt");
+  await saveMediaConfig({ plex: { disabled: true }, emby: { disabled: true }, jellyfin: { disabled: true } });
+  const media = movie("505", "Unchanged for days");
+  await seedMissingFromTrakt(media, Date.now());
+  const written = db.prepare("SELECT last_seen_at FROM tracker_item_state WHERE provider='trakt'").pluck();
+  const writtenAt = written.get();
+  for (let check = 0; check < 4; check += 1) {
+    traktReads({ movies: [movieRow("505", media.title, "2026-01-01T00:00:00.000Z")] });
+    advanceMinutes(20 * 60);
+    await pollConnectedTrackers({ provider: "trakt" });
+  }
+  assert.ok(trackers.listTrackerItemStates("trakt")[0].lastSeenAt - writtenAt > 3 * DAY);
+  traktReads();
+  advanceMinutes(1);
+  assert.equal((await pollConnectedTrackers({ provider: "trakt" })).deferredUnwatched, 1);
+  advanceMinutes(11);
+  assert.equal((await pollConnectedTrackers({ provider: "trakt" })).unwatched, 1);
+  assert.equal(await stateOf(media), "unwatched");
+});
+
+test("a gap of over a day full of failed checks is still a gap", async () => {
+  connect("trakt");
+  const media = movie("506", "Gone during an outage");
+  await seedMissingFromTrakt(media, Date.now());
+  globalThis.fetch = async () => Response.json({ error: "bad request" }, { status: 400 });
+  for (let check = 0; check < 4; check += 1) {
+    advanceMinutes(7 * 60);
+    await pollConnectedTrackers({ provider: "trakt" }).catch(() => null);
+    assert.ok(trackers.getTrackerConnection("trakt").lastError);
+  }
+  assert.ok(Date.now() - trackers.getTrackerConnection("trakt").lastPolledAt < DAY, "a failed check counts as a poll");
+  requests.length = 0;
+  traktReads();
+  for (const minutes of [1, 11, 11]) {
+    advanceMinutes(minutes);
+    assert.equal((await pollConnectedTrackers({ provider: "trakt" })).unwatched, 0);
+  }
+  assert.equal(await stateOf(media), "watched");
+  assert.deepEqual(writes(), []);
 });
 
 test("one refused episode does not stop the rest of the Trakt poll or the play history import", async () => {

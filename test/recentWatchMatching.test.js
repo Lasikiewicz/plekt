@@ -131,3 +131,23 @@ test("dating new watches by their neighbours leaves the history held in memory a
   const stored = plays().length;
   assert.equal((await getCachedHistory()).length, stored);
 });
+
+test("the scheduled Plex read asks for the newest plays, not the oldest page", async (t) => {
+  const history = Array.from({ length: 40 }, (_, index) => ({
+    type: "movie", title: `Newest First Film ${index}`, ratingKey: `newest-${index}`, viewCount: 1,
+    viewedAt: Math.floor(Date.UTC(2026, 0, 1 + index) / 1000), accountID: 1, Guid: [{ id: `tmdb://${990000 + index}` }],
+  }));
+  // Plex lists history oldest first unless a sort is given.
+  t.mock.method(globalThis, "fetch", async (input) => {
+    const { hostname, pathname, searchParams } = new URL(String(input?.url || input));
+    if (hostname !== "plex.test") throw new Error("offline");
+    if (pathname !== "/status/sessions/history/all") return Response.json({ MediaContainer: { Directory: [], Metadata: [] } });
+    const ordered = searchParams.get("sort") === "viewedAt:desc" ? history.toReversed() : history;
+    return Response.json({ MediaContainer: { Metadata: ordered.slice(0, Number(searchParams.get("X-Plex-Container-Size"))) } });
+  });
+  await syncRecentlyWatchedFromPlex(config, { get: async () => null, put: async () => {}, set: async () => {} }, () => {});
+  const titles = db.prepare("SELECT title FROM watch_history WHERE title LIKE 'Newest First Film %'").all().map((row) => row.title);
+  assert.ok(titles.includes("Newest First Film 39"), "the latest play is imported");
+  assert.ok(!titles.includes("Newest First Film 0"));
+  assert.equal(titles.length, 20);
+});

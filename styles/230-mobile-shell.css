@@ -168,24 +168,10 @@
     max-height: 5.5rem;
   }
 
+  /* Shares the line with the status; the search box takes the next one. */
   body .sync-activity-header-actions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: stretch;
-    width: 100%;
     min-width: 0;
-  }
-
-  body .sync-activity-header-actions #syncActivitySummary {
-    grid-column: 1 / -1;
-    display: flex;
-    justify-content: flex-start;
-    width: 100%;
-    min-width: 0;
-    max-width: 100%;
-    box-sizing: border-box;
-    white-space: normal;
-    overflow-wrap: anywhere;
+    margin-left: auto;
   }
 
   body .sync-activity-header-actions > button {

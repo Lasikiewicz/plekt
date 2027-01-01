@@ -38,7 +38,8 @@ test.after(async () => {
     child.kill("SIGTERM");
     await Promise.race([new Promise((resolve) => child.once("exit", resolve)), delay(3_000).then(() => child.kill())]);
   }
-  fs.rmSync(dataDir, { recursive: true, force: true });
+  // Windows can hold the database file for a moment after the server exits.
+  fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
 test("the SPA fallback stays fast while combined-role startup work runs", async () => {

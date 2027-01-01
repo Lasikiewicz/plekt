@@ -176,8 +176,8 @@ test("a history-paired queue version refreshes the open dashboard immediately", 
   assert.ok(callback);
   const state = { upNextVersion: 10, activeView: "dashboard" };
   const requests = [];
-  const handle = new Function("state", "loadUpNext", "logDebug", `return (${callback});`)(
-    state, (options) => { requests.push(options); return Promise.resolve(); }, () => {},
+  const handle = new Function("state", "loadUpNext", "logDebug", "ifLoaded", `return (${callback});`)(
+    state, (options) => { requests.push(options); return Promise.resolve(); }, () => {}, () => () => {},
   );
   handle(11, { initial: false, pairedWithHistory: true });
   assert.deepEqual(requests, [{ fromSse: true }]);

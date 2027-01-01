@@ -71,18 +71,13 @@
   gap: var(--space-3);
   margin-bottom: var(--space-3);
   padding: var(--space-3);
-  border: 1px solid color-mix(in srgb, var(--yellow) 52%, var(--line));
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius);
-  background: color-mix(in srgb, var(--yellow) 7%, var(--panel-2));
+  background: var(--panel-2);
 }
 
 .sync-attention-panel.hidden {
   display: none;
-}
-
-.sync-attention-panel[data-attention-tone="error"] {
-  border-color: color-mix(in srgb, var(--red) 52%, var(--line-strong));
-  background: color-mix(in srgb, var(--red) 6%, var(--panel-2));
 }
 
 .sync-attention-heading,

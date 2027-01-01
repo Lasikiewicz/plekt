@@ -25,7 +25,7 @@ const { listAllSyncLibraries } = await import("../server/src/utils/syncConnectio
 const { handlePersonalMedia, playlistPayload, playlistProviderAvailability } = await import("../server/src/routes/personal.js");
 const { listPlaylistImportCandidates } = await import("../server/src/utils/playlistImport.js");
 const { readPlaylistRuleGenres } = await import("../server/src/utils/playlistRuleEngine.js");
-const { buildSyncMatchReport, unresolvedSyncMatchReport } = await import("../server/src/utils/syncMatchReport.js");
+const { buildSyncMatchReport, buildUnresolvedSyncMatchReport } = await import("../server/src/utils/syncMatchReport.js");
 const { getWatchStats, insertWatchRecord, mediaKeyFor } = await import("../server/src/utils/dataRepo.js");
 const { importCollectionBatch } = await import("../server/src/utils/backup.js");
 const { statsPayloadForPeriod } = await import("../server/src/utils/statsPayload.js");
@@ -573,7 +573,7 @@ test("playlists target 2 Plex connections independently without clobbering avail
 // ---------------------------------------------------------------------------
 test("syncMatchReport, stats serverBreakdown, and onboarding expose per-connection summaries", async () => {
   // Match report per connectionId with serverName
-  const report = buildSyncMatchReport([
+  const matchRows = [
     {
       id: "r1",
       title: "Lost Signal",
@@ -590,13 +590,14 @@ test("syncMatchReport, stats serverBreakdown, and onboarding expose per-connecti
         ],
       }),
     },
-  ]);
+  ];
+  const report = buildSyncMatchReport(matchRows);
   assert.equal(report.platforms.plex.rowCount, 1);
   assert.equal(report.connections.length, 1);
   assert.equal(report.connections[0].connectionId, plexStudioConn.id);
   assert.equal(report.connections[0].serverName, "Studio Plex");
   assert.equal(report.connections[0].rowCount, 1);
-  const unresolved = unresolvedSyncMatchReport(report);
+  const unresolved = buildUnresolvedSyncMatchReport(matchRows);
   assert.equal(unresolved.connections.length, 1);
   assert.equal(unresolved.connections[0].connectionId, plexStudioConn.id);
 

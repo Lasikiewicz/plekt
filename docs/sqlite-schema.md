@@ -89,7 +89,7 @@ identity. Mirror uses it to protect newly seen items.
 | `companion_first_syncs` | First-sync choice, import id, fixed cutoff and the name of its backup per `(service, profile_id)` | Companion first-sync route | upload checks |
 | `companion_observations` | Reported plays, unique per service, profile, service item and watch time, with session length, status, reasons, match, suggestions, retry time, the user's approval and revision | Companion watches route, Companion job, Companion review | Companion status, Companion review |
 | `companion_watch_links`, `companion_matches`, `companion_deletions` | Which watches an upload became or matched, title matches the user chose, and deleted watches of any source (`season` empty = whole show, `watched_at` set = only that watch) | Companion job, Companion review, history deletions, backup restore | Companion job, backups |
-| `tracker_item_state` | Last observed Trakt state/timestamp and echo-suppression markers per canonical item | tracker sync/dispatcher | Trakt change detection |
+| `tracker_item_state` | Last observed Trakt state/timestamp and echo-suppression markers per canonical item. A poll writes only added, changed and removed rows, so `last_seen_at` is when the row was written; the time of the last good check is `tracker_connections.last_snapshot_at` (migration 94), and `listTrackerItemStates` combines the two | tracker sync/dispatcher | Trakt change detection |
 | `tracker_play_history` | Dedup ledger of individually-imported Trakt plays, keyed by Trakt history id | tracker sync | rewatch/multi-play import |
 | `simkl_full_sync_runs`, `simkl_full_sync_items` | One approved, paced Simkl full-sync send (connection/account, status `queued`/`running`/`waiting_quota`/`completed`/`review`/`cancelled`, next permitted attempt, worker lease, backup/policy/pacing state; at most one active per connection and account) and its selected items with per-item outcome. No credentials. Intents it creates use logical key `simkl-full-sync:<run>:<item>` and are excluded from the ordinary intent worker | `simklFullSyncStore.js`, `simklFullSyncRunner.js` | Settings full sync, Initial sync, scheduler tick; cleared by both wipe scopes |
 | `tracker_write_intents` | Durable outbound tracker writes (per watch record, action and date) with destination account, attempts, status, remote acknowledgement and 30-day lazy cleanup after settling; a history wipe cancels every unsent write, and a watch-history restore those for replaced rows; `tracker_item_state.last_outbound_intent_id` points at the latest | Trakt client send wrapper, upgrade migration 56 | pending dispatch queue, history correlation, Sync Attention |
@@ -609,7 +609,10 @@ counted.
 `personal_rating_sources` stores the latest observation for each `(provider, connection_id, media_key)`,
 including the provider item ID, remote rated/unrated state, snapshot generation
 (`idx_personal_rating_sources_snapshot`), last inbound timestamp, last outbound intent marker,
-and a bounded error/status.
+and a bounded error/status. An unchanged rating is not rewritten, so `last_seen_at`,
+`last_snapshot_generation` and `last_complete_snapshot_at` date the row's last change. Do not use
+them to decide that a rating was removed: a check compares its own list with the stored rated rows,
+and `personal_rating_sync_runs` records when the last check ran and whether it was complete.
 
 `personal_rating_sync_queue` has one row per `(provider, connection_id, media_key)`. A newer local or
 reconcile intent replaces the older pending intent, which prevents stale ratings

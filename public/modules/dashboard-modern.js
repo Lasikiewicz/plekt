@@ -1,10 +1,10 @@
-import { episodeCode, escapeHtml, showName } from "./utils.js?v=2.8.0.0.5";
-import { state } from "./state.js?v=2.8.0.0.5";
-import { artKey, requestArtKey } from "./card-art.js?v=2.8.0.0.5";
-import { ART_TOGGLE_EVENT, isArtEnabled } from "./appearance.js?v=2.8.0.0.5";
-import { nowPlayingOptions } from "./now-playing-options.js?v=2.8.0.0.5";
+import { episodeCode, escapeHtml, showName } from "./utils.js?v=2.8.0.0.8";
+import { state } from "./state.js?v=2.8.0.0.8";
+import { artKey, requestArtKey } from "./card-art.js?v=2.8.0.0.8";
+import { ART_TOGGLE_EVENT, isArtEnabled } from "./appearance.js?v=2.8.0.0.8";
+import { nowPlayingOptions } from "./now-playing-options.js?v=2.8.0.0.8";
 // The same folded-poster behaviour on the Library and History pages.
-import "./page-card-open.js?v=2.8.0.0.5";
+import "./page-card-open.js?v=2.8.0.0.8";
 
 // Dashboard behaviour added with the Modern theme style (plan/archive/theme-styles/plan.md),
 // now the only style: compact rows, collapsed TV runs, the featured Up Next cards
@@ -490,7 +490,11 @@ function syncIdleFeatureCard() {
   // live is already shown by its session card, so it is hidden and never copied.
   const slots = Math.max(0, options.itemCount - liveCount);
   const sessions = liveCount ? state.activeSessions || [] : [];
-  const loadingCards = state.upNextLoading && !state.upNextItems.length
+  // On phones, no loading tiles where nothing was featured on the last visit:
+  // the panel would grow for them and shrink again.
+  const expectNoFeature = pendingSections.has("now") && window.innerWidth <= 760
+    && document.documentElement.hasAttribute("data-dash-unfeatured");
+  const loadingCards = state.upNextLoading && !state.upNextItems.length && !expectNoFeature
     ? [...(upNextPanel?.querySelectorAll(":scope > .up-next-loading-tiles > .up-next-skeleton") || [])]
     : [];
   const allRailCards = [...(upNextPanel?.querySelectorAll(":scope > [data-up-next-card-id]") || [])];
@@ -551,9 +555,59 @@ function syncPageArt() {
   }
 }
 
+// --- Reserved heights on phones --------------------------------------------
+// Up to 760px each section is as tall as its content, so styles.css holds the
+// space of the sections listed in data-dash-pending until their content is in.
+// The settled heights are remembered for theme-boot.js to apply on the next load.
+
+const HEIGHTS_KEY = "plekt:dashboard-heights";
+const pendingSections = new Set(timelineView?.dataset?.dashPending?.split(" ").filter(Boolean));
+let heightsTimer = 0;
+
+function sectionSettled(name) {
+  const upNextSettled = Boolean(upNextPanel?.childElementCount)
+    && Boolean(state.upNextItems.length || state.upNextLoadedAt || state.upNextError);
+  if (name === "upnext") return upNextSettled;
+  if (name === "now") return upNextSettled || Boolean(nowPlayingGrid?.querySelector("[data-now-playing-card-id]"));
+  return Boolean(document.getElementById(COMPACT_ROW_IDS[name])?.childElementCount)
+    && Boolean(state.history.length || state.historyFetchedAt || state.historyLoadError);
+}
+
+function syncPendingSections() {
+  if (!pendingSections.size) return;
+  for (const name of [...pendingSections]) {
+    if (sectionSettled(name)) pendingSections.delete(name);
+  }
+  const value = [...pendingSections].join(" ");
+  if (timelineView.dataset.dashPending !== value) timelineView.dataset.dashPending = value;
+  if (!pendingSections.size) scheduleHeightsSave();
+}
+
+function scheduleHeightsSave() {
+  if (pendingSections.size || window.innerWidth > 760) return;
+  clearTimeout(heightsTimer);
+  heightsTimer = setTimeout(saveSectionHeights, 500);
+}
+
+function saveSectionHeights() {
+  if (pendingSections.size || window.innerWidth > 760 || !timelineView.offsetHeight) return;
+  const height = (element) => Math.round((element?.getBoundingClientRect().height || 0) * 10) / 10;
+  try {
+    localStorage.setItem(HEIGHTS_KEY, JSON.stringify({
+      width: window.innerWidth,
+      now: height(nowPlayingGrid?.closest(".live-panel")),
+      upnext: height(document.getElementById("upNextDashboardSection")),
+      tv: height(document.getElementById("dashboardTvHistoryPanel")),
+      movie: height(document.getElementById("dashboardMovieHistoryPanel")),
+      featured: Boolean(nowPlayingGrid?.querySelector(".modern-idle-feature") && !nowPlayingGrid.querySelector("[data-now-playing-card-id]")),
+    }));
+  } catch { /* storage unavailable: the default heights apply */ }
+}
+
 function syncModernDashboard() {
   syncFrame = 0;
   syncIdleFeature();
+  syncPendingSections();
   syncCompactOpenCards();
   if (timelineView) {
     tagLiveCards();
@@ -569,6 +623,10 @@ if (timelineView) {
   // Every change is coalesced into one pass per frame, and that pass only
   // writes when something differs, so its own writes settle immediately.
   new MutationObserver(scheduleModernSync).observe(timelineView, { childList: true, subtree: true, attributes: true, attributeFilter: ["src"] });
+  if (typeof ResizeObserver === "function") {
+    const heights = new ResizeObserver(scheduleHeightsSave);
+    for (const section of timelineView.querySelectorAll(":scope > section")) heights.observe(section);
+  }
   scheduleModernSync();
 }
 

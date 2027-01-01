@@ -3,6 +3,7 @@ import { batchInsertWatchRecords, getCachedHistory, mediaKeyFor, canonicalShowTi
 import { releaseDateForSourceItem } from "./watchDates.js";
 import { TARGET_DECISIONS, watchTargetPolicy } from "./watchSyncPolicy.js";
 import { trackerProviderIds } from "./trackers/registry.js";
+import { createLoopPause } from "./eventLoop.js";
 
 export const TAUTULLI_SOURCE = "tautulli_import";
 const TARGETS = ["plex", "emby", "jellyfin"];
@@ -459,7 +460,9 @@ export async function prepareTautulliImport(rows = [], options = {}) {
   const accepted = [];
   const identityIndex = buildIdentityIndex(history);
   const duplicateIndex = new Set();
+  const pause = createLoopPause();
   const reportProgress = async (completed) => {
+    await pause();
     if (!options.onProgress || (completed % 25 !== 0 && completed !== rows.length)) return;
     options.onProgress({ phase: "preparing", completed, total: rows.length });
     await new Promise((resolve) => setImmediate(resolve));

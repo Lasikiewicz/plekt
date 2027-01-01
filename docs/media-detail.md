@@ -20,6 +20,7 @@ authoritative module boundary:
 | `seerr-issues.js` | The **Report an issue** dialog |
 | `seerr-requests.js` | Everything about Seerr on these pages: availability and request pills, the per-title status and its stored copy, the season picker, sending a request |
 | `media-detail-movie.js` | Movie page rendering (`renderMovieImmersiveModalContent`), watched-state patching, TMDB-id open path |
+| `movie-progress.js` | Part watched bar on movie pages: drawing, clearing and live refresh |
 | `media-detail-show.js` | Show page rendering: header, season accordion, episode rows with watch state, season/episode deep-linking (`renderImmersiveShowModal`, `renderShowModalContent`) |
 | `media-detail-events.js` | One delegated click handler for everything inside the detail root: cast → person page, trailer → lightbox, poster → photo lightbox, watch buttons, recommendation cards |
 | `media-person.js` | Person pages: bio, filmography grid with watch badges (`loadCastMemberDetails`, `hydratePersonFilmographyWatchStatuses`) |
@@ -151,10 +152,23 @@ of a premature "no episodes" message.
   back to the selected season provider. The selected provider continues to supply episode
   numbers, air dates, artwork, and runtime. Streaming availability, Watch Now links, and
   ratings share the same labeled facts table on desktop and mobile.
-- **Part watched episodes** - an unwatched episode with a saved position shows one progress bar
+- **Part watched movies** - the Watch Status section shows a progress bar with "N% watched", the time
+  left (left out when the length is unknown), when it was last watched, and the same red X. On a movie
+  never watched it replaces the empty "Unwatched" bar; on a rewatch the "Watched on" line stays and the
+  bar replaces the full one. `GET /api/media-detail-core` returns it as `partWatched`, built by running
+  the dashboard's own Up Next projection over that one movie (`server/src/utils/titlePartWatched.js`),
+  so the page and the dashboard always agree, including for dropped and dismissed movies and positions
+  only a server's feed knows. `public/modules/movie-progress.js` draws it, clears it and refreshes it
+  while the page is open.
+- **Part watched episodes** - an episode with a saved position shows one progress bar
   with "N% watched" and a red X. The X asks first, then runs the same clear as the Up Next card
   (`POST /api/playback-progress/unwatch`) and updates only that episode card
-  (`public/modules/episode-progress-clear.js`). Mark watched on a part watched episode or movie also
+  (`public/modules/episode-progress-clear.js`). An episode being watched again keeps its earlier watch
+  and its place in the season and show counts. Progress older than a finished watch is hidden
+  (`GET /api/playback-progress?display=1`). Unlike the dashboard, the show page also shows bars for
+  specials, dropped shows, barely started episodes and every part watched episode of a show. Clear on a
+  title watched before also removes those watches, as on the dashboard, and the question says so; in an
+  active show rewatch only the position goes. Mark watched on a part watched episode or movie also
   offers **When part watched** with its date and time, and Clear progress has **Mark watched at that
   time instead** (`public/modules/part-watched-time.js`). The time is when the media app reported the
   playback, so it is kept even when it falls before midday on the release day.

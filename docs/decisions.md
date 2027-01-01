@@ -2157,10 +2157,15 @@ watches to the servers.
 
 **Rejected:**
 - *Asking about each item.* The user chose to keep the watches.
-- *Measuring the gap from `last_polled_at`.* A failed poll updates it too; the snapshot rows' `last_seen_at` does not move.
+- *Measuring the gap from `last_polled_at`.* A failed poll updates it too.
+- *Measuring it from each snapshot row's own `last_seen_at`.* That meant rewriting every row on every poll, about 15 GB of
+  disk writes a day for 17,000 items (GitHub issue 79, January 2027). A good check now saves its time once, in
+  `tracker_connections.last_snapshot_at`, in the same commit as the changed rows. While that is empty (after an upgrade
+  or a restore, until the next good check) each row's own time is used. Backups save the combined time per row.
 
-**Enforced by:** `partitionBacklogUnwatches` in `server/src/utils/trackerSync.js`, `server/src/utils/trackers/simklSync.js`,
-`TRACKER_BACKLOG_GAP_MS`; `test/trackerBacklog.test.js`.
+**Enforced by:** `partitionBacklogUnwatches` in `server/src/utils/trackerSync.js`, `replaceTrackerSnapshot`,
+`listTrackerItemStates` and `moveSnapshotTimeToItems` in `server/src/utils/trackerConnectionRepo.js`, `server/src/utils/trackers/simklSync.js`,
+`TRACKER_BACKLOG_GAP_MS`; `test/trackerBacklog.test.js`, `test/trackerSnapshotWrites.test.js`.
 
 ### 81. The 10-minute unplayed echo window is an accepted protocol constraint
 **Date:** 2026-12-23  |  **Status:** Active (user-approved)

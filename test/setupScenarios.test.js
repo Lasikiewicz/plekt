@@ -34,6 +34,7 @@ const { handleInitialSyncResend, handleInitialSyncDefer, handleInitialSyncStatus
 const { handleNetflixImport } = await import("../server/src/routes/netflixImport.js");
 const { prepareNetflixImport, saveNetflixPreview } = await import("../server/src/utils/netflixImport.js");
 const { insertWatchRecord, mediaToWatchRecord, upsertPlaystateForMedia, getPlaystateForMedia } = await import("../server/src/utils/dataRepo.js");
+const { flushShowProgressUpdates } = await import("../server/src/utils/showProgressCache.js");
 const { syncPendingManualDispatches } = await import("../server/src/utils/syncDispatchQueue.js");
 const { countPendingManualWatchReviews } = await import("../server/src/utils/manualWatchReview.js");
 const { createLoopStore } = await import("../server/src/utils/loopStore.js");
@@ -281,6 +282,11 @@ class Scenario {
   }
   async startAgain({ betweenWrites = false } = {}) {
     await this.until(() => !this.importing() && !this.jobBusy());
+    // Show totals are worked out after an import ends. Clearing the timers they wait on would
+    // leave them pending for good, which a real restart cannot do, so they finish first.
+    let totalsDone = false;
+    flushShowProgressUpdates({ skipVersionBump: true }).finally(() => { totalsDone = true; });
+    if (!await this.until(() => totalsDone)) this.fail(6, "the show totals never finished");
     await clock.sleep(5);
     clock.clear();
     const found = this.found || readTables();

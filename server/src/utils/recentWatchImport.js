@@ -302,6 +302,8 @@ export async function syncRecentlyWatchedFromPlex(config, loopStore, logger = co
         let items = [];
         if (serverOwned !== false) {
           const historyUrl = new URL(`${baseUrl}/status/sessions/history/all`);
+          // Plex lists the oldest plays first without it.
+          historyUrl.searchParams.set("sort", "viewedAt:desc");
           historyUrl.searchParams.set("X-Plex-Container-Start", "0");
           historyUrl.searchParams.set("X-Plex-Container-Size", "20");
           if (targetAccountId != null) {

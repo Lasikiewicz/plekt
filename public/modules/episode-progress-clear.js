@@ -1,12 +1,12 @@
 // The red X beside "N% watched" on a TV Show episode card. It runs the same
 // clear as the Up Next card: confirm, then POST /api/playback-progress/unwatch.
-import { state } from "./state.js?v=2.8.0.0.5";
-import { escapeHtml, episodeCode, openConfirmDialog } from "./utils.js?v=2.8.0.0.5";
-import { authHeaders, setMessage } from "./media-detail-context.js?v=2.8.0.0.5";
-import { forgetPlaybackProgress } from "./show-seasons.js?v=2.8.0.0.5";
-import { patchShowModalEpisodeFromLive } from "./show-live-updates.js?v=2.8.0.0.5";
-import { PART_WATCHED_ALTERNATE, markWatchedWhenPartWatched, partWatchedAt, partWatchedClearOptions } from "./part-watched-time.js?v=2.8.0.0.5";
-import { WATCH_ROUTE_MODULES, lazyExport } from "./route-modules.js?v=2.8.0.0.5";
+import { state } from "./state.js?v=2.8.0.0.8";
+import { escapeHtml, episodeCode, openConfirmDialog } from "./utils.js?v=2.8.0.0.8";
+import { authHeaders, setMessage } from "./media-detail-context.js?v=2.8.0.0.8";
+import { forgetPlaybackProgress } from "./show-seasons.js?v=2.8.0.0.8";
+import { patchShowModalEpisodeFromLive } from "./show-live-updates.js?v=2.8.0.0.8";
+import { PART_WATCHED_ALTERNATE, clearProgressBody, markWatchedWhenPartWatched, partWatchedAt, partWatchedClearOptions } from "./part-watched-time.js?v=2.8.0.0.8";
+import { WATCH_ROUTE_MODULES, lazyExport } from "./route-modules.js?v=2.8.0.0.8";
 
 const watchActionFromButton = lazyExport("watch-action", "watchActionFromButton", WATCH_ROUTE_MODULES);
 
@@ -21,7 +21,7 @@ export async function clearEpisodeProgress(button, { confirm = openConfirmDialog
   const confirmed = await confirm({
     title: "Clear progress",
     mediaHtml: `<div class="confirm-modal-media-info"><span class="confirm-modal-media-title">${escapeHtml(episode.showTitle || "")}</span><span class="confirm-modal-media-meta"><span>${escapeHtml(name)}</span><span>${Math.round(Number(progress.progress || 0))}% watched</span></span></div>`,
-    body: "Mark this episode unwatched and remove it from Resume across connected apps?",
+    body: clearProgressBody({ kind: "episode", watchedBefore: Boolean(episode.watched), rewatchRun: progress.rewatch_run === true }),
     confirmLabel: "Clear progress",
     danger: true,
     ...partWatchedClearOptions(partWatchedAt(progress)),
@@ -57,6 +57,7 @@ export async function clearEpisodeProgress(button, { confirm = openConfirmDialog
         tvdb_id: progress.tvdb_id || "",
         season: progress.season ?? "",
         episode: progress.episode ?? "",
+        provider_items: progress.provider_items || {},
       }),
     });
     const body = await response.json().catch(() => ({}));

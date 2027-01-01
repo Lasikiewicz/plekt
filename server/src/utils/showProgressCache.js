@@ -10,7 +10,7 @@ import { translatedWatchedCount } from "./showSeasonTranslation.js";
 import { renameWithRetry } from "./tenancy.js";
 import { onUserFolderForgotten } from "./userFolders.js";
 
-const cacheState = createPerUserState(() => ({ directory: path.resolve(getActiveDataDir()), progressCache: {}, pendingShowUpdates: new Set(), progressFlushPromise: null, initImmediate: null, initPromise: null, loaded: false, cacheMtimeMs: 0, activeRebuilds: new Set(), rebuildsStarted: 0, rebuildApplied: 0 }));
+const cacheState = createPerUserState(() => ({ directory: path.resolve(getActiveDataDir()), progressCache: {}, pendingShowUpdates: new Set(), counting: null, lookups: new Set(), unsaved: false, unannounced: false, upNextDue: false, initImmediate: null, initPromise: null, loaded: false, cacheMtimeMs: 0, activeRebuilds: new Set(), rebuildsStarted: 0, rebuildApplied: 0 }));
 
 function cacheFilePath(state = cacheState()) {
   return path.join(state.directory, "tv_progress_cache.json");
@@ -21,18 +21,21 @@ const PROGRESS_CACHE_SCHEMA_VERSION = 3; // trusted user-scoped library-history 
 // How long to wait before retrying a show whose episode total could not be resolved.
 const MISSING_TOTAL_RETRY_MS = 7 * 24 * 60 * 60 * 1000;
 const BURST_TOTAL_REUSE_MS = 60 * 1000;
+// A few shows (an edit) are looked up ahead of the metadata queue that an import
+// leaves behind; a longer list waits its turn in that queue.
+const PROMPT_LOOKUP_SHOWS = 5;
 
 // The episode total follows the show's season source, so the progress count
 // matches the episodes the rest of the app shows. TVDB keeps the merged
 // details count. A TMDB show sums the regular seasons of TMDB's own season
 // list (the details list is TVDB-shaped), and falls back to the details count
 // when TMDB has none.
-async function progressTotalFor(tmdbShow, { tmdbId = "", tvdbId = "" } = {}) {
+async function progressTotalFor(tmdbShow, { tmdbId = "", tvdbId = "", lane = "enrichment" } = {}) {
   const detailsCount = tmdbShow?.number_of_episodes || 0;
   const seasonKey = String(tvdbId || tmdbShow?.external_ids?.tvdb_id || "");
   const showId = String(tmdbId || tmdbShow?.id || "");
   if (!showId || readSeasonSource(seasonKey) !== "tmdb") return detailsCount;
-  const lists = await getTmdbShowSeasonLists({ tmdbId: showId }).catch(() => []);
+  const lists = await getTmdbShowSeasonLists({ tmdbId: showId, lane }).catch(() => []);
   const total = lists
     .filter((season) => Number(season.season) > 0)
     .reduce((sum, season) => sum + (season.episodes?.length || 0), 0);
@@ -303,20 +306,22 @@ function canResolveTotal({ title, tmdbId }) {
   return Boolean(tmdbId || (title && !isOpaqueProviderRef(title)));
 }
 
-async function fetchEpisodeTotal({ title, tmdbId, tvdbId }) {
+async function fetchEpisodeTotal({ title, tmdbId, tvdbId, lane = "enrichment" }) {
   const tmdbShow = await getTmdbDetails({
     mediaType: "tv",
     tmdbId,
     title: isOpaqueProviderRef(title) ? "" : title,
     ids: { tvdbId },
+    lane,
   });
-  return progressTotalFor(tmdbShow, { tmdbId, tvdbId });
+  return progressTotalFor(tmdbShow, { tmdbId, tvdbId, lane });
 }
 
 /**
- * Calculates show progress for a single show and updates cache in-place.
+ * Counts one show from the stored rows and puts the result in the cache, with the
+ * episode total it already had. Returns the lookup that total still needs, if any.
  */
-async function calculateAndSetShowProgress(showTitle, state = cacheState()) {
+async function countShow(showTitle, state) {
   const progressCache = state.progressCache;
   const showKey = showKeyFor(showTitle);
 
@@ -337,8 +342,12 @@ async function calculateAndSetShowProgress(showTitle, state = cacheState()) {
   if (trackedRows.length === 0) {
     // If no watched episodes remain, delete from cache
     const hadEntry = Object.hasOwn(progressCache, showKey);
-    if (hadEntry) delete progressCache[showKey];
-    return { fileChanged: hadEntry, dataChanged: hadEntry };
+    if (hadEntry) {
+      delete progressCache[showKey];
+      state.unsaved = true;
+      state.unannounced = true;
+    }
+    return null;
   }
   
   // Deduplicate watched episodes by season and episode number
@@ -360,107 +369,219 @@ async function calculateAndSetShowProgress(showTitle, state = cacheState()) {
   
   const watchedCount = await watchedEpisodeCount(uniqueEpisodes, { tmdbId, tvdbId });
   
-  // Retrieve total episodes count from TMDB (utilizing cached details when possible)
   const previous = progressCache[showKey];
-  let totalEpisodes = Number(previous?.total_episodes || 0);
-  const reuseRecentTotal = previous
-    && Date.now() - Number(previous.total_checked_at || 0) <= BURST_TOTAL_REUSE_MS
-    && (!tmdbId || !previous.tmdb_id || String(previous.tmdb_id) === String(tmdbId));
-  if (!reuseRecentTotal && canResolveTotal({ title: showTitle, tmdbId })) {
-    try {
-      totalEpisodes = await fetchEpisodeTotal({ title: showTitle, tmdbId, tvdbId });
-    } catch (e) {
-      // An unresolvable ID is an expected data gap, not a failure of this run.
-      console.warn(`[ShowProgressCache] No episode total for ${showTitle}: ${e.message}`);
-    }
-  }
-  
-  const nextEntry = {
+  const sameShow = previous && (!tmdbId || !previous.tmdb_id || String(previous.tmdb_id) === String(tmdbId));
+  // A total that belongs to another show is never used for this one.
+  const knownTotal = sameShow ? Number(previous.total_episodes || previous.held_total || 0) : 0;
+  const entry = {
     title: showTitle,
     tmdb_id: tmdbId || "",
     episode_count: watchedCount,
-    total_episodes: totalEpisodes,
-    // Stamped so a show whose total cannot be resolved is retried on a schedule
-    // rather than on every single boot.
-    total_checked_at: reuseRecentTotal ? Number(previous.total_checked_at || Date.now()) : Date.now(),
+    total_episodes: knownTotal,
+    // Stamped by the lookup, so a show whose total cannot be resolved is retried
+    // on a schedule rather than on every single boot.
+    total_checked_at: sameShow ? Number(previous.total_checked_at || 0) : 0,
     schema_version: PROGRESS_CACHE_SCHEMA_VERSION,
   };
-  const dataChanged = !previous
-    || previous.title !== nextEntry.title
-    || String(previous.tmdb_id || "") !== nextEntry.tmdb_id
-    || Number(previous.episode_count || 0) !== nextEntry.episode_count
-    || Number(previous.total_episodes || 0) !== nextEntry.total_episodes
-    || Number(previous.schema_version || 0) !== nextEntry.schema_version;
-  const fileChanged = dataChanged || Number(previous?.total_checked_at || 0) !== nextEntry.total_checked_at;
-  if (fileChanged) progressCache[showKey] = nextEntry;
-  return { fileChanged, dataChanged };
+  if (!previous
+    || previous.title !== entry.title
+    || String(previous.tmdb_id || "") !== entry.tmdb_id
+    || Number(previous.episode_count || 0) !== entry.episode_count
+    || Number(previous.schema_version || 0) !== entry.schema_version) {
+    state.unsaved = true;
+    state.unannounced = true;
+  }
+  progressCache[showKey] = entry;
+  if (sameShow && Date.now() - entry.total_checked_at <= BURST_TOTAL_REUSE_MS) return null;
+  // A new watch that reaches or passes the known total may be from a new season.
+  // Up Next drops a finished show and Mirror hides it on the servers, so the show
+  // has no total, and is not finished, until the lookup is done. The held total is
+  // stored: a restart looks the show up again.
+  if (isFinished(entry) && (watchedCount > Number(previous.episode_count || 0) || previous.held_total)) {
+    entry.held_total = knownTotal;
+    entry.total_episodes = 0;
+    entry.total_checked_at = 0;
+  }
+  return { showKey, entry, tmdbId, tvdbId, knownTotal };
+}
+
+function isFinished({ total_episodes: total, episode_count: count }) {
+  return total > 0 && count >= total;
+}
+
+/** Looks up the episode total (cached details when possible) of a show just counted. */
+async function lookUpTotal({ showKey, entry, tmdbId, tvdbId, knownTotal }, state, { lane, isLate }) {
+  // The show was counted again, rebuilt or cleared meanwhile: that result stands.
+  const replaced = () => state.progressCache[showKey] !== entry;
+  if (replaced()) return;
+  let total = knownTotal;
+  if (canResolveTotal({ title: entry.title, tmdbId })) {
+    try {
+      total = await fetchEpisodeTotal({ title: entry.title, tmdbId, tvdbId, lane });
+    } catch (e) {
+      // An unresolvable ID is an expected data gap, not a failure of this run.
+      console.warn(`[ShowProgressCache] No episode total for ${entry.title}: ${e.message}`);
+    }
+  }
+  if (replaced()) return;
+  if (entry.total_episodes !== total) state.unannounced = true;
+  const wasFinished = isFinished(entry);
+  entry.total_episodes = total;
+  delete entry.held_total;
+  // The change that started this lookup has already asked for its Up Next sync.
+  if (isLate() && isFinished(entry) !== wasFinished) state.upNextDue = true;
+  entry.total_checked_at = Date.now();
+  state.unsaved = true;
+}
+
+function saveProgressCache(state) {
+  if (!state.unsaved) return;
+  state.unsaved = false;
+  // The folder may already belong to a new account with this name.
+  if (isFormerOwnerContext()) return;
+  try {
+    const cacheFile = cacheFilePath(state);
+    const tempPath = `${cacheFile}.${process.pid}.${Date.now()}.tmp`;
+    fs.writeFileSync(tempPath, JSON.stringify(state.progressCache, null, 2), "utf8");
+    renameWithRetry(tempPath, cacheFile);
+    state.cacheMtimeMs = fs.statSync(cacheFile).mtimeMs;
+  } catch (e) {
+    console.error("[ShowProgressCache] Failed to save updated progress cache:", e);
+  }
+}
+
+// Counts every queued show from the stored rows: no network, so this is quick and
+// every caller waits for it. The lookups that remain run on after it.
+async function countPendingShows(state) {
+  const titles = [...state.pendingShowUpdates];
+  state.pendingShowUpdates.clear();
+  console.log(`[ShowProgressCache] Updating progress for ${titles.length} shows: ${titles.join(", ")}`);
+  const pause = createLoopPause();
+  const waiting = [];
+  for (const title of titles) {
+    await pause();
+    if (!db.open) return;
+    try {
+      const lookup = await countShow(title, state);
+      if (lookup) waiting.push(lookup);
+    } catch (error) {
+      console.error(`[ShowProgressCache] Failed to count ${title}:`, error);
+    }
+  }
+  if (!waiting.length) return;
+  const run = { callers: 0, answered: false, done: null };
+  run.done = lookUpTotals(waiting, state, () => run.answered || !run.callers)
+    .catch((error) => console.error("[ShowProgressCache] Episode totals failed:", error))
+    .then(() => {
+      state.lookups.delete(run);
+      // A caller still waiting saves and announces the totals with its own change.
+      if (run.callers || !db.open) return;
+      saveProgressCache(state);
+      announce(state);
+    })
+    .catch((error) => console.error("[ShowProgressCache] Late episode totals failed:", error));
+  state.lookups.add(run);
+}
+
+async function lookUpTotals(waiting, state, isLate) {
+  const startedAt = performance.now();
+  const lane = waiting.length <= PROMPT_LOOKUP_SHOWS ? "sync" : "enrichment";
+  const pause = createLoopPause();
+  for (const lookup of waiting) {
+    // Cached lookups resolve without giving the event loop a turn.
+    await pause();
+    if (!db.open) return;
+    await lookUpTotal(lookup, state, { lane, isLate });
+  }
+  console.log(`[ShowProgressCache] Checked episode totals for ${waiting.length} shows in ${(performance.now() - startedAt).toFixed(1)}ms.`);
+}
+
+// The show list is memoized by data version, so that moves when a visible count
+// or total changed.
+function announce(state) {
+  if (!state.unannounced || !db.open) return;
+  state.unannounced = false;
+  bumpDataVersion();
+  requestDueUpNextSync(state);
+}
+
+// Asked for together with the data version, so the sync reads the new totals.
+function requestDueUpNextSync(state) {
+  if (!state.upNextDue) return;
+  state.upNextDue = false;
+  if (isFormerOwnerContext()) return;
+  void import("./upNextAutoSync.js")
+    .then(({ requestUpNextAutoSync }) => requestUpNextAutoSync("Show episode total changed"))
+    .catch((error) => console.error(`[ShowProgressCache] Up Next sync request failed: ${error?.message || error}`));
+}
+
+async function waitAtMost(promise, ms) {
+  let timer;
+  await Promise.race([promise, new Promise((resolve) => { timer = setTimeout(resolve, ms); })]);
+  clearTimeout(timer);
 }
 
 /**
- * Flushes all pending queued updates to the cache and writes the cache file.
+ * Brings every queued show up to date and writes the cache file.
+ *
+ * The watched counts are always current when this returns. An episode total that
+ * is not cached needs a metadata lookup, which can queue for minutes behind an
+ * import's: with `totalsWithinMs` the caller waits that long at most, and only
+ * for lookups started since it called. Totals that arrive later are saved and move
+ * the data version by themselves. Without it, every lookup is waited for.
+ *
+ * `skipVersionBump` is for a caller that moves the data version itself as soon as
+ * this returns. Resolves to whether that version carries a changed show count or total.
  */
-export async function flushShowProgressUpdates({ skipVersionBump = false } = {}) {
+export async function flushShowProgressUpdates({ skipVersionBump = false, totalsWithinMs = Infinity } = {}) {
   const state = cacheState();
-  if (state.progressFlushPromise) return state.progressFlushPromise;
-  if (state.pendingShowUpdates.size === 0) return;
   // The database handle can close before the deferred startup refresh runs
   // (e.g. the test suite's throwaway DB) - drop the queue instead of crashing.
   if (!db.open) {
     state.pendingShowUpdates.clear();
-    return;
+    return false;
   }
-
-  const flushPromise = (async () => {
-    const calculationStartedAt = performance.now();
-    const processedTitles = new Set();
-    let anyFileChanged = false;
-    let anyDataChanged = false;
-    // Drain again when an update arrives while an earlier title is awaiting
-    // metadata. Concurrent callers join this promise, so no update is lost and
-    // each caller retains the durable-await contract.
-    while (state.pendingShowUpdates.size) {
-      const titles = [...state.pendingShowUpdates];
-      state.pendingShowUpdates.clear();
-      titles.forEach((title) => processedTitles.add(title));
-      console.log(`[ShowProgressCache] Updating progress for ${titles.length} shows: ${titles.join(", ")}`);
-      for (const title of titles) {
-        if (!db.open) return;
-        const delta = await calculateAndSetShowProgress(title, state);
-        if (delta?.fileChanged) anyFileChanged = true;
-        if (delta?.dataChanged) anyDataChanged = true;
-      }
+  const count = () => (state.counting ||= countPendingShows(state).finally(() => { state.counting = null; }));
+  if (Number.isFinite(totalsWithinMs)) {
+    const earlier = new Set(state.lookups);
+    // A pass already running may have started before this caller's shows were queued.
+    // The next one has them; shows that an import keeps adding are not waited for.
+    if (state.counting) await state.counting;
+    if (state.counting || state.pendingShowUpdates.size) await count();
+    const runs = [...state.lookups].filter((run) => !earlier.has(run));
+    for (const run of runs) run.callers += 1;
+    await waitAtMost(Promise.all(runs.map((run) => run.done)), totalsWithinMs);
+    for (const run of runs) {
+      run.callers -= 1;
+      run.answered = true;
     }
-
-    const calculationMs = performance.now() - calculationStartedAt;
-    // The folder may already belong to a new account with this name.
-    if (anyFileChanged && !isFormerOwnerContext()) {
-      try {
-        const serializationStartedAt = performance.now();
-        const serialized = JSON.stringify(state.progressCache, null, 2);
-        const serializationMs = performance.now() - serializationStartedAt;
-        const writeStartedAt = performance.now();
-        const cacheFile = cacheFilePath(state);
-        const tempPath = `${cacheFile}.${process.pid}.${Date.now()}.tmp`;
-        fs.writeFileSync(tempPath, serialized, "utf8");
-        renameWithRetry(tempPath, cacheFile);
-        state.cacheMtimeMs = fs.statSync(cacheFile).mtimeMs;
-        const writeMs = performance.now() - writeStartedAt;
-        console.log(`[ShowProgressCache] Saved updated progress cache to file (${processedTitles.size} shows; calculate ${calculationMs.toFixed(1)}ms, serialize ${serializationMs.toFixed(1)}ms, write ${writeMs.toFixed(1)}ms).`);
-      } catch (e) {
-        console.error("[ShowProgressCache] Failed to save updated progress cache:", e);
-      }
+  } else {
+    while (state.counting || state.pendingShowUpdates.size || state.lookups.size) {
+      if (state.counting || state.pendingShowUpdates.size) await count();
+      else await Promise.all([...state.lookups].map((run) => run.done));
     }
-    // The show list is memoized by data version - bump it only when visible
-    // progress totals or counts actually changed and the caller is not already
-    // about to bump the data version immediately after this flush.
-    if (!skipVersionBump && anyDataChanged && db.open) bumpDataVersion();
-  })();
-  state.progressFlushPromise = flushPromise;
-  try {
-    await flushPromise;
-  } finally {
-    if (state.progressFlushPromise === flushPromise) state.progressFlushPromise = null;
   }
+  if (!db.open) return false;
+  saveProgressCache(state);
+  const changed = state.unannounced;
+  if (skipVersionBump) {
+    state.unannounced = false;
+    requestDueUpNextSync(state);
+  } else announce(state);
+  return changed;
+}
+
+const EDIT_WAITS_FOR_TOTALS_MS = 1000;
+/**
+ * For a history change that is about to move the data version: it is answered once
+ * the counts are right. Totals still being looked up by then follow by themselves.
+ * Resolves to whether the show list changed, possibly through another change's total.
+ */
+export async function refreshShowProgressForEdit() {
+  return flushShowProgressUpdates({ skipVersionBump: true, totalsWithinMs: EDIT_WAITS_FOR_TOTALS_MS }).catch((error) => {
+    console.error("[ShowProgressCache] Failed to update show progress:", error);
+    return true;
+  });
 }
 
 const REBUILD_DEBOUNCE_MS = 1500;
@@ -501,7 +622,8 @@ export function scheduleShowProgressRebuild(reason = "") {
  */
 export async function rebuildShowProgressCache(state = cacheState()) {
   state.loaded = true;
-  if (state.progressFlushPromise) await state.progressFlushPromise;
+  if (state.counting) await state.counting;
+  await Promise.all([...state.lookups].map((run) => run.done));
   console.log("[ShowProgressCache] Rebuilding TV show progress cache from scratch...");
   const rebuild = { order: state.rebuildsStarted += 1, changedTitles: new Set() };
   state.activeRebuilds.add(rebuild);
@@ -510,6 +632,7 @@ export async function rebuildShowProgressCache(state = cacheState()) {
     if (rebuild.order < state.rebuildApplied) return;
     state.rebuildApplied = rebuild.order;
     state.progressCache = rebuilt;
+    state.unsaved = false;
     saveRebuiltCache(state);
   } finally {
     state.activeRebuilds.delete(rebuild);

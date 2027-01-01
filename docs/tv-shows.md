@@ -243,7 +243,15 @@ bumped when the calculation changes shape so stale entries refetch). Genuine
 Plekt-tracked watches count, including scheduled library-history detections that carry
 both the configured source user and the server's played timestamp. Unscoped scan rows
 remain excluded because they are not sufficient evidence of a user watch. Updates are
-queued (`queueShowProgressUpdate`) and flushed by the scheduler.
+queued (`queueShowProgressUpdate`) and flushed after each history change. The flush
+recounts the queued shows from stored rows before the change is answered. An episode total
+without cached metadata needs a lookup, which can queue for minutes behind an import's.
+A change waits at most one second for the lookups it started. Later totals are saved and
+move the data version when they arrive, so open pages refresh. Until then the show keeps
+the total it had. It has none when it is new, when its TMDB identity changed, or when a new
+watch reached the known total: that can be a new season, and a finished show leaves Up Next.
+A late total that changes whether the show is finished requests another Up Next sync. With a Plex or Emby
+Mirror on, that sync pushes even when the queue itself is the same, so the finished show is hidden there.
 
 On startup `initShowProgressCache` queues a background refresh for shows that are missing
 an episode total, carry a stale `schema_version`, or are absent from the cache entirely.

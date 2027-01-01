@@ -38,7 +38,7 @@ import { episodeNameFromSeason, isPlaceholderEpisodeTitleValue, resolvedEpisodeT
 import { getCanonicalPosterUrl, getCanonicalSeasonPosterUrls, saveCanonicalPoster } from "./mediaArtwork.js";
 import {
   initShowProgressCache, getCachedShowProgress, clearCachedShowProgress,
-  queueShowProgressUpdate, flushShowProgressUpdates,
+  queueShowProgressUpdate, flushShowProgressUpdates, refreshShowProgressForEdit,
 } from "./showProgressCache.js";
 import {
   decodeStoredWatchTitle as decodeBasicHtmlEntities,
@@ -965,9 +965,7 @@ function queueAutomaticUpNextSync(reason) {
 // have already performed the exact provider reconciliation can opt out of the
 // follow-up job to avoid an immediate duplicate push.
 export async function invalidateHistoryDerivedCaches(reason = "", { skipUpNextAutoSync = false } = {}) {
-  await flushShowProgressUpdates({ skipVersionBump: true }).catch((err) => {
-    console.error("[dataRepo] Failed to flush show progress updates", err);
-  });
+  await refreshShowProgressForEdit();
   bumpDataVersion(reason);
   if (!skipUpNextAutoSync) queueAutomaticUpNextSync(reason || "history-derived cache invalidated");
 }
@@ -988,9 +986,7 @@ function patchCachedRow(rows, freshRow) {
 async function invalidateAfterRowMetaWrite(id, oldRow, changed) {
   const caches = historyCaches();
   const previousVersion = getDataVersion();
-  await flushShowProgressUpdates({ skipVersionBump: true }).catch((err) => {
-    console.error("[dataRepo] Failed to flush show progress updates", err);
-  });
+  const showsChanged = await refreshShowProgressForEdit();
   const version = bumpDataVersion("", { adoptTrigger: true });
   const freshRow = id ? selectByIdStmt.get(String(id)) : null;
   if (!oldRow || !freshRow || version !== previousVersion + 1) return;
@@ -1011,7 +1007,7 @@ async function invalidateAfterRowMetaWrite(id, oldRow, changed) {
     caches.statsCache = { version, stats: caches.statsCache.stats };
   }
 
-  const showCacheUnaffected = changed === "retry" || freshRow.media_type === "movie";
+  const showCacheUnaffected = !showsChanged && (changed === "retry" || freshRow.media_type === "movie");
   if (showCacheUnaffected && caches.showCache.version === previousVersion) {
     caches.showCache = { version, shows: caches.showCache.shows };
   }
@@ -1065,7 +1061,9 @@ export function reassertWatchRecordAuthoritySync(id) {
 // The append-only audit log still retains the original unwatch event.
 export function supersedeUnwatchedTransitionsForRecordSync(existing = {}) {
   if (!existing?.id) return 0;
-  const related = [existing, ...siblingWatchRowsFor(existing)];
+  // siblingWatchRowsFor leaves a movie's unwatch markers out, so there is nothing to
+  // find, and it reads every movie: 80 ms for each imported watch on a large library.
+  const related = existing.media_type === "episode" ? [existing, ...siblingWatchRowsFor(existing)] : [existing];
   const unwatched = related.filter((row) => ["unwatched", "unplayed"].includes(String(row?.sync_action || "").toLowerCase()));
   if (!unwatched.length) return 0;
 
@@ -1746,7 +1744,7 @@ export async function queryWatchHistory({ search = "", mediaType = "", limit = 5
   const normalizedMediaType = ["movie", "episode", "tv"].includes(String(mediaType || "").toLowerCase()) ? String(mediaType).toLowerCase() : "";
 
   if (!dedupe) {
-    const searchText = cleanString(search).toLowerCase();
+    const searchText = cleanString(search);
     const result = await queryFlatHistoryRows({
       trackedHistoryWhereSql,
       searchText,
@@ -3401,7 +3399,7 @@ async function prefetchTmdbMetadataBackground(mediaType, tmdbId, title, recordId
 // refuses to guess between same-title reboots.
 
 export const {
-  updateWatchRecord, dismissSyncMatchRecord, updateWatchDates,
+  updateWatchRecord, dismissSyncMatchRecords, updateWatchDates,
   deleteWatchRecordByIdSync, deleteWatchRecordById, deleteWatchRecordSync,
   deleteWatchRecord, deleteMovieByWatchId, deleteShowByWatchId,
   deleteMediaByWatchId, deleteWatchRecordsByIds,

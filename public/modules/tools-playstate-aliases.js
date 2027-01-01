@@ -1,6 +1,6 @@
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.5";
-import { state } from "./state.js?v=2.8.0.0.5";
-import { escapeAttribute, escapeHtml, episodeCode, formatDate } from "./utils.js?v=2.8.0.0.5";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.8";
+import { state } from "./state.js?v=2.8.0.0.8";
+import { escapeAttribute, escapeHtml, episodeCode, formatDate } from "./utils.js?v=2.8.0.0.8";
 
 // ── Watch-state aliases ─────────────────────────────────────────────────────
 // Episode playstate rows keyed on the episode's own ids that no TMDB or TVDB

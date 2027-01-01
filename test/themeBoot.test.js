@@ -10,8 +10,9 @@ const indexSource = fs.readFileSync(path.join(root, "public/index.html"), "utf8"
 const assetVersion = indexSource.match(/theme-boot\.js\?v=([A-Za-z0-9._-]+)/)?.[1];
 
 // Runs public/theme-boot.js against a minimal DOM and returns what it did.
-function runBoot({ saved, prefersDark, style = null, cardArt = null, backgroundArt = null }) {
-  const art = { "plekt:card-art": cardArt, "plekt:background-art": backgroundArt };
+function runBoot({ saved, prefersDark, style = null, cardArt = null, backgroundArt = null, pathname = "/", heights = null, innerWidth = 390 }) {
+  const properties = {};
+  const art = { "plekt:dashboard-heights": heights, "plekt:card-art": cardArt, "plekt:background-art": backgroundArt };
   const removed = [];
   const classes = new Set();
   const attributes = {};
@@ -34,12 +35,14 @@ function runBoot({ saved, prefersDark, style = null, cardArt = null, backgroundA
     nodeType: 1,
     classList: { toggle: (name, force) => (force ? classes.add(name) : classes.delete(name)) },
     setAttribute: (name, value) => { attributes[name] = value; },
+    style: { setProperty: (name, value) => { properties[name] = value; } },
     matches: () => false,
     querySelectorAll: () => [],
   };
   const context = {
+    location: { pathname },
     localStorage: { getItem: (key) => ({ "plembfin:theme": saved, "plembfin:style": style })[key] ?? null, removeItem: (key) => removed.push(key) },
-    window: { matchMedia: (query) => ({ matches: query === "(prefers-color-scheme: dark)" ? prefersDark : false }) },
+    window: { innerWidth, matchMedia: (query) => ({ matches: query === "(prefers-color-scheme: dark)" ? prefersDark : false }) },
     document: {
       documentElement,
       head: { appendChild: (node) => appended.push(node) },
@@ -58,7 +61,7 @@ function runBoot({ saved, prefersDark, style = null, cardArt = null, backgroundA
   const parsed = makeImg();
   const alreadySet = makeImg("/custom.png");
   observerCallback?.([{ addedNodes: [parsed, alreadySet] }]);
-  return { light: classes.has("light-mode"), dataStyle: attributes["data-style"], cardArt: attributes["data-card-art"], backgroundArt: attributes["data-background-art"], removed, preload: appended[0], parsed, alreadySet, listeners };
+  return { properties, unfeatured: attributes["data-dash-unfeatured"], detailRoute: attributes["data-detail-route"], light: classes.has("light-mode"), dataStyle: attributes["data-style"], cardArt: attributes["data-card-art"], backgroundArt: attributes["data-background-art"], removed, preload: appended[0], parsed, alreadySet, listeners };
 }
 
 test("theme boot clears the old Classic/Modern style key and sets no style attribute", () => {
@@ -119,5 +122,34 @@ test("the theme boot runs before the stylesheet and no logo carries a src in the
   for (const match of indexSource.matchAll(/<img[^>]*class="(?:brand-logo|auth-brand-logo|about-page-brand-logo)"[^>]*>/g)) {
     assert.match(match[0], /data-theme-logo/, match[0]);
     assert.doesNotMatch(match[0], /\ssrc=/, match[0]);
+  }
+});
+
+test("theme boot flags movie and show detail URLs before first paint, and no other URL", () => {
+  assert.equal(runBoot({ saved: "dark", prefersDark: true, pathname: "/movie/tmdb/109410-42" }).detailRoute, "");
+  assert.equal(runBoot({ saved: "dark", prefersDark: true, pathname: "/tvshow/tmdb/7701816-outlander" }).detailRoute, "");
+  assert.equal(runBoot({ saved: "dark", prefersDark: true, pathname: "/" }).detailRoute, undefined);
+  assert.equal(runBoot({ saved: "dark", prefersDark: true, pathname: "/person/12" }).detailRoute, undefined);
+});
+
+test("theme boot applies the remembered dashboard heights only at the width they were saved for", () => {
+  const heights = JSON.stringify({ width: 390, now: 214.4, upnext: 127, tv: 0, movie: "x", featured: false });
+  const same = runBoot({ saved: "dark", prefersDark: true, heights });
+  assert.deepEqual(same.properties, { "--dash-height-now": "214.4px", "--dash-height-upnext": "127px" });
+  assert.equal(same.unfeatured, "");
+  const rotated = runBoot({ saved: "dark", prefersDark: true, heights, innerWidth: 844 });
+  assert.deepEqual(rotated.properties, {});
+  assert.equal(rotated.unfeatured, undefined);
+  const unreadable = runBoot({ saved: "dark", prefersDark: true, heights: "{" });
+  assert.deepEqual(unreadable.properties, {});
+  assert.ok(unreadable.preload, "a bad value does not stop the rest of the boot");
+});
+
+test("every dashboard section starts pending and has reserved space on phones", () => {
+  const styles = fs.readFileSync(path.join(root, "public/styles.css"), "utf8");
+  const pending = indexSource.match(/id="timeline-view"[^>]*data-dash-pending="([^"]+)"/)?.[1].split(" ");
+  assert.deepEqual(pending, ["now", "upnext", "tv", "movie"]);
+  for (const name of pending) {
+    assert.match(styles, new RegExp(`data-dash-pending~="${name}"\\] > [^{]+\\{ min-height: var\\(--dash-height-${name}, `));
   }
 });

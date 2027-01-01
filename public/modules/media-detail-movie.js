@@ -1,12 +1,12 @@
-import { state, elements } from "./state.js?v=2.8.0.0.5";
-import { escapeHtml, escapeAttribute, safeHttpUrl, safeCssBackgroundUrl, formatDate, formatTmdbDate, isDemoMode } from "./utils.js?v=2.8.0.0.5";
-import { posterUrlFor, tmdbImage, tmdbPoster, bestTmdbLogo, proxiedArtworkUrl, hydratePosters } from "./images.js?v=2.8.0.0.5";
-import { isWatchedHistoryAction, isMediaSyncing, mediaSyncNoticeHtml } from "./sync.js?v=2.8.0.0.5";
-import { fetchTmdbDetails, fetchMediaPageCore, enrichPageMetadata, mediaPageCardMetadata, anidbDisplayTitle, anidbAttributionHtml } from "./tmdb.js?v=2.8.0.0.5";
-import { renderWatchDatePrompt, isMovieSavingWatchAction } from "./watch-action.js?v=2.8.0.0.5";
-import { authHeaders, mediaDetailRoot, mediaDetailLoaderHtml, setMediaDetailActions, mediaInfoActionHtml, mediaForceSyncActionHtml, mediaToolsActionHtml, setMediaInfoContext, bumpMediaRenderToken, currentMediaRenderToken } from "./media-detail-context.js?v=2.8.0.0.5";
-import { personalRatingPillHtml, personalMediaActionsHtml } from "./personal-media.js?v=2.8.0.0.5";
-import { droppedTitleActionHtml } from "./dropped-titles.js?v=2.8.0.0.5";
+import { state, elements } from "./state.js?v=2.8.0.0.8";
+import { escapeHtml, escapeAttribute, safeHttpUrl, safeCssBackgroundUrl, formatDate, formatTmdbDate, isDemoMode } from "./utils.js?v=2.8.0.0.8";
+import { posterUrlFor, tmdbImage, tmdbPoster, bestTmdbLogo, proxiedArtworkUrl, hydratePosters } from "./images.js?v=2.8.0.0.8";
+import { isWatchedHistoryAction, isMediaSyncing, mediaSyncNoticeHtml } from "./sync.js?v=2.8.0.0.8";
+import { fetchTmdbDetails, fetchMediaPageCore, enrichPageMetadata, mediaPageCardMetadata, anidbDisplayTitle, anidbAttributionHtml } from "./tmdb.js?v=2.8.0.0.8";
+import { renderWatchDatePrompt, isMovieSavingWatchAction } from "./watch-action.js?v=2.8.0.0.8";
+import { authHeaders, mediaDetailRoot, mediaDetailLoaderHtml, setMediaDetailActions, mediaInfoActionHtml, mediaForceSyncActionHtml, mediaToolsActionHtml, setMediaInfoContext, bumpMediaRenderToken, currentMediaRenderToken } from "./media-detail-context.js?v=2.8.0.0.8";
+import { personalRatingPillHtml, personalMediaActionsHtml } from "./personal-media.js?v=2.8.0.0.8";
+import { droppedTitleActionHtml } from "./dropped-titles.js?v=2.8.0.0.8";
 import {
   renderCastSection, renderTrailersSection, renderReviewsSection, renderMediaImagesSection, renderMediaFacts,
   renderExternalRatingPills, ratingPillHtml,
@@ -14,8 +14,10 @@ import {
   renderRecommendationSection, hydrateMediaAppLinks, renderCollectionSection, mediaAppLinksHtml,
   markDetailPrimaryReady,
   applyMobileHeroLayout,
-} from "./media-detail-shared.js?v=2.8.0.0.5";
-import { refreshSeerrStatus, renderSeerrRequestPill } from "./seerr-requests.js?v=2.8.0.0.5";
+} from "./media-detail-shared.js?v=2.8.0.0.8";
+import { bindMovieProgressPage, knownMovieProgress, movieProgressSlotHtml, patchMovieProgressSlot, refreshMovieProgress } from "./movie-progress.js?v=2.8.0.0.8";
+export { refreshMovieProgress };
+import { refreshSeerrStatus, renderSeerrRequestPill } from "./seerr-requests.js?v=2.8.0.0.8";
 
 // Watch history list - playHistory (every { id, watched_at, source } entry for
 // this movie, collapsed server-side in dedupeMovies/collapseMovieCluster) has
@@ -127,10 +129,32 @@ async function loadMoviePage(tmdbId, seed = null) {
   let tvRecommendations = [];
   let lastImdbId = "";
   let watchRevision = 0;
-  activeMovieRender = { renderToken, applyWatchUpdate(record) {
+  let partWatched = knownMovieProgress({ tmdbId, imdbId: seed?.imdb_id, tvdbId: seed?.tvdb_id });
+  const identity = () => ({
+    tmdbId: tmdbData?.id || movie?.tmdb_id || tmdbId, imdbId: movie?.imdb_id || tmdbData?.imdb_id || "", tvdbId: movie?.tvdb_id || "",
+    title: movie?.title || tmdbData?.title || "", posterUrl: posterUrlFor(movie || {}) || tmdbData?.cached_poster_url || "", releaseDate: tmdbData?.release_date || movie?.release_date || "",
+    watched: Boolean(movie),
+  });
+  // Re-reads this movie's watch state and position, and repaints the page only
+  // when it stopped being watched; otherwise just the progress rows change.
+  async function refreshProgress() {
+    const { imdbId, tvdbId, title } = identity();
+    const result = await fetchMediaPageCore("movie", tmdbId, title, { imdbId, tvdbId }, { provider: false });
+    if (!stillCurrent() || !result || !Object.hasOwn(result, "partWatched")) return;
+    partWatched = result.partWatched || null;
+    if (movie && !result.movie && !result.watchPending) {
+      movie = null;
+      watchPending = false;
+      render();
+    } else patchMovieProgressSlot(root, partWatched);
+  }
+  bindMovieProgressPage({ isCurrent: stillCurrent, progress: () => partWatched, movie: identity, refresh: refreshProgress });
+  activeMovieRender = { partWatched: () => partWatched, renderToken, applyWatchUpdate(record) {
     watchRevision += 1;
+    if (!movie) partWatched = null; // just marked watched; the refresh confirms it
     movie = record;
     watchPending = false;
+    void refreshMovieProgress();
   } };
 
   function render() {
@@ -140,9 +164,9 @@ async function loadMoviePage(tmdbId, seed = null) {
     state.activeMovieModalId = movie?.id || null;
     const isSaving = isMovieSavingWatchAction(resolvedId);
     if (movie) {
-      _renderWatchedMovieContent(root, movie, { tmdbData, youtubeMeta, loading: metadataPending, imdbPillHtml, tvRecommendations, isSaving });
+      _renderWatchedMovieContent(root, movie, { partWatched, tmdbData, youtubeMeta, loading: metadataPending, imdbPillHtml, tvRecommendations, isSaving });
     } else if (tmdbData) {
-      renderUnwatchedMovieContent(root, resolvedId, tmdbData, { tvRecommendations, watchPending });
+      renderUnwatchedMovieContent(root, resolvedId, tmdbData, { partWatched, tvRecommendations, watchPending });
     } else {
       root.innerHTML = metadataPending
         ? `<div class="immersive-container">${mediaDetailLoaderHtml("Loading movie details")}</div>`
@@ -152,7 +176,9 @@ async function loadMoviePage(tmdbId, seed = null) {
   }
 
   function applyLocal(result) {
-    if (!stillCurrent() || !result || !Object.hasOwn(result, "movie") || watchRevision !== 0) return;
+    if (!stillCurrent() || !result || !Object.hasOwn(result, "movie")) return;
+    if (Object.hasOwn(result, "partWatched")) partWatched = result.partWatched;
+    if (watchRevision !== 0) return;
     if (result.movie || !result.watchPending) movie = result.movie || null;
     watchPending = result.watchPending === true;
   }
@@ -249,6 +275,7 @@ function _renderWatchedMovieContent(root, movie, {
   imdbPillHtml = "",
   tvRecommendations = [],
   isSaving = null,
+  partWatched = null,
 } = {}) {
   const localPoster = posterUrlFor(movie) || "/favicon.svg";
   const isSyncing = isMediaSyncing(movie);
@@ -379,6 +406,7 @@ function _renderWatchedMovieContent(root, movie, {
                 <div class="progress-bar-track">
                   <div class="progress-bar-fill" style="width: 100%;"></div>
                 </div>
+                ${movieProgressSlotHtml(partWatched, { watched: true })}
                 ${rewatchSummaryHtml(movie)}
               </section>
             </div>
@@ -482,6 +510,8 @@ export function patchMovieWatchedState(movie) {
 
   const progressSection = page.querySelector(".progress-section");
   if (progressSection) {
+    // The phone layout moves the "Open in" row in here; keep it or the page jumps.
+    const appLinks = progressSection.querySelector(".mobile-progress-servers");
     progressSection.innerHTML = `
             <h3>Watch Status</h3>
             <div class="progress-label-row">
@@ -491,8 +521,10 @@ export function patchMovieWatchedState(movie) {
             <div class="progress-bar-track">
               <div class="progress-bar-fill" style="width: 100%;"></div>
             </div>
+            ${movieProgressSlotHtml(activeMovieRender?.partWatched?.() || null, { watched: true })}
             ${rewatchSummaryHtml(movie)}
     `;
+    if (appLinks) progressSection.append(appLinks);
     syncRewatchHistoryToggle(page);
   }
 
@@ -542,7 +574,7 @@ export function openMovieImmersiveModalByTmdbId(tmdbId) {
   return loadMoviePage(tmdbId, local);
 }
 
-function renderUnwatchedMovieContent(root, tmdbId, tmdbData, { tvRecommendations, watchPending }) {
+function renderUnwatchedMovieContent(root, tmdbId, tmdbData, { tvRecommendations, watchPending, partWatched = null }) {
   const movieTitle = tmdbData.title;
   const isSaving = isMovieSavingWatchAction(tmdbId);
   const isSyncing = isMediaSyncing({ media_type: "movie", title: movieTitle, tmdb_id: tmdbId });
@@ -597,13 +629,7 @@ function renderUnwatchedMovieContent(root, tmdbId, tmdbData, { tvRecommendations
             <section class="progress-section" style="border: 0; padding-top: 0; margin-top: 0.5rem; width: 100%;">
               <h3>Watch Status</h3>
               ${watchPending ? `<p role="status">Checking watch history…</p>` : `
-              <div class="progress-label-row">
-                <span>Unwatched (local archive)</span>
-                <span>0% complete</span>
-              </div>
-              <div class="progress-bar-track">
-                <div class="progress-bar-fill" style="width: 0%;"></div>
-              </div>
+              ${movieProgressSlotHtml(partWatched)}
               <div class="immersive-actions" style="margin-top: 0.75rem;">
                 <button class="action-pill" type="button" ${isSaving || isSyncing ? "disabled" : ""}
                   data-movie-mark-watched="${escapeAttribute(String(tmdbId))}"

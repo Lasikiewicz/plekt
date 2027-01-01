@@ -7,6 +7,7 @@ import { ensureTenantDataDir } from "./tenancy.js";
 import { removeOutboundServers } from "./outboundGovernor.js";
 import { assertActiveTenantGeneration, bumpTenantFolderGeneration } from "./userContext.js";
 import { onUserFolderForgotten } from "./userFolders.js";
+import { registerSearchTextFunctions } from "./searchText.js";
 
 // Opens (and caches) a per-tenant SQLite database for single-process multi-user
 // mode. Fresh tenant folders get schema.sql plus any registered initializer
@@ -69,6 +70,7 @@ export function openTenantDatabase(dataDir, { cacheKey = path.resolve(dataDir) }
   fs.mkdirSync(resolved, { recursive: true });
   const dbPath = resolveDbPath(resolved);
   const database = new Database(dbPath);
+  registerSearchTextFunctions(database);
   try { fs.chmodSync(dbPath, 0o600); } catch { /* non-POSIX */ }
   pragmaWithRetry(database, "busy_timeout = 5000");
   pragmaWithRetry(database, "journal_mode = WAL");

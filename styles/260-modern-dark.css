@@ -825,6 +825,72 @@ html:root #nowPlayingGrid .live-now-card .stream-indicator:not(.is-paused)::afte
   }
 }
 
+/* Phones: sections grow with their content, so hold the space of the ones
+   still loading (data-dash-pending, dashboard-modern.js). theme-boot.js sets
+   the heights from the last visit; the fallbacks are the default layout. */
+@media (max-width: 760px) {
+  #timeline-view[data-dash-pending~="now"] > .live-panel { min-height: var(--dash-height-now, 13.4rem); }
+  #timeline-view[data-dash-pending~="upnext"] > #upNextDashboardSection { min-height: var(--dash-height-upnext, 19.25rem); }
+  #timeline-view[data-dash-pending~="tv"] > #dashboardTvHistoryPanel { min-height: var(--dash-height-tv, 19.25rem); }
+  #timeline-view[data-dash-pending~="movie"] > #dashboardMovieHistoryPanel { min-height: var(--dash-height-movie, 19.25rem); }
+}
+
+/* The 2:3 posters set the row height here, but only once their images load. */
+@media (min-width: 641px) and (max-width: 760px) {
+  #timeline-view :is(#upNextPanel, #tvHistoryRow, #movieHistoryRow) > .dashboard-history-page-card { min-height: calc(16.5rem + 2px); }
+
+  /* The brief "Checking…" note takes no line of its own in a featured card,
+     which would make the panel taller until Up Next has refreshed. */
+  #timeline-view #nowPlayingGrid .modern-idle-feature .history-card-details { position: relative; }
+  #timeline-view #nowPlayingGrid .modern-idle-feature .up-next-checking-status {
+    position: absolute;
+    right: 0.75rem;
+    bottom: 0.65rem;
+  }
+}
+
+@media (max-width: 640px) {
+  #timeline-view[data-dash-pending~="now"] > .live-panel { min-height: var(--dash-height-now, 15.1rem); }
+  #timeline-view[data-dash-pending~="upnext"] > #upNextDashboardSection { min-height: var(--dash-height-upnext, 12.4rem); }
+  #timeline-view[data-dash-pending~="tv"] > #dashboardTvHistoryPanel { min-height: var(--dash-height-tv, 12.55rem); }
+  #timeline-view[data-dash-pending~="movie"] > #dashboardMovieHistoryPanel { min-height: var(--dash-height-movie, 12.55rem); }
+
+  /* The title sits where it will be once Up Next is featured below it. */
+  html:not([data-dash-unfeatured]) #timeline-view[data-dash-pending~="now"]:not(:has(#nowPlayingGrid > [data-now-playing-card-id])) > .live-panel { padding-top: 0; }
+  html:not([data-dash-unfeatured]) #timeline-view[data-dash-pending~="now"]:not(:has(#nowPlayingGrid > [data-now-playing-card-id])) > .live-panel > .section-heading {
+    min-height: 1.85rem;
+    margin-bottom: 0.1rem;
+    padding: 0.2rem 0.2rem 0;
+  }
+
+  html:not([data-dash-unfeatured]) #timeline-view[data-dash-pending~="now"]:not(:has(#nowPlayingGrid > [data-now-playing-card-id])) > #upNextDashboardSection > .up-next-section-heading {
+    min-height: 2rem;
+    margin-bottom: 0;
+    padding-block: 0;
+  }
+
+  #timeline-view #upNextPanel .up-next-skeleton { height: 12.75rem; }
+
+  /* Posters only: the loading tiles are posters too. */
+  #timeline-view .dashboard-row-compact #upNextPanel .up-next-skeleton {
+    flex: 0 0 6.6rem;
+    height: 9.9rem;
+    min-height: 9.9rem;
+    padding: 0;
+  }
+  #timeline-view .dashboard-row-compact #upNextPanel .up-next-skeleton-poster { flex-basis: 100%; }
+  #timeline-view .dashboard-row-compact #upNextPanel .up-next-skeleton-details { display: none; }
+}
+
+/* An Up Next that was empty or short last time gets loading tiles that fit it
+   (2.65rem is the section title and the row's padding). */
+@media (max-width: 760px) {
+  html[data-dash-unfeatured] #timeline-view[data-dash-pending~="upnext"] > #upNextDashboardSection #upNextPanel .up-next-skeleton {
+    height: calc(var(--dash-height-upnext, 12.55rem) - 2.65rem);
+    min-height: 0;
+  }
+}
+
 /* Dark: sidebar ------------------------------------------------------------ */
 
 html:root:not(.light-mode) .topnav .nav-tab {

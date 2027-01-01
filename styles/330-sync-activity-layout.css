@@ -727,7 +727,18 @@
 #sync-activity-view :is(.sync-activity-status-pill, .sync-target-chip, .sync-issue-item-badge, .sync-issue-count):empty {
   display: none;
 }
-@media (max-width: 720px) {
+/* The app-wide .button-primary is a muted outline, which reads as disabled next
+   to Dismiss. Here the enabled primary action uses the accent, as in dialogs. */
+#sync-activity-view .sync-attention-panel .button-primary:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent), transparent 30%);
+  background: color-mix(in srgb, var(--accent), transparent 88%);
+  color: var(--accent);
+}
+#sync-activity-view .sync-attention-panel .button-primary:not(:disabled):hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent), transparent 80%);
+}
+@media (max-width: 760px) {
   #sync-activity-view :is(button, .button-ghost, summary) {
     min-height: 44px;
     min-width: 0;
@@ -744,10 +755,50 @@
   #sync-activity-view .sync-activity-group-aside {
     justify-content: flex-start;
   }
+  /* One box round the whole section: cards and rows inside it use divider lines. */
+  #sync-activity-view .sync-attention-panel { padding: .75rem; }
+  #sync-activity-view .sync-attention-panel .sync-issue-card {
+    gap: .6rem;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+  #sync-activity-view .sync-attention-panel .sync-issue-card + .sync-issue-card {
+    padding-top: .85rem;
+    border-top: 1px solid var(--line-strong);
+  }
+  #sync-activity-view .sync-issue-card-desc { font-size: .84rem; line-height: 1.4; }
+  #sync-activity-view .sync-issue-items { gap: 0; }
   #sync-activity-view .sync-issue-item {
     flex-direction: column;
     align-items: stretch;
+    gap: .6rem;
+    padding: .75rem 0;
+    border: 0;
+    border-top: 1px solid var(--line-strong);
+    border-radius: 0;
+    background: transparent;
   }
+  #sync-activity-view .sync-attention-match-row {
+    flex-direction: row;
+    align-items: center;
+    gap: .65rem;
+  }
+  #sync-activity-view .sync-attention-match-row > .sync-issue-item-main { flex: 1 1 0; }
+  #sync-activity-view .sync-attention-match-row .sync-issue-item-top {
+    display: grid;
+    gap: .15rem;
+  }
+  #sync-activity-view .sync-attention-match-row .sync-issue-item-title { line-height: 1.3; }
+  /* Equal fixed columns line the buttons up and leave room for "Dismissing". */
+  #sync-activity-view .sync-attention-match-row > .sync-attention-match-actions {
+    display: grid;
+    grid-template-columns: 4.95rem 4.95rem;
+    gap: .4rem;
+  }
+  /* In a column the 16rem basis would become a height. */
+  #sync-activity-view .sync-issue-item:not(.sync-attention-match-row) > .sync-issue-item-main { flex: 0 0 auto; }
   #sync-activity-view [data-tracker-review] .sync-attention-item--tracker-write {
     flex-direction: column;
     align-items: stretch;
@@ -778,15 +829,100 @@
     max-height: none;
     overflow: visible;
   }
-  #sync-activity-view :is(.sync-issue-card-actions, .sync-issue-item-actions, .tracker-review-buttons, .sync-attention-tracker-actions, .sync-attention-match-actions) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    width: 100%;
+  #sync-activity-view :is(.sync-issue-card-actions, .sync-issue-item-actions, .tracker-review-buttons, .sync-attention-tracker-actions) {
+    display: flex;
+    flex-wrap: wrap;
     gap: .5rem;
   }
-  #sync-activity-view :is(.sync-issue-card-actions, .sync-issue-item-actions, .tracker-review-buttons, .sync-attention-tracker-actions, .sync-attention-match-actions) > * {
-    width: 100%;
-    justify-content: center;
+  #sync-activity-view :is(.sync-issue-card-actions, .sync-issue-item-actions) > * {
+    flex: 0 1 auto;
+    width: auto;
   }
+  #sync-activity-view :is(.sync-issue-card-actions, .sync-issue-item-actions) > a {
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
+  }
+  /* Smaller looking buttons that keep a 44px touch area. */
+  #sync-activity-view :is(.sync-issue-item-actions, .sync-tracker-copy-row) > :is(.button-primary, .button-ghost) {
+    position: relative;
+    min-height: 36px;
+  }
+  #sync-activity-view :is(.sync-issue-item-actions, .sync-tracker-copy-row) > :is(.button-primary, .button-ghost)::after {
+    content: "";
+    position: absolute;
+    inset: -6px 0;
+  }
+  #sync-activity-view button.sync-issue-item-title {
+    position: relative;
+    min-height: 0;
+  }
+  #sync-activity-view button.sync-issue-item-title::after {
+    content: "";
+    position: absolute;
+    inset: -12px 0;
+  }
+  /* !important: the app-wide [class*="actions"] button padding is too. */
+  #sync-activity-view .sync-attention-match-actions > button {
+    padding: .3rem !important;
+    white-space: nowrap;
+  }
+  #sync-activity-view .sync-issue-card-title-wrap > .sync-status-dot { margin-top: .45rem; }
+  #sync-activity-view .sync-issue-card-title-wrap { flex-basis: 10rem; }
+  #sync-activity-view .sync-attention-panel .sync-attention-show-group {
+    border: 0;
+    border-top: 1px solid var(--line-strong);
+    border-radius: 0;
+    background: transparent;
+  }
+  #sync-activity-view .sync-attention-panel .sync-attention-show-header {
+    flex-wrap: wrap;
+    gap: .6rem;
+    padding: .75rem 0;
+    background: transparent;
+  }
+  #sync-activity-view .sync-attention-show-header-left { flex: 1 1 100%; }
+  #sync-activity-view .sync-attention-show-title { white-space: normal; }
+  #sync-activity-view .sync-attention-show-actions { gap: .5rem; }
+  #sync-activity-view .sync-attention-show-actions > button { flex: 0 0 auto; }
+  #sync-activity-view .sync-attention-panel .sync-attention-show-episodes {
+    gap: 0;
+    padding: 0 0 0 .85rem;
+    border-top: 0;
+    background: transparent;
+  }
+  #sync-activity-view .sync-tech-details > summary {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+  }
+  #sync-activity-view .sync-issue-item .sync-tech-details { margin-block: -.25rem -.5rem; }
+  #sync-activity-view .sync-issue-more > summary {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    border-top: 1px solid var(--line-strong);
+    color: var(--soft);
+    font-weight: 600;
+  }
+  #sync-activity-view :is(.sync-issue-more, .sync-tech-details) > summary::before {
+    content: "▸";
+    font-size: .8rem;
+    line-height: 1;
+  }
+  #sync-activity-view :is(.sync-issue-more, .sync-tech-details)[open] > summary::before { transform: rotate(90deg); }
+  #sync-activity-view .sync-attention-match-actions > button[aria-busy="true"] { font-size: .66rem !important; }
+  #sync-activity-view .sync-attention-match-actions > button[aria-busy="true"]::before { display: none; }
   #sync-activity-view input[type="checkbox"] { width: 1.25rem; height: 1.25rem; }
+}
+/* On narrow phones a long title takes the full width, with its details and
+   buttons sharing the line below, instead of four short lines. */
+@media (max-width: 520px) {
+  #sync-activity-view .sync-attention-match-row--long {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: .35rem .65rem;
+  }
+  #sync-activity-view .sync-attention-match-row--long :is(.sync-issue-item-main, .sync-issue-item-top) { display: contents; }
+  #sync-activity-view .sync-attention-match-row--long .sync-issue-item-title { grid-column: 1 / -1; }
 }

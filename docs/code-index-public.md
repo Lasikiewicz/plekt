@@ -49,6 +49,7 @@ Exported names per source file, sorted. Rows with more than 4 exports list the f
 - `episode-order-conflict.js`: renderEpisodeOrderConflictGroup
 - `episode-order.js`: episodeOrderButtonHtml, episodeReviewNoticeHtml, initEpisodeOrder, preflightEpisodeOrderAction
 - `episode-progress-clear.js`: clearEpisodeProgress
+- `explorer-hover-prefetch.js`: initExplorerHoverPrefetch
 - `explorer-page-cache.js`: cachedExplorerPage, clearPersistentExplorerPageCache, historyVersionFromRows, isStaleExplorerPage and 1 more
 - `explorer-search.js`: initExplorerSearch, loadMoreSearchPeople, loadSearchCollection, renderSearchPage and 1 more
 - `explorer-shows.js`: cachedShowDetail, cachedShowDetailMiss, currentExplorerSort, currentExplorerView and 16 more
@@ -85,7 +86,7 @@ Exported names per source file, sorted. Rows with more than 4 exports list the f
 - `media-card.js`: mediaCardHref, normalizeMediaCardRecord, renderMediaCard
 - `media-detail-context.js`: authHeaders, bumpMediaRenderToken, clearMediaDetailState, closeDebugModal and 26 more
 - `media-detail-events.js`: applyLiveHistoryChanges, attachMediaDetailEvents, handleMediaDetailClick, initMediaDetailEvents and 1 more
-- `media-detail-movie.js`: fetchWatchedMovieByTmdb, openMovieImmersiveModalByTmdbId, patchMovieWatchedState, renderMovieImmersiveModalContent and 2 more
+- `media-detail-movie.js`: fetchWatchedMovieByTmdb, openMovieImmersiveModalByTmdbId, patchMovieWatchedState, refreshMovieProgress and 3 more
 - `media-detail-shared.js`: applyMobileHeroLayout, episodeResolutionPillHtml, hydrateMediaAppLinks, initialMediaAppLinksContent and 25 more
 - `media-detail-show.js`: ensureAllShowEpisodeDetailsForWatch, mergeShowWithLoadedHistory, openShowImmersiveModalByTitle, openShowImmersiveModalByTmdbId and 10 more
 - `media-detail.js`: clearMediaDetailState, closeDebugModal, closeMediaDetail, closeMediaInfoModal and 32 more
@@ -95,6 +96,7 @@ Exported names per source file, sorted. Rows with more than 4 exports list the f
 - `media-records.js`: dedupeMediaRecords, mediaRecordIdentity
 - `media-routing.js`: movieById, movieBySlugOrId, nowPlayingHref
 - `mobile-search.js`: initMobileSearch
+- `movie-progress.js`: bindMovieProgressPage, clearMovieProgress, knownMovieProgress, movieProgressSlotHtml and 2 more
 - `netflix-import.js`: initNetflixImport
 - `next-season-offers.js`: nextSeasonSlotHtml, startNextSeasons, stopNextSeasons, updateNextSeason
 - `next-season-setting.js`: renderNextSeasonSetting
@@ -108,7 +110,7 @@ Exported names per source file, sorted. Rows with more than 4 exports list the f
 - `onboarding.js`: claimWithForm, initOnboarding, loadSetupStatus, renderSetupPage and 2 more
 - `page-card-open.js`: (no exports)
 - `page-topbar.js`: isPersonalMediaView, renderPageTopbar
-- `part-watched-time.js`: PART_WATCHED_ALTERNATE, loadMoviePartWatchedAt, markWatchedWhenPartWatched, partWatchedAt and 2 more
+- `part-watched-time.js`: PART_WATCHED_ALTERNATE, clearProgressBody, loadMoviePartWatchedAt, markWatchedWhenPartWatched and 4 more
 - `personal-media-metadata.js`: hydratePersonalMetadata, personalMetadataItems, propagatePersonalMetadata
 - `personal-media.js`: addToCustomList, addToWatchlist, closePersonalDialog, customListsForPersonalItem and 19 more
 - `playlist-episode-picker.js`: episodePickerHtml, episodesInPlaylist, openEpisodePicker, pickedEpisodes
@@ -125,6 +127,7 @@ Exported names per source file, sorted. Rows with more than 4 exports list the f
 - `rewatch-dialog.js`: REWATCH_START_WARNING, episodeCardMenuHtml, fillRewatchSlots, loadRewatchStatus and 6 more
 - `rewatch-server-labels.js`: connectionDisplayName, serverLabel, serverLabels
 - `route-modules.js`: DETAIL_ROUTE_MODULES, SETTINGS_ROUTE_MODULES, SHELL_ROUTE_MODULES, STATUS_ROUTE_MODULES and 15 more
+- `search-fold.js`: SEARCH_TERM_LIMIT, clipSearch, isAsciiSearch, searchTextMatcher
 - `season-card-sizes.js`: watchSeasonCardSizes
 - `season-empty-tile.js`: emptySeasonLabel, emptySeasonTileHtml
 - `season-posters-panel.js`: createSeasonPostersPanel
@@ -161,7 +164,7 @@ Exported names per source file, sorted. Rows with more than 4 exports list the f
 - `stats.js`: busiestMonth, formatListDate, futureListDate, initStats and 25 more
 - `status-indicators.js`: applyCurrentSyncTargetLink, currentSyncDisplayState, loadManualWatchReviewSummary, loadSyncAttentionSummary and 7 more
 - `supervisor-switch.js`: initSupervisorSwitch, refreshSwitchUsers, setupSwitchMarkup
-- `sync-activity-attention.js`: attentionIssueKey, attentionItems, attentionToneForItem, clearClientAttention and 24 more
+- `sync-activity-attention.js`: attentionIssueKey, attentionItems, attentionToneForItem, clearClientAttention and 22 more
 - `sync-activity-copy.js`: beginButtonBusy, describeDvdOrderWarning, extractShowAndEpisode, formatCount and 8 more
 - `sync-activity-history.js`: activityGroupRowMarkup, buildSyncActivityGroupLog, buildSyncActivityLog, bulkRetrySnapshotKey and 26 more
 - `sync-activity-issues.js`: attentionIssueMarkup, bindTrackerReviewEvents, canonicalShowKey, groupActivityWork and 13 more

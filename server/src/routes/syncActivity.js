@@ -12,12 +12,13 @@ import { listEmbyLibraries } from "../utils/embyClient.js";
 import { listJellyfinLibraries } from "../utils/jellyfinClient.js";
 import { listAllSyncLibraries } from "../utils/syncConnectionRouting.js";
 import { extractTargetStates, parseDispatchTelemetry } from "../utils/syncHistoryTelemetry.js";
-import { buildSyncMatchReport, unresolvedSyncMatchReport } from "../utils/syncMatchReport.js";
+import { buildUnresolvedSyncMatchReport } from "../utils/syncMatchReport.js";
 import {
-  dismissSyncMatchRecord, querySyncJobs, showTitleFrom, getCachedHistory,
+  dismissSyncMatchRecords, querySyncJobs, showTitleFrom, getCachedHistory,
   countTraktImportPendingDispatch,
 } from "../utils/dataRepo.js";
 import { activityItemKeyFor } from "../utils/syncActivityIdentity.js";
+import { clipSearch, searchTextMatcher } from "../utils/searchText.js";
 import { selectByIdStmt } from "../utils/watchHistoryStatements.js";
 import { MOVIE_RETRY_TITLE_INITIAL } from "../utils/watchHistorySyncQueries.js";
 
@@ -25,26 +26,29 @@ const SYNC_ACTIVITY_MATCH_REPORT_TTL_MS = 3000;
 const syncActivityMatchReportByUser = createPerUserState(() => ({
   cache: { expiresAt: 0, dataVersion: -1, value: null },
   promise: null,
+  promiseVersion: -1,
 }));
 
 async function currentSyncActivityMatchReport() {
   const slot = syncActivityMatchReportByUser();
   const now = Date.now();
-  const dataVersion = getDataVersion();
+  const dataVersion = getDataVersion({ fresh: true });
   if (slot.cache.value && slot.cache.expiresAt > now && slot.cache.dataVersion === dataVersion) {
     return slot.cache.value;
   }
-  if (slot.promise) return slot.promise;
-  slot.promise = (async () => {
-    const versionAtStart = getDataVersion();
-    const value = unresolvedSyncMatchReport(buildSyncMatchReport(await getCachedHistory()));
-    slot.cache = { expiresAt: Date.now() + SYNC_ACTIVITY_MATCH_REPORT_TTL_MS, dataVersion: versionAtStart, value };
+  // A build that began before the last write would bring a dismissed title back.
+  if (slot.promise && slot.promiseVersion === dataVersion) return slot.promise;
+  const promise = (async () => {
+    const value = buildUnresolvedSyncMatchReport(await getCachedHistory());
+    slot.cache = { expiresAt: Date.now() + SYNC_ACTIVITY_MATCH_REPORT_TTL_MS, dataVersion, value };
     return value;
   })();
+  slot.promise = promise;
+  slot.promiseVersion = dataVersion;
   try {
-    return await slot.promise;
+    return await promise;
   } finally {
-    slot.promise = null;
+    if (slot.promise === promise) slot.promise = null;
   }
 }
 
@@ -222,7 +226,7 @@ function queuedActivityAlreadyRecorded(row, history = []) {
 async function getMergedSyncActivityPage({ limit = 100, page = 1, search = "" } = {}) {
   const requestedLimit = Math.max(Math.floor(Number(limit) || 100), 1);
   const requestedPage = Math.max(Math.floor(Number(page) || 1), 1);
-  const cleanedSearch = String(search || "").trim().slice(0, 120);
+  const cleanedSearch = clipSearch(String(search || "").trim());
   const [historyHead, queuedRows, searchedHistory] = await Promise.all([
     // Keep the queue de-duplication probe bounded. The durable page query
     // below is the only query whose size is controlled by the requested page.
@@ -233,6 +237,7 @@ async function getMergedSyncActivityPage({ limit = 100, page = 1, search = "" } 
     querySyncJobs({ limit: 500, status: "outstanding", fresh: true }),
     cleanedSearch ? getSyncHistoryPage({ limit: 1, offset: 0, search: cleanedSearch }) : Promise.resolve(null),
   ]);
+  const matchesSearch = searchTextMatcher(cleanedSearch);
   const queued = queuedRows
     .filter((row) => !queuedActivityAlreadyRecorded(row, historyHead.history))
     .map(queuedWatchRecordToSyncActivity)
@@ -250,8 +255,8 @@ async function getMergedSyncActivityPage({ limit = 100, page = 1, search = "" } 
         entry.action,
         JSON.stringify(entry.targetStates || []),
         JSON.stringify(entry.rawPayloadDebug || {}),
-      ].join(" ").toLowerCase();
-      return haystack.includes(cleanedSearch.toLowerCase());
+      ].join(" ");
+      return matchesSearch(haystack);
     })
     .sort((a, b) => Number(b.timestamp || 0) - Number(a.timestamp || 0) || String(b.id).localeCompare(String(a.id)));
 
@@ -301,7 +306,7 @@ export async function handleSyncHistory(req, res) {
   if (!(await requireAdmin(req, res))) return;
   const requestedLimit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 200);
   const requestedPage = Math.max(Math.floor(Number(req.query.page) || 1), 1);
-  const search = String(req.query.search || "").trim().slice(0, 120);
+  const search = clipSearch(String(req.query.search || "").trim());
   const body = await getMergedSyncActivityPage({ limit: requestedLimit, page: requestedPage, search });
   return sendJson(res, body, 200, { "Cache-Control": "private, max-age=15, stale-while-revalidate=60", Vary: "Authorization" });
 }
@@ -317,7 +322,7 @@ export async function handleSyncActivity(req, res) {
 
   const limit = Math.min(Math.max(Number(req.query.limit) || 25, 1), 200);
   const page = Math.max(Math.floor(Number(req.query.page) || 1), 1);
-  const search = String(req.query.search || "").trim().slice(0, 120);
+  const search = clipSearch(String(req.query.search || "").trim());
   const failedOnly = ["1", "true", "failed"].includes(String(req.query.failedOnly || "").trim().toLowerCase());
   const offset = (page - 1) * limit;
   const result = await getSyncActivityGroupsPage({ limit, offset, search, failedOnly });
@@ -370,26 +375,17 @@ export async function handleDismissSyncMatch(req, res) {
   if (!ids.length) return sendJson(res, { error: "id or ids is required" }, 400);
   if (ids.length > 500) return sendJson(res, { error: "Batch size must be 500 records or fewer" }, 413);
 
-  const results = [];
-  let dismissed = 0;
-  let failed = 0;
-  for (const id of ids) {
-    try {
-      const result = await dismissSyncMatchRecord(id);
-      if (!result.ok) {
-        const error = new Error(result.error || "Could not remove match issue");
-        error.status = result.error === "Watch record not found" ? 404 : 400;
-        throw error;
-      }
-      dismissed += 1;
-      results.push({ id, status: "removed", ...result });
-    } catch (error) {
-      failed += 1;
-      const code = Number.isInteger(error?.status) && error.status >= 400 && error.status < 600 ? error.status : 500;
-      console.error("Remove sync match issue failed", error);
-      results.push({ id, status: "error", error: code === 404 ? "Watch record not found" : "Could not remove match issue", code });
-    }
+  let results;
+  try {
+    results = (await dismissSyncMatchRecords(ids)).map(({ ok, ...result }) => (
+      ok ? { status: "removed", ...result } : { ...result, status: "error", code: 404 }
+    ));
+  } catch (error) {
+    console.error("Remove sync match issue failed", error);
+    results = ids.map((id) => ({ id, status: "error", error: "Could not remove match issue", code: 500 }));
   }
+  const failed = results.filter((result) => result.status === "error").length;
+  const dismissed = results.length - failed;
 
   if (ids.length === 1) {
     const only = results[0];

@@ -30,7 +30,24 @@
     if (value === "off") document.documentElement.setAttribute(attribute, "off");
   }
 
-  const logo = light ? "/plekt_header_logo_light.png?v=2.8.0.0.5" : "/plekt_header_logo_dark.png?v=2.8.0.0.5";
+  // Movie and show URLs are flagged before first paint so styles.css can take the phone
+  // top nav out of the flow at once. app.js sets body.media-detail-active only after the
+  // detail route resolves, so without this flag the nav pushed the page down about 40 px.
+  if (/^\/(movie|tvshow)\//.test(location.pathname)) document.documentElement.setAttribute("data-detail-route", "");
+
+  // Phones: the dashboard section heights from the last visit at this width
+  // (dashboard-modern.js), so sections hold their space while they load.
+  try {
+    const saved = JSON.parse(localStorage.getItem("plekt:dashboard-heights") || "null");
+    if (saved && saved.width === window.innerWidth) {
+      for (const name of ["now", "upnext", "tv", "movie"]) {
+        if (saved[name] > 0 && saved[name] < 1000) document.documentElement.style.setProperty(`--dash-height-${name}`, `${saved[name]}px`);
+      }
+      if (saved.featured === false) document.documentElement.setAttribute("data-dash-unfeatured", "");
+    }
+  } catch { /* storage unavailable or unreadable: styles.css has default heights */ }
+
+  const logo = light ? "/plekt_header_logo_light.png?v=2.8.0.0.8" : "/plekt_header_logo_dark.png?v=2.8.0.0.8";
   const preload = document.createElement("link");
   preload.rel = "preload";
   preload.as = "image";

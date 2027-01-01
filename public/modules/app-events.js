@@ -1,11 +1,11 @@
-import { state, elements, explorerCardModeKey } from "./state.js?v=2.8.0.0.5";
-import { escapeHtml, showTitleFrom, slug, episodeTitle, episodeCode, DETAIL_STACKED_MAX } from "./utils.js?v=2.8.0.0.5";
-import { posterMarkup, fitLoadedSeasonPoster, hydratePosters, markArtworkUnavailable } from "./images.js?v=2.8.0.0.5";
-import { isWatchedHistoryAction, startHistoryPolling, stopHistoryPolling } from "./sync.js?v=2.8.0.0.5";
-import { attachSidebarMiddleClickNavigation } from "./sidebar-navigation.js?v=2.8.0.0.5";
-import { applyTextScale } from "./appearance.js?v=2.8.0.0.5";
-import { initMobileSearch } from "./mobile-search.js?v=2.8.0.0.5"; import { PART_WATCHED_ALTERNATE, markWatchedWhenPartWatched, partWatchedAt, partWatchedClearOptions } from "./part-watched-time.js?v=2.8.0.0.5";
-import { WATCH_ROUTE_MODULES, ifLoaded, lazyExport, loadRouteModules, onRouteModuleLoaded } from "./route-modules.js?v=2.8.0.0.5";
+import { state, elements, explorerCardModeKey } from "./state.js?v=2.8.0.0.8";
+import { escapeHtml, showTitleFrom, slug, episodeTitle, episodeCode, DETAIL_STACKED_MAX } from "./utils.js?v=2.8.0.0.8";
+import { posterMarkup, fitLoadedSeasonPoster, hydratePosters, markArtworkUnavailable } from "./images.js?v=2.8.0.0.8";
+import { isWatchedHistoryAction, startHistoryPolling, stopHistoryPolling } from "./sync.js?v=2.8.0.0.8";
+import { attachSidebarMiddleClickNavigation } from "./sidebar-navigation.js?v=2.8.0.0.8";
+import { applyTextScale } from "./appearance.js?v=2.8.0.0.8";
+import { initMobileSearch } from "./mobile-search.js?v=2.8.0.0.8"; import { PART_WATCHED_ALTERNATE, clearProgressBody, markWatchedWhenPartWatched, partWatchedAt, partWatchedClearOptions } from "./part-watched-time.js?v=2.8.0.0.8";
+import { WATCH_ROUTE_MODULES, ifLoaded, lazyExport, loadRouteModules, onRouteModuleLoaded } from "./route-modules.js?v=2.8.0.0.8";
 
 // Route modules are not imported statically: that pulled the whole route graph
 // (about 1 MB) into the event wiring every page loads. Actions load their module
@@ -636,8 +636,8 @@ function attachEvents() {
     const confirmed = await openConfirmDialog({
       title: "Clear progress",
       mediaHtml,
-      body: payload.up_next_lane === "rewatch" ? "Clear the saved position? The episode stays in your rewatch and your watch history stays." : mediaHtml
-        ? `Mark this ${isEpisode ? "episode" : "movie"} unwatched and remove it from Resume across connected apps?`
+      body: payload.up_next_lane === "rewatch" || mediaHtml
+        ? clearProgressBody({ kind: isEpisode ? "episode" : "movie", watchedBefore: payload.watched_before === true, rewatchRun: payload.up_next_lane === "rewatch" })
         : `Clear saved progress for “${title}” and mark it unwatched across connected apps?`,
       confirmLabel: "Clear progress",
       danger: true, ...partWatchedClearOptions(partWatchedAt(item)),

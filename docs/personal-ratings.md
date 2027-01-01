@@ -108,8 +108,10 @@ operation.
 Migration 20 adds episode identity and origin metadata to `personal_ratings` and
 creates:
 
-- `personal_rating_sources` - the last provider observation, snapshot generation,
-  conflict status, and outbound echo markers.
+- `personal_rating_sources` - the last provider observation, conflict status, and
+  outbound echo markers. A check that finds a rating unchanged does not write its row,
+  so the row's times and snapshot generation date its last change. The last check is in
+  `personal_rating_sync_runs`.
 - `personal_rating_sync_queue` - one durable latest-intent row per provider/media key,
   with lease, retry, and result state.
 - `personal_rating_sync_runs` - per-provider baseline/import generation and counts.

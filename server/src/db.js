@@ -13,6 +13,7 @@ import {
 import { parseCompressedJson, toCompressedJson } from "./utils/jsonCompression.js";
 import { migrations } from "./schemaMigrations.js";
 import { timeSlowSql } from "./utils/sqlTelemetry.js";
+import { registerSearchTextFunctions } from "./utils/searchText.js";
 
 // A test that imports this module before pointing DATA_DIR at a temp folder
 // would read and write the developer's real database. Under the node test
@@ -28,6 +29,7 @@ assertNotRealDataDirUnderTest();
 ensureDataDirs();
 
 export const adminDb = new Database(DB_PATH);
+registerSearchTextFunctions(adminDb);
 try { fs.chmodSync(DB_PATH, 0o600); } catch { /* non-POSIX FS (Windows, some Docker volumes) */ }
 
 // A journal_mode switch needs a momentary exclusive lock and can throw

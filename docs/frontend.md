@@ -200,6 +200,12 @@ Rules that keep this correct:
   `data-page-art` on the page shell and CSS hides the details-page `.modal-backdrop-image`.
   **Hide Links** hides all project links, including GitHub Sponsors; its value is saved with the
   server-backed appearance settings.
+- Up to 760px, dashboard sections are as tall as their content, so `styles/260-modern-dark.css`
+  reserves space for the ones still listed in `#timeline-view[data-dash-pending]`.
+  `dashboard-modern.js` removes each name once its content is in, then remembers the settled
+  heights in `plekt:dashboard-heights`. `theme-boot.js` applies them before first paint when the
+  viewport width matches; otherwise the default heights in the stylesheet apply. Keep those
+  defaults, and the `.up-next-skeleton` sizes, in step with the card heights.
 - Dashboard behaviour lives in
   `modules/dashboard-modern.js` (imported by `dashboard.js`): consecutive watches of one show
   collapse into a single TV history card that expands in place when clicked (the newest
@@ -817,7 +823,7 @@ The size limits and grandfathered files that constrain these modules are in `CLA
 | History, Posters only: episode, date and app overlaid on each poster | `modules/history-poster-overlay.js` |
 | Shared media identity/deduplication (provider IDs before title fallback; artwork URLs are never identities) | `modules/media-records.js` |
 | Stats rendering | `modules/stats.js` |
-| Explorer grid and history, search, show cards and lookups | `modules/explorer.js`, `modules/explorer-search.js`, `modules/explorer-shows.js` |
+| Explorer grid and history, search, show cards and lookups | `modules/explorer.js`, `modules/explorer-search.js`, `modules/explorer-shows.js`, `modules/explorer-hover-prefetch.js` |
 | Phone search: dashboard search icon, search box under the top bar, and the four search tabs | `modules/mobile-search.js` (wired from `app-events.js`) |
 | History Days view: one newest-first box per calendar day | `modules/history-day-view.js` |
 | Persisted Movies and TV Shows explorer-page cache | `modules/explorer-page-cache.js` |
@@ -858,6 +864,7 @@ The size limits and grandfathered files that constrain these modules are in `CLA
 | Show rewatch controls and dialogs on TV show detail (Start, Status, Stop, Mark Rewatched) | `modules/rewatch-dialog.js`; one-line slot hooks in `modules/media-detail-show.js` |
 | Open season episode box placement beside its card (season card size watch) | `modules/season-card-sizes.js` |
 | Movie detail rendering | `modules/media-detail-movie.js` |
+| Part watched bar on movie pages | `modules/movie-progress.js` |
 | Person profiles and filmography | `modules/media-person.js` |
 | Edit dialogs and watched-date/image/match tools | `modules/edit-dialogs.js`, `modules/edit-dialog-context.js`, `modules/edit-watch-dates.js`, `modules/edit-artwork.js`, `modules/edit-matches.js` |
 | Fix Match per-show TVDB/TMDB season and episode numbers, its preview confirmation and the Trakt second confirmation | `modules/show-season-source.js` |

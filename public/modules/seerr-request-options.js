@@ -1,9 +1,9 @@
 // What the request dialogs have in common: the frame, how many requests are left, and the choices under Advanced.
 // Which account may choose is decided by the server. What is hidden here is refused there as well.
-import { state } from "./state.js?v=2.8.0.0.5";
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.5";
-import { escapeAttribute, escapeHtml, trapDialogKey } from "./utils.js?v=2.8.0.0.5";
-import { applySeerrAccess, seerrPageFields } from "./seerr-capabilities.js?v=2.8.0.0.5";
+import { state } from "./state.js?v=2.8.0.0.8";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.8";
+import { escapeAttribute, escapeHtml, trapDialogKey } from "./utils.js?v=2.8.0.0.8";
+import { applySeerrAccess, seerrPageFields } from "./seerr-capabilities.js?v=2.8.0.0.8";
 
 const OUTDATED = "Another account or Seerr connection is open now. Close this and try again.";
 const UNREACHED = "Plekt did not answer. Try again in a moment.";

@@ -1,10 +1,10 @@
-import { state } from "./state.js?v=2.8.0.0.5";
-import { escapeHtml, escapeAttribute, slug, showTitleFrom, formatDate, actualWatchHistory, setQuietStatus, sourceBadgeHtml } from "./utils.js?v=2.8.0.0.5";
-import { isWatchedHistoryAction } from "./sync.js?v=2.8.0.0.5";
-import { dateAtMiddayIso, refreshShowAfterManualWatch, watchedAtForChoice, watchedReferenceFor } from "./watch-action.js?v=2.8.0.0.5";
-import { removeRepeatWatches, scanRepeatWatches } from "./tools-duplicates.js?v=2.8.0.0.5";
-import { calendarStateFromIso, mountCalendarPicker } from "./calendar-picker.js?v=2.8.0.0.5";
-import { _setMessage, _clearDerivedUiCaches, _renderImmersiveShowModal, _openShowImmersiveModalByTmdbId, _openShowImmersiveModalByTvdbId, _openConfirmDialog, _loadHistory, _renderExplorer, authHeaders, apiUpdateWatch } from "./edit-dialog-context.js?v=2.8.0.0.5";
+import { state } from "./state.js?v=2.8.0.0.8";
+import { escapeHtml, escapeAttribute, slug, showTitleFrom, formatDate, actualWatchHistory, setQuietStatus, sourceBadgeHtml } from "./utils.js?v=2.8.0.0.8";
+import { isWatchedHistoryAction } from "./sync.js?v=2.8.0.0.8";
+import { dateAtMiddayIso, refreshShowAfterManualWatch, watchedAtForChoice, watchedReferenceFor } from "./watch-action.js?v=2.8.0.0.8";
+import { removeRepeatWatches, scanRepeatWatches } from "./tools-duplicates.js?v=2.8.0.0.8";
+import { calendarStateFromIso, mountCalendarPicker } from "./calendar-picker.js?v=2.8.0.0.8";
+import { _setMessage, _clearDerivedUiCaches, _renderImmersiveShowModal, _openShowImmersiveModalByTmdbId, _openShowImmersiveModalByTvdbId, _openConfirmDialog, _loadHistory, _renderExplorer, authHeaders, apiUpdateWatch } from "./edit-dialog-context.js?v=2.8.0.0.8";
 
 async function apiUpdateWatchDates(updates = []) {
   const res = await fetch("/api/update-watch-dates", {

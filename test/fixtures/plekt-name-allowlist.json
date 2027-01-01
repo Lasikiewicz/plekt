@@ -7835,6 +7835,19 @@
         ]
       ]
     },
+    "test/syncActivityTotals.test.js": {
+      "reason": "internal",
+      "lines": [
+        [
+          "const text = (row) => lower([row.media_type, row.title, row.source, /^(manual|force_sync|plembfin)/i.test(row.source || \"\") ? \"plembfin \" : \"\",",
+          1
+        ],
+        [
+          "for (const search of [\"\", \"ludwig\", \"進撃\", \"기생충\", \"Сталкер\", \"100%\", \"a_b\", \"plembfin\", \"nothing like this\"]) {",
+          1
+        ]
+      ]
+    },
     "test/syncAttention.test.js": {
       "reason": "internal",
       "lines": [

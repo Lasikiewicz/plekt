@@ -66,6 +66,9 @@ Small, automatic backups of just the data needed to restore watch state.
   and uploads it to every enabled destination. Config (`enabled`, `time`, `retention`,
   `remoteEnabled`, `remoteTime`, `remoteRetention`) lives in the `settings` row
   `watchHistoryBackups`; run state in `runtime_state` (`watchHistoryBackups`).
+- **Off the main thread** - a worker thread (`watchHistoryBackupWorker.js`) reads all
+  sections as they were at one moment, compresses and checks the file, so pages keep
+  loading while a large history is backed up.
 - **Storage** - always written to `data/backups/watch-history/` first: temp file →
   checksum verify → atomic rename. Local and remote retention default to 7 files (about
   seven days; max 365) and prune the oldest. Safety snapshots made before imports or

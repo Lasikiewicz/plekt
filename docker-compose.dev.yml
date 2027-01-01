@@ -12,4 +12,5 @@ services:
       resources:
         limits:
           cpus: "1.0"
-          memory: "512M"
+          # 512M is too small for about 100,000 watches (docs/capacity.md).
+          memory: "1G"

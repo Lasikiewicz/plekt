@@ -122,8 +122,9 @@ test("a name lookup that finds nothing does not walk every episode by date", asy
   const lookups = await reads(() => resolveStoredEpisodeName({ tmdb_id: "1", tvdb_id: "2", show_title: "Not Stored", season: 9, episode: 9 }));
   const [lookup] = lookups.filter((read) => /episode_title/.test(read.sql));
   const plan = db.prepare(`EXPLAIN QUERY PLAN ${lookup.sql}`).all(...lookup.args).map((step) => step.detail).join(" ");
-  assert.match(plan, /season=\?/);
-  assert.doesNotMatch(plan, /type_watched/);
+  // Every step is an id or title lookup, so only this show is read.
+  assert.match(plan, /tmdb_id=\?/);
+  assert.doesNotMatch(plan, /type_watched|\bSCAN\b/);
 });
 
 test("looking for a pending review costs the same however long the queue is", async () => {

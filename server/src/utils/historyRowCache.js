@@ -44,7 +44,8 @@ const selectRowStmt = db.prepare("SELECT rowid AS history_rowid, * FROM watch_hi
 // dates come back in rowid order.
 function compareRows(rowids) {
   return (left, right) => {
-    if (left.watched_at !== right.watched_at) return left.watched_at > right.watched_at ? -1 : 1;
+    const [a, b] = [left.watched_at ?? "", right.watched_at ?? ""];
+    if (a !== b) return a > b ? -1 : 1;
     return (rowids.get(left) || 0) - (rowids.get(right) || 0);
   };
 }

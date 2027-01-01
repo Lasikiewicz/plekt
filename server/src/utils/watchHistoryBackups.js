@@ -1,8 +1,9 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { Worker } from "node:worker_threads";
 import zlib from "node:zlib";
-import { bumpDataVersion, db, parseJson, toJson } from "../db.js";
+import { bumpDataVersion, db, getActiveUserDb, parseJson, toJson } from "../db.js";
 import { DATA_DIR, FULL_BACKUPS_DIR, WATCH_HISTORY_BACKUPS_DIR } from "../paths.js";
 import { getActiveDataDir, isNonAdminTenantContext } from "./userContext.js";
 import { decryptCredential, encryptCredential } from "./credentialVault.js";
@@ -10,10 +11,9 @@ import { sameServerUrl } from "./outbound.js";
 import { createAdapter, DESTINATION_TYPES, destinationWithSubfolder } from "./backupDestinations/index.js";
 import { backupFolderKey, inRootScope, isAdminBackupScope, loadUserBackupSchedule } from "./sharedBackupScope.js";
 import { protectedSnapshotFiles } from "./syncPlans.js";
-import { companionDeletionRows } from "./companion/backup.js";
-import { backupSectionsStatus, collectPersonalSections, finishPersonalRestore } from "./personalBackupSections.js";
-import { personalSectionCounts, validatePersonalSections } from "./personalSectionTables.js";
-import { FORMAT, PERSONAL_VERSION, VERSION, checksum, readBackupDocument } from "./watchHistoryRestoreFile.js";
+import { backupSectionsStatus, finishPersonalRestore } from "./personalBackupSections.js";
+import { normalizeSections, personalSectionCounts, validatePersonalSections } from "./personalSectionTables.js";
+import { PERSONAL_VERSION, VERSION, checksum, readBackupDocument } from "./watchHistoryRestoreFile.js";
 import { runRestoreWorker, whileReplacingHistory } from "./watchHistoryRestore.js";
 import { scheduleShowProgressRebuild } from "./showProgressCache.js";
 import {
@@ -590,32 +590,6 @@ export async function pushBackupToRemotes(localAbsolutePath, filename, retention
   return statuses;
 }
 
-function essentialWatchHistory() {
-  return db.prepare(`
-    SELECT id, title, title_lower, media_type, watched_at, source, imdb_id, tmdb_id,
-      tvdb_id, season, episode, sync_action, sync_dispatch_telemetry, sync_match_ignored_at, watch_provenance, media_key, show_title,
-      show_title_lower, episode_title, episode_title_status, episode_title_checked_at,
-      episode_title_resolution_error, created_at, updated_at
-    FROM watch_history ORDER BY id
-  `).all();
-}
-
-function essentialPlaystate() {
-  return db.prepare(`
-    SELECT media_key, title, title_lower, media_type, state, watched_at, last_source,
-      sources, imdb_id, tmdb_id, tvdb_id, season, episode, updated_at
-    FROM playstate ORDER BY media_key
-  `).all();
-}
-
-function essentialProgress() {
-  return db.prepare(`
-    SELECT media_key, title, media_type, source, imdb_id, tmdb_id, tvdb_id, season,
-      episode, position_ms, duration_ms, progress, updated_at, episode_order
-    FROM playback_progress ORDER BY media_key
-  `).all();
-}
-
 function timestampName(date = new Date()) {
   const stamp = date.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
   return watchHistoryBackupFilename(stamp);
@@ -623,29 +597,6 @@ function timestampName(date = new Date()) {
 
 function localDateKey(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
-
-function backupDocument() {
-  const watchHistory = essentialWatchHistory();
-  const playstate = essentialPlaystate();
-  const playbackProgress = essentialProgress();
-  const personal = collectPersonalSections();
-  const sections = Object.keys(personal);
-  const data = { watchHistory, playstate, playbackProgress, companionDeletions: companionDeletionRows(), ...(sections.length ? { personal } : {}) };
-  return {
-    format: FORMAT,
-    version: sections.length ? PERSONAL_VERSION : VERSION,
-    createdAt: new Date().toISOString(),
-    ...(sections.length ? { sections } : {}),
-    counts: {
-      watchHistory: watchHistory.length,
-      playstate: playstate.length,
-      playbackProgress: playbackProgress.length,
-      ...personalSectionCounts(personal),
-    },
-    dataChecksum: checksum(Buffer.from(JSON.stringify(data), "utf8")),
-    data,
-  };
 }
 
 function activeWatchHistoryBackupsDir() {
@@ -709,12 +660,34 @@ export function limitSafetyBackups(reason, keep, inUse = []) {
   for (const { name } of own.slice(keep)) if (!kept.has(name)) deleteWatchBackup(name);
 }
 
-export async function createWatchHistoryBackup({ reason = "manual", mirrorRemote = false, destinationId = "" } = {}) {
+// Reading, compressing and checking a large history takes seconds, so it runs in a worker thread.
+function runBackupWorker(job) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL("./watchHistoryBackupWorker.js", import.meta.url), { workerData: job, execArgv: [] });
+    let outcome = null;
+    worker.on("message", (message) => { outcome = message; });
+    worker.on("error", (error) => { outcome = { error }; });
+    // Settled on exit, so the worker's connection is closed by then.
+    worker.on("exit", (code) => {
+      if (outcome?.value) return resolve(outcome.value);
+      reject(Object.assign(new Error(outcome?.error?.message || `The backup stopped unexpectedly (code ${code})`), outcome?.error?.code ? { code: outcome.error.code } : {}));
+    });
+  });
+}
+
+// `verify` reads the finished file back before it counts as a backup.
+export async function createWatchHistoryBackup({ reason = "manual", mirrorRemote = false, destinationId = "", verify = false } = {}) {
   const dir = activeWatchHistoryBackupsDir();
   fs.mkdirSync(dir, { recursive: true });
-  const document = backupDocument();
-  const json = Buffer.from(`${JSON.stringify(document)}\n`, "utf8");
-  const compressed = zlib.gzipSync(json, { level: 9 });
+  const temporary = path.join(dir, `.${crypto.randomUUID()}.tmp-${process.pid}`);
+  let written;
+  try {
+    written = await runBackupWorker({ dbPath: getActiveUserDb().name, file: temporary, sections: normalizeSections(backupSectionsStatus().effective), verify });
+  } catch (error) {
+    fs.rmSync(temporary, { force: true });
+    throw error;
+  }
+  // From here to the rename nothing else can take the name.
   let createdAt = new Date();
   let filename = timestampName(createdAt);
   while (fs.existsSync(path.join(dir, filename))) {
@@ -722,8 +695,6 @@ export async function createWatchHistoryBackup({ reason = "manual", mirrorRemote
     filename = timestampName(createdAt);
   }
   const destination = backupPath(filename);
-  const temporary = `${destination}.tmp-${process.pid}`;
-  fs.writeFileSync(temporary, compressed, { mode: 0o600 });
   fs.renameSync(temporary, destination);
   try { fs.chmodSync(destination, 0o600); } catch { /* non-POSIX FS */ }
   if (/^pre[-_]/.test(reason)) fs.writeFileSync(`${destination}.safety`, String(reason), { mode: 0o600 });
@@ -731,10 +702,7 @@ export async function createWatchHistoryBackup({ reason = "manual", mirrorRemote
   applyRetention(config.retention);
   const result = {
     name: filename,
-    sizeBytes: compressed.length,
-    checksum: checksum(compressed),
-    createdAt: document.createdAt,
-    counts: document.counts,
+    ...written,
     reason,
   };
   saveRuntime({ lastSuccessAt: Date.now(), lastError: "", lastBackup: result, lastRunDate: localDateKey() });

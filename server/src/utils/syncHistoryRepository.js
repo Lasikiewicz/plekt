@@ -3,6 +3,7 @@ import {
   activityGroupKeyFor, activityGroupMediaType, activityGroupTitleFromRecord,
   activityItemKeyFor,
 } from "./syncActivityIdentity.js";
+import { SEARCH_MATCH_SQL_FUNCTION, clipSearch, isAsciiSearch } from "./searchText.js";
 
 const insertSyncHistoryStmt = db.prepare(
   `INSERT INTO sync_history (timestamp, media_type, title, source, status, details, action, target_states, raw_payload_debug, activity_group_key, activity_item_key, created_at)
@@ -14,7 +15,7 @@ const updateSyncHistoryStmt = db.prepare(
 const selectSyncHistoryPageStmt = db.prepare("SELECT * FROM sync_history ORDER BY timestamp DESC, id DESC LIMIT ? OFFSET ?");
 const selectSyncHistoryByIdStmt = db.prepare("SELECT * FROM sync_history WHERE id = ?");
 const countSyncHistoryStmt = db.prepare("SELECT COUNT(*) AS count FROM sync_history");
-const syncHistorySearchExpression = `LOWER(
+const syncHistorySearchText = `(
   COALESCE(media_type, '') || ' ' ||
   COALESCE(title, '') || ' ' ||
   COALESCE(source, '') || ' ' ||
@@ -27,11 +28,16 @@ const syncHistorySearchExpression = `LOWER(
   COALESCE(action, '') || ' ' ||
   COALESCE(target_states, '') || ' ' ||
   COALESCE(raw_payload_debug, '')
-) LIKE ? ESCAPE '\\'`;
-const selectSyncHistorySearchPageStmt = db.prepare(`SELECT * FROM sync_history WHERE ${syncHistorySearchExpression} ORDER BY timestamp DESC, id DESC LIMIT ? OFFSET ?`);
-const countSyncHistorySearchStmt = db.prepare(`SELECT COUNT(*) AS count FROM sync_history WHERE ${syncHistorySearchExpression}`);
+)`;
 
-const syncActivityGroupExpression = "COALESCE(NULLIF(activity_group_key, ''), LOWER(COALESCE(media_type, 'unknown')) || '|title:' || LOWER(TRIM(COALESCE(title, 'Unknown media'))))";
+const syncActivityTitleGroupExpression = "LOWER(COALESCE(media_type, 'unknown')) || '|title:' || LOWER(TRIM(COALESCE(title, 'Unknown media')))";
+const syncActivityGroupExpression = `COALESCE(NULLIF(activity_group_key, ''), ${syncActivityTitleGroupExpression})`;
+// The same test as `${syncActivityGroupExpression} = @groupKey`, written so the
+// group index answers it. A stored key is used as it is, and only rows without
+// one fall back to their title.
+const syncActivityInGroup = `(activity_group_key = @groupKey
+  OR (activity_group_key IS NULL AND ${syncActivityTitleGroupExpression} = @groupKey)
+  OR (activity_group_key = '' AND ${syncActivityTitleGroupExpression} = @groupKey))`;
 // A target that is not present in one of the connected libraries is an
 // expected outcome, not a failed sync. Only an actual error/failed target (or
 // an overall error with no target-level detail) should keep a current item in
@@ -48,13 +54,15 @@ const syncActivityProblemExpression = `(
 )`;
 const syncActivityPendingExpression = "LOWER(COALESCE(status, '')) IN ('pending', 'queued', 'in_progress', 'in progress')";
 // Only the newest event for an activity item is live. Older rows remain in the
-// audit trail but must not keep a resolved item looking broken.
-const syncActivityLatestItemExpression = `NOT EXISTS (
-  SELECT 1 FROM sync_history newer
-  WHERE sync_history.activity_item_key IS NOT NULL
-    AND sync_history.activity_item_key <> ''
-    AND newer.activity_item_key = sync_history.activity_item_key
-    AND (newer.timestamp > sync_history.timestamp OR (newer.timestamp = sync_history.timestamp AND newer.id > sync_history.id))
+// audit trail but must not keep a resolved item looking broken. The newest id
+// is one index lookup, however many events the item has. Rows without an item
+// key or a time have nothing newer.
+const syncActivityLatestItemExpression = `(
+  sync_history.activity_item_key IS NULL OR sync_history.activity_item_key = '' OR sync_history.timestamp IS NULL
+  OR sync_history.id = (
+    SELECT newer.id FROM sync_history newer
+    WHERE newer.activity_item_key = sync_history.activity_item_key
+    ORDER BY newer.timestamp DESC, newer.id DESC LIMIT 1)
 )`;
 // Build the inbox before history pagination or search. A newer result for
 // another episode of the same show must never hide a failed episode.
@@ -90,117 +98,56 @@ export function getCurrentActivityWork() {
   });
 }
 
-const countSyncActivityGroupsStmt = db.prepare(`SELECT COUNT(DISTINCT ${syncActivityGroupExpression}) AS count FROM sync_history`);
-const countSyncActivityGroupsSearchStmt = db.prepare(`SELECT COUNT(DISTINCT ${syncActivityGroupExpression}) AS count FROM sync_history WHERE ${syncHistorySearchExpression}`);
-const countSyncActivityIssueGroupsStmt = db.prepare(`
-  SELECT COUNT(*) AS count
-  FROM (
-    SELECT ${syncActivityGroupExpression} AS activity_group_key
-    FROM sync_history
-    GROUP BY ${syncActivityGroupExpression}
-    HAVING SUM(CASE WHEN ${syncActivityLatestItemExpression} AND (${syncActivityProblemExpression}) THEN 1 ELSE 0 END) > 0
-  )`);
-const countSyncActivityIssueGroupsSearchStmt = db.prepare(`
-  SELECT COUNT(*) AS count
-  FROM (
-    SELECT ${syncActivityGroupExpression} AS activity_group_key
-    FROM sync_history
-    WHERE ${syncHistorySearchExpression}
-    GROUP BY ${syncActivityGroupExpression}
-    HAVING SUM(CASE WHEN ${syncActivityLatestItemExpression} AND (${syncActivityProblemExpression}) THEN 1 ELSE 0 END) > 0
-  )`);
-const countSyncActivityIssuesStmt = db.prepare(`SELECT COUNT(*) AS count FROM sync_history WHERE ${syncActivityLatestItemExpression} AND (${syncActivityProblemExpression})`);
-const countSyncActivityIssuesSearchStmt = db.prepare(`SELECT COUNT(*) AS count FROM sync_history WHERE ${syncHistorySearchExpression} AND ${syncActivityLatestItemExpression} AND (${syncActivityProblemExpression})`);
+// Reads the log once and sums every group. The page, its filters and all the
+// totals come from this one list: working each of them out with its own query
+// read the whole log up to 30 times for one request.
+//
 // The bulk retry action only handles actual target failures. Missing library
 // items are deliberately stored as skipped results, and an overall error with
 // no failed target response has nothing safe for the action to retry.
-const countSyncActivityRetryableStmt = db.prepare(`SELECT COUNT(*) AS count FROM sync_history WHERE action <> 'progress' AND ${syncActivityLatestItemExpression} AND (${syncActivityFailureTargetExpression})`);
-const countSyncActivityRetryableSearchStmt = db.prepare(`SELECT COUNT(*) AS count FROM sync_history WHERE action <> 'progress' AND ${syncHistorySearchExpression} AND ${syncActivityLatestItemExpression} AND (${syncActivityFailureTargetExpression})`);
-const selectSyncActivityGroupsStmt = db.prepare(`
+const syncActivityGroupSummariesSql = (where = "") => `
+  WITH events AS MATERIALIZED (
+    SELECT id, timestamp, action,
+      ${syncActivityGroupExpression} AS group_key,
+      ${syncActivityLatestItemExpression} AS is_latest,
+      ${syncActivityProblemExpression} AS is_problem,
+      ${syncActivityPendingExpression} AS is_pending,
+      (${syncActivityFailureTargetExpression}) AS has_failed_target
+    FROM sync_history ${where}
+  )
   SELECT
-    ${syncActivityGroupExpression} AS activity_group_key,
+    group_key AS activity_group_key,
     COUNT(*) AS event_count,
-    SUM(CASE WHEN ${syncActivityLatestItemExpression} THEN 1 ELSE 0 END) AS current_item_count,
+    SUM(CASE WHEN is_latest THEN 1 ELSE 0 END) AS current_item_count,
     MAX(timestamp) AS last_activity,
     MAX(id) AS latest_id,
-    SUM(CASE WHEN ${syncActivityLatestItemExpression} AND (${syncActivityProblemExpression}) THEN 1 ELSE 0 END) AS problem_count,
-    SUM(CASE WHEN ${syncActivityLatestItemExpression} AND (${syncActivityPendingExpression}) THEN 1 ELSE 0 END) AS pending_count
-  FROM sync_history
-  GROUP BY ${syncActivityGroupExpression}
-  ORDER BY last_activity DESC, latest_id DESC
-  LIMIT ? OFFSET ?`);
-const selectSyncActivityGroupsSearchStmt = db.prepare(`
-  SELECT
-    ${syncActivityGroupExpression} AS activity_group_key,
-    COUNT(*) AS event_count,
-    SUM(CASE WHEN ${syncActivityLatestItemExpression} THEN 1 ELSE 0 END) AS current_item_count,
-    MAX(timestamp) AS last_activity,
-    MAX(id) AS latest_id,
-    SUM(CASE WHEN ${syncActivityLatestItemExpression} AND (${syncActivityProblemExpression}) THEN 1 ELSE 0 END) AS problem_count,
-    SUM(CASE WHEN ${syncActivityLatestItemExpression} AND (${syncActivityPendingExpression}) THEN 1 ELSE 0 END) AS pending_count
-  FROM sync_history
-  WHERE ${syncHistorySearchExpression}
-  GROUP BY ${syncActivityGroupExpression}
-  ORDER BY last_activity DESC, latest_id DESC
-  LIMIT ? OFFSET ?`);
-const selectSyncActivityIssueGroupsStmt = db.prepare(`
-  SELECT
-    ${syncActivityGroupExpression} AS activity_group_key,
-    COUNT(*) AS event_count,
-    SUM(CASE WHEN ${syncActivityLatestItemExpression} THEN 1 ELSE 0 END) AS current_item_count,
-    MAX(timestamp) AS last_activity,
-    MAX(id) AS latest_id,
-    SUM(CASE WHEN ${syncActivityLatestItemExpression} AND (${syncActivityProblemExpression}) THEN 1 ELSE 0 END) AS problem_count,
-    SUM(CASE WHEN ${syncActivityLatestItemExpression} AND (${syncActivityPendingExpression}) THEN 1 ELSE 0 END) AS pending_count
-  FROM sync_history
-  GROUP BY ${syncActivityGroupExpression}
-  HAVING SUM(CASE WHEN ${syncActivityLatestItemExpression} AND (${syncActivityProblemExpression}) THEN 1 ELSE 0 END) > 0
-  ORDER BY last_activity DESC, latest_id DESC
-  LIMIT ? OFFSET ?`);
-const selectSyncActivityIssueGroupsSearchStmt = db.prepare(`
-  SELECT
-    ${syncActivityGroupExpression} AS activity_group_key,
-    COUNT(*) AS event_count,
-    SUM(CASE WHEN ${syncActivityLatestItemExpression} THEN 1 ELSE 0 END) AS current_item_count,
-    MAX(timestamp) AS last_activity,
-    MAX(id) AS latest_id,
-    SUM(CASE WHEN ${syncActivityLatestItemExpression} AND (${syncActivityProblemExpression}) THEN 1 ELSE 0 END) AS problem_count,
-    SUM(CASE WHEN ${syncActivityLatestItemExpression} AND (${syncActivityPendingExpression}) THEN 1 ELSE 0 END) AS pending_count
-  FROM sync_history
-  WHERE ${syncHistorySearchExpression}
-  GROUP BY ${syncActivityGroupExpression}
-  HAVING SUM(CASE WHEN ${syncActivityLatestItemExpression} AND (${syncActivityProblemExpression}) THEN 1 ELSE 0 END) > 0
-  ORDER BY last_activity DESC, latest_id DESC
-  LIMIT ? OFFSET ?`);
-const selectSyncActivityLatestStmt = db.prepare(`SELECT * FROM sync_history WHERE ${syncActivityGroupExpression} = ? ORDER BY timestamp DESC, id DESC LIMIT 1`);
-const selectSyncActivityEventsStmt = db.prepare(`
+    SUM(CASE WHEN is_latest AND is_problem THEN 1 ELSE 0 END) AS problem_count,
+    SUM(CASE WHEN is_latest AND is_pending THEN 1 ELSE 0 END) AS pending_count,
+    SUM(CASE WHEN is_latest AND has_failed_target AND action <> 'progress' THEN 1 ELSE 0 END) AS retryable_count
+  FROM events
+  GROUP BY group_key
+  ORDER BY last_activity DESC, latest_id DESC`;
+const selectSyncActivityGroupsStmt = db.prepare(syncActivityGroupSummariesSql());
+const selectSyncActivityGroupSummaryStmt = db.prepare(syncActivityGroupSummariesSql(`WHERE ${syncActivityInGroup}`));
+const selectSyncActivityLatestStmt = db.prepare(`SELECT * FROM sync_history WHERE id = (
+  SELECT id FROM sync_history WHERE ${syncActivityInGroup} ORDER BY timestamp DESC, id DESC LIMIT 1)`);
+const syncActivityEventsSql = (filter = "") => `
   SELECT *, CASE WHEN ${syncActivityLatestItemExpression} THEN 1 ELSE 0 END AS is_latest_for_item
   FROM sync_history
-  WHERE ${syncActivityGroupExpression} = ?
+  WHERE ${syncActivityInGroup} ${filter}
   ORDER BY timestamp DESC, id DESC
-  LIMIT ? OFFSET ?`);
-const selectSyncActivityLatestEventsStmt = db.prepare(`
-  SELECT *, CASE WHEN ${syncActivityLatestItemExpression} THEN 1 ELSE 0 END AS is_latest_for_item
-  FROM sync_history
-  WHERE ${syncActivityGroupExpression} = ?
-    AND ${syncActivityLatestItemExpression}
-  ORDER BY timestamp DESC, id DESC
-  LIMIT ? OFFSET ?`);
-const countSyncActivityEventsStmt = db.prepare(`SELECT COUNT(*) AS count FROM sync_history WHERE ${syncActivityGroupExpression} = ?`);
-const countSyncActivityLatestEventsStmt = db.prepare(`SELECT COUNT(*) AS count FROM sync_history WHERE ${syncActivityGroupExpression} = ? AND ${syncActivityLatestItemExpression}`);
-const selectSyncActivityGroupSummaryStmt = db.prepare(`
-  SELECT
-    ${syncActivityGroupExpression} AS activity_group_key,
-    COUNT(*) AS event_count,
-    SUM(CASE WHEN ${syncActivityLatestItemExpression} THEN 1 ELSE 0 END) AS current_item_count,
-    MAX(timestamp) AS last_activity,
-    MAX(id) AS latest_id,
-    SUM(CASE WHEN ${syncActivityLatestItemExpression} AND (${syncActivityProblemExpression}) THEN 1 ELSE 0 END) AS problem_count,
-    SUM(CASE WHEN ${syncActivityLatestItemExpression} AND (${syncActivityPendingExpression}) THEN 1 ELSE 0 END) AS pending_count
-  FROM sync_history
-  WHERE ${syncActivityGroupExpression} = ?
-  GROUP BY ${syncActivityGroupExpression}`);
+  LIMIT @limit OFFSET @offset`;
+const selectSyncActivityEventsStmt = db.prepare(syncActivityEventsSql());
+const selectSyncActivityLatestEventsStmt = db.prepare(syncActivityEventsSql(`AND ${syncActivityLatestItemExpression}`));
 const selectSyncActivityLatestByItemStmt = db.prepare("SELECT * FROM sync_history WHERE activity_item_key = ? ORDER BY timestamp DESC, id DESC LIMIT 1");
+
+const syncHistorySearchStatements = (condition) => ({
+  page: db.prepare(`SELECT * FROM sync_history WHERE ${condition} ORDER BY timestamp DESC, id DESC LIMIT ? OFFSET ?`),
+  count: db.prepare(`SELECT COUNT(*) AS count FROM sync_history WHERE ${condition}`),
+  groups: db.prepare(syncActivityGroupSummariesSql(`WHERE ${condition}`)),
+});
+const asciiSearchStmts = syncHistorySearchStatements(`LOWER${syncHistorySearchText} LIKE ? ESCAPE '\\'`);
+const unicodeSearchStmts = syncHistorySearchStatements(`${SEARCH_MATCH_SQL_FUNCTION}(${syncHistorySearchText}, ?)`);
 
 const SYNC_HISTORY_MAX_PAGE_SIZE = 200;
 
@@ -212,10 +159,13 @@ function safeSyncHistoryOffset(value) {
   return Math.max(Math.floor(Number(value) || 0), 0);
 }
 
-function syncHistorySearchPattern(value) {
-  const normalized = String(value || "").trim().toLowerCase().slice(0, 120);
-  if (!normalized) return "";
-  return `%${normalized.replace(/[\\%_]/g, "\\$&")}%`;
+// The statements and the parameter for a search, or null without one.
+function syncHistorySearch(value) {
+  const typed = clipSearch(String(value || "").trim());
+  if (!typed) return null;
+  if (!isAsciiSearch(typed)) return { stmts: unicodeSearchStmts, term: typed };
+  const lowered = typed.toLowerCase();
+  return { stmts: asciiSearchStmts, term: `%${lowered.replace(/[\\%_]/g, "\\$&")}%` };
 }
 
 function syncHistoryRow(row) {
@@ -301,10 +251,10 @@ export async function updateSyncHistoryStatus(id, { status, details, action, tar
 export async function getSyncHistoryPage({ limit = 50, offset = 0, search = "" } = {}) {
   const safeLimit = safeSyncHistoryPageSize(limit);
   const safeOffset = safeSyncHistoryOffset(offset);
-  const searchPattern = syncHistorySearchPattern(search);
-  const total = Number(searchPattern ? countSyncHistorySearchStmt.get(searchPattern)?.count : countSyncHistoryStmt.get()?.count) || 0;
-  const history = (searchPattern
-    ? selectSyncHistorySearchPageStmt.all(searchPattern, safeLimit, safeOffset)
+  const query = syncHistorySearch(search);
+  const total = Number(query ? query.stmts.count.get(query.term)?.count : countSyncHistoryStmt.get()?.count) || 0;
+  const history = (query
+    ? query.stmts.page.all(query.term, safeLimit, safeOffset)
     : selectSyncHistoryPageStmt.all(safeLimit, safeOffset)
   ).map(syncHistoryRow);
   return { history, total, limit: safeLimit, offset: safeOffset };
@@ -329,29 +279,24 @@ function syncActivityGroupFromRows(summary, latestRow) {
 export async function getSyncActivityGroupsPage({ limit = 50, offset = 0, search = "", failedOnly = false } = {}) {
   const safeLimit = safeSyncHistoryPageSize(limit);
   const safeOffset = safeSyncHistoryOffset(offset);
-  const searchPattern = syncHistorySearchPattern(search);
-  const onlyIssues = Boolean(failedOnly);
-  const total = Number(searchPattern
-    ? (onlyIssues ? countSyncActivityIssueGroupsSearchStmt.get(searchPattern)?.count : countSyncActivityGroupsSearchStmt.get(searchPattern)?.count)
-    : (onlyIssues ? countSyncActivityIssueGroupsStmt.get()?.count : countSyncActivityGroupsStmt.get()?.count)) || 0;
-  const summaries = searchPattern
-    ? (onlyIssues
-      ? selectSyncActivityIssueGroupsSearchStmt.all(searchPattern, safeLimit, safeOffset)
-      : selectSyncActivityGroupsSearchStmt.all(searchPattern, safeLimit, safeOffset))
-    : (onlyIssues
-      ? selectSyncActivityIssueGroupsStmt.all(safeLimit, safeOffset)
-      : selectSyncActivityGroupsStmt.all(safeLimit, safeOffset));
-  const groups = summaries.map((summary) => syncActivityGroupFromRows(summary, selectSyncActivityLatestStmt.get(summary.activity_group_key))).filter(Boolean);
-  const currentIssueGroupCount = Number(searchPattern
-    ? countSyncActivityIssueGroupsSearchStmt.get(searchPattern)?.count
-    : countSyncActivityIssueGroupsStmt.get()?.count) || 0;
-  const currentIssueCount = Number(searchPattern
-    ? countSyncActivityIssuesSearchStmt.get(searchPattern)?.count
-    : countSyncActivityIssuesStmt.get()?.count) || 0;
-  const retryableCount = Number(searchPattern
-    ? countSyncActivityRetryableSearchStmt.get(searchPattern)?.count
-    : countSyncActivityRetryableStmt.get()?.count) || 0;
-  return { groups, total, currentIssueGroupCount, currentIssueCount, retryableCount, limit: safeLimit, offset: safeOffset };
+  const query = syncHistorySearch(search);
+  const summaries = query
+    ? query.stmts.groups.all(query.term)
+    : selectSyncActivityGroupsStmt.all();
+  const issues = summaries.filter((summary) => summary.problem_count > 0);
+  const listed = failedOnly ? issues : summaries;
+  const sum = (column) => summaries.reduce((total, summary) => total + summary[column], 0);
+  return {
+    groups: listed.slice(safeOffset, safeOffset + safeLimit)
+      .map((summary) => syncActivityGroupFromRows(summary, selectSyncActivityLatestStmt.get({ groupKey: summary.activity_group_key })))
+      .filter(Boolean),
+    total: listed.length,
+    currentIssueGroupCount: issues.length,
+    currentIssueCount: sum("problem_count"),
+    retryableCount: sum("retryable_count"),
+    limit: safeLimit,
+    offset: safeOffset,
+  };
 }
 
 export async function getSyncActivityGroupEvents({ groupKey = "", limit = 200, offset = 0, latestOnly = false } = {}) {
@@ -359,16 +304,16 @@ export async function getSyncActivityGroupEvents({ groupKey = "", limit = 200, o
   const safeLimit = Math.min(Math.max(Number(limit) || 200, 1), 500);
   const safeOffset = safeSyncHistoryOffset(offset);
   if (!key) return { group: null, events: [], total: 0, limit: safeLimit, offset: safeOffset };
-  const summary = selectSyncActivityGroupSummaryStmt.get(key);
+  const summary = selectSyncActivityGroupSummaryStmt.get({ groupKey: key });
   if (!summary) return { group: null, events: [], total: 0, limit: safeLimit, offset: safeOffset };
-  const latest = selectSyncActivityLatestStmt.get(key);
+  const latest = selectSyncActivityLatestStmt.get({ groupKey: key });
   const events = (latestOnly ? selectSyncActivityLatestEventsStmt : selectSyncActivityEventsStmt)
-    .all(key, safeLimit, safeOffset)
+    .all({ groupKey: key, limit: safeLimit, offset: safeOffset })
     .map(syncHistoryRow);
   return {
     group: syncActivityGroupFromRows(summary, latest),
     events,
-    total: Number((latestOnly ? countSyncActivityLatestEventsStmt : countSyncActivityEventsStmt).get(key)?.count) || 0,
+    total: latestOnly ? summary.current_item_count : summary.event_count,
     limit: safeLimit,
     offset: safeOffset,
     latestOnly: Boolean(latestOnly),

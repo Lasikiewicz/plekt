@@ -889,6 +889,33 @@ html:not(.light-mode) .episode-progress-fill {
   background: #facc15;
 }
 
+/* The same bar on a movie page (modules/movie-progress.js). */
+.movie-progress-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.movie-progress-slot:empty {
+  display: none;
+}
+
+/* During a rewatch the "Watched on" line stays and this bar replaces the full one. */
+.progress-section:has(> .movie-progress-slot[data-movie-progress-slot="watched"]:not(:empty)) > .progress-label-row > span + span,
+.progress-section:has(> .movie-progress-slot[data-movie-progress-slot="watched"]:not(:empty)) > .progress-bar-track {
+  display: none;
+}
+
+.movie-progress-details {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.1rem 0.75rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
 @media (max-width: 1700px) {
   .season-accordion-panel .show-episode-list {
     grid-template-columns: repeat(5, minmax(0, 1fr));

@@ -29,6 +29,10 @@ derived caches):
 The payload lands in `state.stats`; `loadStats({ force })` skips the fetch when already
 loaded and history hasn't changed.
 
+A watch with no known date counts in totals, leaderboards and platform breakdowns, but belongs
+to no month or year: it is left out of `monthlyActivity`, the period reports, first and last
+plays and the tracking span.
+
 Stats aggregates the uncapped `getCachedHistory()` result and retains the same
 `filterSameEventDuplicateRows` echo-suppression path as history-derived views. This is
 intentional: lifetime totals remain accurate beyond the 25,000-row API pagination safety

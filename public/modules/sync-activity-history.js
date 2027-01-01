@@ -1,7 +1,8 @@
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.5";
-import { state, elements } from "./state.js?v=2.8.0.0.5";
-import { escapeAttribute, escapeHtml, formatDate } from "./utils.js?v=2.8.0.0.5";
-import { syncHistoryActionLabel, syncHistoryTone } from "./sync.js?v=2.8.0.0.5";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.8";
+import { clipSearch, searchTextMatcher } from "./search-fold.js?v=2.8.0.0.8";
+import { state, elements } from "./state.js?v=2.8.0.0.8";
+import { escapeAttribute, escapeHtml, formatDate } from "./utils.js?v=2.8.0.0.8";
+import { syncHistoryActionLabel, syncHistoryTone } from "./sync.js?v=2.8.0.0.8";
 import {
   formatCount,
   plainActionLabel,
@@ -10,8 +11,8 @@ import {
   plainStatusLabel,
   plainTargetReason,
   plainTargetStatus,
-} from "./sync-activity-copy.js?v=2.8.0.0.5";
-import { isTraktEpisodeNotFound, simklEpisodeOrderGuidance } from "./sync-activity-issues.js?v=2.8.0.0.5";
+} from "./sync-activity-copy.js?v=2.8.0.0.8";
+import { isTraktEpisodeNotFound, simklEpisodeOrderGuidance } from "./sync-activity-issues.js?v=2.8.0.0.8";
 
 const PENDING_STATUSES = new Set(["pending", "queued", "in_progress", "in progress", "checking", "deferred"]);
 const INLINE_CLEAN_LIMIT = 5;
@@ -861,7 +862,8 @@ export function renderSyncActivityPagination() {
 export async function fetchAllRetryableSyncActivityIds() {
   const latestByItem = new Map();
   bulkRetryQueueGroupKeys = new Map();
-  const loweredSearch = (state.syncActivitySearch || "").trim().toLowerCase();
+  const typedSearch = clipSearch((state.syncActivitySearch || "").trim());
+  const matchesSearch = searchTextMatcher(typedSearch);
   for (let page = 1; ; page += 1) {
     const url = new URL("/api/sync-history", window.location.origin);
     url.searchParams.set("limit", "200");
@@ -885,10 +887,10 @@ export async function fetchAllRetryableSyncActivityIds() {
   }
   const retryable = [...latestByItem.values()].filter((entry) => {
     if (historyHooks.isRetryable && !historyHooks.isRetryable(entry)) return false;
-    if (!loweredSearch) return true;
+    if (!typedSearch) return true;
     const sourceName = historyHooks.sourceName?.(entry) || "";
-    const haystack = [entry.mediaType, entry.title, entry.source, sourceName, entry.status, entry.details, entry.action, JSON.stringify(entry.targetStates || [])].join(" ").toLowerCase();
-    return haystack.includes(loweredSearch);
+    const haystack = [entry.mediaType, entry.title, entry.source, sourceName, entry.status, entry.details, entry.action, JSON.stringify(entry.targetStates || [])].join(" ");
+    return matchesSearch(haystack);
   });
   bulkRetryQueueGroupKeys = new Map(retryable.map((e) => [String(e.id || ""), String(e.activityGroupKey || "")]).filter(([id, g]) => id && g));
   return retryable.map((entry) => String(entry.id));

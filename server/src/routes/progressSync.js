@@ -1,3 +1,4 @@
+import { feedOnlyPartWatchedEpisodes, visiblePlaybackProgress } from "../utils/titlePartWatched.js";
 import { requireAdmin } from "../utils/auth.js";
 import { readJson } from "../utils/requestBody.js";
 import { sendJson, sendOptions, methodNotAllowed } from "../utils/http.js";
@@ -140,6 +141,12 @@ export async function handlePlaybackProgressList(req, res) {
       return { ...row, poster_url: posterUrl };
     }));
 
+    // The show page asks for display rows: no position older than a finished
+    // watch, plus the ones the dashboard knows only from a server's feed.
+    if (String(req.query.display || "") === "1") {
+      const visible = (await Promise.all(decoratedRows.map(visiblePlaybackProgress))).filter(Boolean);
+      return sendJson(res, { progress: [...visible, ...await feedOnlyPartWatchedEpisodes(decoratedRows)], total });
+    }
     return sendJson(res, { progress: decoratedRows, total });
   } catch (error) {
     console.error("Failed to list playback progress", error);
@@ -487,9 +494,9 @@ export async function handleUpNextSync(req, res) {
   try {
     const config = await loadMediaConfig();
     const { pushCurrentUpNextQueue, recordManualUpNextSyncResult } = await import("../utils/upNextAutoSync.js");
-    const { items, summary, preview } = await pushCurrentUpNextQueue(config, { previewMirror: body.previewMirror });
+    const { items, summary, preview, finished } = await pushCurrentUpNextQueue(config, { previewMirror: body.previewMirror });
     if (body.previewMirror) return sendJson(res, preview || { error: "Connect this media server first." }, preview ? 200 : 400);
-    const syncStatus = await recordManualUpNextSyncResult(config, items, summary)
+    const syncStatus = await recordManualUpNextSyncResult(config, items, summary, finished)
       .catch((error) => {
         console.error(`[up-next] Failed to record manual sync: ${error?.message || error}`);
         return null;

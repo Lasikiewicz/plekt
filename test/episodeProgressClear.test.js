@@ -36,8 +36,10 @@ test("a part watched episode shows its percentage once, with a clear button", ()
   assert.doesNotMatch(html, /Part watched/);
   assert.equal(html.match(/<span>61% watched<\/span>/g).length, 1);
   assert.match(html, /data-clear-episode-progress="3:2"[^>]*aria-label="Clear progress for S03E02 Second"/);
+  // A rewatch keeps its bar beside the earlier watch, and the episode still counts as watched.
   const watched = renderEpisodeRowHtml({ ...makeEpisode(), watched: { id: "w", sync_action: "watched" } }, {});
-  assert.doesNotMatch(watched, /data-clear-episode-progress/);
+  assert.match(watched, /immersive-episode-row is-watched/);
+  assert.match(watched, /data-clear-episode-progress/);
   // html.light-mode button sets var(--text) in 150-light-and-shared-controls.css, so light mode needs higher specificity to stay red.
   assert.match(read("../public/styles.css"), /html\.light-mode button\.episode-progress-clear\s*\{\s*color:\s*#dc2626;/);
 });

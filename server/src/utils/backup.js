@@ -13,6 +13,7 @@ import { initialSyncBackupCollection, quarantineInitialSyncSetting } from './ini
 import { managedProfileBackupCollections } from "./managedProfileHolding.js";
 import { invalidateLibraryMembershipCache } from "./librarySelection.js";
 import { seerrMatchBackupCollection } from "./seerrMatches.js";
+import { moveSnapshotTimeToItems, TRACKER_ITEM_LAST_SEEN_SQL } from "./trackerConnectionRepo.js";
 
 export { BACKUP_FORMAT };
 export const BACKUP_VERSION = 1;
@@ -497,6 +498,12 @@ function documentIdOf(config, row) {
   return String(config.documentId ? config.documentId(row) : row[config.key]);
 }
 
+// Each tracker item is saved with the time it was really last seen, so a backup means the same in every version.
+function backupColumns(name) {
+  if (name === "trackerItemState") return `*, ${TRACKER_ITEM_LAST_SEEN_SQL} AS last_seen_at`;
+  return collections[name].numericKey ? `${collections[name].key}, *` : "*";
+}
+
 // Filter before LIMIT so a keyless legacy row cannot consume an export page.
 function backupRowFilter(name, cursorFilter = "") {
   const keyFilter = name === "trackerItemState" ? "media_key <> ''" : collections[name].rowFilter || "";
@@ -511,7 +518,7 @@ export function getFullBackup(origin = "") {
   for (const name of BACKUP_COLLECTIONS) {
     const config = collections[name];
     if (!config) continue;
-    const select = config.numericKey ? `${config.key}, *` : "*";
+    const select = backupColumns(name);
     const rows = db.prepare(`SELECT ${select} FROM ${config.table}${backupRowFilter(name)} ORDER BY ${config.key}`).all();
     backup.collections[name] = rows.map((row) => ({
       id: documentIdOf(config, row),
@@ -537,7 +544,7 @@ export function* fullBackupJsonChunks(origin = "") {
     if (!config) continue;
     yield `${firstCollection ? "" : ","}${JSON.stringify(name)}:[`;
     firstCollection = false;
-    const select = config.numericKey ? `${config.key}, *` : "*";
+    const select = backupColumns(name);
     let firstRow = true;
     for (const row of db.prepare(`SELECT ${select} FROM ${config.table}${backupRowFilter(name)} ORDER BY ${config.key}`).iterate()) {
       const document = { id: documentIdOf(config, row), data: portableValue(config.rowToData(row)) };
@@ -557,7 +564,7 @@ export function exportCollectionPage(name, { cursor = "", limit = 250, browserSa
   }
   const pageLimit = Math.max(1, Math.min(Number(limit) || 250, 500));
   const comparator = config.numericKey ? Number(cursor) || 0 : String(cursor || "");
-  const select = config.numericKey ? `${config.key}, *` : "*";
+  const select = backupColumns(name);
   const where = backupRowFilter(name, cursor ? `${config.key} > ?` : "");
   const rows = db.prepare(`SELECT ${select} FROM ${config.table}${where} ORDER BY ${config.key} LIMIT ?`)
     .all(...(cursor ? [comparator, pageLimit] : [pageLimit]));
@@ -700,6 +707,8 @@ export function importCollectionBatch(name, documents, { reset = false, portable
   if (documents.length > 250) throw new Error("Backup import batches are limited to 250 documents");
 
   const run = db.transaction(() => {
+    // Restored rows were last seen when the backup says, not at this install's last check (decision 80).
+    if (name === "trackerItemState" || name === "trackerConnections") moveSnapshotTimeToItems();
     if (reset && !config.preserveOnRestore && !(portable && name === "settings")) db.prepare(`DELETE FROM ${config.table}`).run();
     // The first batch that replaces watch history also ends the old Companion history id, in the same commit.
     if (reset && name === "watchHistory") replaceCompanionHistory();

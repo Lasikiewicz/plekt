@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { db } from "../db.js";
 import { insertWatchStmt } from "./watchHistoryStatements.js";
-import { mediaKeyFor } from "./mediaRecordIdentity.js";
+import { mediaKeyFor, showTitleFrom } from "./mediaRecordIdentity.js";
 import { assertOrderInsert } from "./episodeOrder.js";
 import { captureTrackerDestinations } from "./trackerWriteIntents.js";
 import { trackerProviderIds } from "./trackers/registry.js";
@@ -9,6 +9,12 @@ import { loadMediaConfig } from "./configStore.js";
 import { fetchPosterFromTmdb } from "./tmdbClient.js";
 import { recordWatchAuditEvent, recordWatchAuditEvents } from "./watchAudit.js";
 import { recordCompletedWatchRemoval } from "./personalWatchlistRepository.js";
+import { batches, createLoopPause } from "./eventLoop.js";
+
+const historyRowExistsStmt = db.prepare("SELECT 1 FROM watch_history WHERE id = ?");
+// Moves when any playstate row is added, removed or updated.
+const playstateMarkStmt = db.prepare("SELECT COUNT(*) || ':' || COALESCE(MAX(updated_at), 0) || ':' || COALESCE(SUM(updated_at % 1000000007), 0) FROM playstate").pluck();
+const UNWATCH_CHECK_ATTEMPTS = 3;
 
 export function createHistoryInserts({
   normalizeWatchRecord, validateWatchRecord, assertRestoreWriteAllowed,
@@ -24,6 +30,8 @@ export function createHistoryInserts({
     ids: { imdb: record.imdb_id || undefined, tmdb: record.tmdb_id || undefined, tvdb: record.tvdb_id || undefined },
     season: record.season,
     episode: record.episode,
+    // Known here, so it is not looked up again for every use.
+    episode_title: record.episode_title || undefined,
     posterUrl: record.poster_url || undefined,
     isValid: true,
   });
@@ -158,6 +166,8 @@ export function createHistoryInserts({
     return [`Origin: ${source}`, `Loop-check: Pending`, `Dispatch status: pending`, `Details: Awaiting outbound sync telemetry`].join("\n");
   }
 
+  // A large import is prepared, and followed up, with the event loop free between
+  // rows. Only storing the rows is one step, so an import is stored whole or not at all.
   async function batchInsertWatchRecords(records, {
     source = "trakt_import",
     telemetryForRecord = null,
@@ -170,6 +180,7 @@ export function createHistoryInserts({
     const rejected = [];
     const toInsert = [];
     const total = Array.isArray(records) ? records.length : 0;
+    const pause = createLoopPause();
 
     const config = await loadMediaConfig().catch(() => ({}));
     const tmdbApiKey = config.tmdb?.apiKey;
@@ -204,27 +215,45 @@ export function createHistoryInserts({
       if (typeof onProgress === "function") {
         onProgress({ done: Math.min(start + chunk.length, total), total });
       }
+      await pause();
     }
 
     if (toInsert.length) {
       const insertedAuditEvents = [];
       const insertedRecords = [];
+      const storedHere = new Set();
       // Acquire the write lock before reading restore state. Otherwise a worker
       // commit between that read and the insert can cause SQLITE_BUSY_SNAPSHOT.
-      db.transaction(() => {
-        for (const normalized of toInsert) {
-          assertRestoreWriteAllowed(normalized.source);
+      // Everything a row holds is worked out before the lock, with the event loop
+      // free; null is worked out here.
+      const paramsFor = (normalized, historyOnly) => {
+        const telemetryVal = historyOnly ? historyOnlyTelemetry(normalized) : normalized.sync_dispatch_telemetry || telemetryForRecord?.(normalized) || defaultTelemetry(normalized);
+        const resolvedTelemetry = resolveTelemetryFields(telemetryVal, historyOnly ? null : normalized.sync_dispatch_json, normalized);
+        return watchRowParams({
+          ...normalized,
+          sync_dispatch_telemetry: resolvedTelemetry.text,
+          sync_dispatch_json: resolvedTelemetry.json,
+        });
+      };
+      // An episode without a show name takes one from the stored rows, this import's included.
+      const needsStoredShowName = (normalized) => normalized.media_type === "episode" && showTitleFrom(normalized.show_title || normalized.title) === "Unknown Show";
+      const storeRows = (preparedRows) => {
+        // Nothing can change the restore state while this transaction holds the write lock.
+        for (const rowSource of new Set(toInsert.map((normalized) => normalized.source))) assertRestoreWriteAllowed(rowSource);
+        for (const [index, normalized] of toInsert.entries()) {
+          const historyOnly = preparedRows ? preparedRows[index].historyOnly : isBeforeUnwatch(normalized);
+          const params = preparedRows?.[index].params || paramsFor(normalized, historyOnly);
+          // Another import may have stored the same play since the check above.
+          const play = JSON.stringify([params.media_key, normalized.watched_at]);
+          if (!storedHere.has(play) && findExistingStmt.get(params.media_key, normalized.watched_at)) {
+            skipped += 1;
+            inserted -= 1;
+            continue;
+          }
+          storedHere.add(play);
           // Queue show progress update
           queueProgressUpdateForRecord(normalized);
           const id = crypto.randomUUID();
-          const historyOnly = isBeforeUnwatch(normalized);
-          const telemetryVal = historyOnly ? historyOnlyTelemetry(normalized) : normalized.sync_dispatch_telemetry || telemetryForRecord?.(normalized) || defaultTelemetry(normalized);
-          const resolvedTelemetry = resolveTelemetryFields(telemetryVal, historyOnly ? null : normalized.sync_dispatch_json, normalized);
-          const params = watchRowParams({
-            ...normalized,
-            sync_dispatch_telemetry: resolvedTelemetry.text,
-            sync_dispatch_json: resolvedTelemetry.json,
-          });
           const storedAt = Date.now();
           insertWatchStmt.run({ id, ...params, created_at: storedAt, updated_at: storedAt });
           if (!historyOnly && isWatchedAction(normalized) && ["movie", "tv"].includes(normalized.media_type)) {
@@ -258,14 +287,35 @@ export function createHistoryInserts({
             payload: { record: normalized, import: true, storedAt },
           });
         }
-      }).immediate();
-      recordWatchAuditEvents(insertedAuditEvents);
+      };
+      for (let attempt = 1, stored = false; !stored; attempt += 1) {
+        const mark = playstateMarkStmt.get();
+        const preparedRows = [];
+        for (const normalized of toInsert) {
+          const historyOnly = isBeforeUnwatch(normalized);
+          preparedRows.push({ historyOnly, params: needsStoredShowName(normalized) ? null : paramsFor(normalized, historyOnly) });
+          await pause();
+        }
+        stored = db.transaction(() => {
+          const current = playstateMarkStmt.get() === mark;
+          if (!current && attempt < UNWATCH_CHECK_ATTEMPTS) return false;
+          storeRows(current ? preparedRows : null);
+          return true;
+        }).immediate();
+      }
+      for (const events of batches(insertedAuditEvents)) {
+        recordWatchAuditEvents(events);
+        await pause();
+      }
       for (const normalized of insertedRecords) {
-        if (isWatchedAction(normalized) && !normalized.historyOnly) {
+        await pause();
+        // A watch deleted, or a title marked unwatched, since the rows were stored stays that way.
+        if (isWatchedAction(normalized) && !normalized.historyOnly && historyRowExistsStmt.get(normalized.id) && !isBeforeUnwatch(normalized)) {
           await upsertPlaystateForMedia(mediaFromRecord(normalized), "watched", normalized.watched_at, { skipInvalidate: true });
         }
       }
       for (const normalized of insertedRecords) {
+        await pause();
         if (prefetch && isWatchedAction(normalized) && (normalized.media_type === "movie" || normalized.tmdb_id || normalized.title)) {
           prefetchTmdbMetadataBackground(normalized.media_type, normalized.tmdb_id, normalized.title, normalized.id, normalized).catch(() => null);
         }

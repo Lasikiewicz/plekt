@@ -126,6 +126,21 @@ completed both the `history` and `warmup` suites without out-of-memory errors:
 - `warmup` suite: 175.9 MiB retained heap after one change, 472.0 MiB peak RSS, first warm-up
   4,437 ms, warm-up after one change 2,033 ms.
 
+That setting caps only the JavaScript heap at 512 MiB. A 512 MiB **container** is much smaller:
+Node then chooses a heap of about 259 MiB. The same fixture in a Linux container without swap:
+
+| Container memory | Server with 100,000 watches plus two 25,000-watch users |
+| --- | --- |
+| 512 MiB | Runs out of JavaScript heap and exits, even when idle |
+| 768 MiB | Works once start-up work has finished, but can exit if pages load during it |
+| 1 GiB | Works, including with a throttled disk (container peak 968 MiB) |
+
+Give a container at least 1 GiB for a library of this size, and more above it. The hardened and
+development Compose overlays set a 1 GiB limit. The main `docker-compose.yml` sets none.
+
+On a disk throttled to 10 MB/s writes and 100 write operations a second, warm page reads stayed
+the same, but 20,000 batched inserts took 111 s instead of 1 s, so large imports are much slower.
+
 ## Support diagnostics
 
 - `node scripts/database-size-report.js --data-dir /path/to/data`: read-only per-table and
@@ -160,6 +175,19 @@ realistic fixture (plus two 25,000-watch tenants) is the routine comparison tier
 libraries (such as 500,000 or 1,000,000 watches) are stretch/stress tiers and are not
 published capacity promises. Full-history derived caches (Movies, TV Shows, dashboard preview,
 Stats) still grow linearly with watch count in both memory and cold rebuild time.
+
+Statistics update incrementally only up to 150,000 rows of history per user. Above that, Plekt
+rebuilds them in full after a change instead of holding a second projection of the history in
+memory. At 500,000 watches on the reference PC:
+
+| Measure | Result |
+| --- | ---: |
+| Warm cursor page p95 | 1.97 ms |
+| Longest event-loop block in a no-match search | 53 ms |
+| Dashboard preview after one change | 3.6 s |
+| Statistics after one change | 10.7 s (183 ms at 100,000) |
+| First warm-up | 24.9 s |
+| Peak RSS | 2.7 GiB |
 
 ## Recorded evidence for skipped experiments
 

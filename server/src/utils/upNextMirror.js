@@ -221,6 +221,18 @@ export async function finishedMirrorShows() {
     .map((show) => ({ show_tmdb_id: show.tmdb_id, show_tvdb_id: show.tvdb_id, show_imdb_id: show.imdb_id }));
 }
 
+/**
+ * Stands for the shows a Plex or Emby Mirror would hide as finished, so a push is repeated when they change while the
+ * queue does not (an episode total that arrives after the push). Empty when neither Mirror may change its server.
+ */
+export async function finishedMirrorShowsMark(mirrors = {}) {
+  if (!mirrors.plex && !mirrors.emby) return "";
+  const keys = (await finishedMirrorShows())
+    .map((show) => [show.show_tmdb_id, show.show_tvdb_id, show.show_imdb_id].map((id) => String(id || "")).join("|"))
+    .filter((key) => key !== "||");
+  return createHash("sha256").update([...new Set(keys)].sort().join("\n")).digest("hex");
+}
+
 export function planUpNextMirrorHides({ provider, visible = [], prior = [], desired = [], finished = [], builtAt, now = Date.now() }) {
   if (!["plex", "emby"].includes(provider) || !builtAt) return [];
   const seen = new Map(prior.map((item) => [item.provider_item_id, item]));

@@ -2,9 +2,9 @@
 // user's own connected servers. Add only; the server fixes the mode and refuses
 // everyone else (server/src/routes/userSendHistory.js). It lives on the user's card
 // because Open view hides Sync tools.
-import { escapeAttribute, escapeHtml, serviceIconMarkup, trapDialogKey } from "./utils.js?v=2.8.0.0.5";
-import { sendHistoryServerText, sendHistorySummary } from "./user-setup-logic.js?v=2.8.0.0.5";
-import { isInstallAdminView } from "./user-setup-panel.js?v=2.8.0.0.5";
+import { escapeAttribute, escapeHtml, serviceIconMarkup, trapDialogKey } from "./utils.js?v=2.8.0.0.8";
+import { sendHistoryServerText, sendHistorySummary } from "./user-setup-logic.js?v=2.8.0.0.8";
+import { isInstallAdminView } from "./user-setup-panel.js?v=2.8.0.0.8";
 
 const POLL_MS = 1200;
 let _authHeaders = () => ({});

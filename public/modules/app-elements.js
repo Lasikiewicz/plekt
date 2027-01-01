@@ -1,4 +1,4 @@
-import { elements } from "./state.js?v=2.8.0.0.5";
+import { elements } from "./state.js?v=2.8.0.0.8";
 
 export function bindElements() {
   Object.assign(elements, {

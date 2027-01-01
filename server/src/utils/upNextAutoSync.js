@@ -10,7 +10,7 @@ import { buildUpNextProjection } from "./upNextService.js";
 import { getUpNextCacheSnapshot } from "./upNextCache.js";
 import { refreshUpNextProviderFeeds, syncUpNextToProviders } from "./upNextProviderSync.js";
 import { listUpNextProviderFeedStates } from "./upNextRepository.js";
-import { activeUpNextMirrors, createUpNextDestinationCheck, previewUpNextMirror } from "./upNextMirror.js";
+import { activeUpNextMirrors, createUpNextDestinationCheck, finishedMirrorShowsMark, previewUpNextMirror } from "./upNextMirror.js";
 import { processPendingUpNextRemovalJobs } from "./upNextRemovalPropagation.js";
 import { setupImportIsPlektOnly } from "./initialSyncStore.js";
 
@@ -107,12 +107,13 @@ function unreachableProviders(providers, feeds = []) {
 // The remembered fingerprint names the providers that were unreachable when it
 // was pushed. While one stays down the next run is "unchanged", and once its
 // feed read succeeds again the marker differs and the queue is pushed to it.
-function fingerprintForPush(items, config, mirrors, unreachable = []) {
+// `finished` is finishedMirrorShowsMark, read before the push it describes.
+function fingerprintForPush(items, config, mirrors, finished, unreachable = []) {
   const destinations = configuredUpNextProviders(config).map((provider) => {
     const section = config[provider];
     return [provider, section.baseUrl, section.connectionId, section.remoteUserId || section.userId];
   });
-  return JSON.stringify([upNextQueueFingerprint(items), destinations, config.tuning?.plexHistoricalWatchedSync, mirrors, unreachable]);
+  return JSON.stringify([upNextQueueFingerprint(items), destinations, config.tuning?.plexHistoricalWatchedSync, mirrors, unreachable, ...(finished ? [finished] : [])]);
 }
 
 export function upNextSyncCompleted(providers, summary = {}) {
@@ -136,6 +137,7 @@ export async function pushCurrentUpNextQueue(config, { previewMirror = "" } = {}
   );
   const items = snapshot.items;
   if (previewMirror) return { preview: await previewUpNextMirror(config, previewMirror, snapshot) };
+  const finished = await finishedMirrorShowsMark(activeUpNextMirrors(config, await loadRuntimeState()));
   const summary = await syncUpNextToProviders({
     desiredItems: items,
     builtAt: snapshot.builtAt,
@@ -143,7 +145,7 @@ export async function pushCurrentUpNextQueue(config, { previewMirror = "" } = {}
     destinationCurrent: createUpNextDestinationCheck(config),
     isStale: () => getDataVersion() !== beforeDataVersion,
   });
-  return { items, summary };
+  return { items, summary, finished };
 }
 
 function normalizedProviderList(values = []) {
@@ -302,9 +304,10 @@ export async function requestDueUpNextRetry() {
 }
 
 // Remember the reconciled snapshot and destination so unchanged pushes can coalesce.
-export async function rememberUpNextSync(items = [], { at = Date.now(), unreachable = [], config = null, mirrors = null } = {}) {
+export async function rememberUpNextSync(items = [], { at = Date.now(), unreachable = [], config = null, mirrors = null, finished = null } = {}) {
   const pushedConfig = config || await loadMediaConfig();
-  const fingerprint = fingerprintForPush(items, pushedConfig, mirrors || activeUpNextMirrors(pushedConfig, await loadRuntimeState()), unreachable);
+  const pushedMirrors = mirrors || activeUpNextMirrors(pushedConfig, await loadRuntimeState());
+  const fingerprint = fingerprintForPush(items, pushedConfig, pushedMirrors, finished ?? await finishedMirrorShowsMark(pushedMirrors), unreachable);
   await setRuntimeState({
     [FINGERPRINT_RUNTIME_KEY]: fingerprint,
     [LAST_SYNC_RUNTIME_KEY]: Number(at) || Date.now(),
@@ -314,7 +317,7 @@ export async function rememberUpNextSync(items = [], { at = Date.now(), unreacha
   return fingerprint;
 }
 
-export async function recordManualUpNextSyncResult(config = {}, desiredItems = [], summary = {}) {
+export async function recordManualUpNextSyncResult(config = {}, desiredItems = [], summary = {}, finished = null) {
   if (!summary || summary.disabled) return null;
   const providers = configuredUpNextProviders(config);
   const unreachable = unreachableProviders(providers, summary.feeds);
@@ -327,7 +330,7 @@ export async function recordManualUpNextSyncResult(config = {}, desiredItems = [
   });
   await recordUpNextSyncStatus(syncStatus);
   if (summary.ok && upNextSyncCompleted(providers, summary)) {
-    await rememberUpNextSync(desiredItems, { at: syncStatus.at, config });
+    await rememberUpNextSync(desiredItems, { at: syncStatus.at, config, finished });
   }
   return syncStatus;
 }
@@ -357,12 +360,13 @@ export async function runAutomaticUpNextSync({ logger = () => {}, isCancelled = 
   const items = Array.isArray(projection?.items) ? projection.items.slice(0, 100) : [];
   const runtime = await loadRuntimeState();
   const mirrors = activeUpNextMirrors(config, runtime);
+  const finished = await finishedMirrorShowsMark(mirrors);
   const fingerprint = fingerprintForPush(
-    items, config, mirrors,
+    items, config, mirrors, finished,
     unreachableProviders(providers, listUpNextProviderFeedStates()),
   );
   const retry = runtime[RETRY_RUNTIME_KEY];
-  const retryFingerprint = fingerprintForPush(items, config, mirrors);
+  const retryFingerprint = fingerprintForPush(items, config, mirrors, finished);
   const continuing = retry?.fingerprint === retryFingerprint;
   const priorComplete = continuing && Array.isArray(retry.completed) ? retry.completed : [];
   const pending = providers.filter((provider) => !priorComplete.includes(provider));
@@ -425,7 +429,7 @@ export async function runAutomaticUpNextSync({ logger = () => {}, isCancelled = 
   await setRuntimeState({ [RETRY_RUNTIME_KEY]: pushedStale ? null : nextRetry });
   // Not remembered when skipped as stale, so an identical rebuilt queue is
   // still pushed rather than reported unchanged.
-  if (settled && !pushedStale) await rememberUpNextSync(items, { at: syncStatus.at, unreachable: complete ? [] : unreachable, config, mirrors });
+  if (settled && !pushedStale) await rememberUpNextSync(items, { at: syncStatus.at, unreachable: complete ? [] : unreachable, config, mirrors, finished });
 
   // The push's own rail restamps (unplay, then play) bump the versions, so a
   // version change alone is not a changed queue. Rebuild the queue and request
@@ -437,7 +441,7 @@ export async function runAutomaticUpNextSync({ logger = () => {}, isCancelled = 
     // Mirror may have been switched or approved while this push ran.
     const afterMirrors = activeUpNextMirrors(await loadMediaConfig(), await loadRuntimeState());
     const afterFingerprint = fingerprintForPush(
-      afterItems, config, afterMirrors,
+      afterItems, config, afterMirrors, await finishedMirrorShowsMark(afterMirrors),
       unreachableProviders(providers, summary?.feeds),
     );
     if (afterFingerprint === fingerprint) {
@@ -449,7 +453,7 @@ export async function runAutomaticUpNextSync({ logger = () => {}, isCancelled = 
       // otherwise the "projection changed" run that follows pushes the same
       // queue again and pays another build (plan/archive/up-next-build-speed/summary.md).
       if (settled && pushedStale) {
-        await rememberUpNextSync(items, { at: syncStatus.at, unreachable: complete ? [] : unreachable, config, mirrors });
+        await rememberUpNextSync(items, { at: syncStatus.at, unreachable: complete ? [] : unreachable, config, mirrors, finished });
       }
     }
   }

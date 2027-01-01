@@ -1,6 +1,6 @@
 /* Sync dialogs mount outside the route panel. Keep their controls in reach on phones. */
 @media (max-width: 760px), (max-height: 520px) {
-  #sync-activity-view :is(.sync-attention-issue, .sync-work-item, .sync-attention-issue-actions) {
+  #sync-activity-view :is(.sync-attention-issue, .sync-work-item) {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: .6rem;

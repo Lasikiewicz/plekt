@@ -1,9 +1,9 @@
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.5";
-import { state, elements } from "./state.js?v=2.8.0.0.5";
-import { escapeHtml, escapeAttribute, platformName, formatNumber, formatDate, formatListDate, shortMonthLabel, movieHref, tvShowBaseHrefFromEpisode } from "./utils.js?v=2.8.0.0.5";
-import { posterMarkup, hydratePosterFallbacks } from "./images.js?v=2.8.0.0.5";
-import { renderDroppedStats } from "./dropped-title-views.js?v=2.8.0.0.5";
-import { MEDIA_SERVER_PROVIDERS, formatServerLabel, formatServerTooltip, hasMultipleConnectionsForProvider } from "./server-disambiguation.js?v=2.8.0.0.5";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.8";
+import { state, elements } from "./state.js?v=2.8.0.0.8";
+import { escapeHtml, escapeAttribute, platformName, formatNumber, formatDate, formatListDate, shortMonthLabel, movieHref, tvShowBaseHrefFromEpisode } from "./utils.js?v=2.8.0.0.8";
+import { posterMarkup, hydratePosterFallbacks } from "./images.js?v=2.8.0.0.8";
+import { renderDroppedStats } from "./dropped-title-views.js?v=2.8.0.0.8";
+import { MEDIA_SERVER_PROVIDERS, formatServerLabel, formatServerTooltip, hasMultipleConnectionsForProvider } from "./server-disambiguation.js?v=2.8.0.0.8";
 
 let _cb = {};
 
@@ -298,15 +298,21 @@ export function renderStatsLeaderboard(container, rows = [], { report = selected
   const leader = rows[0];
   const podium = rows.slice(1, 3);
   const ranked = rows.slice(3, 10);
-  const total = rows.reduce((sum, row) => sum + Number(row.count || 0), 0);
+  // The rows are only the top titles, so shares need the period's own totals.
+  const listed = rows.reduce((sum, row) => sum + Number(row.count || 0), 0);
+  const plays = { movie: report?.movieWatches, episode: report?.tvWatches }[state.statsMediaFilter] ?? report?.total;
+  const total = Math.max(Number(plays || 0), listed);
   const leaderCount = Number(leader.count || 0);
-  const leaderPct = total ? Math.round((leaderCount / total) * 100) : 0;
-  const oneIn = leaderPct > 0 ? Math.round(100 / leaderPct) : 0;
+  const oneIn = leaderCount > 0 ? Math.round(total / leaderCount) : 0;
+  const share = (count) => {
+    const pct = total ? (count / total) * 100 : 0;
+    return pct > 0 && pct < 1 ? "under 1" : String(Math.round(pct));
+  };
   const renderFacts = (row, count) => `
     <div class="stats-review-facts">
       <b>${row.type === "movie" ? "Movie" : "TV show"}</b>
       <b>${formatNumber(count)} plays</b>
-      <b>${total ? Math.round((count / total) * 100) : 0}% of plays</b>
+      <b>${share(count)}% of plays</b>
     </div>
   `;
 

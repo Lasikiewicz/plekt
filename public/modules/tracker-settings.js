@@ -1,7 +1,7 @@
-import { state } from "./state.js?v=2.8.0.0.5";
-import { plexHistoricalSyncEnabled } from "./plex-history-policy.js?v=2.8.0.0.5";
-import { initTrackerFullSync, renderTrackerFullSync } from "./tracker-full-sync.js?v=2.8.0.0.5";
-import { chosenTrackerDirection, TRACKER_DIRECTION_REQUIRED, trackerDirectionMarkup } from "./tracker-direction.js?v=2.8.0.0.5";
+import { state } from "./state.js?v=2.8.0.0.8";
+import { plexHistoricalSyncEnabled } from "./plex-history-policy.js?v=2.8.0.0.8";
+import { initTrackerFullSync, renderTrackerFullSync } from "./tracker-full-sync.js?v=2.8.0.0.8";
+import { chosenTrackerDirection, TRACKER_DIRECTION_REQUIRED, trackerDirectionMarkup } from "./tracker-direction.js?v=2.8.0.0.8";
 
 let getHeaders = () => ({ "Content-Type": "application/json" });
 let bound = false;

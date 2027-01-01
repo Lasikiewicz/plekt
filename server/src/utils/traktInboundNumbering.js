@@ -15,10 +15,13 @@ const YIELD_SLICE_MS = 25;
 // show is mapped back to the stored coordinates before it touches local data.
 // Other shows, including older Trakt split overrides, pass through unchanged.
 
+// Unary plus: read the table in stored order, not one scattered row at a time
+// through the title index. The later title wins when two rows share a number.
 const selectOverrideRowsStmt = db.prepare(`
   SELECT season, episode, tvdb_id, tmdb_id, watch_provenance
   FROM watch_history
-  WHERE media_type = 'episode' AND watch_provenance LIKE '%"trakt"%'
+  WHERE +media_type = 'episode' AND watch_provenance LIKE '%"trakt"%'
+  ORDER BY title_lower, rowid
 `);
 const cachedShowsStmt = db.prepare(`
   SELECT DISTINCT

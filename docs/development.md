@@ -125,7 +125,10 @@ npm run server:restart # stop whatever listens on PORT, start detached, wait for
 `npm test` preloads `scripts/test-data-setup.js`, which points `DATA_DIR` at a temp folder per
 test worker. Run single files with `npm test -- test/foo.test.js`, not bare `node --test`: under
 the test runner `db.js` refuses to open the real `data/` folder, so files that import server
-modules statically fail without the preload instead of touching the local database.
+modules statically fail without the preload instead of touching the local database. Each
+`npm test` run keeps its temporary files in one `plekt-test-run-*` folder and deletes it at the
+end. It also deletes such folders left for over a day by a stopped run. Bare `node --test` does
+neither.
 
 `test/setupScenarios.test.js` generates 60 setups from a fixed seed, runs the real import, first sync, dispatcher and
 scheduler against the fakes in `test/setupScenarioWorld.js`, and checks the setup rules after every step (about 20

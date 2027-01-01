@@ -4,6 +4,7 @@ import { db, transaction } from "../db.js";
 import { getCachedTmdbExternalIdKind } from "./tmdbGateway.js";
 import { getCachedTvdbEpisodeKind } from "./tvdbGateway.js";
 import { yieldToEventLoop } from "./eventLoop.js";
+import { isAuthoritativeRestoreActive } from "./configStore.js";
 import {
   normalizeRepairShowTitle, showTitleFromEpisodeTitle, seriesCoordinate,
   IDENTITY_REPAIR_BATCH_SIZE, IDENTITY_REPAIR_YIELD_EVERY,
@@ -11,8 +12,37 @@ import {
   invalidateSeriesIdentityIndex, idsShareAny,
 } from "./historySeriesIdentity.js";
 
+// A restore replaces the rows a repair has already read, so a repair stops as
+// soon as one is active. The next scheduled pass does the work instead.
+const RESTORE_STARTED = Symbol("restore started");
+function stopIfRestoring() {
+  if (isAuthoritativeRestoreActive()) throw RESTORE_STARTED;
+}
+async function yieldUnlessRestoring() {
+  await yieldToEventLoop();
+  stopIfRestoring();
+}
+// `whenStopped` gives the result of a pass cut short by a restore.
+function stoppedByRestore(pass, whenStopped) {
+  return async (...args) => {
+    try {
+      stopIfRestoring();
+      return await pass(...args);
+    } catch (error) {
+      if (error !== RESTORE_STARTED) throw error;
+      invalidateSeriesIdentityIndex();
+      return whenStopped();
+    }
+  };
+}
+
 export function createSeriesRepairs({ invalidateHistoryDerivedCaches }) {
-  async function repairEpisodeSeriesIdentity() {
+  const repairEpisodeSeriesIdentity = stoppedByRestore(repairEpisodeSeriesIdentityPass, () => 0);
+  const repairPlaystateEpisodeIdAliases = stoppedByRestore(repairPlaystateEpisodeIdAliasesPass, () => ({
+    deleted: 0, rekeyed: 0, conflicts: [], pendingLookups: [], pendingTvdbLookups: [],
+  }));
+
+  async function repairEpisodeSeriesIdentityPass() {
     invalidateSeriesIdentityIndex();
     const profilesByShow = new Map();
     const historyRows = db.prepare(
@@ -22,7 +52,7 @@ export function createSeriesRepairs({ invalidateHistoryDerivedCaches }) {
       const row = historyRows[index];
       const key = normalizeRepairShowTitle(row.show_title || showTitleFromEpisodeTitle(row.title));
       if (key && !profilesByShow.has(key)) profilesByShow.set(key, seriesIdentityProfilesForShowTitle(key));
-      if ((index + 1) % IDENTITY_REPAIR_YIELD_EVERY === 0) await yieldToEventLoop();
+      if ((index + 1) % IDENTITY_REPAIR_YIELD_EVERY === 0) await yieldUnlessRestoring();
     }
 
     const historyUpdateStmt = db.prepare(
@@ -35,7 +65,7 @@ export function createSeriesRepairs({ invalidateHistoryDerivedCaches }) {
     const progressRows = db.prepare(
       "SELECT * FROM playback_progress WHERE media_type = 'episode' ORDER BY COALESCE(updated_at, 0) DESC, media_key DESC",
     ).all();
-    await yieldToEventLoop();
+    await yieldUnlessRestoring();
     const now = Date.now();
     const historyRepairs = [];
     for (let index = 0; index < historyRows.length; index += 1) {
@@ -53,7 +83,7 @@ export function createSeriesRepairs({ invalidateHistoryDerivedCaches }) {
           });
         }
       }
-      if ((index + 1) % IDENTITY_REPAIR_YIELD_EVERY === 0) await yieldToEventLoop();
+      if ((index + 1) % IDENTITY_REPAIR_YIELD_EVERY === 0) await yieldUnlessRestoring();
     }
 
     const buckets = new Map();
@@ -64,7 +94,7 @@ export function createSeriesRepairs({ invalidateHistoryDerivedCaches }) {
         if (!buckets.has(key)) buckets.set(key, []);
         buckets.get(key).push(row);
       }
-      if ((index + 1) % IDENTITY_REPAIR_YIELD_EVERY === 0) await yieldToEventLoop();
+      if ((index + 1) % IDENTITY_REPAIR_YIELD_EVERY === 0) await yieldUnlessRestoring();
     }
 
     const progressRepairs = [];
@@ -98,22 +128,24 @@ export function createSeriesRepairs({ invalidateHistoryDerivedCaches }) {
           } : null,
         });
       }
-      if (progressRepairs.length > 0 && progressRepairs.length % IDENTITY_REPAIR_YIELD_EVERY === 0) await yieldToEventLoop();
+      if (progressRepairs.length > 0 && progressRepairs.length % IDENTITY_REPAIR_YIELD_EVERY === 0) await yieldUnlessRestoring();
     }
 
     for (let offset = 0; offset < historyRepairs.length; offset += IDENTITY_REPAIR_BATCH_SIZE) {
       const batch = historyRepairs.slice(offset, offset + IDENTITY_REPAIR_BATCH_SIZE);
       transaction(() => {
+        stopIfRestoring();
         for (const repair of batch) {
           historyUpdateStmt.run(repair.ids.imdb || null, repair.ids.tmdb || null, repair.ids.tvdb || null, repair.nextKey, now, repair.id);
         }
       });
-      await yieldToEventLoop();
+      await yieldUnlessRestoring();
     }
 
     for (let offset = 0; offset < progressRepairs.length; offset += IDENTITY_REPAIR_BATCH_SIZE) {
       const batch = progressRepairs.slice(offset, offset + IDENTITY_REPAIR_BATCH_SIZE);
       transaction(() => {
+        stopIfRestoring();
         for (const repair of batch) {
           for (const key of repair.deleteKeys) progressDeleteStmt.run(key);
           if (repair.deleteNextKey) progressDeleteStmt.run(repair.deleteNextKey);
@@ -128,7 +160,7 @@ export function createSeriesRepairs({ invalidateHistoryDerivedCaches }) {
           }
         }
       });
-      await yieldToEventLoop();
+      await yieldUnlessRestoring();
     }
 
     const historyFixed = historyRepairs.length;
@@ -244,7 +276,7 @@ export function createSeriesRepairs({ invalidateHistoryDerivedCaches }) {
   // deleted when the show-keyed row is at least as new or agrees with it, and
   // rekeyed onto the show when no show-keyed row exists. A newer alias whose
   // state conflicts is never auto-resolved; it is returned for the user.
-  async function repairPlaystateEpisodeIdAliases({
+  async function repairPlaystateEpisodeIdAliasesPass({
     findCached = getCachedTmdbExternalIdKind,
     tvdbCached = getCachedTvdbEpisodeKind,
     skipKeys = new Set(), // rows the user marked "Different show" (playstateAliasReview.js)
@@ -261,7 +293,7 @@ export function createSeriesRepairs({ invalidateHistoryDerivedCaches }) {
         if (!byShowCoordinate.has(key)) byShowCoordinate.set(key, { showKey, rows: [] });
         byShowCoordinate.get(key).rows.push(row);
       }
-      if ((index + 1) % IDENTITY_REPAIR_YIELD_EVERY === 0) await yieldToEventLoop();
+      if ((index + 1) % IDENTITY_REPAIR_YIELD_EVERY === 0) await yieldUnlessRestoring();
     }
 
     const pendingLookups = new Map();
@@ -276,7 +308,7 @@ export function createSeriesRepairs({ invalidateHistoryDerivedCaches }) {
     let groupIndex = 0;
     for (const { showKey, rows: group } of byShowCoordinate.values()) {
       groupIndex += 1;
-      if (groupIndex % IDENTITY_REPAIR_YIELD_EVERY === 0) await yieldToEventLoop();
+      if (groupIndex % IDENTITY_REPAIR_YIELD_EVERY === 0) await yieldUnlessRestoring();
       const profiles = seriesIdentityProfilesForShowTitle(showKey);
       if (!profiles.length) continue;
       const aliasesByProfile = new Map();
@@ -334,6 +366,7 @@ export function createSeriesRepairs({ invalidateHistoryDerivedCaches }) {
       const deleteStmt = db.prepare("DELETE FROM playstate WHERE media_key = ?");
       const rekeyStmt = db.prepare("UPDATE playstate SET media_key = ?, imdb_id = ?, tmdb_id = ?, tvdb_id = ? WHERE media_key = ?");
       transaction(() => {
+        stopIfRestoring();
         for (const key of deleteKeys) deleteStmt.run(key);
         for (const rekey of rekeys) {
           rekeyStmt.run(rekey.nextKey, rekey.ids.imdb || null, rekey.ids.tmdb || null, rekey.ids.tvdb || null, rekey.previousKey);

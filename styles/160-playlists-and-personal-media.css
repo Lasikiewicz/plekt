@@ -1551,9 +1551,12 @@ html.light-mode .shared-media-card {
   }
 
   #timeline-view #upNextPanel .up-next-loading-tiles { flex: 0 0 auto; }
+  /* Loading tiles are as tall as the cards that replace them, so the sections
+     below do not move when the queue arrives. */
   #timeline-view :is(#upNextPanel, #nowPlayingGrid) .up-next-skeleton {
     flex-basis: min(88vw, 26rem);
-    height: 13rem;
+    height: calc(16.5rem + 2px);
+    min-height: 0;
   }
 
   #timeline-view #upNextPanel .shared-media-card {

@@ -2,10 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import Database from "better-sqlite3";
 import { makeTempDataDir } from "./helpers.js";
 import { compareRuns, summarizeRuns } from "../scripts/benchmark-compare.js";
+import { canonicalHash } from "../scripts/benchmark-history-suite.js";
 
 const root = makeTempDataDir("plekt-benchmark-tools-");
 const node = (script, args) => spawnSync(process.execPath, ["--expose-gc", script, ...args], { encoding: "utf8", env: { ...process.env, NODE_TEST_CONTEXT: "" } });
@@ -64,6 +66,14 @@ test("the history suite reports the same results for two copies, and refuses a f
 
   fs.mkdirSync(path.join(root, "plain"));
   assert.equal(node("scripts/benchmark-surfaces.js", ["--suite", "history", "--data-dir", path.join(root, "plain")]).status, 1);
+});
+
+test("a result hash equals the hash of its whole sorted JSON", () => {
+  const whole = (json) => createHash("sha256").update(json).digest("hex").slice(0, 16);
+  assert.equal(canonicalHash([{ b: 1, a: [2, { d: undefined, c: "x" }] }, undefined, null]), whole('[{"a":[2,{"c":"x"}],"b":1},null,null]'));
+  assert.equal(canonicalHash([]), whole("[]"));
+  assert.equal(canonicalHash({ b: 1, a: 2 }), whole('{"a":2,"b":1}'));
+  assert.equal(canonicalHash(undefined), whole("null"));
 });
 
 test("a comparison gives the change in percent and never hides a different result", () => {

@@ -348,7 +348,8 @@ remain cache-only.
 (`state.tmdbDetailsCache`, `state.tmdbSeasonCache`) and helpers like
 `resolveEpisodeTitleFromTmdb` that upgrade "Episode 5" labels to real titles as data
 arrives. Explorer prefetch (`observeExplorerTmdbPrefetch`) warms details for visible
-cards.
+cards. Explorer and History cards that open a detail page also warm their full details on
+hover: the pointer must rest on the card for 100 ms (`explorer-hover-prefetch.js`).
 
 The Discover page keeps provider failures actionable: a missing TMDB key links to
 Settings → Metadata, transient TMDB/network failures offer a retry, and a stale local

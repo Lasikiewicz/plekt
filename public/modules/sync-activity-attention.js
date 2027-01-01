@@ -1,9 +1,9 @@
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.5";
-import { state } from "./state.js?v=2.8.0.0.5";
-import { platformName, showTitleFrom } from "./utils.js?v=2.8.0.0.5";
-import { formatServerLabel } from "./server-disambiguation.js?v=2.8.0.0.5";
-import { beginButtonBusy, formatCount } from "./sync-activity-copy.js?v=2.8.0.0.5";
-import { canonicalShowKey } from "./sync-activity-issues.js?v=2.8.0.0.5";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.8";
+import { state } from "./state.js?v=2.8.0.0.8";
+import { platformName, showTitleFrom } from "./utils.js?v=2.8.0.0.8";
+import { formatServerLabel } from "./server-disambiguation.js?v=2.8.0.0.8";
+import { beginButtonBusy, formatCount } from "./sync-activity-copy.js?v=2.8.0.0.8";
+import { canonicalShowKey } from "./sync-activity-issues.js?v=2.8.0.0.8";
 
 let attentionRequestToken = 0;
 let syncAttentionLoadPromise = null;
@@ -56,62 +56,34 @@ export function clientAttentionItems() {
   return Array.isArray(state.clientAttention) ? state.clientAttention : [];
 }
 
-export function unresolvedMatchSamples() {
-  const connections = state.syncActivityMatchReport?.connections;
-  if (Array.isArray(connections) && connections.length) {
-    return connections.flatMap((entry) => (Array.isArray(entry?.samples) ? entry.samples : []).map((sample) => ({
-      ...sample,
-      platform: entry.provider || sample.platform || "",
-      connectionId: entry.connectionId || "",
-      platformLabel: formatServerLabel(state.savedConfig, entry, { peerTargets: connections }) || platformName(entry.provider),
-    })));
-  }
-  const platforms = state.syncActivityMatchReport?.platforms || {};
-  return Object.entries(platforms).flatMap(([platform, stats]) => (
-    (Array.isArray(stats?.samples) ? stats.samples : []).map((sample) => ({
-      ...sample,
-      platform,
-      platformLabel: platformName(platform),
-    }))
-  ));
-}
-
-export function unresolvedMatchIssueCount() {
-  const keys = new Set();
-  for (const sample of unresolvedMatchSamples()) {
-    const key = sample.id || sample.media_key || `${sample.media_type || ""}|${sample.title || ""}`;
-    keys.add(`${key}|${sample.media_type || ""}`);
-  }
-  return keys.size;
-}
-
+// The server sends each unmatched title once, with every server that missed it.
+// titleCount is the true total; titles may be a shorter list.
 export function matchAttentionItem() {
-  const samples = unresolvedMatchSamples();
-  const issueCount = unresolvedMatchIssueCount();
-  if (!issueCount) return null;
-  const issueItems = samples.map((sample, index) => ({
-    key: `match:${sample.platform}:${sample.id || sample.media_key || index}`,
-    sourceRowId: String(sample.id || ""),
-    title: sample.title || "Unknown title",
-    sourceTitle: sample.title || "Unknown title",
-    type: sample.media_type || "movie",
-    provider: sample.platform,
-    target: sample.platform,
-    mediaKey: sample.media_key || "",
-    showTitle: sample.show_title || "",
-    season: sample.season ?? null,
-    episode: sample.episode ?? null,
-    watchedAt: sample.watched_at || "",
-    reason: `${sample.platformLabel} couldn’t find this title during sync.`,
+  const report = state.syncActivityMatchReport;
+  const titles = Array.isArray(report?.titles) ? report.titles : [];
+  if (!titles.length) return null;
+  const issueCount = Math.max(Number(report.titleCount) || 0, titles.length);
+  const connections = Array.isArray(report.connections) ? report.connections : [];
+  const serverLabels = (servers) => [...new Set((Array.isArray(servers) ? servers : [])
+    .map((entry) => formatServerLabel(state.savedConfig, entry, { peerTargets: connections }) || platformName(entry.provider))
+    .filter(Boolean))].join(", ");
+  const issueItems = titles.map((title) => ({
+    sourceRowId: String(title.id || ""),
+    title: title.title || "Unknown title",
+    type: title.media_type || "movie",
+    serverLabel: serverLabels(title.servers),
+    showTitle: title.show_title || "",
+    season: title.season ?? null,
+    episode: title.episode ?? null,
   }));
-  const platforms = [...new Set(samples.map((sample) => sample.platformLabel).filter(Boolean))].join(", ");
+  const platforms = serverLabels(connections);
   return {
     id: "sync-match-report",
     source: "match_report",
     kind: "cross_platform_match_issues",
     severity: "error",
     summary: `${formatCount(issueCount, "title")} couldn’t be matched${platforms ? ` on ${platforms}` : ""}.`,
-    context: { issueCount, issueItems, issueItemsComplete: true },
+    context: { issueCount, issueItems },
   };
 }
 

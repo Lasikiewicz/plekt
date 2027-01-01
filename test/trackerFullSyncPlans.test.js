@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import { makeTempDataDir } from "./helpers.js";
 
 makeTempDataDir("plekt-tracker-full-sync-plans-");
@@ -74,18 +75,18 @@ test("Simkl holds older episode sends on a show with newer Simkl progress, and o
   assert.deepEqual(sends(plans.buildTrackerFullSyncItems("trakt", local, remote)), [["S10E10", "add"], ["S13E3", "add"], ["S1E1", "add"]]);
 });
 
-test("preview validation enforces selected ids and rejects duplicate or skipped ids at apply", () => {
-  const plan = plans.storeTrackerFullSyncPlan("trakt", state([], [{ media: movie(1), remoteWatchedAt: Date.now() }]));
+test("preview validation enforces selected ids and rejects duplicate or skipped ids at apply", async () => {
+  const plan = await plans.storeTrackerFullSyncPlan("trakt", state([], [{ media: movie(1), remoteWatchedAt: Date.now() }]));
   assert.throws(() => plans.readTrackerFullSyncPlan("trakt", "wrong"), { code: "FULL_SYNC_PREVIEW_REQUIRED" });
   assert.equal(plan.items[0].selectable, true);
   assert.throws(() => plans.claimTrackerFullSyncPlan("trakt", plan.id + "-wrong"), { code: "FULL_SYNC_PREVIEW_REQUIRED" });
 });
 
-test("claimed and expired previews cannot be applied again", () => {
-  const plan = plans.storeTrackerFullSyncPlan("trakt", state([], [{ media: movie(1), remoteWatchedAt: Date.now() }]));
+test("claimed and expired previews cannot be applied again", async () => {
+  const plan = await plans.storeTrackerFullSyncPlan("trakt", state([], [{ media: movie(1), remoteWatchedAt: Date.now() }]));
   assert.equal(plans.claimTrackerFullSyncPlan("trakt", plan.id).status, "applying");
   assert.throws(() => plans.readTrackerFullSyncPlan("trakt", plan.id), { code: "FULL_SYNC_PREVIEW_REQUIRED" });
-  const expired = plans.storeTrackerFullSyncPlan("trakt", state([], [{ media: movie(2), remoteWatchedAt: Date.now() }]));
+  const expired = await plans.storeTrackerFullSyncPlan("trakt", state([], [{ media: movie(2), remoteWatchedAt: Date.now() }]));
   db.prepare("UPDATE settings SET data=? WHERE id=?").run(JSON.stringify({ ...expired, expiresAt: Date.now() - 1 }), "tracker-full-sync-plan:trakt");
   assert.throws(() => plans.readTrackerFullSyncPlan("trakt", expired.id), { code: "FULL_SYNC_PLAN_EXPIRED" });
 });
@@ -98,11 +99,11 @@ test("LAN destinations include only configured unwatched targets", () => {
   assert.deepEqual(items[0].targets, ["emby", "jellyfin"]);
 });
 
-test("fingerprint fences a preview to its account", () => {
+test("fingerprint fences a preview to its account", async () => {
   const first = state([], [{ media: movie(1), remoteWatchedAt: 1 }]);
   const second = { ...first, connection: { ...first.connection, id: "connection-b", account: "account-b" } };
   assert.notEqual(plans.trackerFullSyncFingerprint(first), plans.trackerFullSyncFingerprint(second));
-  const stored = plans.storeTrackerFullSyncPlan("trakt", first);
+  const stored = await plans.storeTrackerFullSyncPlan("trakt", first);
   assert.equal(stored.connection.account, "account-a");
 });
 
@@ -111,4 +112,40 @@ test('pending, uncertain and recent settled writes cannot gain new full-sync sen
     const items=plans.buildTrackerFullSyncItems('simkl',[{...movie(1),watched_at:'2020-01-01T00:00:00Z'}],[],{writeHolds:[{media:movie(1),status}]});
     assert.equal(items.length,1);assert.equal(items[0].operation,'skip');assert.equal(items[0].selectable,false);
   }
+});
+
+// How the fingerprint was first defined: one canonical JSON text of everything.
+const canonical = (value) => Array.isArray(value) ? value.map(canonical) : value && typeof value === "object" ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonical(value[key])])) : value;
+const sorted = (value) => [...value].sort((a, b) => JSON.stringify(canonical(a)).localeCompare(JSON.stringify(canonical(b))));
+const wholeFingerprint = (value) => crypto.createHash("sha256").update(JSON.stringify(canonical({
+  connection: value.connection, local: sorted(value.local), remote: sorted(value.remote), review: sorted(value.review || []), writeHolds: sorted(value.writeHolds || []),
+  localGuard: value.localGuard, identityGuard: value.identityGuard, lan: Object.fromEntries(Object.entries(value.lan || {}).map(([target, items]) => [target, sorted(items)])),
+}))).digest("hex");
+
+test("the sliced fingerprint is the digest of the whole state, in any order", async () => {
+  const names = ["Élan", "elan", "Zebra", "zebra", "a-b", "ab", "日本", "\u200bhidden", "hidden", "Ω"];
+  const local = Array.from({ length: 2000 }, (_, index) => movie(index % 1500, { title: names[index % names.length], showTitle: undefined, nested: { b: index % 7, a: null } }));
+  const remote = Array.from({ length: 700 }, (_, index) => ({ media: movie(index), remoteWatchedAt: index }));
+  const cases = [
+    state(local, remote, { review: [{ reason: "x" }], writeHolds: [{ id: "h", media: movie(1) }], lan: { plex: local.slice(0, 600), emby: [] } }),
+    state([], [], { lan: undefined, localGuard: undefined }), state(local.slice(0, 1), remote.slice(0, 257)),
+  ];
+  for (const value of cases) {
+    assert.equal(plans.trackerFullSyncFingerprint(value), wholeFingerprint(value));
+    assert.equal(await plans.trackerFullSyncFingerprintInSlices(value), wholeFingerprint(value));
+  }
+  assert.equal(plans.trackerFullSyncFingerprint(state(local.toReversed().filter((_, i) => i < 900), remote.toReversed())), plans.trackerFullSyncFingerprint(state(local.slice(-900), remote)));
+});
+
+test("a plan is claimed once, whether or not the caller's copy is still the stored one", async () => {
+  const store = () => plans.storeTrackerFullSyncPlan("trakt", state([], [{ media: movie(1), remoteWatchedAt: Date.now() }]));
+  const first = await store();
+  const read = plans.readTrackerFullSyncPlan("trakt", first.id);
+  assert.deepEqual(read.items, JSON.parse(JSON.stringify(first.items)));
+  assert.equal(plans.claimTrackerFullSyncPlan("trakt", first.id, read).status, "applying");
+  assert.throws(() => plans.claimTrackerFullSyncPlan("trakt", first.id, read), { code: "FULL_SYNC_PREVIEW_REQUIRED" }, "a second claim is refused");
+  const second = await store();
+  const old = plans.readTrackerFullSyncPlan("trakt", second.id);
+  await store();
+  assert.throws(() => plans.claimTrackerFullSyncPlan("trakt", second.id, old), { code: "FULL_SYNC_PREVIEW_REQUIRED" }, "a replaced plan is refused");
 });

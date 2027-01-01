@@ -1,6 +1,6 @@
-import { slug, isStackedDetail } from "./utils.js?v=2.8.0.0.5";
-import { state, elements, PERSONAL_MEDIA_VIEWS } from "./state.js?v=2.8.0.0.5";
-import { advancedSwitchShown } from "./settings-advanced.js?v=2.8.0.0.5";
+import { slug, isStackedDetail } from "./utils.js?v=2.8.0.0.8";
+import { state, elements, PERSONAL_MEDIA_VIEWS } from "./state.js?v=2.8.0.0.8";
+import { advancedSwitchShown } from "./settings-advanced.js?v=2.8.0.0.8";
 
 // The phone detail styles reach DETAIL_STACKED_MAX on movie and show pages only. Elsewhere this class
 // keeps them to phone widths.

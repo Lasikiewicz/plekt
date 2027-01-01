@@ -1,10 +1,12 @@
 // Bounded-chunk, cancellable search helpers for watch history.
 // Keeps SQL LIKE matching (cursor and offset paths) and literal JS matching
-// (deduped path) semantically distinct while avoiding long synchronous blocks
+// (deduped path) semantically distinct for ASCII terms (any other term is
+// matched literally in every path, by searchText.js) while avoiding long synchronous blocks
 // on the event loop during sparse or no-match scans.
 
 import { getActiveUserDb } from "../db.js";
 import { yieldToEventLoop } from "./eventLoop.js";
+import { SEARCH_MATCH_SQL_FUNCTION, isAsciiSearch, searchTextMatcher } from "./searchText.js";
 
 export const DEFAULT_SQL_SEARCH_CHUNK_SIZE = 8000;
 export const DEFAULT_JS_FILTER_CHUNK_SIZE = 4000;
@@ -26,16 +28,17 @@ function throwIfAborted(signal) {
   if (signal?.aborted) throw createAbortError();
 }
 
-export function historySearchWhereSql(alias = "") {
+export function historySearchWhereSql(alias = "", ascii = true) {
   const column = (name) => (alias ? `${alias}.${name}` : name);
-  return `LOWER(
+  const text = `(
     COALESCE(${column("title")}, '') || ' ' ||
     COALESCE(${column("source")}, '') || ' ' ||
     COALESCE(${column("imdb_id")}, '') || ' ' ||
     COALESCE(${column("tmdb_id")}, '') || ' ' ||
     COALESCE(${column("tvdb_id")}, '') || ' ' ||
     COALESCE(${column("sync_dispatch_telemetry")}, '')
-  ) LIKE @search`;
+  )`;
+  return ascii ? `LOWER${text} LIKE @search` : `${SEARCH_MATCH_SQL_FUNCTION}(${text}, @search)`;
 }
 
 function rowMatchesLowerNeedle(row, needle, hasSpace) {
@@ -52,10 +55,21 @@ function rowMatchesLowerNeedle(row, needle, hasSpace) {
   return haystack.includes(needle);
 }
 
-export function matchesHistorySearch(row, search) {
+// A row test for a search term, or null without one.
+function historyRowMatcher(search) {
   const needle = String(search || "").trim().toLowerCase();
-  if (!needle) return true;
-  return rowMatchesLowerNeedle(row, needle, needle.includes(" "));
+  if (!needle) return null;
+  if (isAsciiSearch(String(search).trim())) {
+    const hasSpace = needle.includes(" ");
+    return (row) => rowMatchesLowerNeedle(row, needle, hasSpace);
+  }
+  const matches = searchTextMatcher(String(search).trim());
+  return (row) => matches(`${row.title ?? ""} ${row.source ?? ""} ${row.imdb_id ?? ""} ${row.tmdb_id ?? ""} ${row.tvdb_id ?? ""} ${row.sync_dispatch_telemetry ?? ""}`);
+}
+
+export function matchesHistorySearch(row, search) {
+  const matches = historyRowMatcher(search);
+  return matches ? matches(row) : true;
 }
 
 // Per-database prepared statement cache so tenant and admin databases stay
@@ -101,9 +115,10 @@ function buildFilterClauses(trackedHistoryWhereSql, normalizedMediaType, searchT
   }
 
   if (searchText) {
-    where.push(historySearchWhereSql("history_row"));
-    newerWhere.push(historySearchWhereSql("newer"));
-    params.search = `%${searchText}%`;
+    const ascii = isAsciiSearch(searchText);
+    where.push(historySearchWhereSql("history_row", ascii));
+    newerWhere.push(historySearchWhereSql("newer", ascii));
+    params.search = ascii ? `%${searchText.toLowerCase()}%` : searchText;
   }
 
   return { where, newerWhere, params };
@@ -393,8 +408,7 @@ export async function filterHistoryRowsYielding(rows, {
   onChunk = null,
 }) {
   throwIfAborted(signal);
-  const needle = String(search || "").trim().toLowerCase();
-  const hasSpace = needle.includes(" ");
+  const matches = historyRowMatcher(search);
   const safeChunkSize = Math.max(1, Math.floor(Number(chunkSize) || DEFAULT_JS_FILTER_CHUNK_SIZE));
   const filtered = [];
   let sliceStart = performance.now();
@@ -412,7 +426,7 @@ export async function filterHistoryRowsYielding(rows, {
       if (!isTracked(row)) continue;
       if (normalizedMediaType === "episode" && !["episode", "tv"].includes(row.media_type)) continue;
       if (normalizedMediaType && normalizedMediaType !== "episode" && row.media_type !== normalizedMediaType) continue;
-      if (needle && !rowMatchesLowerNeedle(row, needle, hasSpace)) continue;
+      if (matches && !matches(row)) continue;
       filtered.push(row);
     }
 

@@ -22,6 +22,7 @@ import { readTrackerSnapshot } from "./trackers/connections.js";
 import { syncSimklObservations } from "./trackers/simklSync.js";
 import { syncDroppedTitleTracker } from "./droppedTitleTrackerSync.js";
 import { createPerUserState } from "./perUserState.js";
+import { createLoopPause } from "./eventLoop.js";
 
 const OUTBOUND_ECHO_WINDOW_MS = 30 * 60_000;
 const TRACKER_TRANSITION_CONCURRENCY = 8;
@@ -141,7 +142,7 @@ export function partitionPendingTrackerUnwatches(provider, unwatchedCandidates, 
   return { unwatched, heldBack };
 }
 
-// Every good poll rewrites the snapshot, so a candidate's lastSeenAt is the last time a check worked. After a longer gap
+// A candidate's lastSeenAt is the last time a check worked (see listTrackerItemStates). After a longer gap
 // nobody can tell when, or why, the play went missing, so the watch is kept (decision 80). A kept item leaves the
 // snapshot, which is what stops it coming back as a candidate on the next poll.
 export function partitionBacklogUnwatches(unwatchedCandidates, now = Date.now()) {
@@ -157,10 +158,14 @@ async function readSnapshot(provider, reconcile) {
 
 async function runTransitionBatch(items, handler, concurrency = TRACKER_TRANSITION_CONCURRENCY) {
   let nextIndex = 0;
+  // Storing a watch that goes nowhere else awaits only microtasks, so without a
+  // pause a long list would hold the event loop, and every request, to its end.
+  const pause = createLoopPause();
   const workers = Array.from({ length: Math.min(Math.max(1, concurrency), items.length) }, async () => {
     while (nextIndex < items.length) {
       const item = items[nextIndex];
       nextIndex += 1;
+      await pause();
       await handler(item);
     }
   });
@@ -220,8 +225,10 @@ async function importTrackerPlayHistory(provider, connection, publicConnection, 
   // A Fix Match translated show's Trakt plays use the display numbering; local
   // lookups and inserts use the stored numbering.
   const toStoredNumbering = await inboundTranslators.get(provider)();
+  const pause = createLoopPause();
 
   for (const entry of entries.filter((entry) => pendingIds.has(entry.historyId)&&entry.watchedAt>=watermarkMs-60_000).sort((a, b) => a.watchedAt - b.watchedAt)) {
+    await pause();
     if (isAuthoritativeRestoreActive()) return;
     const watchedAtIso = new Date(entry.watchedAt).toISOString(); if (correlateTrackerObservation(provider, connection, entry).status !== "unmatched") continue;
 
@@ -601,8 +608,11 @@ async function pollTrackerPass(provider, { reconcile = false, trigger = "schedul
   const dedupedSnapshotItems = [...new Map(
     [...snapshotForStorage, ...heldBackAsSnapshotItems, ...protectedAsSnapshotItems].map((item) => [item.mediaKey, item]),
   ).values()];
-  replaceTrackerSnapshot(provider, dedupedSnapshotItems);
-  updateTrackerConnectionStatus(provider, { baselineComplete: true, lastPolledAt: Date.now(), lastValidatedAt: Date.now(), lastError: null });
+  // One commit, so the connection's row reaches the disk once per poll.
+  db.transaction(() => {
+    replaceTrackerSnapshot(provider, dedupedSnapshotItems);
+    updateTrackerConnectionStatus(provider, { baselineComplete: true, lastPolledAt: Date.now(), lastValidatedAt: Date.now(), lastError: null });
+  }).immediate();
 
   try {
     await importTrackerPlayHistory(provider, connection, publicConnection, previous, config, reconcile ? "user" : "scheduled");

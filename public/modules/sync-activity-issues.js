@@ -1,6 +1,6 @@
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.5";
-import { state } from "./state.js?v=2.8.0.0.5";
-import { escapeAttribute, escapeHtml, formatDate, movieTmdbHref, tvShowTmdbHref, tvShowTvdbHref } from "./utils.js?v=2.8.0.0.5";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.8";
+import { state } from "./state.js?v=2.8.0.0.8";
+import { escapeAttribute, escapeHtml, formatDate, movieTmdbHref, tvShowTmdbHref, tvShowTvdbHref } from "./utils.js?v=2.8.0.0.8";
 import {
   beginButtonBusy,
   describeDvdOrderWarning,
@@ -13,7 +13,7 @@ import {
   plainProviderLabel,
   plainTargetReason,
   plainTargetStatus,
-} from "./sync-activity-copy.js?v=2.8.0.0.5";
+} from "./sync-activity-copy.js?v=2.8.0.0.8";
 
 const PENDING_STATUSES = new Set(["pending", "queued", "in_progress", "in progress", "checking"]);
 const SIMKL_FULL_SYNC_URL = "/api/tracker-connections/simkl/full-sync";
@@ -868,15 +868,18 @@ export function renderSyncAttentionItem(item = {}, stateObj = state) {
     </article>`;
 }
 
+// About three phone lines beside the buttons; Chinese, Japanese and Korean letters are twice as wide.
+const isLongMatchTitle = (title) => String(title || "").replace(/[\u1100-\u11ff\u2e80-\ud7ff\uf900-\ufaff\uff00-\uff60]/g, "ww").length > 34;
+
 export function renderMatchAttentionCard(item = {}) {
   const issues = Array.isArray(item.context?.issueItems) ? item.context.issueItems : [];
   const issueCount = Number(item.context?.issueCount) || issues.length;
   const renderRow = (issue) => {
     const title = issue.type === "episode" ? issue.showTitle || issue.title : issue.title;
     const code = issue.season != null && issue.episode != null ? `S${String(issue.season).padStart(2, "0")}E${String(issue.episode).padStart(2, "0")}` : "";
-    const meta = [plainProviderLabel(issue.provider), issue.type === "episode" ? "TV" : "Movie", code].filter(Boolean).join(" · ");
+    const meta = [issue.serverLabel, issue.type === "episode" ? "TV" : "Movie", code].filter(Boolean).join(" · ");
     return `
-      <div class="sync-issue-item sync-attention-match-row">
+      <div class="sync-issue-item sync-attention-match-row${isLongMatchTitle(issue.title) ? " sync-attention-match-row--long" : ""}">
         <div class="sync-issue-item-main">
           <div class="sync-issue-item-top">
             <strong class="sync-issue-item-title">${escapeHtml(issue.title || "Unknown title")}</strong>
@@ -891,6 +894,9 @@ export function renderMatchAttentionCard(item = {}) {
   };
   const inlineRows = issues.slice(0, 5).map(renderRow).join("");
   const extraRows = issues.slice(5).map(renderRow).join("");
+  const moreLabel = issues.length < issueCount
+    ? `Show the first ${issues.length} of ${issueCount} titles`
+    : `Show all ${issueCount} titles`;
   return `
     <article class="sync-issue-card" data-tone="error" data-sync-attention-item="${escapeAttribute(item.id)}">
       <div class="sync-issue-card-header">
@@ -898,12 +904,11 @@ export function renderMatchAttentionCard(item = {}) {
           <span class="sync-status-dot sync-status-dot--error" aria-hidden="true"></span>
           <div>
             <h3>Check title matches</h3>
-            <p class="sync-issue-card-desc">${escapeHtml(item.summary || `${formatCount(issueCount, "title")} couldn’t be matched.`)} Choose the right title, or dismiss to keep your watch history unchanged.</p>
+            <p class="sync-issue-card-desc">${escapeHtml(item.summary || `${formatCount(issueCount, "title")} couldn’t be matched.`)} Dismissing leaves your watch history unchanged.</p>
           </div>
         </div>
-        <span class="sync-issue-count">${escapeHtml(formatCount(issueCount, "title"))}</span>
       </div>
-      <div class="sync-issue-items">${inlineRows}${extraRows ? `<details class="sync-issue-more"><summary>Show all ${issues.length} titles</summary><div class="sync-issue-items">${extraRows}</div></details>` : ""}</div>
+      <div class="sync-issue-items">${inlineRows}${extraRows ? `<details class="sync-issue-more" data-work-key="more-match"><summary>${moreLabel}</summary><div class="sync-issue-items">${extraRows}</div></details>` : ""}</div>
     </article>`;
 }
 

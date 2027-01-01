@@ -1,9 +1,9 @@
 // The moment an item was last part watched, offered as a watched date in the
 // Watched dialog and as "Mark watched at that time instead" in Clear progress.
-import { state } from "./state.js?v=2.8.0.0.5";
-import { escapeHtml, formatDate } from "./utils.js?v=2.8.0.0.5";
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.5";
-import { WATCH_ROUTE_MODULES, lazyExport } from "./route-modules.js?v=2.8.0.0.5";
+import { state } from "./state.js?v=2.8.0.0.8";
+import { escapeHtml, formatDate } from "./utils.js?v=2.8.0.0.8";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.8";
+import { WATCH_ROUTE_MODULES, lazyExport } from "./route-modules.js?v=2.8.0.0.8";
 
 const applyWatchDateChoice = lazyExport("watch-action", "applyWatchDateChoice", WATCH_ROUTE_MODULES);
 
@@ -36,12 +36,22 @@ export function partWatchedClearOptions(at) {
   } : {};
 }
 
+// What Clear progress asks. A title watched before loses those watches too, so
+// the question says so; an active show rewatch only loses the position.
+export function clearProgressBody({ kind = "episode", watchedBefore = false, rewatchRun = false } = {}) {
+  if (rewatchRun) return "Clear the saved position? The episode stays in your rewatch and your watch history stays.";
+  const question = `Mark this ${kind} unwatched and remove it from Resume across connected apps?`;
+  return watchedBefore
+    ? `${question} You have watched it before: those watches are removed from your history, and it is marked unwatched on your servers, and on Trakt if connected.`
+    : question;
+}
+
 export async function markWatchedWhenPartWatched(action) {
   state.pendingWatchAction = action;
   await applyWatchDateChoice("last_played");
 }
 
-const sameMovie = (row, movie) => row?.media_type === "movie" && [["tmdb_id", movie.tmdbId], ["imdb_id", movie.imdbId], ["tvdb_id", movie.tvdbId]]
+export const sameMovie = (row, movie) => row?.media_type === "movie" && [["tmdb_id", movie.tmdbId], ["imdb_id", movie.imdbId], ["tvdb_id", movie.tvdbId]]
   .some(([key, id]) => id && String(row[key] || "").toLowerCase() === String(id).toLowerCase());
 
 // A movie page does not carry its saved position, so look it up when the dialog opens.

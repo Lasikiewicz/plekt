@@ -128,10 +128,13 @@ export async function redateImportBurst({ id, mode }, deps = {}) {
   if (!REDATE_MODES.includes(mode)) return { ok: false, status: 400, error: "Choose how to date these watches." };
   // Taken now, so the reset after the awaits below always reaches the user this was started for.
   const cache = burstCache();
-  const rows = importDayRows().filter((row) => burstId(row) === id);
-  if (!rows.length) return { ok: false, status: 404, error: "These watches are no longer dated the day they were imported." };
+  const ofBurst = () => importDayRows().filter((row) => burstId(row) === id);
+  const chosen = new Set(ofBurst().map((row) => row.id));
+  if (!chosen.size) return { ok: false, status: 404, error: "These watches are no longer dated the day they were imported." };
   const backup = await (deps.createWatchHistoryBackup || createWatchHistoryBackup)({ reason: "pre-bulk-redate" });
   (deps.verifyWatchBackup || verifyWatchBackup)(backup.name);
+  // Read again: a watch deleted or dated by hand during the backup is left alone.
+  const rows = ofBurst().filter((row) => chosen.has(row.id));
   const groups = rows.map(groupOf);
   await (deps.fetchMissingSeasons || fetchMissingSeasons)(missingSeasonsFor(groups));
   const releaseDateOf = deps.releaseDateOf || cachedReleaseDateOf;

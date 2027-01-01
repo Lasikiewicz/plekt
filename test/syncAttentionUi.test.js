@@ -193,11 +193,8 @@ test("cross-platform match issues render in the Sync Activity attention panel", 
   };
   elements.syncActivityAttention = container;
   state.syncActivityMatchReport = {
-    platforms: {
-      plex: {
-        samples: [{ id: "match-1", title: "The Missing Episode", media_type: "episode", show_title: "The Missing Show", season: 1, episode: 2 }],
-      },
-    },
+    titleCount: 1,
+    titles: [{ id: "match-1", title: "The Missing Episode", media_type: "episode", show_title: "The Missing Show", season: 1, episode: 2, servers: [{ provider: "plex" }] }],
   };
   state.syncActivityMatchIssueCount = 1;
   state.syncAttention = [];

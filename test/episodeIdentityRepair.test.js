@@ -656,3 +656,62 @@ test("TMDB find answers are classified and cached for the playstate repair", { c
   await gateway.lookupTmdbExternalIdKind("imdb_id", "tt7000002");
   assert.equal(calls, 3, "a cached answer is not fetched again");
 });
+
+// Marks a restore active the way the restore route does, once `turns` event-loop turns have passed.
+async function restoreAfterTurns(turns, repair) {
+  const { claimSyncOperation, releaseSyncOperation, RESTORE_KIND_BACKUP } = await import("../server/src/utils/configStore.js");
+  const owner = { kind: RESTORE_KIND_BACKUP, ownerId: "repair-test", activeField: "restoreSyncActive" };
+  const claim = async () => assert.equal((await claimSyncOperation({ ...owner, values: { restoreSyncRunId: "repair-test", restoreSyncKind: RESTORE_KIND_BACKUP } })).ok, true);
+  try {
+    if (!turns) await claim();
+    const running = repair();
+    for (let turn = 1; turn <= turns; turn += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+      if (turn === turns) await claim();
+    }
+    return await running;
+  } finally {
+    await releaseSyncOperation({ ...owner, values: { restoreSyncActive: false } });
+  }
+}
+
+test("the series identity repair writes nothing once a restore is active", { concurrency: false }, async () => {
+  // Three episodes prove the show; the rest are enough rows for the repair to need several turns.
+  for (const episode of [1, 2, 3]) insertHistory({ showTitle: "Restore Race", season: 1, episode, ids: { imdb_id: "tt7000001", tmdb_id: "700001", tvdb_id: "700002" } });
+  for (let season = 2; season < 16; season += 1) {
+    for (let episode = 1; episode <= 25; episode += 1) insertHistory({ showTitle: "Restore Race", season, episode, ids: { tmdb_id: "700001" } });
+  }
+  insertProgress({ title: "Restore Race - S01E09", season: 1, episode: 9, ids: { tmdb: "700001" }, positionMs: 1000, updatedAt: 100 });
+  const stored = () => ({
+    history: db.prepare("SELECT id, imdb_id, tmdb_id, tvdb_id, media_key, updated_at FROM watch_history WHERE show_title = 'Restore Race' ORDER BY id").all(),
+    progress: db.prepare("SELECT * FROM playback_progress WHERE title LIKE 'Restore Race%' ORDER BY media_key").all(),
+  });
+  const before = stored();
+  // Active before the repair starts, and becoming active while it is working.
+  for (const turns of [0, 1, 3]) {
+    assert.equal(await restoreAfterTurns(turns, () => repo.repairEpisodeSeriesIdentity()), 0, `restore after ${turns} turns`);
+    assert.deepEqual(stored(), before, `restore after ${turns} turns`);
+  }
+  assert.ok(await repo.repairEpisodeSeriesIdentity() > 0, "the next pass does the work");
+  assert.notDeepEqual(stored(), before);
+});
+
+test("the playstate alias repair writes nothing once a restore is active", { concurrency: false }, async () => {
+  const show = { imdb_id: "tt7100001", tmdb_id: "710001", tvdb_id: "710002" };
+  for (const episode of [1, 2, 3]) insertHistory({ showTitle: "Restore Alias", season: 1, episode, ids: show });
+  const add = db.prepare("INSERT INTO playstate (media_key, title, title_lower, media_type, state, last_source, season, episode, updated_at) VALUES (?, ?, ?, 'episode', 'watched', 'emby', 1, ?, 1)");
+  for (let episode = 1; episode <= 250; episode += 1) {
+    const title = `Restore Alias - S01E${String(episode).padStart(2, "0")}`;
+    add.run(repo.mediaKeyFor({ media_type: "episode", title, season: 1, episode }), title, title.toLowerCase(), episode);
+  }
+  const stored = () => db.prepare("SELECT media_key, tmdb_id FROM playstate WHERE title LIKE 'Restore Alias%' ORDER BY media_key").all();
+  const before = stored();
+  const none = () => null;
+  const repair = () => repo.repairPlaystateEpisodeIdAliases({ findCached: none, tvdbCached: none });
+  for (const turns of [0, 1]) {
+    const result = await restoreAfterTurns(turns, repair);
+    assert.deepEqual([result.deleted, result.rekeyed, result.pendingLookups.length], [0, 0, 0]);
+    assert.deepEqual(stored(), before, `restore after ${turns} turns`);
+  }
+  assert.ok((await repair()).rekeyed > 0, "the next pass does the work");
+});
