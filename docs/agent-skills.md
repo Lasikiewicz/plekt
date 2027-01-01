@@ -20,6 +20,7 @@ configuration, credentials and request snapshots out of Git.
 | Promote develop to alpha | [force-to-alpha](../.claude/skills/force-to-alpha/SKILL.md) | `Force to alpha` |
 | Promote alpha to main | [force-to-main](../.claude/skills/force-to-main/SKILL.md) | `Force to main` |
 | Push the current develop work | [push-to-git](../.claude/skills/push-to-git/SKILL.md) | `Push to git` |
+| Merge an approved task into local develop | [merge-to-local](../.claude/skills/merge-to-local/SKILL.md) | `Merge to local` |
 | Commit this chat's finished work locally | [commit-locally](../.claude/skills/commit-locally/SKILL.md) | `Commit locally` |
 
 ## Planning

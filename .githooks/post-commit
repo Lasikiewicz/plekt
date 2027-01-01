@@ -1,6 +1,9 @@
 #!/bin/sh
 set -e
 
+# Task folders are linked worktrees; the ledger belongs to the main checkout.
+[ ! -f .git ] || exit 0
+
 # Keep the local release-planning ledger current after every completed commit.
 # plan/ is intentionally gitignored, so this does not create a bookkeeping
 # commit or alter the commit that has just been created.

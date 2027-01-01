@@ -1,5 +1,8 @@
 #!/bin/sh
 set -e
 
+# Task folders are linked worktrees; the ledger belongs to the main checkout.
+[ ! -f .git ] || exit 0
+
 # Keep merge-created commits and their resulting history in the local ledger.
 node scripts/update-local-updates.js --quiet

@@ -243,7 +243,8 @@ The same summary appears in the GitHub Actions jobs that run the build gate.
 `npm install` runs `scripts/install-git-hooks.js` (via the `prepare` script), which
 points `core.hooksPath` at `.githooks/`. The `.githooks/post-commit`, `post-merge`, and
 `post-rewrite` hooks regenerate the ignored local `plan/updates.md` ledger from committed
-history after every local commit, merge, amend, or rebase. The ledger groups changed application paths with the website
+history after every local commit, merge, amend, or rebase in the main checkout (they skip
+[task folders](task-workflow.md)). The ledger groups changed application paths with the website
 guides they affect, collapses duplicate changelog bullets, and is refreshed again by the
 push and Force to main workflows. The `.githooks/commit-msg` hook rejects
 user-visible release commits whose body has no meaningful changelog bullet (a repeat

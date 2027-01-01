@@ -1,5 +1,8 @@
 Rules that hold regardless of which skill is running:
 
+- Local `develop` holds only work the user approved. Changes are made in a task folder and
+  reach `develop` through "Merge to local": see [task workflow](task-workflow.md). Push and
+  release workflows never include work from an unmerged task.
 - A trigger phrase never means `git push` by itself; the push is one late step inside the
   workflow, after every gate has passed. Never deploy or push to any remote unless the user
   explicitly asked in that request.

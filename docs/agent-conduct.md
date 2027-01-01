@@ -60,7 +60,7 @@ conversation. Keep both small without cutting any verification.
 6. **Return.** Aim for 15 lines. Include the outcome, every changed path, exact commands and
    exit codes, pass/fail/skip counts when reported, blockers and a `Not verified` line.
    Keep long logs and audits in the session scratchpad and return the path.
-7. **Shared checkouts.** Allow one writer at a time per checkout. Serialize writes to
+7. **Shared checkouts.** Work in the chat's [task folder](task-workflow.md). Allow one writer at a time per checkout. Serialize writes to
    shared test instances. Record status, owned-file diffs and any untracked owned files
    in the scratchpad before dispatch. Have the worker recheck its files before editing
    and stop on overlap. Review changes against that baseline and preserve edits owned by

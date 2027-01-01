@@ -1,5 +1,8 @@
 #!/bin/sh
 set -e
 
+# Task folders are linked worktrees; the ledger belongs to the main checkout.
+[ ! -f .git ] || exit 0
+
 # Amend/rebase operations rewrite commits without reliably using post-commit.
 node scripts/update-local-updates.js --quiet
