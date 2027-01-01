@@ -32,12 +32,13 @@ Behavior:
   same colour as the left menu in both themes (see [frontend.md](frontend.md#brand-colours)). It draws every loaded row at once (no first-paint
   chunking) and pages in more rows as before.
 - **View modes** - grid / list / cards (`plembfin:historyView`), filter all/movies/shows
-  (`plembfin:historyFilter`), search box (server-side `?search=`). The search ignores
-  capital letters in every language, as Sync Activity search does; accents have to be typed.
-  There is no size control: posters use the other pages' poster-mode width, and on desktop the cards
+  (`plembfin:historyFilter`), search box (server-side `?search=`). There is no size
+  control: posters use the other pages' poster-mode width, and on desktop the cards
   view uses the Movies and TV full-card size. On mobile, the cards view uses the same compact
   poster-first horizontal rail geometry as the dashboard and preserves its position
   when another page of history is appended.
+- **Search matching** - history search ignores capital letters in every language, as Sync
+  Activity search does. Accents have to be typed.
 - **Row actions** - each entry links to its detail page; sync status text, edit-date, and
   debug modal are available per row (see [media-detail.md](media-detail.md)). Grid and
   page card views also get the poster three-dot overflow menu (Edit watch date / Fix
