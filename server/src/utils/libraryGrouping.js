@@ -1,4 +1,4 @@
-import { cleanString, normalizeKeyPart, canonicalTitleKey, showTitleFrom } from "./mediaRecordIdentity.js";
+import { cleanString, normalizeKeyPart, showTitleFrom, recognisedTitleKey } from "./mediaRecordIdentity.js";
 import { getCanonicalPosterUrl } from "./mediaArtwork.js";
 import { batches, LOOP_SLICE_MS, runInSlices, runToEnd, yieldToEventLoop } from "./eventLoop.js";
 
@@ -86,7 +86,7 @@ export function createLibraryGrouping({
       const nodes = idNodesFor(row);
       if (!nodes.length) continue;
       const clusterKey = find(nodes[0]);
-      const titleKey = canonicalTitleKey(row.title);
+      const titleKey = recognisedTitleKey(row.title);
       if (titleKey) {
         if (!titleClusterKeys.has(titleKey)) titleClusterKeys.set(titleKey, new Set());
         titleClusterKeys.get(titleKey).add(clusterKey);
@@ -101,7 +101,7 @@ export function createLibraryGrouping({
         keys.set(row, find(nodes[0]));
         continue;
       }
-      const titleKey = canonicalTitleKey(row.title);
+      const titleKey = recognisedTitleKey(row.title);
       const matches = titleClusterKeys.get(titleKey);
       keys.set(row, matches?.size === 1 ? [...matches][0] : `title:${titleKey || "unknown-movie"}`);
     }
@@ -165,7 +165,7 @@ export function createLibraryGrouping({
     }
     const titleKeyOf = ({ title: rawTitle }) => {
       const title = showTitleFrom(rawTitle);
-      return canonicalTitleKey(title) || normalizeKeyPart(title);
+      return recognisedTitleKey(title) || normalizeKeyPart(title);
     };
     const identified = [...identities.values()].filter(({ nodes }) => nodes.length);
     for (const { nodes } of identified) {
@@ -455,7 +455,7 @@ export function createLibraryGrouping({
     if (tvdbId) return `tvdb:${tvdbId}`;
     const imdbId = cleanString(show.imdb_id);
     if (imdbId) return `imdb:${imdbId.toLowerCase()}`;
-    return canonicalTitleKey(show.title) || normalizeKeyPart(show.title) || "unknown-show";
+    return recognisedTitleKey(show.title) || normalizeKeyPart(show.title) || "unknown-show";
   }
 
   function dedupeShowSummaries(shows = []) {

@@ -101,6 +101,8 @@ CREATE INDEX IF NOT EXISTS idx_watch_history_watched_id ON watch_history(watched
 CREATE INDEX IF NOT EXISTS idx_watch_history_type_watched ON watch_history(media_type, watched_at DESC);
 CREATE INDEX IF NOT EXISTS idx_watch_history_type_watched_id ON watch_history(media_type, watched_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_watch_history_media_key ON watch_history(media_key);
+-- Restored lost watches, asked for before every send (utils/lostWatchHolds.js).
+CREATE INDEX IF NOT EXISTS idx_watch_history_restored_only ON watch_history(id) WHERE instr(sync_dispatch_telemetry, 'Details: Restored in Plekt only') > 0;
 CREATE INDEX IF NOT EXISTS idx_watch_history_show_lower ON watch_history(show_title_lower);
 
 CREATE TABLE IF NOT EXISTS show_merge_history (
@@ -532,6 +534,20 @@ CREATE TABLE IF NOT EXISTS initial_sync_items (
   status TEXT NOT NULL,
   detail TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (job_id, destination, item_id)
+);
+
+-- Watches removed by mistake (bug 191), found in watch_audit_events and kept
+-- here so that log retention cannot empty the list before the user has looked.
+-- A restored row is also what keeps that watch from being sent anywhere.
+CREATE TABLE IF NOT EXISTS lost_watch_candidates (
+  id TEXT PRIMARY KEY,
+  event_id INTEGER NOT NULL DEFAULT 0,
+  record TEXT NOT NULL,
+  removed_at INTEGER NOT NULL,
+  removed_with TEXT NOT NULL DEFAULT '',
+  state TEXT NOT NULL DEFAULT 'open',
+  restored_at INTEGER,
+  restored_record_id TEXT NOT NULL DEFAULT ''
 );
 
 -- Titles a person left out of one media server on the Initial sync page. Kept

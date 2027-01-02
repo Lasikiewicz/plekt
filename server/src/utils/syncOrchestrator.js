@@ -14,8 +14,6 @@ import {
   updateBackgroundSyncProgressOwner,
 } from "./configStore.js";
 import {
-  canonicalShowTitleKey,
-  canonicalTitleKey,
   getPlaystateForMedia,
   showTitleFrom,
 } from "./dataRepo.js";
@@ -41,6 +39,7 @@ import { isVerboseLogging } from "./logVerbose.js";
 import { partitionRewatchWatchedTargets, rewatchWatchedPushBlock } from "./rewatchShield.js";
 import { isManagedMovePaused, managedMoveConnectionIds, pausedError } from "./managedProfilePause.js";
 import { managedMoveRestoreLimits } from "./managedProfileUnwatch.js";
+import { HELD_DETAIL, isRestoredOnly } from "./lostWatchHolds.js";
 import { waitForStoppedTargets, waitingSummary } from "./managedProfileWaiting.js";
 import { LEFT_OUT_APPROVED_KEY, LEFT_OUT_TITLE_DETAIL, clearLeftOutTitle, leftOutTitleReason, partitionLeftOutTargets } from "./leftOutTitles.js";
 import {
@@ -58,6 +57,8 @@ import {
   targetStateMetadata,
   targetsForMedia,
 } from "./syncConnectionRouting.js";
+import { statusWithSkips } from "./syncHistoryTelemetry.js";
+import { comparableShowTitleKey, comparableTitleKey, recognisedShowTitleKey, recognisedTitleKey } from "./mediaRecordIdentity.js";
 
 export { getTargetsForSource, getTargetConnectionsForSource, targetScopeKey };
 
@@ -186,7 +187,7 @@ export function dispatchProgressKey(media = {}) {
   ).trim().toLowerCase();
 
   if (type === "episode") {
-    const show = canonicalShowTitleKey(media?.show_title || media?.showTitle || showTitleFrom(media?.title || ""));
+    const show = recognisedShowTitleKey(media?.show_title || media?.showTitle || showTitleFrom(media?.title || ""));
     const season = Number(media?.season);
     const episode = Number(media?.episode);
     if (show && Number.isInteger(season) && Number.isInteger(episode) && season >= 0 && episode >= 0) {
@@ -194,7 +195,7 @@ export function dispatchProgressKey(media = {}) {
     }
   }
 
-  return `${type}:${id || canonicalTitleKey(media?.title || "unknown") || "unknown"}`;
+  return `${type}:${id || recognisedTitleKey(media?.title || "unknown") || "unknown"}`;
 }
 
 function dispatchMediaLabel(media = {}) {
@@ -457,11 +458,12 @@ export function outboundStateLeaseIdentity(media = {}) {
       || media.seriesTitle
       || media.grandparentTitle
       || (media.title ? showTitleFrom(media.title) : "");
-    const showKey = canonicalShowTitleKey(rawShowTitle);
+    // Recognised names: two punctuation spellings of one title must not pass each other.
+    const showKey = comparableShowTitleKey(rawShowTitle);
     if (showKey && season !== null && episode !== null) {
       return `episode:title:${showKey}:s:${season}:e:${episode}`;
     }
-    const fullTitleKey = canonicalTitleKey(media.title || rawShowTitle);
+    const fullTitleKey = comparableTitleKey(media.title || rawShowTitle);
     if (fullTitleKey) {
       return `episode:full-title:${fullTitleKey}:s:${season ?? "unknown"}:e:${episode ?? "unknown"}`;
     }
@@ -473,14 +475,14 @@ export function outboundStateLeaseIdentity(media = {}) {
 
   if (type === "movie") {
     const rawTitle = String(media.title || "").trim();
-    const titleKey = canonicalTitleKey(rawTitle.replace(/\s*\(\d{4}\)\s*$/, ""));
+    const titleKey = comparableTitleKey(rawTitle.replace(/\s*\(\d{4}\)\s*$/, ""));
     // Release-year data is not consistently present across Trakt and Force
     // payloads. Title-only locking can serialize unrelated remakes briefly,
     // but it cannot let two aliases of the same movie pass each other.
     return titleKey ? `movie:title:${titleKey}` : "movie:unknown";
   }
 
-  const titleKey = canonicalTitleKey(media.title || media.showTitle || media.show_title || "");
+  const titleKey = comparableTitleKey(media.title || media.showTitle || media.show_title || "");
   return titleKey ? `${type}:title:${titleKey}` : `${type}:unknown`;
 }
 
@@ -959,12 +961,11 @@ async function includeTrackerDispatch(summary, media, state, lane = "sync", isCa
   const targetStates = [...(summary.targetStates || []), ...normalized];
   const successes = targetStates.filter((entry) => entry.status === "success");
   const failures = targetStates.filter((entry) => entry.status === "error");
-  const skippedStates = targetStates.filter((entry) => entry.status === "skipped");
-  const skipped = skippedStates;
+  const skipped = targetStates.filter((entry) => entry.status === "skipped");
   // A deliberate policy skip must not be reported as "no match" - that reads as
   // a broken library match rather than the choice the user actually made.
-  const policySkipped = skippedStates.filter((entry) => entry.decision === TARGET_DECISIONS.SKIPPED_BY_POLICY);
-  const unmatched = skippedStates.filter((entry) => entry.decision !== TARGET_DECISIONS.SKIPPED_BY_POLICY);
+  const policySkipped = skipped.filter((entry) => entry.decision === TARGET_DECISIONS.SKIPPED_BY_POLICY);
+  const unmatched = skipped.filter((entry) => entry.decision !== TARGET_DECISIONS.SKIPPED_BY_POLICY);
   const pending = targetStates.filter((entry) => entry.status === "pending");
   const cancelled = targetStates.some((entry) => entry.status === "cancelled");
   const skipNotes = [
@@ -975,7 +976,7 @@ async function includeTrackerDispatch(summary, media, state, lane = "sync", isCa
   return waitForStoppedTargets({
     ...summary,
     targetStates,
-    status: cancelled ? "cancelled" : failures.length ? (successes.length ? "partial" : "error") : skipped.length ? (successes.length ? "partial" : "skipped") : onlyPending ? "pending" : "success",
+    status: cancelled ? "cancelled" : failures.length ? (successes.length ? "partial" : "error") : skipped.length ? statusWithSkips(targetStates) : onlyPending ? "pending" : "success",
     details: failures.length
       ? `Synced to ${formatTargetList(successes)}; failed ${formatTargetList(failures)}`
       : cancelled ? `Synced to ${formatTargetList(successes)}; Trakt dispatch cancelled`
@@ -994,6 +995,8 @@ export async function syncMediaPlaystate(media, config, kv, {
   if (media?.localOnly || media?.source === "plex_personal_media") {
     return { skipped: true, status: "skipped", details: "Plex Personal Media is stored only in Plekt.", targetStates: [], results: [] };
   }
+  // Before any echo claim: a claim for a write never made would swallow a later real one.
+  if (media && isRestoredOnly(media)) return { skipped: true, status: "skipped", details: HELD_DETAIL, targetStates: [], results: [] };
   const isRestore = restoreSource(media);
   if (!isRestore && !watchedPlayedSyncEnabled()) {
     console.log("Sync playstate skipped: watched/played syncing is disabled");

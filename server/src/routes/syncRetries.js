@@ -13,15 +13,22 @@ import { syncMediaPlaystate, syncMediaUnplayedPlaystate } from "../utils/syncOrc
 import { authorizeQueuedLibraryWatch } from "../utils/queuedLibraryMonitoring.js";
 import { DISMISSED_TRAKT_NOT_FOUND_DETAIL } from "../utils/traktDismissals.js";
 import { buildSyncActivityDismissalUpdate } from "../utils/syncActivityDismissal.js";
-import { extractTargetStates, rewriteTargetTelemetry } from "../utils/syncHistoryTelemetry.js";
+import { extractTargetStates, isIntentionalSkip, mergeTargetTelemetry, rewriteTargetTelemetry } from "../utils/syncHistoryTelemetry.js";
 import {
   getWatchRecordById, getWatchRecordByMediaKey, updateWatchSyncRetry, updateWatchTelemetry,
   findWatchedByAnyMediaKey,
 } from "../utils/dataRepo.js";
 import { activityItemKeyFor } from "../utils/syncActivityIdentity.js";
+import { rekeyMediaTitle } from "../utils/mediaRecordIdentity.js";
 import { summarizeTargetStates } from "../utils/syncHistoryTargetUpdate.js";
-import { formatDispatchTelemetry, recordSyncHistory, mediaFromWatchRecord } from "./syncRecording.js";
+import { withPendingDispatchHeld } from "../utils/pendingDispatchGuard.js";
+import { dispatchTelemetryByConnection, recordSyncHistory, mediaFromWatchRecord } from "./syncRecording.js";
 import { currentWatchRecordForSyncActivity, getMergedSyncActivityPage } from "./syncActivity.js";
+
+/** A stored watch to send again, with the server it came from, so the others of that type are not taken for its source. */
+function retryMediaFromRecord(record) {
+  return { ...mediaFromWatchRecord(record), sourceConnectionId: record.source_connection_id || undefined, sourceServerId: record.source_server_id || undefined };
+}
 
 function isRetryableSyncActivityEntry(entry = {}) {
   return retryableSyncActivityTargets(entry).length > 0;
@@ -108,7 +115,7 @@ function statusFromTargetStates(targetStates = []) {
   if(targetStates.some(t=>t.status==='cancelled'))return 'cancelled';
   const successCount = targetStates.filter((t) => String(t.status || "").toLowerCase() === "success").length;
   const failureCount = targetStates.filter((t) => ["error", "failed"].includes(String(t.status || "").toLowerCase())).length;
-  if (successCount === targetStates.length) return "success";
+  if (successCount && successCount === targetStates.filter((t) => !isIntentionalSkip(t)).length) return "success";
   if (failureCount) return successCount ? "partial" : "error";
   return successCount ? "partial" : "skipped";
 }
@@ -128,7 +135,7 @@ async function persistDismissedTraktTelemetry(entry = {}) {
   let record = recordId ? await getWatchRecordById(recordId) : null;
   if (!record) {
     const mediaKey = debug.mediaKey || debug.media_key;
-    if (mediaKey) record = await getWatchRecordByMediaKey(mediaKey);
+    if (mediaKey) record = await getWatchRecordByMediaKey(rekeyMediaTitle(mediaKey,entry.title));
   }
   if (!record) record = currentWatchRecordForSyncActivity(entry, debug);
   if (!record?.id || (!record.sync_dispatch_telemetry && !record.sync_dispatch_json)) return;
@@ -215,14 +222,14 @@ async function mediaFromSyncActivity(entry, config, identity = {}) {
   );
   if (hasIdentity) {
     const rematchedRecord = currentWatchRecordForSyncActivity(entry, debug, identity);
-    if (rematchedRecord) return mediaFromWatchRecord(rematchedRecord);
+    if (rematchedRecord) return retryMediaFromRecord(rematchedRecord);
   }
   const recordId = debug.watchRecordId || debug.watch_record_id;
   const record = recordId ? await getWatchRecordById(recordId) : null;
-  if (record) return mediaFromWatchRecord(record);
+  if (record) return retryMediaFromRecord(record);
 
   const currentRecord = currentWatchRecordForSyncActivity(entry, debug);
-  if (currentRecord) return mediaFromWatchRecord(currentRecord);
+  if (currentRecord) return retryMediaFromRecord(currentRecord);
 
   const ratingKey = debug.ratingKey || debug.rating_key;
   if (String(entry.source || "").toLowerCase().startsWith("plex") && ratingKey && config?.plex) {
@@ -263,7 +270,7 @@ async function retryQueuedWatchRecord(watchRecordId) {
   if (!record) throw Object.assign(new Error("The original watch record for this queued item could not be found"), { status: 404 });
 
   const config = await loadMediaConfig();
-  const media = mediaFromWatchRecord(record);
+  const media = retryMediaFromRecord(record);
   media.watched_at = record.watched_at || undefined;
   if (!media?.isValid) throw Object.assign(new Error("The media identity for this watch record could not be resolved"), { status: 422 });
   const isLibraryCurrent = await authorizeQueuedLibraryWatch(media, config);
@@ -296,7 +303,7 @@ async function retryQueuedWatchRecord(watchRecordId) {
   // matter how many sync_history rows get appended elsewhere. Rewriting it here
   // is what actually makes the retry visible, independent of whatever durable
   // row also gets appended for the audit trail.
-  await updateWatchTelemetry(id, formatDispatchTelemetry({ skipped: mergedStatus === "skipped", status: mergedStatus, details: summary.details, targetStates: mergedTargetStates }, media, action));
+  await updateWatchTelemetry(id, dispatchTelemetryByConnection({ skipped: mergedStatus === "skipped", status: mergedStatus, details: summary.details, targetStates: mergedTargetStates }, media, action));
   await appendSyncHistory({
     mediaType: media.type,
     title: media.title,
@@ -308,6 +315,18 @@ async function retryQueuedWatchRecord(watchRecordId) {
     rawPayloadDebug: { watchRecordId: id, ids: media.ids || {} },
   });
   return { status: mergedStatus, details: summary.details, targetStates: mergedTargetStates, title: media.title };
+}
+
+const isUnwatch = (action) => ["unwatched", "unplayed"].includes(String(action || "watched").toLowerCase());
+
+// The pending sweep reads the watch row, not the Sync Activity entry, so without this it sends a retry that worked once more.
+async function saveRetryOnWatchRow(media, summary, action) {
+  if (!media.watchRecordId || !summary.targetStates?.length) return;
+  const row = await getWatchRecordById(media.watchRecordId);
+  if (!row || isUnwatch(row.sync_action) !== isUnwatch(action)) return;
+  const merged = mergeTargetTelemetry(row, { details: summary.details, targets: summary.targetStates });
+  const stillFailed = retryableSyncActivityTargets({ targetStates: merged.structured.targets }).length > 0;
+  await updateWatchTelemetry(row.id, stillFailed ? merged : { structured: { ...merged.structured, retry: null } });
 }
 
 // Core retry logic for a single sync-activity id - a real sync_history row
@@ -322,7 +341,10 @@ async function retrySyncActivityEntry(rawId, retryContext = {}) {
   }
   const id = String(rawId == null ? "" : rawId).trim();
   if (!id) throw Object.assign(new Error("Missing required field: id"), { status: 400 });
-  if (id.startsWith("queued:")) return retryQueuedWatchRecord(id.slice("queued:".length));
+  if (id.startsWith("queued:")) {
+    const watchRecordId = id.slice("queued:".length);
+    return withPendingDispatchHeld(watchRecordId, () => retryQueuedWatchRecord(watchRecordId));
+  }
 
   const entry = await getSyncHistoryById(id);
   if (!entry) throw Object.assign(new Error("Sync activity entry not found"), { status: 404 });
@@ -348,13 +370,17 @@ async function retrySyncActivityEntry(rawId, retryContext = {}) {
   Object.assign(media, { syncTargets: targets, reopenUnsentTrackerWrite: targets.includes("simkl") });
   const action = String(entry.action || "watched").toLowerCase();
   const loopStore = createLoopStore();
-  let summary;
-  try {
-    const opts = { lane: "interactive", shouldDefer: () => !isLibraryCurrent() };
-    summary = action === "unwatched" || action === "unplayed" ? await syncMediaUnplayedPlaystate(media, config, loopStore, opts) : await syncMediaPlaystate(media, config, loopStore, opts);
-  } catch (error) {
-    summary = { skipped: false, status: "error", details: `Retry failed: ${error.message || String(error)}`, targetStates: [] };
-  }
+  const summary = await withPendingDispatchHeld(media.watchRecordId, async () => {
+    let sent;
+    try {
+      const opts = { lane: "interactive", shouldDefer: () => !isLibraryCurrent() };
+      sent = action === "unwatched" || action === "unplayed" ? await syncMediaUnplayedPlaystate(media, config, loopStore, opts) : await syncMediaPlaystate(media, config, loopStore, opts);
+    } catch (error) {
+      sent = { skipped: false, status: "error", details: `Retry failed: ${error.message || String(error)}`, targetStates: [] };
+    }
+    await saveRetryOnWatchRow(media, sent, action).catch((error) => console.error("Failed to save the retry result on the watch row", error));
+    return sent;
+  });
   const mergedTargetStates = mergeTargetStates(entry.targetStates || [], summary.targetStates || [], targets, summary.details);
   const mergedStatus = statusFromTargetStates(mergedTargetStates);
   const mergedDetails = mergedTargetStates.length
@@ -654,9 +680,13 @@ export async function handleRetrySync(req, res) {
   }
   if (!record) return sendJson(res, { error: "Watch record not found" }, 404);
 
+  return withPendingDispatchHeld(record.id, () => retryWatchRecord(record, res));
+}
+
+async function retryWatchRecord(record, res) {
   const config = await loadMediaConfig();
   const loopStore = createLoopStore();
-  const media = mediaFromWatchRecord(record);
+  const media = retryMediaFromRecord(record);
   const isLibraryCurrent = await authorizeQueuedLibraryWatch(media, config);
   if (!isLibraryCurrent) return sendJson(res, { ok: false, code: "LIBRARY_NOT_MONITORED", error: "This watch is local-only or its source library is no longer verified as monitored." }, 409);
   const action = record.sync_action || "watched";
@@ -672,7 +702,7 @@ export async function handleRetrySync(req, res) {
   // A manual retry resets the automatic backoff so the scheduled dispatcher
   // picks the record back up even after it exhausted its retry budget.
   await updateWatchSyncRetry(record.id, 0, 0, { skipInvalidate: true });
-  await updateWatchTelemetry(record.id, formatDispatchTelemetry(summary, media, action));
+  await updateWatchTelemetry(record.id, dispatchTelemetryByConnection(summary, media, action));
   await recordSyncHistory(media, summary, action);
 
   return sendJson(res, { ok: true, status: summary.status, targetStates: summary.targetStates || [] });

@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { isRestoredOnly, withoutRestoredSnapshot } from "../utils/lostWatchHolds.js";
 import { getTrackerAdapter, isTrackerProvider } from "../utils/trackers/registry.js";
 import fs from "node:fs";
 import path from "node:path";
@@ -580,11 +581,12 @@ function restoreProjectionIssue(row, outcome, historyRow = null) {
 // its own bounded operation, so a slow Emby lookup cannot make Plex,
 // Jellyfin, or the Trakt replay wait for a second whole-row retry. The
 // restore-scoped lookup cache is shared by all target jobs in this pass.
-async function pushRestoredStateToApps(config, logLine, { shouldCancel = async () => false } = {}) {
+export async function pushRestoredStateToApps(config, logLine, { shouldCancel = async () => false } = {}) {
   const loopStore = createLoopStore();
   const lookupCache = createRestoreLookupCache();
-  const rows = await readTableInPages("playstate");
   const historyRows = await readTableInPages("watch_history");
+  // Restored lost watches are not part of what a restore sends.
+  const { playstate: rows } = withoutRestoredSnapshot({ playstate: await readTableInPages("playstate") });
   const compoundIndex = await buildCompoundEpisodeIndexInSlices(historyRows);
   const targets = ["plex", "emby", "jellyfin", "silo"].filter((target) => restoreTargetConfigured(config, target));
   const historyByMediaKey = new Map();
@@ -804,6 +806,11 @@ export async function clearAppWatchstates(config, logLine, { shouldCancel = asyn
       }
       try {
         const itemId = getId(item);
+        // Not pushed back afterwards, so clearing it would leave the server disagreeing with Plekt for nothing.
+        if (isRestoredOnly(leftOutMediaForClearedItem(item))) {
+          logLine(`  "${mediaForClearedItem(item, itemId).title}" was restored in Plekt only, so ${target} was left as it is.`);
+          return;
+        }
         if (leftOutTitleReason(leftOutMediaForClearedItem(item), { provider: target, connectionId: config[target]?.connectionId, isPrimary: true }, { itemIds: [itemId] })) {
           logLine(`  Left out: "${mediaForClearedItem(item, itemId).title}" was left out of ${target} on the Initial sync page, so it was not cleared.`);
           return;

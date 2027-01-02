@@ -3,9 +3,13 @@
 // user. It only pulls. The library scan is performed once, then each missing
 // watch is stored. Initial sync shares the matching and series-id helpers.
 
+import { isRestoredOnly, withoutRestoredWatches } from "./lostWatchHolds.js";
 import { appendSyncHistory, isAuthoritativeRestoreActive, loadMediaConfig } from "./configStore.js";
 import { runWithConcurrency } from "./concurrency.js";
 import { withSeriesIdentity } from "./seriesIdentity.js";
+import { existingWatch, resolveWithPlekt, savedItemStateSync, withSavedStateTitles } from "./plannedItemState.js";
+import { hasIds, idsOf, serverGroups } from "./titleResolver.js";
+import { UNCLEAR_REASON } from "./withheldItems.js";
 import {
   collectServerWatchedItems,
   configuredSyncServers, SYNC_SERVERS,
@@ -13,17 +17,17 @@ import {
 import { earliestTrackerWatchedAt, loadTrackerWatchedDateIndex } from "./mediaForceSync.js";
 import { routeImplausibleDatesToReview } from "./forceSyncDateReview.js";
 import { queueUnwatchedImportReview } from "./manualWatchReview.js";
+import { withEveryScannedEpisode } from "./sharedEpisodeFiles.js";
 import {
   countWatchedPlaystateRows,
   dedupeHistoryYielding,
-  findWatchedByAnyMediaKey,
   getCachedHistory,
-  getPlaystateForMedia,
   insertWatchRecord,
   invalidateHistoryDerivedCaches,
   isPlektTrackedEpisodeRow,
   isPlektTrackedWatchRow,
   listWatchedPlaystateRowsForReplay,
+  mediaKeyFor,
   updateWatchTelemetry,
   upsertPlaystateForMedia,
   watchRowToMedia,
@@ -78,11 +82,7 @@ export function plannerMediaToSyncMedia(item = {}, _now = Date.now(), sourceOver
     title: clean(item.title),
     type,
     source,
-    ids: {
-      imdb: clean(item.imdb) || undefined,
-      tmdb: clean(item.tmdb) || undefined,
-      tvdb: clean(item.tvdb) || undefined,
-    },
+    ids: idsOf(item),
     season: item.season == null ? undefined : Number(item.season),
     episode: item.episode == null ? undefined : Number(item.episode),
     episode_title: clean(item.episodeTitle) || undefined,
@@ -160,15 +160,21 @@ export async function listCanonicalWatchedItems(logger = () => {}, isCancelled =
   const total = await countWatchedPlaystateRows();
   const items = [];
   const includedKeys = new Set();
+  // Two titles of one name are listed apart, each with its own state.
+  const resolution = resolveWithPlekt({ plekt: await getCachedHistory() });
+  const savedState = (row) => {
+    const media = watchRowToMedia(row, "manual");
+    return savedItemStateSync(media, row.media_key, { sharedIdOnly: resolution.hasNamesake(media) });
+  };
   for (let offset = 0; offset < total; offset += CANONICAL_PAGE_SIZE) {
     if (await isCancelled()) break;
     const rows = await listWatchedPlaystateRowsForReplay({ limit: CANONICAL_PAGE_SIZE, offset });
     for (const row of rows) {
-      const current = await getPlaystateForMedia(watchRowToMedia(row, "manual"));
+      const current = savedState(row);
       if (current?.state !== "watched" || includedKeys.has(current.media_key)) continue;
       includedKeys.add(current.media_key);
       const item = canonicalRowToPlannerMedia(current);
-      if (item.type === "movie" || item.type === "episode") items.push(item);
+      if ((item.type === "movie" || item.type === "episode") && !isRestoredOnly(item)) items.push(item);
     }
     if (rows.length < CANONICAL_PAGE_SIZE) break;
   }
@@ -176,10 +182,10 @@ export async function listCanonicalWatchedItems(logger = () => {}, isCancelled =
   // history identity against all playstate aliases before replaying it: an
   // explicit unwatch must win over an older history entry.
   if (!await isCancelled()) {
-    const history = (await dedupeHistoryYielding(enrichHistoryAliases((await getCachedHistory()).filter(isPlektTrackedEpisodeRow)))).filter(isPlektTrackedWatchRow);
+    const history = (await dedupeHistoryYielding(enrichHistoryAliases(withoutRestoredWatches(await getCachedHistory()).filter(isPlektTrackedEpisodeRow)))).filter(isPlektTrackedWatchRow);
     for (const row of history) {
       if (await isCancelled()) break;
-      if (await getPlaystateForMedia(watchRowToMedia(row, "manual"))) continue;
+      if (savedState(row)) continue;
       const item = canonicalRowToPlannerMedia(row);
       if (item.type === "movie" || item.type === "episode") items.push(item);
     }
@@ -192,95 +198,34 @@ function sourcePriority(sources = []) {
   return MEDIA_SERVERS.find((source) => sources.includes(source)) || "manual";
 }
 
-function titleKey(value = "") {
-  return clean(value).toLowerCase().replace(/[^a-z0-9]+/g, "");
-}
-
-export function sameLibraryItem(media = {}, group = {}) {
-  if (media.type !== group.type) return false;
-  if (media.type === "episode" && (
-    Number(media.season) !== Number(group.season)
-    || Number(media.episode) !== Number(group.episode)
-  )) return false;
-
-  // Exact-id rule for movies: a shared IMDb or TMDB id that differs is another film.
-  if (media.type === "movie" && ["imdb", "tmdb"].some((key) => media[key] && group[key]
-    && String(media[key]).toLowerCase() !== String(group[key]).toLowerCase())) return false;
-  for (const key of ["imdb", "tmdb", "tvdb"]) {
-    if (media[key] && group[key] && String(media[key]).toLowerCase() === String(group[key]).toLowerCase()) return true;
-  }
-  return titleKey(media.title) === titleKey(group.title);
-}
-
-function libraryMatchKeys(item) {
-  const prefix = item.type === "episode"
-    ? `episode:${Number(item.season)}:${Number(item.episode)}:`
-    : `${item.type}:`;
-  const keys = [prefix + "title:" + titleKey(item.title)];
-  for (const field of ["imdb", "tmdb", "tvdb"]) {
-    if (item[field]) keys.push(prefix + field + ":" + String(item[field]).toLowerCase());
-  }
-  return keys;
+// One entry per title, in the order of its first item, with what the import needs
+// from its copies. Films with a differing IMDb or TMDB id stay apart.
+function libraryGroups(resolution, items) {
+  return serverGroups(resolution, items).map((group) => {
+    const entries = group.items;
+    const [first] = entries;
+    const merged = {
+      ...group,
+      timestamp: first.timestamp || null,
+      timestampInferredFromRelease: Boolean(first.timestampInferredFromRelease),
+      needsDateReview: Boolean(first.needsDateReview),
+      releaseDate: first.releaseDate || "",
+      reviewOrigins: {},
+    };
+    for (const item of entries) {
+      merged.reviewOrigins[item.source] ||= reviewOriginOf(item);
+      if (item === first || !item.timestamp || (merged.timestamp && item.timestamp <= merged.timestamp)) continue;
+      merged.timestamp = item.timestamp;
+      merged.timestampInferredFromRelease = Boolean(item.timestampInferredFromRelease);
+      merged.needsDateReview = Boolean(item.needsDateReview);
+      merged.releaseDate = item.releaseDate || merged.releaseDate || "";
+    }
+    return merged;
+  });
 }
 
 export function mergeLibraryItems(items = []) {
-  const groups = [];
-  const byKey = new Map();
-  function indexGroup(position) {
-    for (const key of libraryMatchKeys(groups[position])) {
-      if (!byKey.has(key)) byKey.set(key, new Set());
-      byKey.get(key).add(position);
-    }
-  }
-  for (const item of items) {
-    // A title and an ID can point to different groups. Preserve the original
-    // first-match order across all buckets and still reject conflicting IDs.
-    let first = Infinity;
-    for (const key of libraryMatchKeys(item)) {
-      for (const position of byKey.get(key) || []) {
-        if (position < first && sameLibraryItem(item, groups[position])) first = position;
-      }
-    }
-    const group = groups[first];
-    if (!group) {
-      groups.push({
-        title: item.title,
-        type: item.type,
-        season: item.season,
-        episode: item.episode,
-        imdb: item.imdb || null,
-        tmdb: item.tmdb || null,
-        tvdb: item.tvdb || null,
-        timestamp: item.timestamp || null,
-        timestampInferredFromRelease: Boolean(item.timestampInferredFromRelease),
-        needsDateReview: Boolean(item.needsDateReview),
-        releaseDate: item.releaseDate || "",
-        episodeTitle: item.episodeTitle || null,
-        watchedOn: new Set([item.source]),
-        reviewOrigins: { [item.source]: reviewOriginOf(item) },
-      });
-      indexGroup(groups.length - 1);
-      continue;
-    }
-    group.watchedOn.add(item.source);
-    group.reviewOrigins[item.source] ||= reviewOriginOf(item);
-    if (item.timestamp && (!group.timestamp || item.timestamp > group.timestamp)) {
-      group.timestamp = item.timestamp;
-      group.timestampInferredFromRelease = Boolean(item.timestampInferredFromRelease);
-      group.needsDateReview = Boolean(item.needsDateReview);
-      group.releaseDate = item.releaseDate || group.releaseDate || "";
-    }
-    let gainedId = false;
-    for (const field of ["imdb", "tmdb", "tvdb"]) {
-      if (!group[field] && item[field]) {
-        group[field] = item[field];
-        gainedId = true;
-      }
-    }
-    if (gainedId) indexGroup(first);
-    if (!group.episodeTitle && item.episodeTitle) group.episodeTitle = item.episodeTitle;
-  }
-  return groups;
+  return libraryGroups(resolveWithPlekt({ servers: items }, { policy: "import" }), items);
 }
 
 function sourceResults(config, scan) {
@@ -326,26 +271,40 @@ async function collectLibraryItems(config, requested, now, logger) {
   if (requested.connectionId && !scan.scannedConnections?.some(conn => conn.connectionId === requested.connectionId)) {
     throw new Error("The selected server could not be scanned. Check the connection and selected libraries.");
   }
-  const remoteItems = await withLibrarySeriesIds(MEDIA_SERVERS.flatMap((source) => scan.itemsByServer?.[source] || []), config);
-  const groups = mergeLibraryItems(remoteItems);
-  const dated = groups.map((group) => plannerMediaToSyncMedia(
-    group,
-    now,
-    sourcePriority([...group.watchedOn]),
-  )).filter(Boolean);
+  const listedFiles = await withLibrarySeriesIds(MEDIA_SERVERS.flatMap((source) => scan.itemsByServer?.[source] || []), config);
+  const remoteItems = withEveryScannedEpisode(listedFiles, (_item, reason) => logger(`[pull] ${reason}`));
+  // Resolved with everything Plekt holds. An entry that could be either of two
+  // titles, and one known by name only that Plekt may already hold, is not imported.
+  const resolution = resolveWithPlekt({ servers: remoteItems, plekt: withSavedStateTitles(await getCachedHistory()) }, { policy: "import" });
+  const groups = libraryGroups(resolution, remoteItems);
+  const clear = groups.filter((group) => !group.unclear
+    && (hasIds(idsOf(group)) || !resolution.blockers(group.resolved).some((entry) => entry.plekt)));
+  const imported = new Set(clear);
+  for (const group of groups) if (!imported.has(group)) logger(`[pull] ${group.title}: ${UNCLEAR_REASON}`);
+  const skippedUnclear = groups.length - clear.length;
+  const titles = new Map();
+  const dated = clear.map((group) => {
+    const media = plannerMediaToSyncMedia(group, now, sourcePriority([...group.watchedOn]));
+    if (!media) return null;
+    const own = group.resolved.namesake ? { ...media, sharedIdOnly: true } : media;
+    titles.set(own, group.resolved);
+    return own;
+  }).filter(Boolean);
   const items = routeImplausibleDatesToReview(dated, { logger });
   // Every watched entry the servers reported ends up in exactly one of these or
   // in `items`, so the figures a person sees always add up to `scanned`.
   // `skipped` is mostly played flags with no usable play date (Plekt will not
   // invent "watched just now"); the rest never became importable media.
-  const scanned = Object.values(scan.fingerprints || {}).reduce((sum, entry) => sum + (entry.rawCount || 0), 0);
+  // Each further episode of a shared file counts as an entry of its own.
+  const scanned = Object.values(scan.fingerprints || {}).reduce((sum, entry) => sum + (entry.rawCount || 0), 0) + remoteItems.length - listedFiles.length;
   const skippedUnusable = Math.max(0, scanned - remoteItems.length);
-  const skippedUndated = Math.max(0, groups.length - dated.length);
+  const skippedUndated = Math.max(0, clear.length - dated.length);
   const counts = {
     scanned,
     duplicates: remoteItems.length - groups.length,
     review: dated.length - items.length,
-    skipped: skippedUnusable + skippedUndated,
+    skipped: skippedUnusable + skippedUndated + skippedUnclear,
+    ...(skippedUnclear ? { skippedUnclear } : {}),
     skippedUndated,
     skippedUnusable,
   };
@@ -366,6 +325,7 @@ async function collectLibraryItems(config, requested, now, logger) {
 
   return {
     items,
+    titles,
     counts,
     sourceResults: sourceResults(config, scan),
     scanErrors: scan.scopeErrors || [],
@@ -412,8 +372,9 @@ function reviewUnwatchedItem(media, logger) {
   return true;
 }
 
-async function importOneLibraryItem(media, config, logger, settledTelemetry = null) {
-  let record = await findWatchedByAnyMediaKey(media).catch(() => null);
+async function importOneLibraryItem(media, config, logger, settledTelemetry = null, title = null) {
+  const sharedIdOnly = media.sharedIdOnly === true;
+  let record = await existingWatch(media, title, { policy: "import", sharedIdOnly });
   let inserted = false;
 
   if (!record) {
@@ -433,7 +394,8 @@ async function importOneLibraryItem(media, config, logger, settledTelemetry = nu
   }
 
   if (isAuthoritativeRestoreActive()) throw new Error("Authoritative watch-history restore is active");
-  await upsertPlaystateForMedia(media, "watched", media.watched_at, { skipInvalidate: true });
+  // With a namesake the state is written under this title's own key, never another's.
+  await upsertPlaystateForMedia(media, "watched", media.watched_at, { skipInvalidate: true, ...(sharedIdOnly ? { mediaKey: mediaKeyFor(media) } : {}) });
   logger(`[pull] ${media.title}: imported watched state into Plekt.`);
   return { record, inserted };
 }
@@ -496,7 +458,7 @@ export async function forceSyncLibraryState(input, { config = null, now = Date.n
         reportItem({ status: "review" });
         return;
       }
-      const { record, inserted } = await importOneLibraryItem(media, resolvedConfig, logger, settledTelemetry);
+      const { record, inserted } = await importOneLibraryItem(media, resolvedConfig, logger, settledTelemetry, collection.titles.get(media));
       if (record?.id) {
         if (isAuthoritativeRestoreActive()) {
           cancelled = true;

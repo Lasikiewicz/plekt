@@ -12,6 +12,7 @@ import { mergeConnectionRecords } from './syncWizardScan.js';
 import { cachedReleaseDateOf, fetchMissingSeasons, missingSeasonsFor } from './syncWizardReleaseDates.js';
 import { unknownWatchDatePolicy } from './unknownWatchDate.js';
 import { createPushOutHandlers, planPushOut } from './syncWizardPushOut.js';
+import { createHeldLog } from './initialSyncHeldLog.js';
 import { fillPlexEpisodeIds, loadAlternateOrders } from './syncWizardOrderCoordinates.js';
 import { createPositionReader, POSITION_KEPT, POSITION_KEPT_DETAIL } from './keptPositions.js';
 import { getConnectionConfig } from './connectionConfig.js';
@@ -39,6 +40,7 @@ const SKIP_TEXT = {
   plekt_changed_since_preview: 'Plekt changed this item after the plan was made; it was not sent.',
   plekt_no_longer_watched: 'Plekt no longer has this item as watched; it was not sent.',
   server_item_missing: 'The server item is no longer there; it was not sent.',
+  shared_file_state: 'Its file also holds an episode Plekt does not have as watched; it was not sent.',
   connection_unavailable: 'The server connection is not available; it was not sent.',
   out_of_scope: 'The item is outside the libraries in scope; it was not sent.',
 };
@@ -151,14 +153,11 @@ export async function runInitialServerPush({ config, provider, connectionIds = n
     ...notScanned.map((entry) => rowOf(digest([provider, 'no_library_scope', entry.connectionId]), { type: 'movie', title: entry.label, showTitle: '', season: null, episode: null, ids: {} },
       { connectionId: entry.connectionId, status: 'review', reason: 'no_library_scope', detail: 'No libraries are in scope for this server (none monitored or none listed), so it was not scanned and nothing was sent.' })),
     ...plan.unresolved.map((entry, index) => rowOf(digest([provider, 'unresolved', index, entry.connectionId, entry.reason, entry.title, entry.season, entry.episode, entry.ids || '']), media(entry),
-      { connectionId: entry.connectionId, itemIds: entry.itemIds || [], status: 'review', reason: entry.reason, detail: `${REASON_TEXT[entry.reason] || 'This item was held.'}${entry.detail ? ` (${entry.detail})` : ''}` })),
+      { connectionId: entry.connectionId, itemIds: entry.itemIds || [], status: 'review', reason: entry.reason, detail: `${REASON_TEXT[entry.reason] || 'This item was held.'}${entry.detail ? ` (${entry.detail})` : ''}${entry.rivals?.length ? ` It was confused with ${entry.rivals.join(' or ')}.` : ''}` })),
   ];
   const skippedNoIds = Array.isArray(plan.skippedNoIds) ? plan.skippedNoIds : [];
-  if (skippedNoIds.length) {
-    const sample = skippedNoIds.slice(0, 5).map((item) => item.title || 'Untitled').join(', ');
-    const suffix = skippedNoIds.length > 5 ? ` (+${skippedNoIds.length - 5} more)` : '';
-    (deps.log || console.warn)(`[initial-sync] Skipped ${skippedNoIds.length} watch${skippedNoIds.length === 1 ? '' : 'es'} with no external IDs for ${provider}: ${sample}${suffix}`);
-  }
+  const noIdLog = createHeldLog(provider.charAt(0).toUpperCase() + provider.slice(1), deps.log || console.log);
+  for (const item of skippedNoIds) noIdLog.noIds({ ...item, title: item.title || 'Untitled' });
   setItems([...writes.map(({ row }) => row), ...held], { already: (plan.servers || []).reduce((n, s) => n + (s.converged || 0), 0), planned: writes.length });
   if (writes.length) await backup();
   for (const entry of watchedThere) clearLeftOutTitle(entry.media, entry, { itemIds: entry.itemIds });
@@ -234,5 +233,5 @@ export async function runInitialServerPush({ config, provider, connectionIds = n
     })));
     throw error;
   }
-  return { writes: writes.length, held: held.length, skippedNoIds: skippedNoIds.length };
+  return { writes: writes.length, held: held.length + noIdLog.count, skippedNoIds: skippedNoIds.length };
 }

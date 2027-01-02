@@ -16,6 +16,7 @@ import { leftOutForOlderWatch } from "./initialSyncStore.js";
 import { isManagedMovePaused, isWaitingDetail, managedMoveLeftOut } from "./managedProfilePause.js";
 import { closeWaitingLines, hasOwnLine } from "./managedProfileWaiting.js";
 import { canReceiveState } from "./syncRoles.js";
+import { TARGET_DECISIONS } from "./watchSyncPolicy.js";
 import { acquirePendingDispatch } from "./pendingDispatchGuard.js";
 import { nextRetryBatch } from "./pendingRetryBatch.js";
 import { createPerUserState } from "./perUserState.js";
@@ -123,6 +124,18 @@ function dispatchSourceForPendingRow(row = {}, action = row.sync_action) {
   return row.source;
 }
 
+/**
+ * A restored row on a server it has no line for, such as one connected after the backup: nothing is sent, unless every send to
+ * that kind of server was still unfinished in the backup.
+ */
+function restoredRowLeftOut(parsed, desc, source) {
+  const lines = parsed.targets.filter((entry) => entry.target === desc.target && entry.kind === "watched");
+  if (!parsed.restored || lines.some((entry) => (entry.connectionId || entry.serverName) === desc.connectionId)) return false;
+  if (lines.length) return parsed.retry?.exhausted === true || !lines.every((entry) => NON_TERMINAL_TARGET_STATUSES.has(entry.status));
+  const neverSent = parsed.status === "pending" && !parsed.targets.some((entry) => MEDIA_PROVIDERS.includes(entry.target));
+  return !neverSent || isTargetSynced(parsed, desc.target, { source });
+}
+
 function descriptorNeedsSync(row, parsed, desc, source) {
   // A server whose sync role does not receive this state is never sent to, so it never waits for a retry.
   const stateType = ["unwatched", "unplayed"].includes(String(row.sync_action || "").toLowerCase()) ? "unwatched" : "watched";
@@ -131,6 +144,9 @@ function descriptorNeedsSync(row, parsed, desc, source) {
   // connected carry no Silo line and stay with the initial outward sync.
   if (desc.target === "silo" && !parsed.targets.some((entry) => entry.target === "silo")) return false;
   const originConnectionId = String(row.source_connection_id || parsed.originConnectionId || "");
+  if (restoredRowLeftOut(parsed, desc, source)) return false;
+  // Another server of the source's type is retried only for a send it was part of, never for older watches it has no result for.
+  if (desc.connectionId && String(source || "").toLowerCase().startsWith(desc.target) && parsed.status !== "pending" && !hasOwnLine(parsed, desc)) return false;
   // A server signed in to by a managed-user move gets nothing from before the move ended, unless this change waited for it.
   if (desc.connectionId && !hasOwnLine(parsed, desc) && managedMoveLeftOut(row.watched_at).includes(desc.connectionId)) return false;
   if (desc.connectionId) {
@@ -201,7 +217,8 @@ async function pendingRetryCandidates(rows, activeDescriptors, includeTrakt, int
       const parsed = parseDispatchTelemetry(row);
       if (parsed.settled || parsed.forceSyncResolved) continue;
       if (isCompletedForceSyncRow(parsed, row, intentRetryIds)) continue;
-      let needsSync = parsed.status === "pending";
+      // A restored row goes only where its own lines say, or the dispatch below would fall back to every server.
+      let needsSync = parsed.status === "pending" && !(parsed.restored && activeDescriptors.length > 0);
       if (!needsSync && activeDescriptors.length > 0) {
         needsSync = activeDescriptors.some((desc) => descriptorNeedsSync(row, parsed, desc, source));
       }
@@ -304,6 +321,8 @@ export async function syncPendingManualDispatches(config, loopStore, logger = co
         title: row.title,
         type: row.media_type,
         source: dispatchSource,
+        // Without the server it came from, every server of that type counts as the source and is never retried.
+        ...(dispatchSource === row.source ? { sourceConnectionId: row.source_connection_id || undefined, sourceServerId: row.source_server_id || undefined } : {}),
         // Without this, a retried dispatch falls back to Date.now() in
         // traktClient.js's syncPayload, so a row that genuinely happened at
         // some earlier date reaches Trakt stamped as watched right now
@@ -384,7 +403,7 @@ export async function syncPendingManualDispatches(config, loopStore, logger = co
       // Trakt no longer applies to a waiting row (disconnected, or the play came from it): close the line, or it waits forever.
       if (retryTrakt && !isManagedMovePaused() && !(summary.targetStates || []).some((entry) => entry.target === "trakt")
         && rowParsed.targets.some((entry) => entry.target === "trakt" && isWaitingDetail(entry.detail))) {
-        summary.targetStates = [...(summary.targetStates || []), { target: "trakt", status: "skipped", detail: "Not needed on Trakt" }];
+        summary.targetStates = [...(summary.targetStates || []), { target: "trakt", status: "skipped", decision: TARGET_DECISIONS.SKIPPED_BY_POLICY, detail: "Not needed on Trakt" }];
       }
       if (!stillCurrent()) continue; // never overwrite a newer row's telemetry
 

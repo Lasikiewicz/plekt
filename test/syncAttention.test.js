@@ -444,3 +444,17 @@ test("multiple restore issues can be skipped at once with skip-items releasing t
     syncAttentionSkips: {},
   });
 });
+
+test("a retry for a wordless title finds nothing when only another wordless title exists", async () => {
+  const { db } = await import("../server/src/db.js");
+  const repo = await import("../server/src/utils/dataRepo.js");
+  const { restoreHistoryRowForIssue } = await import("../server/src/routes/syncAttention.js");
+  db.prepare("DELETE FROM watch_history").run();
+  const add = (title, extra) => repo.insertWatchRecordSync({ title, source: "plex", watched_at: "2026-05-17T20:30:00.000Z", sync_action: "watched", ...extra }, { plektOnly: true });
+  add("???", { media_type: "movie" });
+  add("??? - S01E02", { media_type: "episode", show_title: "???", season: 1, episode: 2 });
+
+  assert.equal(restoreHistoryRowForIssue({ mediaType: "movie", title: "!!!" }), null);
+  assert.equal(restoreHistoryRowForIssue({ mediaType: "episode", title: "!!! - S01E02", showTitle: "!!!", season: 1, episode: 2 }), null);
+  db.prepare("DELETE FROM watch_history").run();
+});

@@ -14,6 +14,7 @@ import { parseCompressedJson, toCompressedJson } from "./utils/jsonCompression.j
 import { migrations } from "./schemaMigrations.js";
 import { timeSlowSql } from "./utils/sqlTelemetry.js";
 import { registerSearchTextFunctions } from "./utils/searchText.js";
+import { rekeyTitleKeys } from "./utils/rekeyTitleKeys.js";
 
 // A test that imports this module before pointing DATA_DIR at a temp folder
 // would read and write the developer's real database. Under the node test
@@ -51,7 +52,8 @@ function pragmaWithRetry(statement, { attempts = 20, delayMs = 50, database = ad
   }
 }
 
-pragmaWithRetry("busy_timeout = 5000");
+// A concurrent opener may be taking a safety copy and migrating a large library.
+pragmaWithRetry("busy_timeout = 120000");
 pragmaWithRetry("journal_mode = WAL");
 pragmaWithRetry("synchronous = NORMAL");
 pragmaWithRetry("temp_store = MEMORY");
@@ -197,9 +199,12 @@ try {
 }
 
 applyCompatibilityGuards(adminDb);
+try { rekeyTitleKeys(adminDb); }
+catch (error) { adminDb.close(); throw error; }
 
 try {
   installLiveChangeTriggers(adminDb);
+  pragmaWithRetry("busy_timeout = 5000");
 } catch (error) {
   console.error("Live change trigger setup failed", error);
   throw error;
@@ -218,6 +223,7 @@ try {
 registerTenantDatabaseInitializer((tenantDb) => {
   runSchemaMigrations(tenantDb);
   applyCompatibilityGuards(tenantDb);
+  rekeyTitleKeys(tenantDb);
   installLiveChangeTriggers(tenantDb);
 });
 

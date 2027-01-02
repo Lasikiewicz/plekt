@@ -5,6 +5,7 @@ import { loadMediaConfig, loadRuntimeState, setRuntimeState } from "./configStor
 import { readSharedTvdbToken, writeSharedTvdbToken } from "./sharedMetadataStore.js";
 import { ORDER_TYPES } from "./tvdbOrderTypes.js";
 import { todayLocalDate } from "./watchDates.js";
+import { sameTitle, titleKeyWithAsciiPart, titleMatchKey } from "./titleMatch.js";
 import { tvdbSeasonPosterPath } from "./tvdbArtwork.js";
 
 // Shared TVDB v4 project key - intentionally public: TVDB issues these for
@@ -154,15 +155,13 @@ export function selectTvdbSeriesMatch(results = [], title = "") {
       const candidate = normalizeSearchCandidate(item);
       return candidate ? { candidate, names: searchNameCandidates(item) } : null;
     })
-    .filter((entry) => entry && entry.names.some((name) => tvdbSeriesTitleKey(name) === requestedKey))
-    .map(({ candidate }) => candidate);
-  if (!exact.length) return null;
-
-  if (requested.year) {
-    const sameYear = exact.filter((candidate) => candidate.year === requested.year);
-    return sameYear.length === 1 ? sameYear[0] : null;
-  }
-  return exact.length === 1 ? exact[0] : null;
+    .filter((entry) => entry && entry.names.some((name) => tvdbSeriesTitleKey(name) === requestedKey));
+  const matches = requested.year ? exact.filter(({ candidate }) => candidate.year === requested.year) : exact;
+  // The key drops letters outside ASCII, which makes "Bão" and "Bảo" equal. That only adds to the
+  // ambiguity refused here; the single match left must still carry the requested name in full.
+  const [match] = matches;
+  const named = matches.length === 1 && match.names.some((name) => sameTitle(titleParts(name).title, requested.title));
+  return named ? match.candidate : null;
 }
 
 function seriesNameCandidates(details = {}) {
@@ -459,7 +458,7 @@ export async function resolveTvdbSeriesId({ tvdbId = "", title = "", lane = "enr
   const cleanedTitle = String(title || "").trim();
   if (!cleanedTitle) return "";
 
-  const cacheKey = `search_${hash(canonicalTitle(cleanedTitle))}`;
+  const cacheKey = `search_${hash(titleKeyWithAsciiPart(cleanedTitle))}`;
   const cached = seriesGetStmt.get(cacheKey);
   if (cached && fresh(cached.updated_at_ms, cached.tvdb_id ? SEARCH_TTL_MS : missTtlMs)) {
     const details = parseJson(cached.details);
@@ -499,7 +498,7 @@ const SEARCH_LIST_MISS_TTL_MS = 60 * 60 * 1000;
 export async function searchTvdbSeriesList(query) {
   const cleaned = String(query || "").trim();
   if (!cleaned) return [];
-  const cacheKey = `searchlist_v${SEARCH_LIST_SCHEMA_VERSION}_${hash(canonicalTitle(cleaned))}`;
+  const cacheKey = `searchlist_v${SEARCH_LIST_SCHEMA_VERSION}_${hash(titleMatchKey(cleaned, { separator: " " }))}`;
   return collapse(cacheKey, async () => {
     const row = seriesGetStmt.get(cacheKey);
     const cachedResults = row ? parseJson(row.details)?.results : null;

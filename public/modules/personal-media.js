@@ -1,11 +1,12 @@
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.9";
-import { state, elements } from "./state.js?v=2.8.0.0.9";
-import { escapeAttribute, escapeHtml, formatTmdbDate, episodeCode } from "./utils.js?v=2.8.0.0.9";
-import { hydratePosters } from "./images.js?v=2.8.0.0.9";
-import { normalizeMediaCardRecord, renderMediaCard } from "./media-card.js?v=2.8.0.0.9";
-import { ifLoaded, lazyExport } from "./route-modules.js?v=2.8.0.0.9";
-import { hydratePersonalMetadata, personalMetadataItems, propagatePersonalMetadata } from "./personal-media-metadata.js?v=2.8.0.0.9";
-import { bindPlaylistDragAndDrop, handlePlaylistClick, initPlaylists, openAddToListDialog, openCreateListDialog, openImportPlaylistsDialog, openShowEpisodePicker, recentlyDeletedButtonHtml, renderPlaylists, watchUncheckedPlaylistRules } from "./playlists.js?v=2.8.0.0.9";
+import { exactTitleName } from "./title-match.js?v=2.8.0.0.12";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.12";
+import { state, elements } from "./state.js?v=2.8.0.0.12";
+import { escapeAttribute, escapeHtml, formatTmdbDate, episodeCode } from "./utils.js?v=2.8.0.0.12";
+import { hydratePosters } from "./images.js?v=2.8.0.0.12";
+import { normalizeMediaCardRecord, renderMediaCard } from "./media-card.js?v=2.8.0.0.12";
+import { ifLoaded, lazyExport } from "./route-modules.js?v=2.8.0.0.12";
+import { hydratePersonalMetadata, personalMetadataItems, propagatePersonalMetadata } from "./personal-media-metadata.js?v=2.8.0.0.12";
+import { bindPlaylistDragAndDrop, handlePlaylistClick, initPlaylists, openAddToListDialog, openCreateListDialog, openImportPlaylistsDialog, openShowEpisodePicker, recentlyDeletedButtonHtml, renderPlaylists, watchUncheckedPlaylistRules } from "./playlists.js?v=2.8.0.0.12";
 
 export { openAddToListDialog, openCreateListDialog };
 
@@ -37,12 +38,24 @@ function numberOrNull(value) {
   return Number.isInteger(number) ? number : null;
 }
 
-function titleKey(value) {
+function titleSlug(value) {
   return String(value || "")
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
+}
+
+function titleKey(value) {
+  return exactTitleName(value, titleSlug);
+}
+
+// Episode ratings of two shows that share a name carry different show ids.
+function showsConflict(left, right) {
+  const idOf = (item, kind) => String(item[`show_${kind}_id`] || "").trim().toLowerCase();
+  const kinds = ["tmdb", "tvdb", "imdb"];
+  return !kinds.some((kind) => idOf(left, kind) && idOf(left, kind) === idOf(right, kind))
+    && kinds.some((kind) => idOf(left, kind) && idOf(right, kind));
 }
 
 function episodeRatingMatches(left = {}, right = {}) {
@@ -60,7 +73,7 @@ function episodeRatingMatches(left = {}, right = {}) {
   // Provider ids are not enough to compare episode ratings: one side may have
   // an episode-level id and the other a series-level id. The show title plus
   // season/episode coordinates is the stable identity shared by both routes.
-  return Boolean(leftShowTitle && rightShowTitle && leftShowTitle === rightShowTitle);
+  return Boolean(leftShowTitle && rightShowTitle && leftShowTitle === rightShowTitle) && !showsConflict(left, right);
 }
 
 function episodeRatingQuality(item = {}) {
@@ -117,6 +130,14 @@ export function mediaKeyForPersonalItem(item = {}) {
   if (tvdbId) return `${type}:tvdb:${tvdbId}`;
   if (imdbId) return `${type}:imdb:${imdbId}`;
   return `${type}:title:${titleKey(item.title || item.name)}`;
+}
+
+// The server stores a title outside a to z under a hash the browser does not
+// make, so those entries are compared by their titles.
+export function samePersonalEntry(entry = {}, item = {}) {
+  const stored = String(entry.media_key || mediaKeyForPersonalItem(entry));
+  if (stored === String(item.media_key || mediaKeyForPersonalItem(item))) return true;
+  return stored.includes(":title:u.") && mediaKeyForPersonalItem(entry) === mediaKeyForPersonalItem(item);
 }
 
 function normalizeItem(item = {}) {
@@ -305,6 +326,8 @@ function personalItemsMatch(left = {}, right = {}) {
     return Boolean(firstId && secondId && firstId === secondId);
   });
   if (sharedProviderId) return true;
+  // None agrees and two ids of one kind differ: two titles, whatever their names.
+  if (PERSONAL_PROVIDER_FIELDS.some((field) => String(first[field] || "").trim() && String(second[field] || "").trim())) return false;
 
   const firstTitle = titleKey(first.title);
   const secondTitle = titleKey(second.title);
@@ -325,7 +348,7 @@ export function customListsForPersonalItem(item = {}) {
 export function getPersonalRating(item = {}) {
   const key = mediaKeyForPersonalItem(item);
   const ratings = state.personalRatings || [];
-  const match = ratings.find((entry) => String(entry.media_key || mediaKeyForPersonalItem(entry)) === key)
+  const match = ratings.find((entry) => samePersonalEntry(entry, { ...item, media_key: key }))
     || ratings.find((entry) => episodeRatingMatches(entry, item));
   const rating = Number(match?.rating || 0);
   return Number.isInteger(rating) && rating >= 1 && rating <= 10 ? rating : 0;
@@ -540,7 +563,7 @@ function personalErrorPresentation() {
 function personalCard(item, { section = "watchlist", rating = null, listId = "", removable = true, hideOverview = false, actionsHtml = "", noteHtml = "", posterBadgeHtml = "", attributesHtml = "" } = {}) {
   const normalized = normalizeItem(item);
   const sharedMetadata = personalMetadataItems().find((entry) => (
-    String(entry.media_key || mediaKeyForPersonalItem(entry)) === String(normalized.media_key)
+    samePersonalEntry(entry, normalized)
       && (entry.overview || entry.release_date)
   )) || {};
   // Playlist cards leave the summary out (the card itself still links to the full page).

@@ -44,7 +44,7 @@ test("Silo episode catalog resolution returns the native episode and series IDs 
   const requests = [];
   const target = await resolveSiloCatalogTarget({
     baseUrl, apiKey: connection.apiKey, profileId: connection.profileId, selectedLibraryIds: ["tv-selected", "tv-other"],
-    media: { mediaType: "episode", showTvdbId: "show-tvdb", season: 2, episode: 4 },
+    media: { mediaType: "episode", showTvdbId: "7700", season: 2, episode: 4 },
     fetchImpl: async (url) => {
       const parsed = new URL(url);
       requests.push(parsed);
@@ -52,8 +52,8 @@ test("Silo episode catalog resolution returns the native episode and series IDs 
         { id: "tv-selected", type: "show" }, { id: "tv-other", type: "show" },
       ] });
       if (parsed.pathname === "/api/v2/catalog") return Response.json({ items: parsed.searchParams.get("library_id") === "tv-selected"
-        ? [{ content_id: "silo-series-native", type: "series", tvdb_id: "show-tvdb", title: "Fixture series" }]
-        : [{ content_id: "wrong-library-series", type: "series", tvdb_id: "show-tvdb", title: "Wrong library" }] });
+        ? [{ content_id: "silo-series-native", type: "series", tvdb_id: "7700", title: "Fixture series" }]
+        : [{ content_id: "wrong-library-series", type: "series", tvdb_id: "7700", title: "Wrong library" }] });
       if (parsed.pathname.endsWith("/seasons")) return Response.json({ items: [{ season_number: 2 }] });
       if (parsed.pathname.endsWith("/episodes")) return Response.json({ items: [
         { content_id: "silo-episode-native", season_number: 2, episode_number: 4, title: "Fixture episode" },

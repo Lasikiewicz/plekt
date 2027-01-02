@@ -28,6 +28,7 @@ import { automaticRewatchEpisode, withUpNextLanes } from "./upNextRewatch.js";
 import { activeRewatchCandidate, automaticRewatchAfterRun, automaticRewatchSuppressed } from "./upNextActiveRewatch.js"; import { pendingRewatchMedia } from "./rewatchResume.js";
 import { isDemoMode } from "./demoMode.js";
 import { airDayOf, todayLocalDate } from "./watchDates.js";
+import { titleMatchKey as normalizedTitle } from "./titleMatch.js";
 
 const LOCAL_METADATA_CONCURRENCY = 4;
 // Longest synchronous slice of the local Up Next projection before it yields.
@@ -486,10 +487,6 @@ function episodeCoordinateForCandidate(candidate = {}) {
   const episode = number(candidate.episode, NaN);
   if (!Number.isInteger(season) || season < 0 || !Number.isInteger(episode) || episode <= 0) return "";
   return `${season}:${episode}`;
-}
-
-function normalizedTitle(value = "") {
-  return text(value).toLowerCase().replace(/[^a-z0-9]+/g, "");
 }
 
 function showRecencyKeys(item = {}) {

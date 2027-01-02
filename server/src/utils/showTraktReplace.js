@@ -1,6 +1,7 @@
 import { db, toJson, bumpDataVersion } from "../db.js";
 import { readShowNumbering } from "./seasonSource.js";
 import { showNumberMap } from "./showSeasonTranslation.js";
+import { restoredWatchIds } from "./lostWatchHolds.js";
 import { translateEpisode } from "./episodeNumberMap.js";
 import { withFreshTraktConnection, withTraktRateLimitRetry } from "./trackerDispatcher.js";
 import { fetchTraktSeasonEpisodes, fetchTraktShowByProviderId, fetchTraktShowPlayHistory, removeTraktHistoryIds, setTraktWatchHistoryBatch, trackerMediaKey } from "./traktClient.js";
@@ -35,9 +36,10 @@ function playsOf(show = {}) {
     const action = String(row.sync_action || "watched").toLowerCase();
     return !["unwatched", "unplayed"].includes(action) && Number(row.episode) > 0 && Number(row.season) >= 0;
   });
+  const restored = restoredWatchIds(); // never added to Trakt, so Trakt's own play of that date is left as it is
   return rows.flatMap((row) => {
     const history = Array.isArray(row.playHistory) && row.playHistory.length ? row.playHistory : [{ id: row.id, watched_at: row.watched_at }];
-    return history.map((play) => {
+    return history.filter((play) => !restored.has(String(play.id || row.id || ""))).map((play) => {
       const saved = db.prepare("SELECT source, watch_provenance FROM watch_history WHERE id=?").get(String(play.id || row.id || "")) || row;
       return {
       season: Number(row.season),

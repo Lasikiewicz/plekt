@@ -101,3 +101,31 @@ test("both windows say the title was not marked and why", () => {
   assert.equal(sendHistoryServerText(server), "2 sent, 1 already watched, 1 not marked because it is part watched there.");
   assert.equal(transferOutcome(server), "2 added, 1 already watched, 0 held, 1 not marked because it is part watched there.");
 });
+
+test("every held title is counted and named with the server, also past twenty and without any id", async () => {
+  for (let n = 1; n <= 22; n += 1) {
+    const bare = { type: "movie", title: `Bare ${n}`, ids: {} };
+    await insertWatchRecord(mediaToWatchRecord({ ...bare, isValid: true, watched_at: AT }, "plex"), { skipInvalidate: true });
+    await upsertPlaystateForMedia({ ...bare, source: "plex" }, "watched", AT, { skipInvalidate: true });
+  }
+  // The server's copy of film 5 carries another IMDb id than Plekt's.
+  await insertWatchRecord(mediaToWatchRecord({ ...film(5), ids: { tmdb: "5", imdb: "tt0000005" }, isValid: true, watched_at: AT }, "plex"), { skipInvalidate: true });
+  await upsertPlaystateForMedia({ ...film(5), ids: { tmdb: "5", imdb: "tt0000005" }, source: "plex" }, "watched", AT, { skipInvalidate: true });
+  put("e", 5);
+  const normalize = adapter.normalize;
+  adapter.normalize = async (item) => ({ ...await normalize(item), media: { ...film(5), ids: { tmdb: "5", imdb: "tt0000009" } } });
+  try {
+    const config = configFor({ "emby-a": "emby" });
+    assert.equal((await previewBackfill(config, "emby-a", async () => false, { deps })).held, 23);
+    const { result, log } = await send(config);
+    assert.equal(result.held, 23, log.join("\n"));
+    assert.deepEqual(marked, []);
+    const held = log.filter((line) => line.startsWith("Held: "));
+    assert.equal(held.length, 23);
+    assert.match(held.find((line) => line.startsWith('Held: "Bare 22"')), /was not sent to .+\. Plekt has no IMDb, TMDB or TVDB id/);
+    assert.match(held.find((line) => line.startsWith('Held: "Film 5"')), /was not sent to .+ambiguous.+ It was confused with "Film 5" \(.*tt0000005/);
+    assert.match(log.at(-1), /23 held\./);
+  } finally {
+    adapter.normalize = normalize;
+  }
+});

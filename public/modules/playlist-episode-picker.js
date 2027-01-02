@@ -3,11 +3,12 @@
 // dialog: every episode the metadata lists, specials and unaired ones
 // included, grouped by season. The picked ones go to the top of the playlist
 // as one block in episode order. playlists.js passes its helpers in, so this
-// module imports only utils.
-import { escapeAttribute, escapeHtml } from "./utils.js?v=2.8.0.0.9";
+// module imports only utils and the title rules.
+import { exactTitleName } from "./title-match.js?v=2.8.0.0.12";
+import { escapeAttribute, escapeHtml } from "./utils.js?v=2.8.0.0.12";
 
 function titleKey(value) {
-  return String(value || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return exactTitleName(value, (title) => title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""));
 }
 
 function coordinate(season, episode) {

@@ -1,13 +1,13 @@
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.9";
-import { state, elements } from "./state.js?v=2.8.0.0.9";
-import { escapeHtml, formatNumber, formatDate, csvRows, normalizeHeader, episodeCode } from "./utils.js?v=2.8.0.0.9";
-import { initBackupTools } from "./tools-backups.js?v=2.8.0.0.9";
-import { initMaintenanceTools } from "./tools-maintenance.js?v=2.8.0.0.9";
-import { initHealthTools } from "./tools-health.js?v=2.8.0.0.9";
-import { initPosterFixTool } from "./tools-poster-fix.js?v=2.8.0.0.9";
-import { initWipeDataTools } from "./tools-wipe-data.js?v=2.8.0.0.9";
-import { initLibraryCheck } from "./tools-library-check.js?v=2.8.0.0.9";
-import { initStorageTools } from "./tools-storage.js?v=2.8.0.0.9";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.12";
+import { state, elements } from "./state.js?v=2.8.0.0.12";
+import { escapeHtml, formatNumber, formatDate, csvRows, normalizeHeader, episodeCode } from "./utils.js?v=2.8.0.0.12";
+import { initBackupTools } from "./tools-backups.js?v=2.8.0.0.12";
+import { initMaintenanceTools } from "./tools-maintenance.js?v=2.8.0.0.12";
+import { initHealthTools } from "./tools-health.js?v=2.8.0.0.12";
+import { initPosterFixTool } from "./tools-poster-fix.js?v=2.8.0.0.12";
+import { initWipeDataTools } from "./tools-wipe-data.js?v=2.8.0.0.12";
+import { initLibraryCheck } from "./tools-library-check.js?v=2.8.0.0.12";
+import { initStorageTools } from "./tools-storage.js?v=2.8.0.0.12";
 // Callbacks injected by app.js at startup to avoid circular imports.
 let _setMessage = () => {};
 let _openConfirmDialog = async () => false;
@@ -76,10 +76,10 @@ export {
   setBackupTransferState,
   updatePlektButtonsState,
   uploadWatchBackupFile,
-} from "./tools-backups.js?v=2.8.0.0.9";
-export { APPEARANCE_DEFAULTS, applyAppearanceToBody, loadAppearanceSettings } from "./appearance.js?v=2.8.0.0.9";
-export { loadCacheStats, renderCachePanel, resetFullSyncWatchstates } from "./tools-maintenance.js?v=2.8.0.0.9";
-export { loadSyncHealth } from "./tools-health.js?v=2.8.0.0.9";
+} from "./tools-backups.js?v=2.8.0.0.12";
+export { APPEARANCE_DEFAULTS, applyAppearanceToBody, loadAppearanceSettings } from "./appearance.js?v=2.8.0.0.12";
+export { loadCacheStats, renderCachePanel, resetFullSyncWatchstates } from "./tools-maintenance.js?v=2.8.0.0.12";
+export { loadSyncHealth } from "./tools-health.js?v=2.8.0.0.12";
 // ── Trakt / CSV import ─────────────────────────────────────────────────────
 export async function parseSelectedFiles(files) {
   const selectedFiles = [...files];
@@ -366,8 +366,8 @@ export async function startImport() {
 // ── Maintenance tools ──────────────────────────────────────────────────────
 // Rematching, full-sync, and system integrity
 // checks live in tools-maintenance.js (per CLAUDE.md's module table) and are
-// re-exported here so existing imports of these names from "./tools.js?v=2.8.0.0.9"
+// re-exported here so existing imports of these names from "./tools.js?v=2.8.0.0.12"
 // keep working unchanged.
-export { runPosterFix } from "./tools-poster-fix.js?v=2.8.0.0.9";
-export { runRematchTvShows, runFullSyncWatchstates, cancelFullSyncWatchstates, runSystemIntegrityCheck, triggerClearMissingTelemetry, triggerRetryAllCategory } from "./tools-maintenance.js?v=2.8.0.0.9";
-export { loadWipeDataPreview, runWipeData } from "./tools-wipe-data.js?v=2.8.0.0.9";
+export { runPosterFix } from "./tools-poster-fix.js?v=2.8.0.0.12";
+export { runRematchTvShows, runFullSyncWatchstates, cancelFullSyncWatchstates, runSystemIntegrityCheck, triggerClearMissingTelemetry, triggerRetryAllCategory } from "./tools-maintenance.js?v=2.8.0.0.12";
+export { loadWipeDataPreview, runWipeData } from "./tools-wipe-data.js?v=2.8.0.0.12";

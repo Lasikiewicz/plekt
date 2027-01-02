@@ -1,3 +1,4 @@
+import { notRestoredSql } from '../lostWatchHolds.js';
 import { bumpDataVersion, db } from "../../db.js";
 import { isAuthoritativeRestoreActive, loadMediaConfig } from "../configStore.js";
 import { getTrackerConnection, listTrackerItemStates, updateTrackerConnectionStatus } from "../trackerConnectionRepo.js";
@@ -14,6 +15,7 @@ import { canReceiveState } from '../syncRoles.js';
 import { storeTrackerFullSyncPlan, readTrackerFullSyncPlan, claimTrackerFullSyncPlan, trackerFullSyncFingerprintInSlices } from './fullSyncPlans.js';
 import { createWatchHistoryBackup } from '../watchHistoryBackups.js';
 import { applyWatchedTransition } from '../watchStateTransitions.js';
+import { isIntentionalSkip } from '../syncHistoryTelemetry.js';
 import { createLoopStore } from '../loopStore.js';
 import { dispatchTrackerWatchBatch } from '../trackerBulkDispatch.js';
 import { invalidateHistoryDerivedCaches } from '../dataRepo.js';
@@ -67,18 +69,18 @@ const LAST_KEY = "\u{10FFFF}"; // sorts after every key
 const lastKeyOfPageStmt = db.prepare("SELECT media_key FROM watch_history WHERE media_key>? ORDER BY media_key LIMIT 1 OFFSET ?").pluck();
 const localPageStmt = db.prepare(`WITH ranked AS (
       SELECT w.*, ROW_NUMBER() OVER (PARTITION BY w.media_key ORDER BY w.watched_at DESC, w.created_at DESC) AS rn
-      FROM watch_history w WHERE w.media_type IN ('movie','episode') AND w.media_key>? AND w.media_key<=?)
+      FROM watch_history w WHERE w.media_type IN ('movie','episode') AND w.media_key>? AND w.media_key<=? AND ${notRestoredSql('w')})
     SELECT r.media_key, r.title, r.media_type, r.imdb_id, r.tmdb_id, r.tvdb_id, r.season, r.episode, r.watch_provenance,
-      (SELECT w.show_title FROM watch_history w WHERE w.media_key=r.media_key AND w.show_title IS NOT NULL ORDER BY w.created_at DESC LIMIT 1) AS show_title,
+      (SELECT w.show_title FROM watch_history w WHERE w.media_key=r.media_key AND w.show_title IS NOT NULL AND ${notRestoredSql('w')} ORDER BY w.created_at DESC LIMIT 1) AS show_title,
       (SELECT MIN(w.watched_at) FROM watch_history w WHERE w.media_key=r.media_key
-        AND COALESCE(w.sync_action,'watched') NOT IN ('unwatched','unplayed')) AS first_watched_at
+        AND COALESCE(w.sync_action,'watched') NOT IN ('unwatched','unplayed') AND ${notRestoredSql('w')}) AS first_watched_at
     FROM ranked r LEFT JOIN playstate p ON p.media_key=r.media_key
     WHERE r.rn=1 AND COALESCE(r.sync_action,'watched') NOT IN ('unwatched','unplayed') AND COALESCE(p.state,'')<>'unwatched'
     ORDER BY r.media_key`);
 
 function* localWatchedItemSteps({ period = null } = {}) {
-  const recorded = period && new Map(db.prepare(`SELECT media_key, MIN(watched_at) AS watched_at FROM watch_history
-    WHERE created_at>=? AND created_at<? AND COALESCE(sync_action,'watched') NOT IN ('unwatched','unplayed') GROUP BY media_key`)
+  const recorded = period && new Map(db.prepare(`SELECT media_key, MIN(watched_at) AS watched_at FROM watch_history w
+    WHERE created_at>=? AND created_at<? AND COALESCE(sync_action,'watched') NOT IN ('unwatched','unplayed') AND ${notRestoredSql('w')} GROUP BY media_key`)
     .all(period.from, period.to).map((row) => [row.media_key, row.watched_at]));
   const items = [];
   for (let from = "", to; to !== LAST_KEY; from = to) {
@@ -316,7 +318,7 @@ async function runSelectedFullSync(provider,rows,snapshot,write,isCancelled,onIt
       watched_at:row.watchedAt,syncTargets:row.targets||[]},snapshot.config,loopStore,{shouldDefer:()=>{current();return false;},propagate:!plektOnly});
     if(result.deferred)throw fail('A selected import was superseded; build a new preview','FULL_SYNC_PLAN_STALE');
     if(result.inserted)imported++;
-    if((result.summary?.targetStates||[]).some(target=>target.status!=='success'))propagationFailed++;
+    if((result.summary?.targetStates||[]).some(target=>target.status!=='success'&&!isIntentionalSkip(target)))propagationFailed++;
     write({imported,propagationFailed,done:++done});
   }
   write({phase:'push'});

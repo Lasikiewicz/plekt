@@ -9,6 +9,7 @@ import {
   supersedeUnwatchedTransitionsForRecordSync, upsertPlaystateForMedia,
 } from "./dataRepo.js";
 import { assertOrderInsert } from "./episodeOrder.js";
+import { fileEpisodes } from "./sharedEpisodeFiles.js";
 import { enqueueWizardManualWatchReview, getPendingWizardReview, hasPendingReviewForConnection, wizardItemStateToken, wizardReviewPlaystateWatched } from "./manualWatchReview.js";
 import { settledDispatchTelemetry } from "./trackers/telemetry.js";
 import { buildWatchProvenance } from "./watchProvenance.js";
@@ -76,6 +77,17 @@ function serverSides(records) {
     }
   }
   return [...sides.values()].filter((side) => side.watchedItemIds.length).sort((a, b) => a.connectionId.localeCompare(b.connectionId));
+}
+
+// A server lists a file holding several episodes as its first one. Each other
+// episode of a watched file gets its own record, without the first one's ids.
+function otherEpisodesOfFile(record) {
+  const media = record.media || {};
+  if (record.state !== "watched" || media.type !== "episode" || media.season == null) return [];
+  return fileEpisodes(media).slice(1).map((episode) => {
+    const { episodeIds: _ids, episodeEnd: _end, ...shared } = media;
+    return { ...record, media: { ...shared, episode } };
+  });
 }
 
 // A server record moved to aired numbers (syncWizardOrderCoordinates) keeps the server's own numbers for
@@ -179,13 +191,23 @@ const isoOrNull = (ms) => (ms > 0 ? new Date(ms).toISOString() : null);
  * Pure: turns the snapshot plus complete inventories into import actions, review actions and
  * unresolved items. Performs no reads or writes of its own.
  */
-export function planPullIn({ snapshot, inventories: scanned, hasPendingReview = () => false, placementProblem = () => null, blockedOwnIds = [], orders = null, lockedKeys = new Set() }) {
+export function planPullIn({ snapshot, inventories: listed, hasPendingReview = () => false, placementProblem = () => null, blockedOwnIds = [], orders = null, lockedKeys = new Set() }) {
+  // A file claiming more episodes than can be checked adds none.
+  const scanned = listed.map((inventory) => ({ ...inventory, records: inventory.records.flatMap((record) => [record,
+    ...(fileEpisodes(record.media || {}).claimedEnd ? [] : otherEpisodesOfFile(record))]) }));
   // Shows Plekt keeps in an alternate order: server episodes are compared at their aired numbers.
   const inventories = orders?.size ? scanned.map((inventory) => ({ ...inventory, records: inventory.records.map((record) => placeOnAired(record, orders)) })) : scanned;
   const records = [
     ...reconciliationRecordsFromSnapshot(snapshot),
     ...inventories.flatMap((inventory) => inventory.records.map((record) => ({ ...record, provider: inventory.provider }))),
   ];
+  const tooLong = new Map();
+  for (const inventory of listed) {
+    for (const { state, itemId, media } of inventory.records) {
+      if (state !== "watched" || !fileEpisodes(media || {}).claimedEnd) continue;
+      tooLong.set(`${inventory.connectionId}:${itemId}`, { reason: "file_too_long", connectionId: inventory.connectionId, title: media.title || "", season: media.season ?? null, episode: media.episode ?? null });
+    }
+  }
   // Grouping and "first record wins" choices depend on input order; sorting makes the same
   // inputs always build the same preview.
   const recordOrder = (record) => [record.provider, record.connectionId, record.itemId, record.media?.type, record.media?.title, record.media?.season, record.media?.episode, record.state].map((part) => String(part ?? "")).join("");
@@ -296,7 +318,7 @@ export function planPullIn({ snapshot, inventories: scanned, hasPendingReview = 
     }
   }
   // Decision 73: blocked lookups whose own IMDb and TMDB ids name different films. Report only.
-  for (const item of conflictingOwnIdsUnresolved(blockedOwnIds)) { counts.unresolved += 1; unresolved.push(item); }
+  for (const item of [...conflictingOwnIdsUnresolved(blockedOwnIds), ...tooLong.values()]) { counts.unresolved += 1; unresolved.push(item); }
   const byKey = (a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
   imports.sort(byKey);
   reviews.sort(byKey);

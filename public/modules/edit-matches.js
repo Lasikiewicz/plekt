@@ -1,10 +1,10 @@
-import { state } from "./state.js?v=2.8.0.0.9";
-import { escapeHtml, escapeAttribute, slug, sanitizeTitle, isDemoMode, tvShowTvdbHref, formatDate, platformName, setQuietStatus } from "./utils.js?v=2.8.0.0.9";
-import { tmdbPoster, proxiedArtworkUrl } from "./images.js?v=2.8.0.0.9";
-import { mountShowSeasonSource } from "./show-season-source.js?v=2.8.0.0.9";
-import { _setMessage, _clearDerivedUiCaches, _navigateTo, _loadHistory, authHeaders, apiUpdateWatch } from "./edit-dialog-context.js?v=2.8.0.0.9";
-import { fullShowWatchedRows } from "./edit-watch-dates.js?v=2.8.0.0.9";
-import { extractYouTubeId } from "./edit-artwork.js?v=2.8.0.0.9";
+import { state } from "./state.js?v=2.8.0.0.12";
+import { escapeHtml, escapeAttribute, slug, sanitizeTitle, isDemoMode, tvShowTvdbHref, formatDate, platformName, setQuietStatus } from "./utils.js?v=2.8.0.0.12";
+import { tmdbPoster, proxiedArtworkUrl } from "./images.js?v=2.8.0.0.12";
+import { mountShowSeasonSource } from "./show-season-source.js?v=2.8.0.0.12";
+import { _setMessage, _clearDerivedUiCaches, _navigateTo, _loadHistory, authHeaders, apiUpdateWatch } from "./edit-dialog-context.js?v=2.8.0.0.12";
+import { fullShowWatchedRows } from "./edit-watch-dates.js?v=2.8.0.0.12";
+import { extractYouTubeId } from "./edit-artwork.js?v=2.8.0.0.12";
 
 // Search providers often return a related series with a year suffix (for
 // example, "The Grand Tour" and "The Grand Tour (2016)"). Use this only as a
@@ -160,13 +160,13 @@ export function openFixMatchDialog(_container, id, currentTitle, mediaType, onSa
       <p class="edit-dialog-status fix-match-search-status" role="status" aria-live="polite"></p>
       ${hasTraktSplitContext ? `<p class="muted-copy fix-match-split-hint" style="margin: 0.5rem 0 0;">This failed Trakt episode is Season ${escapeHtml(options.traktSourceSeason)} locally. Keep the TVDB/media-app match and skip Trakt for now if the provider uses a different series or season numbering. Only choose <strong>Unsplit for Trakt/TMDB</strong> after confirming that separate provider series is correct.</p>` : ""}
       <div class="fix-match-results"></div>
-      <hr class="fix-match-yt-rule" />
+      ${options.noYouTube ? "" : `<hr class="fix-match-yt-rule" />
       <p class="muted-copy fix-match-yt-intro">YouTube content not on TMDB? Paste the video URL below.</p>
       <div class="fix-match-yt-row">
         <input type="url" class="field fix-match-yt-input" placeholder="https://www.youtube.com/watch?v=..." style="flex:1;" />
         <button class="button-ghost fix-match-yt-fetch-btn" type="button">Fetch</button>
       </div>
-      <div class="fix-match-yt-preview" style="display:none;margin-top:0.75rem;"></div>
+      <div class="fix-match-yt-preview" style="display:none;margin-top:0.75rem;"></div>`}
       <div class="edit-dialog-actions" style="margin-top: 0.5rem;">
         ${options.onSkip ? `<button class="button-ghost edit-dialog-skip" type="button">${escapeHtml(options.onSkipLabel || "Skip / Next")}</button>` : ""}
         <button class="button-ghost edit-dialog-cancel" type="button">Cancel</button>
@@ -196,6 +196,8 @@ export function openFixMatchDialog(_container, id, currentTitle, mediaType, onSa
   const ytFetchBtn = overlay.querySelector(".fix-match-yt-fetch-btn");
   const ytPreview = overlay.querySelector(".fix-match-yt-preview");
   const tmdbType = mediaType === "movie" ? "movie" : "tv";
+  // A caller with no single record to edit saves the film or video choice itself.
+  const saveMatch = options.saveMatch || ((updates) => apiUpdateWatch(id, updates, options.mediaKey));
 
   const setSearchBusy = (busy) => {
     if (searchProgress) {
@@ -468,7 +470,7 @@ export function openFixMatchDialog(_container, id, currentTitle, mediaType, onSa
           }
 
           if (!btn.dataset.tmdbId) throw new Error("This result has no TMDB movie identity.");
-          await apiUpdateWatch(id, { tmdb_id: btn.dataset.tmdbId }, options.mediaKey);
+          await saveMatch({ tmdb_id: btn.dataset.tmdbId });
           try { options.onRematched?.(); } catch (error) { console.warn("onRematched failed", error); }
           state.tmdbDetailsCache.clear();
           state.tmdbSeasonCache.clear();
@@ -591,7 +593,7 @@ export function openFixMatchDialog(_container, id, currentTitle, mediaType, onSa
         try {
           const updates = { youtube_url: url, poster_url: meta.thumbnails?.[0] || "" };
           if (meta.title && meta.title !== currentTitle) updates.title = meta.title;
-          await apiUpdateWatch(id, updates, options.mediaKey);
+          await saveMatch(updates);
           state.tmdbDetailsCache.clear();
           overlay.remove();
           onSaved?.({ youtube_url: url, poster_url: updates.poster_url, title: updates.title || currentTitle });
@@ -606,8 +608,8 @@ export function openFixMatchDialog(_container, id, currentTitle, mediaType, onSa
 
   searchBtn.addEventListener("click", doSearch);
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") doSearch(); });
-  ytFetchBtn.addEventListener("click", doYtFetch);
-  ytInput.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); doYtFetch(); } });
+  ytFetchBtn?.addEventListener("click", doYtFetch);
+  ytInput?.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); doYtFetch(); } });
   const skipBtn = overlay.querySelector(".edit-dialog-skip");
   if (skipBtn && typeof options.onSkip === "function") {
     skipBtn.addEventListener("click", () => {

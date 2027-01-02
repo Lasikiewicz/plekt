@@ -30,6 +30,7 @@ import {
   summarizeManualWatchReviewLibraryBlocks,
 } from "../utils/librarySelection.js";
 import { buildWatchProvenance, provenanceTelemetryLines } from "../utils/watchProvenance.js";
+import { acquirePendingDispatch, withPendingDispatchHeld } from "../utils/pendingDispatchGuard.js";
 import { episodeTimingRows } from "../utils/historyTargetedReads.js";
 import { isoDateTime, resolveWatchImportDate } from "../utils/watchDates.js";
 import {
@@ -128,8 +129,10 @@ function drainBackgroundPropagations() {
   }
 }
 
-function enqueueReviewPropagation(job) {
-  backgroundPropagationQueue.push(job);
+// The pending sweep stays off the row while it waits in the queue and until its result is saved.
+function enqueueReviewPropagation(watchRecordId, job) {
+  const release = acquirePendingDispatch(watchRecordId);
+  backgroundPropagationQueue.push(() => job().finally(() => release?.()));
   drainBackgroundPropagations();
 }
 
@@ -541,13 +544,16 @@ async function propagateApprovedReview(media, config, watchRecordId, review, mod
     return held;
   }
   const loopStore = createLoopStore();
-  const summary = await syncMediaPlaystate(media, config, loopStore, { lane: "interactive" }).catch((error) => ({
-    skipped: false,
-    status: "error",
-    details: `Manual watch review propagation failed: ${error.message || String(error)}`,
-    targetStates: [],
-  }));
-  await updateWatchTelemetry(watchRecordId, reviewTelemetry(summary, media, mode), { skipInvalidate: true });
+  const summary = await withPendingDispatchHeld(watchRecordId, async () => {
+    const sent = await syncMediaPlaystate(media, config, loopStore, { lane: "interactive" }).catch((error) => ({
+      skipped: false,
+      status: "error",
+      details: `Manual watch review propagation failed: ${error.message || String(error)}`,
+      targetStates: [],
+    }));
+    await updateWatchTelemetry(watchRecordId, reviewTelemetry(sent, media, mode), { skipInvalidate: true });
+    return sent;
+  });
   await appendSyncHistory({
     mediaType: media.type || "unknown",
     title: media.title || "Unknown media",
@@ -704,7 +710,7 @@ async function approveReview(review, requestedMode = "", requestedWatchedAt = ""
     if (deferSync) {
       const updated = setManualWatchReviewStatus(review.id, "approved", mode);
       await invalidateHistoryDerivedCaches("approveManualWatchReview", { skipUpNextAutoSync: true }).catch(() => null);
-      enqueueReviewPropagation(async () => {
+      enqueueReviewPropagation(existing.id, async () => {
         await propagateApprovedReview(media, config, existing.id, review, mode, { existingWatchRecordId: existing.id });
         await invalidateHistoryDerivedCaches("approveManualWatchReview").catch(() => null);
       });
@@ -769,7 +775,7 @@ async function approveReview(review, requestedMode = "", requestedWatchedAt = ""
   if (deferSync) {
     const updated = setManualWatchReviewStatus(review.id, "approved", mode);
     await invalidateHistoryDerivedCaches("approveManualWatchReview", { skipUpNextAutoSync: true }).catch(() => null);
-    enqueueReviewPropagation(async () => {
+    enqueueReviewPropagation(inserted.id, async () => {
       await propagateApprovedReview({ ...media, watched_at: inserted.record.watched_at }, config, inserted.id, review, mode);
       await invalidateHistoryDerivedCaches("approveManualWatchReview").catch(() => null);
     });

@@ -1,11 +1,15 @@
-import { getCanonicalWatchState, deleteWatchRecordById, insertWatchRecord, mediaToWatchRecord, upsertPlaystateForMedia } from "./dataRepo.js";
+import { deleteWatchRecordById, getCachedHistory, insertWatchRecord, mediaToWatchRecord, upsertPlaystateForMedia } from "./dataRepo.js";
+import { getDataVersion } from "../db.js";
 import { markPlexPlayed, markPlexUnplayed } from "./plexClient.js";
 import { markEmbyPlayed, markEmbyUnplayed } from "./embyClient.js";
 import { markJellyfinPlayed, markJellyfinUnplayed } from "./jellyfinClient.js";
 import { markSiloPlayed, markSiloUnplayed } from "./siloWriteback.js";
 import { recordOutboundPlayedMarks, recordOutboundUnplayedMarks } from "./syncOrchestrator.js";
+import { isRestoredOnly } from "./lostWatchHolds.js";
 import { createLoopStore } from "./loopStore.js";
-import { collectServerFingerprintCounts, planStaleness } from "./forceSyncPlanner.js";
+import { changedIdentities, identityIndex, onWriteTargets, plannedWatchState, withSavedStateTitles } from "./plannedItemState.js";
+import { IDENTITY_REASON, withheld } from "./withheldItems.js";
+import { collectServerFingerprintCounts, collectServerWatchedItems, planStaleness } from "./forceSyncPlanner.js";
 import { finishSyncPlan, getSyncPlanFull, setSyncPlanSnapshot, setSyncPlanStatus } from "./syncPlans.js";
 import { isAuthoritativeRestoreActive } from "./configStore.js";
 import { getConnectionConfig } from "./connectionConfig.js";
@@ -99,7 +103,7 @@ async function remoteWrite(action, config) {
 // A preview can remain open while Plekt's own state changes. Provider counts
 // do not detect that change, so reject the entire plan before sending writes.
 // Resolve each distinct planned identity once, even when it targets many servers.
-export async function findStaleCanonicalAction(actions, resolveState = getCanonicalWatchState, isCancelled = async () => false) {
+export async function findStaleCanonicalAction(actions, resolveState = plannedWatchState, isCancelled = async () => false) {
   const checked = new Set();
   for (const action of actions || []) {
     if (await isCancelled()) return { cancelled: true };
@@ -110,11 +114,37 @@ export async function findStaleCanonicalAction(actions, resolveState = getCanoni
     const key = `${JSON.stringify(action.media)}:${expected}`;
     if (checked.has(key)) continue;
     checked.add(key);
-    const actual = await resolveState(action.media);
+    const actual = await resolveState(action.media, action.mediaKey);
     if (await isCancelled()) return { cancelled: true };
     if (actual !== expected) return { title: action.media?.title || "Item", expected, actual: actual || "unknown" };
   }
   return null;
+}
+
+// What the servers report now. The counts above do not see one watched title
+// swapped for another, such as a second film of a planned title's name.
+async function liveServerItems(plan, config, logger, isCancelled, only) {
+  const scan = await collectServerWatchedItems(config, { scope: plan.scope, logger, isCancelled, includeTimestamps: false, only });
+  return { items: Object.values(scan.itemsByConnection || {}).flat().filter(only), errors: scan.scopeErrors || [] };
+}
+
+// The resolver run again on what the servers and Plekt hold now (decision 96).
+// An action whose title has other ids, namesakes or doubts than at the preview is
+// not sent. Run for the whole plan first, then again only for what changes in
+// Plekt during the run.
+function identityChecker(servers) {
+  let seen = null;
+  return async (actions) => {
+    const rows = await getCachedHistory();
+    const version = getDataVersion();
+    if (!seen || seen.version !== version) seen = { version, index: identityIndex(servers, withSavedStateTitles(rows)), changed: new Map() };
+    const unknown = actions.filter((action) => !seen.changed.has(action));
+    if (unknown.length) {
+      const changed = changedIdentities(seen.index, unknown);
+      for (const action of unknown) seen.changed.set(action, changed.has(action));
+    }
+    return new Set(actions.filter((action) => seen.changed.get(action)));
+  };
 }
 
 export async function executeForceSyncPlan(id, config, logger = () => {}, { signal, shouldCancel = async () => false } = {}) {
@@ -160,7 +190,24 @@ export async function executeForceSyncPlan(id, config, logger = () => {}, { sign
     setSyncPlanStatus(id, "expired");
     return { success: false, planId: id, code: "plan_stale", error: freshness.reasons.join(" "), reasons: freshness.reasons };
   }
-  const staleAction = await findStaleCanonicalAction(plan.actions, getCanonicalWatchState, cancelledBeforeWrite);
+  const writes = plan.actions.filter((action) => action.kind === "mark_played" || action.kind === "mark_unplayed");
+  let live = { items: [], errors: [] };
+  if (writes.some((action) => action.identity)) {
+    try {
+      live = await liveServerItems(plan, config, logger, cancelledBeforeWrite, onWriteTargets(writes));
+    } catch (error) {
+      if (await cancelledBeforeWrite()) return finishCancelledPreflight();
+      live = { items: [], errors: [{ server: "", error: error?.message || String(error) }] };
+    }
+  }
+  if (live.errors.length) {
+    setSyncPlanStatus(id, "blocked_scan_error");
+    return { success: false, planId: id, error: "The plan could not verify every configured server before execution; no remote writes were sent.", scopeErrors: live.errors };
+  }
+  const identityChanged = identityChecker(live.items);
+  const changed = await identityChanged(writes);
+  if (await cancelledBeforeWrite()) return finishCancelledPreflight();
+  const staleAction = await findStaleCanonicalAction(plan.actions.filter((action) => !changed.has(action)), plannedWatchState, cancelledBeforeWrite);
   if (staleAction?.cancelled) return finishCancelledPreflight();
   if (staleAction) {
     setSyncPlanStatus(id, "expired");
@@ -169,7 +216,7 @@ export async function executeForceSyncPlan(id, config, logger = () => {}, { sign
   setSyncPlanStatus(id, "executing");
   const loopStore = createLoopStore();
   let snapshot = null;
-  const result = { success: true, planId: id, snapshot, plannedActions: plan.actions.length, completedActions: 0, failedActions: 0, missingActions: 0, missingItems: [], byConnection: {}, scope: plan.scope };
+  const result = { success: true, planId: id, withheld: [], snapshot, plannedActions: plan.actions.length, completedActions: 0, failedActions: 0, missingActions: 0, missingItems: [], byConnection: {}, scope: plan.scope };
   try {
     if (plan.summary?.destructive > 0) {
       logger("Force Sync: creating verified pre-run recovery snapshot...");
@@ -190,7 +237,14 @@ export async function executeForceSyncPlan(id, config, logger = () => {}, { sign
       const bucket = ensureConnectionBucket(result, action);
       try {
         if (action.kind === "mark_played" || action.kind === "mark_unplayed") {
-          const current = await findStaleCanonicalAction([action], getCanonicalWatchState, cancelledBeforeWrite);
+          if (changed.has(action) || (await identityChanged([action])).size) {
+            result.skippedActions = (result.skippedActions || 0) + 1;
+            if (bucket) bucket.skipped += 1;
+            result.withheld.push(withheld("identity_changed", { mediaKey: action.mediaKey, title: action.media?.title, side: "plekt", target: action.target, reason: IDENTITY_REASON }));
+            logger(`${action.media?.title || "Unknown title"} (${targetDisplayName(action.target, action.serverName)}): ${IDENTITY_REASON}`);
+            return;
+          }
+          const current = await findStaleCanonicalAction([action], plannedWatchState, cancelledBeforeWrite);
           if (current?.cancelled) { cancelled = true; return; }
           if (current) { staleDuringExecution = current; return; }
           // A plan computed before a rewatch reset never overwrites it.
@@ -201,6 +255,8 @@ export async function executeForceSyncPlan(id, config, logger = () => {}, { sign
             logger(`Left out: "${action.media?.title || "Unknown title"}" was left out of ${targetDisplayName(action.target, action.serverName)} on the Initial sync page.`);
             return;
           }
+          // Before any echo claim: a claim for a write never made would swallow a later real one.
+          if (action.kind === "mark_played" && isRestoredOnly(action.media)) { result.skippedActions = (result.skippedActions || 0) + 1; if (bucket) bucket.skipped += 1; return; }
           const marker = action.kind === "mark_played" ? recordOutboundPlayedMarks : recordOutboundUnplayedMarks;
           const markerTarget = actionMarkerTarget(action);
           if (action.target !== "silo") await marker(action.media, [markerTarget], loopStore).catch(() => null);
@@ -221,6 +277,10 @@ export async function executeForceSyncPlan(id, config, logger = () => {}, { sign
               ...(action.serverName ? { serverName: action.serverName } : {}),
             });
             return;
+          }
+          if (remoteResult?.code === "shared_file_state") {
+            result.withheld.push(withheld(remoteResult.code, { mediaKey: action.mediaKey, title: action.media?.title, side: "plekt", target: action.target, reason: remoteResult.detail }));
+            logger(`${action.media?.title || "Unknown title"} (${targetDisplayName(action.target, action.serverName)}): ${remoteResult.detail}`);
           }
           if (["skipped_by_policy", "skipped", "deferred"].includes(remoteResult?.status)) {
             result.skippedActions = (result.skippedActions || 0) + 1;

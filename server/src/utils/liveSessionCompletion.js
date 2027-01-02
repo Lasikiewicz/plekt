@@ -17,11 +17,13 @@ import { withSeriesIdentity } from "./seriesIdentity.js";
 import { keepOrderProvenance, resolveOrderMediaForPolling } from "./episodeOrderWatch.js";
 import { resolveOrderProgress } from "./episodeOrderProgress.js";
 import { undropTitleForLivePlay } from "./droppedTitles.js";
-import { buildTelemetry, buildProgressTelemetry, recordSyncHistory } from "./syncHistoryTelemetry.js";
+import { buildTelemetry, buildProgressTelemetry, recordSyncHistory, telemetryByConnection } from "./syncHistoryTelemetry.js";
+import { withPendingDispatchHeld } from "./pendingDispatchGuard.js";
 import { LIBRARY_MONITORING_PROVIDERS, resolveItemLibraryMembership } from "./librarySelection.js";
 import { attachNativeProviderItemId } from "./providerItemIds.js";
 import { guardPlaybackProgressAgainstDismissal, runSerializedForUpNextItem } from "./upNextRemovalPropagation.js";
 import { tryRewatchCompletion } from "./rewatchCompletion.js";
+import { forgetPlexSessions, notePlexSessionStarts, plexSessionFinishedAt } from "./plexSessionCompletion.js";
 
 function isRealConnectionId(provider = "", connectionId = "") {
   const clean = String(connectionId || "").trim();
@@ -168,7 +170,11 @@ function sessionWatchProvenance(media, row, watchedAt) {
 
 // Outbound dispatch for one watch row, recorded on that row. Shared by the first
 // completion and by a retry that finds the row an earlier attempt left undispatched.
-async function dispatchSessionWatch(media, config, loopStore, sessionId, watchId) {
+function dispatchSessionWatch(media, config, loopStore, sessionId, watchId) {
+  return withPendingDispatchHeld(watchId, () => sendSessionWatch(media, config, loopStore, sessionId, watchId));
+}
+
+async function sendSessionWatch(media, config, loopStore, sessionId, watchId) {
   let syncSummary;
   try {
     syncSummary = await syncMediaPlaystate({ ...media, watchRecordId: watchId }, config, loopStore);
@@ -182,15 +188,16 @@ async function dispatchSessionWatch(media, config, loopStore, sessionId, watchId
     };
   }
   const telemetry = buildTelemetry(media, syncSummary);
-  await updateWatchTelemetry(watchId, telemetry, { skipInvalidate: true });
+  await updateWatchTelemetry(watchId, telemetryByConnection(telemetry, syncSummary.targetStates), { skipInvalidate: true });
   await recordSyncHistory(media, syncSummary, "watched");
   return telemetry;
 }
 
-async function processCompletedSession(row, config, loopStore) {
+// finished: Plex itself counted this session as watched, so its position need not reach the threshold.
+async function processCompletedSession(row, config, loopStore, { finished = false } = {}) {
   if (isAuthoritativeRestoreActive()) return null;
   let media = cachedRowToMedia(row);
-  if (!media.isValid || Number(media.progress || 0) < watchedThresholdPercent()) return null;
+  if (!media.isValid || (!finished && Number(media.progress || 0) < watchedThresholdPercent())) return null;
   if (!(await liveSessionLibraryAllowed(media, config))) return null;
   // Same series resolution as webhooks and Continue Watching; without it an id-less
   // live session folds onto whichever show profile history already holds for the title.
@@ -321,7 +328,9 @@ async function processCompletedSession(row, config, loopStore) {
     client: media.clientName,
     clientVersion: media.clientVersion,
     status: "completed",
-    details: "Live playback session ended after reaching the watched threshold.",
+    details: finished
+      ? "Live playback session ended after Plex marked it watched."
+      : "Live playback session ended after reaching the watched threshold.",
     payload: { progress: media.progress, offsetMs: media.offsetMs, durationMs: media.durationMs },
   });
   const telemetry = await dispatchSessionWatch(media, config, loopStore, row.session_id, inserted.id);
@@ -332,6 +341,17 @@ async function processCompletedSession(row, config, loopStore) {
   await invalidateHistoryDerivedCaches("processCompletedSession").catch(() => null);
 
   return { ...inserted, telemetry };
+}
+
+async function finishedBelowThresholdAt(row, config) {
+  if (String(row.source_platform || "").toLowerCase() !== "plex") return 0;
+  let media = cachedRowToMedia(row);
+  if (!media.isValid || !(await liveSessionLibraryAllowed(media, config))) return 0;
+  media = await withSeriesIdentity(media, config, {
+    connectionId: media.sourceConnectionId || "",
+    serverId: media.sourceServerId || "",
+  });
+  return plexSessionFinishedAt(row, media, config);
 }
 
 async function processStoppedSessionProgress(row, config, loopStore) {
@@ -502,6 +522,7 @@ export async function refreshLiveSessions(config, loopStore, { logger = () => {}
   const completions = [];
   const progressUpdates = [];
   const staleIds = [];
+  const endedRows = [];
   const now = Date.now();
 
   if (isAuthoritativeRestoreActive()) return { currentRows: [], completions: [], progressUpdates: [], staleIds: [], cachedCount: cachedRows.length, pendingConfirmations: 0, skipped: true };
@@ -510,6 +531,7 @@ export async function refreshLiveSessions(config, loopStore, { logger = () => {}
     trace(`Live sessions: ${currentRows.length}, cached sessions in tracking: ${cachedRows.length}`);
   }
   await upsertLiveTrackingCache(currentRows);
+  await notePlexSessionStarts(currentRows, config);
 
   for (const row of cachedRows) {
     if (isAuthoritativeRestoreActive()) return { currentRows, completions, progressUpdates, staleIds, cachedCount: cachedRows.length, pendingConfirmations: missingLiveSessionStreaks.size, skipped: true };
@@ -544,6 +566,7 @@ export async function refreshLiveSessions(config, loopStore, { logger = () => {}
     if (isStaleLiveSessionRow(row, now)) {
       missingLiveSessionStreaks.delete(row.session_id);
       staleIds.push(row.session_id);
+      endedRows.push(row);
       logger(`Live session cache row was too old to infer a stop: ${row.title} (${row.session_id})`);
       continue;
     }
@@ -568,21 +591,33 @@ export async function refreshLiveSessions(config, loopStore, { logger = () => {}
       }
     }
 
-    if (Number(row.last_progress || 0) >= watchedThresholdPercent()) {
-      if (!canInferLiveSessionCompletion(row, now)) {
+    const reachedThreshold = Number(row.last_progress || 0) >= watchedThresholdPercent();
+    let finishedAt = 0;
+    if (!reachedThreshold) {
+      try {
+        finishedAt = await finishedBelowThresholdAt(row, config);
+      } catch (error) {
+        logger(`ERROR: could not check whether Plex finished ${row.title}: ${error.message}`);
+        continue;
+      }
+    }
+    if (reachedThreshold || finishedAt) {
+      if (reachedThreshold && !canInferLiveSessionCompletion(row, now)) {
         staleIds.push(row.session_id);
+        endedRows.push(row);
         logger(`Live session disappeared but its row cannot prove a completed watch; not inferring one: ${row.title} (${row.session_id})`);
         continue;
       }
       logger(`Live session completed playback: ${row.title} (${row.session_id})`);
       let completion;
       try {
-        completion = await processCompletedSession(row, config, loopStore);
+        completion = await processCompletedSession(finishedAt ? { ...row, updated_at: finishedAt } : row, config, loopStore, { finished: finishedAt > 0 });
       } catch (error) {
         // Keep the cached row: a later tick retries it until isStaleLiveSessionRow drops it.
         logger(`ERROR: processCompletedSession failed for ${row.title}: ${error.message}`);
         continue;
       }
+      endedRows.push(row);
       if (completion) completions.push(completion);
       else staleIds.push(row.session_id);
       continue;
@@ -597,11 +632,13 @@ export async function refreshLiveSessions(config, loopStore, { logger = () => {}
       logger(`ERROR: processStoppedSessionProgress failed for ${row.title}: ${error.message}`);
       continue;
     }
+    endedRows.push(row);
     if (progressUpdate) progressUpdates.push(progressUpdate);
     staleIds.push(row.session_id);
   }
 
   await deleteLiveTrackingCacheRows(staleIds);
+  await forgetPlexSessions(endedRows);
   await purgeCompletedLiveTrackingCache();
 
   if (currentRows.length || completions.length || progressUpdates.length || staleIds.length) {

@@ -195,3 +195,40 @@ test("finds and repairs malformed scheduled episode rows without touching valid 
   assert.equal(database.prepare("SELECT COUNT(*) AS count FROM watch_history WHERE id = 'valid-episode'").get().count, 1);
   database.close();
 });
+
+const { previewPhantomWatchRepair } = await import("../server/src/utils/phantomWatchRepair.js");
+const { watchKind } = await import("../server/src/utils/repeatWatchPolicy.js");
+
+test("with Remove's rule, only rows whose removal leaves the title watched are listed", () => {
+  const rows = [
+    { id: "only", watched_at: "2025-01-01T00:00:00.000Z" },
+    { id: "first", watched_at: "2025-01-02T00:00:00.000Z" },
+    { id: "second", watched_at: "2025-01-03T00:00:00.000Z" },
+    { id: "hand", watched_at: "2025-01-04T00:00:00.000Z" },
+  ];
+  const database = { prepare: (sql) => ({
+    get: (id) => rows.find((row) => row.id === id),
+    all: () => [],
+    ...(sql.includes("sqlite_master") ? { get: () => undefined } : {}),
+  }) };
+  // "first" and "second" are the only watches of one title; the others have none.
+  const others = { first: [rows[2]], second: [rows[1]] };
+  const preview = previewPhantomWatchRepair(database, {
+    candidates: [{ records: [rows[0], rows[3]] }],
+    malformed: { ids: ["only", "first", "second"] },
+    otherWatches: (id) => others[id] || [],
+  });
+  assert.deepEqual(preview.removable_rows.map((row) => row.id), ["second"]);
+  assert.equal(preview.removable_count, 1);
+  assert.equal(preview.review_only_count, 0);
+});
+
+test("a listed watch is named by what is stored about it", () => {
+  const at = "2025-01-01T00:00:00.000Z";
+  const other = [{ source: "emby", watched_at: at }];
+  assert.equal(watchKind({ source: "manual", watched_at: at }, other), "hand");
+  assert.equal(watchKind({ source: "plex", watched_at: at, watch_provenance: JSON.stringify({ played_flag: true }) }, other), "flag");
+  assert.equal(watchKind({ source: "plex", watched_at: at }, other), "duplicate");
+  assert.equal(watchKind({ source: "trakt_import", watched_at: "2025-02-01T00:00:00.000Z" }, other), "synced");
+  assert.equal(watchKind({ source: "plex", watched_at: at }, [{ source: "manual", watched_at: at }]), "synced");
+});

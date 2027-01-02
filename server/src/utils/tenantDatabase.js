@@ -46,8 +46,8 @@ function pragmaWithRetry(database, statement, { attempts = 20, delayMs = 50 } = 
 
 function applyInitializerIfNeeded(database) {
   if (!tenantInitializer || initialized.has(database)) return;
-  initialized.add(database);
   tenantInitializer(database);
+  initialized.add(database);
 }
 
 export function registerTenantDatabaseInitializer(fn) {
@@ -72,7 +72,7 @@ export function openTenantDatabase(dataDir, { cacheKey = path.resolve(dataDir) }
   const database = new Database(dbPath);
   registerSearchTextFunctions(database);
   try { fs.chmodSync(dbPath, 0o600); } catch { /* non-POSIX */ }
-  pragmaWithRetry(database, "busy_timeout = 5000");
+  pragmaWithRetry(database, "busy_timeout = 120000");
   pragmaWithRetry(database, "journal_mode = WAL");
   pragmaWithRetry(database, "synchronous = NORMAL");
   // As for the administrator's database (db.js): without it a large import
@@ -82,7 +82,9 @@ export function openTenantDatabase(dataDir, { cacheKey = path.resolve(dataDir) }
   pragmaWithRetry(database, "cache_size = -16384");
   pragmaWithRetry(database, "foreign_keys = ON");
   database.exec(schemaSql);
-  applyInitializerIfNeeded(database);
+  try { applyInitializerIfNeeded(database); }
+  catch (error) { database.close(); throw error; }
+  pragmaWithRetry(database, "busy_timeout = 5000");
 
   cache.set(cacheKey, database);
   return database;

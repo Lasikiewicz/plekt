@@ -1,18 +1,18 @@
-import { state } from "./state.js?v=2.8.0.0.9";
-import { notWorking, serviceStatus } from "./connection-check.js?v=2.8.0.0.9";
-import { escapeHtml, escapeAttribute, platformIconMarkup, serviceIconMarkup, storageGet } from "./utils.js?v=2.8.0.0.9";
-import { getWebhookToken } from "./auth.js?v=2.8.0.0.9";
-import { SEASON_SOURCE_FIELD, sharedSeerrNote } from "./settings-services.js?v=2.8.0.0.9";
-import { renderFieldRow } from "./settings-ui.js?v=2.8.0.0.9";
-import { embyWebhookSetup, jellyfinWebhookSetup } from "./help-content.js?v=2.8.0.0.9";
-import { PLEX_HISTORICAL_SYNC_CHOICES, PLEX_HISTORICAL_SYNC_LABEL } from "./plex-history-policy.js?v=2.8.0.0.9";
-import { formatServerLabel, formatServerTooltip, listConfiguredConnections, providerDisplayName } from "./server-disambiguation.js?v=2.8.0.0.9";
-import { renderServerSummary } from "./settings-servers.js?v=2.8.0.0.9";
-import { isPlexShareConnection } from "./plex-shares.js?v=2.8.0.0.9";
+import { state } from "./state.js?v=2.8.0.0.12";
+import { notWorking, serviceStatus } from "./connection-check.js?v=2.8.0.0.12";
+import { escapeHtml, escapeAttribute, platformIconMarkup, serviceIconMarkup, storageGet } from "./utils.js?v=2.8.0.0.12";
+import { getWebhookToken } from "./auth.js?v=2.8.0.0.12";
+import { SEASON_SOURCE_FIELD, sharedSeerrNote } from "./settings-services.js?v=2.8.0.0.12";
+import { renderFieldRow } from "./settings-ui.js?v=2.8.0.0.12";
+import { embyWebhookSetup, jellyfinWebhookSetup } from "./help-content.js?v=2.8.0.0.12";
+import { PLEX_HISTORICAL_SYNC_CHOICES, PLEX_HISTORICAL_SYNC_LABEL } from "./plex-history-policy.js?v=2.8.0.0.12";
+import { formatServerLabel, formatServerTooltip, listConfiguredConnections, providerDisplayName } from "./server-disambiguation.js?v=2.8.0.0.12";
+import { renderServerSummary } from "./settings-servers.js?v=2.8.0.0.12";
+import { isPlexShareConnection } from "./plex-shares.js?v=2.8.0.0.12";
 
-import { createOnboardingBackups } from "./onboarding-backups.js?v=2.8.0.0.9";
-import { armedTransfer } from "./setup-migration.js?v=2.8.0.0.9";
-import { nothingToImport, trackersReviewRow, updatesReviewRow } from "./setup-truth.js?v=2.8.0.0.9";
+import { createOnboardingBackups } from "./onboarding-backups.js?v=2.8.0.0.12";
+import { armedTransfer } from "./setup-migration.js?v=2.8.0.0.12";
+import { nothingToImport, trackersReviewRow, updatesReviewRow } from "./setup-truth.js?v=2.8.0.0.12";
 
 // A server pull reports how many watched entries the server holds and what
 // happened to each one; `processed`/`total` count titles, not log lines.
@@ -31,15 +31,15 @@ export function serverImportText(info = {}, { includeReview = true } = {}) {
   const settledReview = !includeReview ? Number(counts.review || 0) : 0;
   const skippedUndated = Number(counts.skippedUndated || 0);
   const skippedUnusable = Number(counts.skippedUnusable || 0);
+  const skippedUnclear = Number(counts.skippedUnclear || 0);
   const skippedTotal = Number(counts.skipped || 0);
   let skippedLabel = "";
   if (skippedTotal > 0) {
-    if (skippedUndated > 0 && skippedUnusable === 0) skippedLabel = `${n(skippedUndated)} without a play date`;
-    else if (skippedUnusable > 0 && skippedUndated === 0) skippedLabel = `${n(skippedUnusable)} with missing or invalid details`;
-    else if (skippedUndated > 0 || skippedUnusable > 0) {
+    if (skippedUndated > 0 || skippedUnusable > 0 || skippedUnclear > 0) {
       skippedLabel = [
         skippedUndated > 0 ? `${n(skippedUndated)} without a play date` : "",
         skippedUnusable > 0 ? `${n(skippedUnusable)} with missing or invalid details` : "",
+        skippedUnclear > 0 ? `${n(skippedUnclear)} that could be either of two titles with one name` : "",
       ].filter(Boolean).join(" · ");
     } else {
       skippedLabel = `${n(skippedTotal)} without a play date`;
@@ -781,7 +781,7 @@ function siloImportStatusRow(entry, label, connectionId = "") {
 const IMPORT_ICON_PROVIDERS = new Set(["plex", "emby", "jellyfin", "silo", "trakt", "simkl", "tautulli", "netflix"]);
 
 function importIcon(provider) {
-  const icon = IMPORT_ICON_PROVIDERS.has(provider) ? `<img class="user-card-server-icon" src="/icons/${provider}.svg?v=2.8.0.0.9" alt="" />` : "";
+  const icon = IMPORT_ICON_PROVIDERS.has(provider) ? `<img class="user-card-server-icon" src="/icons/${provider}.svg?v=2.8.0.0.12" alt="" />` : "";
   return `<span class="setup-import-icon" aria-hidden="true">${icon}</span>`;
 }
 

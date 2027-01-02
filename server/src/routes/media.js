@@ -12,9 +12,10 @@ import { markEmbyPlayed, setEmbyProgress } from "../utils/embyClient.js";
 import { markJellyfinPlayed, setJellyfinProgress } from "../utils/jellyfinClient.js";
 import { leftOutTitleReason } from "../utils/leftOutTitles.js";
 import { recordOutboundPlayedMarks, syncCanonicalPlaystate } from "../utils/syncOrchestrator.js";
+import { HELD_DETAIL, isRestoredOnly } from "../utils/lostWatchHolds.js";
 import { cacheBackdropFromUrl, cachePosterFromUrl } from "../utils/posterCache.js";
 import { canonicalMediaArtworkCacheKey, saveCanonicalPoster, saveCanonicalSeasonPoster } from "../utils/mediaArtwork.js";
-import { formatDispatchTelemetry, recordSyncHistory } from "./sync.js"; import { handleHistoryPage, historyCursorEnabled } from "../utils/historyPage.js";
+import { dispatchTelemetryByConnection, recordSyncHistory } from "./syncRecording.js"; import { withPendingDispatchHeld } from "../utils/pendingDispatchGuard.js"; import { handleHistoryPage, historyCursorEnabled } from "../utils/historyPage.js";
 import { statsPayloadForPeriod } from "../utils/statsPayload.js";
 import {
   countPlaybackProgressRows,
@@ -580,6 +581,8 @@ export async function handleFullSyncWatchstates(req, res) {
           if (await fullSyncRestoreIsCancelled(runId)) {
             return { target, result: { status: "skipped", detail: "Restore was cancelled before this target was written." } };
           }
+          // Before any echo claim, as for every other send.
+          if (phase === "watched" && isRestoredOnly(media)) return { target, result: { status: "skipped", detail: HELD_DETAIL } };
           if (leftOutTitleReason(media, { provider: target, connectionId: config[target]?.connectionId, isPrimary: true })) {
             leftOut.push({ target, rowId: row.id || row.media_key || "", title: row.title || "" });
             return { target, result: { status: "skipped", detail: "Left out of this server on the Initial sync page." } };
@@ -758,7 +761,7 @@ export async function handleWatchDates(req, res) {
 // fix. Fire-and-forget: the edit itself must not wait on several outbound API
 // calls to save, and a propagation failure must not undo the local edit.
 function propagateCorrectedWatchDate(recordId, { lane = "interactive" } = {}) {
-  getWatchRecordByIdLight(recordId)
+  withPendingDispatchHeld(recordId, () => getWatchRecordByIdLight(recordId)
     .then(async (row) => {
       if (!row) return;
       if (String(row.sync_action || "watched").toLowerCase() === "unwatched") return;
@@ -771,8 +774,8 @@ function propagateCorrectedWatchDate(recordId, { lane = "interactive" } = {}) {
       // sweep (syncPendingManualDispatches in scheduled.js) keeps treating it as
       // needing a retry and re-dispatches it later with its own, less complete
       // media object, potentially overwriting this correct, dated replay.
-      await updateWatchTelemetry(row.id, formatDispatchTelemetry(summary, media, "watched"));
-    })
+      await updateWatchTelemetry(row.id, dispatchTelemetryByConnection(summary, media, "watched"));
+    }))
     .catch((error) => console.error("Failed to propagate corrected watch date for record", recordId, error?.message || error));
 }
 
@@ -808,8 +811,10 @@ export function propagateWatchDateRemoval(remainingRow, deletedRow, { lane = "in
   if (!media?.isValid) return Promise.resolve(null);
   const action = remainingRow ? "watched" : "unwatched";
   const loopStore = createLoopStore();
-  return loadMediaConfig()
+  return withPendingDispatchHeld(remainingRow?.id, () => loadMediaConfig()
     .then(async (config) => {
+      // A restored survivor is never replayed, so nothing will be echoed back.
+      if (action === "watched" && isRestoredOnly(media)) return syncCanonicalPlaystate(media, config, loopStore, action, { lane });
       // The surviving canonical row can predate a Fix Match and carry a
       // different provider identity. Preserve the deleted provider row's
       // native item id in the echo ledger before replaying the survivor so a
@@ -833,10 +838,10 @@ export function propagateWatchDateRemoval(remainingRow, deletedRow, { lane = "in
       // needing a retry and re-dispatches it later with its own media object,
       // which does not carry this row's watched_at, sending Trakt today's
       // date instead of the real one this replay just correctly sent.
-      if (remainingRow) await updateWatchTelemetry(remainingRow.id, formatDispatchTelemetry(summary, media, action));
+      if (remainingRow) await updateWatchTelemetry(remainingRow.id, dispatchTelemetryByConnection(summary, media, action));
       await recordSyncHistory(media, summary, action);
       return summary;
-    })
+    }))
     .catch((error) => {
       console.error("Failed to propagate watch date removal for record", row.id, error?.message || error);
       return null;

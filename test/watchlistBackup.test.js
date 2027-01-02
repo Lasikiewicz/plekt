@@ -10,6 +10,7 @@ const {
   applyWatchlistMutation,
   getCanonicalWatchlist,
   getWatchlistRestoreState,
+  listLatestWatchlistMutations,
   listWatchlistProviderItems,
   listWatchlistQueue,
   upsertProviderWatchlistItem,
@@ -85,4 +86,24 @@ test("full watchlist export and staged restore preserve local state but require 
   assert.equal(getWatchlistRestoreState().pending, true);
   assert.ok(listWatchlistProviderItems({ provider: "plex" }).every((item) => item.remote_state === "unknown"));
   assert.ok(listWatchlistQueue().every((row) => row.status === "pending" && row.succeeded_at === null));
+});
+
+// Bug 204: the backup's own revision numbers can be higher than this install's counter.
+test("a restored removal with a higher revision number does not outrank a listed title", () => {
+  const media = normalizePersonalWatchlistMedia({ type: "movie", title: "Outranked Film", tmdb_id: "802" });
+  applyWatchlistMutation(media, "present", { config, origin: "local", reason: "manual_add", eventId: "outranked-add", timestamp: 2000 });
+  const backup = getFullBackup("watchlist-revisions");
+  const mine = backup.collections.personalWatchlistMutations.find((document) => document.data.media_key === media.media_key);
+  const removal = { id: "old-removal", data: { ...mine.data, desired_state: "absent", tombstone: 1, event_fingerprint: "outranked-remove", canonical_revision: 5000 } };
+  const newest = () => listLatestWatchlistMutations().find((row) => row.media_key === media.media_key);
+
+  importCollectionBatch("personalWatchlist", backup.collections.personalWatchlist, { reset: true });
+  importCollectionBatch("personalWatchlistMutations", [removal], { reset: true });
+  assert.equal(newest().desired_state, "present");
+  assert.ok(newest().canonical_revision > 5000, `restore revision ${newest().canonical_revision}`);
+
+  // A later change on this install is newer still.
+  applyWatchlistMutation(media, "absent", { config, origin: "local", reason: "manual_remove", eventId: "outranked-remove-now", timestamp: Date.now() });
+  assert.equal(newest().desired_state, "absent");
+  assert.ok(newest().canonical_revision > 5000);
 });

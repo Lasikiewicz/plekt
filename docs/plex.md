@@ -265,6 +265,13 @@ servers are configured, Plekt routes incoming webhooks to the matching `connecti
 - `user.playrate` (a rating) → `ignored`; rating a title is not evidence it was played
 - `media.stop` → `completed` at the watched threshold (90% by default), else `ended`
 
+Plex can mark a play watched in the credits, below that threshold. Once a session has sent
+`media.scrobble`, its own later `media.stop` counts as completed at any position, until the next
+`media.play` of that item on that player (for 24 hours at most). Without webhooks, the live poller
+reads the item's `viewCount` when it first sees a session and again when the session ends below the
+threshold. If the count rose, the play is recorded as watched. An older played flag, or Plekt's own
+played write, does not count (`plexSessionCompletion.js`, [decision 102](decisions.md)).
+
 Provider IDs come from `parsePlexGuids`, which understands both modern
 (`tmdb://`, `tvdb://`, `imdb://`) and legacy agent (`themoviedb`, `thetvdb`) GUID
 formats.
@@ -584,7 +591,7 @@ Used by the sync orchestrator and manual watch actions:
 
 | Function | What it does |
 | --- | --- |
-| `findPlexItem` | Locates a library item by provider GUID (tmdb/tvdb/imdb), falling back to title/year search; episodes resolved through the series' leaves. When the show search returns several title matches (a year-less "Scrubs" matches both "Scrubs" and "Scrubs (2026)"), it reads each candidate's Guids and takes the first that shares an id with the request, else the first title match. A candidate whose TMDB or TVDB id differs from the request's explicit show id is skipped even when it is the only match, so a show that no library holds does not resolve to a same-title show (the Jellyfin and Emby series title searches apply the same rule). `/library/all?guid=` finds nothing on the tested server, so this search is the usual path |
+| `findPlexItem` | Locates a library item by provider GUID (tmdb/tvdb/imdb), falling back to title/year search; episodes resolved through the series' leaves. Titles are compared in full in any script ([decision 95](decisions.md)). With `sharedIdOnly` a name match must also share an id ([decision 96](decisions.md)). When the show search returns several title matches (a year-less "Scrubs" matches both "Scrubs" and "Scrubs (2026)"), it reads each candidate's Guids and takes the first that shares an id with the request, else the first title match. A candidate whose TMDB or TVDB id differs from the request's explicit show id is skipped even when it is the only match, so a show that no library holds does not resolve to a same-title show (the Jellyfin and Emby series title searches apply the same rule). `/library/all?guid=` finds nothing on the tested server, so this search is the usual path |
 | `markPlexPlayed` / `markPlexUnplayed` | `/:/scrobble` and `/:/unscrobble` with the resolved account |
 | `setPlexProgress` | `/:/progress` to set a resume position; clearing progress (position `0`) calls `/:/unscrobble` because `/:/progress?time=0&state=stopped` leaves `viewOffset` set on shared Plex connections |
 | `hidePlexFromContinueWatching` | `PUT /actions/removeFromContinueWatching` to hide an item from Continue Watching while preserving `viewOffset`, `viewCount`, and `lastViewedAt` |

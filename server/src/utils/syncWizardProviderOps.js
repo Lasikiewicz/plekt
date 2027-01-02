@@ -1,10 +1,12 @@
 import { countPlexWatchedItems, fetchPlexMetadataItem, markPlexPlayedByRatingKey, markPlexUnplayedByRatingKey } from "./plexClient.js";
+import { heldSend, isRestoredOnly } from "./lostWatchHolds.js";
 import { countEmbyWatchedItems, fetchEmbyItemState, markEmbyPlayedById, markEmbyUnplayedById } from "./embyClient.js";
 import { countJellyfinWatchedItems, fetchJellyfinItemState, markJellyfinPlayedById, markJellyfinUnplayedById } from "./jellyfinClient.js";
 import { plexIdsFromItem, writePlexIds } from "./plexIdWrite.js";
 import { readSiloAuthoritativeItemState, markSiloPlayed, markSiloUnplayed } from "./siloWriteback.js";
 import { fetchAllSiloProgress } from "./siloSyncClient.js";
 import { isEmbyLikePlayed } from "./watchDates.js";
+import { fileEpisodes } from "./sharedEpisodeFiles.js";
 import { embyMatchAdapter } from "./syncWizardMatchEmby.js";
 import { jellyfinMatchAdapter } from "./syncWizardMatchJellyfin.js";
 import { decideEmbyLikeMatch, idsFromProviderIds } from "./syncWizardMatchEmbyLike.js";
@@ -15,7 +17,7 @@ import { MATCH_VERDICTS } from "./syncWizardMatchCore.js";
 // item the scan recorded. Tests inject fakes with the same shape; nothing here runs in them.
 //
 //   readPlayed(provider, config, itemId) -> true | false | null   (null: item missing or unknown)
-//   readState(provider, config, itemId) -> { played, positionMs, durationMs }
+//   readState(provider, config, itemId) -> { played, positionMs, durationMs, file? }   (file: the numbers of an Emby or Jellyfin file holding several episodes)
 //   markUnplayed(provider, config, { itemId, media, appConfig }) -> { status, ... }
 //   readIds(provider, config, itemId) -> { imdb, tmdb, tvdb } | null   (null: item missing; Plex only)
 //   writeIds(provider, config, { itemId, ids, title, year }) -> { status, ... }   (Plex only; Emby and Jellyfin get IDs
@@ -41,7 +43,8 @@ export async function readState(provider, config, itemId) {
   if (provider === "emby" || provider === "jellyfin") {
     const fetchState = provider === "emby" ? fetchEmbyItemState : fetchJellyfinItemState;
     const item = await fetchState(config, id, { lane: "interactive" });
-    return item ? { played: isEmbyLikePlayed(item), positionMs: (Number(item.UserData?.PlaybackPositionTicks) || 0) / 10_000, durationMs: (Number(item.RunTimeTicks) || 0) / 10_000 } : missing;
+    return item ? { played: isEmbyLikePlayed(item), positionMs: (Number(item.UserData?.PlaybackPositionTicks) || 0) / 10_000, durationMs: (Number(item.RunTimeTicks) || 0) / 10_000,
+      ...(fileEpisodes(item).length > 1 ? { file: { ParentIndexNumber: item.ParentIndexNumber, IndexNumber: item.IndexNumber, IndexNumberEnd: item.IndexNumberEnd } } : {}) } : missing;
   }
   if (provider === "silo") {
     const state = await readSiloAuthoritativeItemState({ ...siloAccess(config), contentId: id });
@@ -81,6 +84,7 @@ const withDateApplied = (result) => ({ ...result, dateApplied: Boolean(result?.d
 // take it (DatePlayed), Silo takes it as the writeback source timestamp, Plex's scrobble cannot
 // carry one and stamps the server's current time (the result says "datePlayed: false").
 export async function markPlayed(provider, config, { itemId, media, playedAt = "", appConfig }) {
+  if (isRestoredOnly({ ...media, watched_at: playedAt || media?.watched_at })) return heldSend(provider);
   if (provider === "plex") return { ...(await markPlexPlayedByRatingKey(config, itemId, { lane: "interactive" })), dateApplied: false };
   if (provider === "emby") return withDateApplied(await markEmbyPlayedById(config, itemId, { lane: "interactive", playedAt }));
   if (provider === "jellyfin") return withDateApplied(await markJellyfinPlayedById(config, itemId, { lane: "interactive", playedAt }));

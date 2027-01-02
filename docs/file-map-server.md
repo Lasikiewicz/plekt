@@ -58,7 +58,7 @@ Part of the file map (with [file-map-public.md](file-map-public.md) and [file-ma
 | `syncRecording.js` | Dispatch telemetry, record conversion and Sync Activity recording. |
 | `syncActivity.js`, `syncRetries.js` | Activity reads, queued entries and match dismissal, then retry selection, dismissal and worker jobs. |
 | `forceSync.js` | Title, library, initial server and full sync plans, status and cancellation. |
-| `repeatWatches.js` | Duplicate watches, in Check my library and the season date window (`GET /api/duplicate-watch-scan`, `POST /api/duplicate-watch-cleanup`, `POST /api/duplicate-watch-keep`). The rule for what may be removed is `utils/repeatWatchPolicy.js`. |
+| `repeatWatches.js` | Duplicate watches, in Check my library and the season date window (`GET /api/duplicate-watch-scan`, `POST /api/duplicate-watch-cleanup`, `POST /api/duplicate-watch-keep`; `listed: "all"` is Remove all). The rule for what may be removed is `utils/repeatWatchPolicy.js`. |
 | `manualWatches.js`, `progressSync.js` | Manual watches and unwatches, playback progress and Up Next actions. |
 | `sessionSync.js` | Now Playing, active sessions and scheduled sync handlers. |
 | `nowPlayingSessions.js` | `mergeNowPlayingSessions()` for `GET /api/now-playing`: merges the live-session poll cache with event-reported active sessions, deduplicates them and applies Emby pause and resume events to the matching card. |
@@ -70,7 +70,9 @@ Part of the file map (with [file-map-public.md](file-map-public.md) and [file-ma
 | `wipeData.js` | Wipe data handlers (`GET /api/wipe-data/preview`, `POST /api/wipe-data`): Watch History, Personal Watchlist, Sync History & Logs (one or more in a single transaction via `scopes`), Everything Tracked, and Wipe All / Fresh Start (also clears every remaining table, deletes cached artwork, and resets `data/config.json` via `appConfig.js`'s `resetAdminAccount()`). Kept separate from `maintenance.js`, which is already near its size limit. |
 | `storage.js` | Upgrade progress (`GET /api/upgrade-status`) and install-admin storage optimization handlers (`GET /api/storage/status`, `POST /api/storage/compact-db`, `POST /api/storage/optimize-artwork`, `POST /api/storage/recompress-backups`). Logic in `utils/storageUpgrade.js`. |
 | `splitEpisodeRepair.js` | Shows split into separate episodes, in Check my library (`GET /api/split-episode-audit`, `?runs=1` for earlier repairs only, `POST /api/split-episode-repair`, `POST /api/split-episode-undo`), install admin only, disabled in the demo. Logic in `utils/splitEpisodeRepair.js`. |
+| `phantomWatches.js` | Suspicious watch audit, bulk repair, per-watch Keep and Remove, and Remove all (`POST /api/phantom-watch-remove-all`). Lists only watches whose removal leaves the title watched. |
 | `identityRepair.js` | Films stored without an ID, in Check my library (`GET /api/movie-identity-repair`, `POST /api/movie-identity-repair/scan`, `POST /api/movie-identity-repair/apply`), install admin only, disabled in the demo. Logic in `utils/identityRepair.js`. |
+| `lostWatches.js` | Watches removed by mistake, in Check my library (`GET /api/lost-watches`, `POST /api/lost-watches/restore`), admin only. Logic in `utils/lostWatches.js`. |
 | `playstateAliases.js` | Episodes not linked to a show, in Check my library (`GET /api/playstate-aliases`, `POST /api/playstate-aliases/fold`, `POST /api/playstate-aliases/dismiss`), admin-only, disabled in the demo. Logic in `utils/playstateAliasReview.js`. |
 | `webhookPort.js` | Webhook port diagnostics (`GET /api/webhook-port/status`), admin-only, disabled in the demo. Logic in `utils/webhookPortCheck.js`; findings are logged at startup. |
 | `webhookTest.js` | Webhook delivery test (`/api/webhook-test/start|status|cancel|unmark`), admin-only, disabled in the demo. State and capture rules in `utils/webhookTest.js`; see [webhooks.md](webhooks.md#webhook-delivery-test). |
@@ -119,6 +121,12 @@ Part of the file map (with [file-map-public.md](file-map-public.md) and [file-ma
 | `repeatWatchPolicy.js` | Judges a repeat watch as removable (an app's watched flag with no playback), review, or protected (tracked rewatch, added or kept by hand, real play). Stores the kept ids (settings row `keptRepeatWatches`). |
 | `watchDateRepository.js` | Watch-date listing, additions, single and bulk deletion, duplicate grouping, survivor selection, playstate reconciliation and suppression of deleted events. |
 | `mediaRecordIdentity.js` | Shared title normalization, media keys, episode coordinates, row matching and series profile comparisons for history, playstate and progress. |
+| `titleKeyChanges.js` | Finds legacy title keys and their references, including deleted-watch markers and rewatch targets. |
+| `titleKeyMoves.js` | Picks which rows of a key move can take their new key without meeting another row. |
+| `personalKeyChanges.js` | The part of the title key move for ratings, watchlist, playlists, Up Next, dropped titles and artwork ([decision 98](decisions.md)). |
+| `personalTitleKey.js` | The title part of a personal key: the old form for ordinary titles, the `u.` form for the rest. |
+| `titleKeyCopies.js` | Takes and prunes the safety copies made before title keys move, one per browser restore. |
+| `rekeyTitleKeys.js` | Moves title keys at database open and restore, resolves rows that would share a unique key and records the changes for undo. |
 | `playbackProgressRepository.js` | Per-user resume reads, replay snapshots, writes, telemetry, deletion, audit and Up Next invalidation. The repository receives restore checks, telemetry resolution, series profiles and metadata prefetch from `dataRepo.js`. |
 | `historyArtworkRepository.js` | History poster and backdrop writes, sibling artwork clearing, missing tracker posters, per-user artwork lookup and show and season enrichment. Uses the existing history selectors and cache invalidation hooks. |
 | `liveTrackingCache.js` | Per-user SQLite session reads, upserts, completion and deletion. Cleanup deletes only completed rows strictly older than the cutoff in one transaction. `dataRepo.js` re-exports the five operations for existing callers. |
@@ -192,9 +200,11 @@ Part of the file map (with [file-map-public.md](file-map-public.md) and [file-ma
 | `manualServerConfig.js` | Removes a media server that was saved with manual details. |
 | `embyLikeAuth.js` | Emby/Jellyfin authentication exchange and verified user identity helpers. |
 | `plexAuth.js` | Plex PIN authorization, account verification, resource discovery, and server selection. |
+| `plexSessionCompletion.js` | Whether Plex marked a play watched during its own session, so a stop below the watched threshold counts as finished: the scrobble memory for webhooks and the view count check for the live poller. |
 | `plexSeriesCopies.js` | Reads the episodes of a show from every Plex library that has it, per copy or as one list, and says when a copy could not be read. |
 | `plexWatchCopies.js` | Removes repeated Plex items and picks one item per watched state, so an episode in two libraries counts one play. |
 | `plexFetch.js` | Plex-account HTTP boundary with Plex client identity headers and structured failures. |
+| `plexPersonalEcho.js` | Claims Plekt's own Plex watched marks so a Personal Media item is not recorded twice. |
 | `plexTokenManager.js` | Managed Plex account/server-token validity checks and refresh/recovery. |
 | `managedProfileSource.js` | Reads one Plex managed profile with the owner's server token: the strict profile rule, one pinned address that must refuse missing and invalid tokens, whole-list paging that detects shifts, the account check on every row, and matching to the library. |
 | `managedProfileHolding.js` | Holding area for those plays in the receiving user's database: ownership by lasting user ID, last complete read, 90-day expiry, backup and restore rules. Never touches watch history. |
@@ -224,6 +234,11 @@ Part of the file map (with [file-map-public.md](file-map-public.md) and [file-ma
 | `historyChangeLog.js` | `historyChangesSince()`: which history rows changed since a remembered point in the `live_change_events` log, or `null` when the log cannot tell. Used by the history cache and the import-date card. |
 | `historyTargetedReads.js` | Indexed history reads for one episode or one show: rows at a season and episode number, and the rows the episode timing import policy can pick from. Used by bulk marks and unmarks instead of the full history. |
 | `titleCandidates.js` | The history and playstate rows that could share a title key (films by title or ID, episodes at a season and episode number), for watch matching. Returns too many rows on purpose; callers keep the exact title and ID checks. |
+| `plannedItemState.js` | Which item a Force Sync or initial sync action is about, and its watched state, when titles without ids share one stored key. Resolves server items together with Plekt's own entries. Used by the planner, initial sync, import and the executor's check before each write. |
+| `titleResolver.js` | Which items are one film or show ([decision 96](decisions.md)): id cleaning and comparison, grouping, and the entries left out because they fit two titles. Pure; used by Force Sync, initial sync, Import Watched Status and Silo. |
+| `forceSyncTitles.js` | Force Sync planner helpers: pairing stored keys with server titles, and cancelling opposing writes to one server item. |
+| `withheldItems.js` | Reason codes, reason texts, counts and paging for what a Force Sync left out. |
+| `titleMatch.js` | The one comparison for film and show titles in any script ([decision 95](decisions.md)): match keys, punctuation-only titles, and which titles share a stored key. Re-exports `public/modules/title-match.js`. |
 | `trackerConnectionRepo.js` | Encrypted tracker connection and expiring device-flow persistence. |
 | `trackerWriteIntents.js`, `trackerIntentRequest.js`, `trackerIntentWorker.js`, `trackerIntentMigration.js` | Durable tracker write-intent ledger: destination capture, claim/settle, history correlation of lost responses, review holds for Sync Attention and lazy 30-day cleanup; the send wrapper the Trakt client calls; retry of intents with no surviving watch record; one-time legacy migration (schema migration 56). See [scheduled-sync.md](scheduled-sync.md). |
 | `upNextActiveRewatch.js` | Show rewatch Up Next lane (Step 5): lists a show's pending, non-special episodes of its active run and picks the earliest released, available one as the `rewatch` card. `automaticRewatchAfterRun` applies Decision 7 to the automatic rewatch position in `upNextRewatch.js`: off during a run, and after Stop or completion reopened only by a play after the end time that is not a Plekt manual mark, an app played flag (`played_flag` provenance marker, Decision 30) or a restore echo. `dismissRewatchLaneCard` is the Plekt-only Remove for a rewatch card, keyed by run id, with no unwatch or app removal. Availability comes from the caller's resolver in `upNextService.js`. |
@@ -231,8 +246,11 @@ Part of the file map (with [file-map-public.md](file-map-public.md) and [file-ma
 | `onboardingStore.js` | `accountClaimed`/onboarding progress persisted in its own `settings` row; the atomic (SQLite immediate-transaction) account-claim check-and-write; pristine-vs-upgraded install detection. |
 | `initialOutwardSync.js`, `initialSyncStore.js` | Explicit first-run import-completion barrier, pinned writable destinations, add-only missing-watch pass, per-item durable progress and honest interruption recovery. |
 | `initialSyncDestinationReview.js` | Compares a first-sync destination with the connection as it is now, for confirming a changed server or tracker or leaving it out. |
+| `initialSyncHeldLog.js` | One activity log line, naming the server and what it could be, for every title an initial server sync holds as unclear; its count is the result's `held`. |
 | `initialSyncLeaveOut.js` | "Leave these out and resume sync" on the Initial sync page: when it is offered, taking it back, and the paged list of held and left-out titles. |
 | `leftOutTitles.js` | Titles left out of one media server: storage, matching, and the check every automatic write to a server makes. |
+| `lostWatches.js` | Bug 191: finds watches removed by another title's unwatch in the activity log, keeps them in `lost_watch_candidates` and restores picked ones in Plekt only. |
+| `lostWatchHolds.js` | What every sender and send planner asks so a restored watch is never sent or acted on outside Plekt. |
 | `recentMarkEvidence.js` | Whether the recently watched import must leave a dated title alone, because it may be a mark made by hand. |
 | `keptPositions.js` | Titles the first sync or Send watched to servers left part watched on a media server: reading positions, listing them, and which servers a repair may still mark. |
 | `plektWatchDates.js` | The one rule for which Plekt watch date is sent to servers and trackers, and what happens when none is believable. |
@@ -242,6 +260,7 @@ Part of the file map (with [file-map-public.md](file-map-public.md) and [file-ma
 | `initialSyncTrackerPush.js` | Onboarding tracker push: builds the wizard tracker preview (`planTrackerDiff`, prefer-earliest dates) and sends batches through `createTrackerHandlers` recheck, write and readback; held items become review rows. |
 | `serverInitialSync.js` | Preflights and executes the initial watch-state operation selected for newly added connections. |
 | `siloAdminKeys.js` | Creates and deletes the per-profile Silo API keys Plekt makes when linking someone, with the administrator's own Full access key. |
+| `sharedEpisodeFiles.js` | Emby and Jellyfin files that hold several episodes: which episodes an item stands for, their separate entries for an import, and why a mark that would change another one is held. |
 | `siloSharedEpisodes.js` | Expands a Silo season row whose file holds several episodes into one entry per episode, with each one's own watched state. |
 | `siloSyncClient.js` | Silo API v2 client for scoped catalog and progress reads, playback history, live sessions, event tickets, and Watch Sync receivers. |
 | `siloPlaybackSync.js` | Imports finalized Silo playback with source timestamps, profile and library filtering, and durable session deduplication. |
@@ -249,6 +268,7 @@ Part of the file map (with [file-map-public.md](file-map-public.md) and [file-ma
 | `siloChangePoller.js` | Checks a Silo profile for changes once a minute when its key (Full access) may not open the live feed. |
 | `siloWebhookAnnounce.js` | Sends one harmless event to a pasted Silo webhook so Silo lists the Plekt user for profile mapping and a wrong URL is caught before saving. |
 | `siloStateReconciler.js` | Reconciles Silo watched, unwatched, and resume state and observes scoped Continue Watching membership. |
+| `siloTargetPick.js` | Picks which Silo catalog entry or episode a lookup or write means: every copy of the ids, refused when they conflict, the same answer in any order. |
 | `siloSyncRepo.js` | Persists Silo playback checkpoints, session receipts, state observations, and writeback credentials and delivery records. |
 | `siloWriteback.js` | Configures Silo Watch Sync receivers and sends timestamped watched, unwatched, and resume updates with scoped readback and retry recovery. |
 | `onboardingImportCoordinator.js` | Starts/cancels safe, additive background pulls per media server (`forceSyncLibraryState({mode:"pull"})`) and registered tracker (compare + full-sync import, kicked off without blocking the setup HTTP request). Tracker reconcile passes and progress are independent; media-server pulls share a 30-minute wait for tracker imports. Progress lives in onboarding state without taking the global force-sync lock. |
@@ -337,6 +357,7 @@ Part of the file map (with [file-map-public.md](file-map-public.md) and [file-ma
 | `traktInboundNumbering.js` | Maps inbound Trakt episodes of a show whose plays were replaced on Trakt back to the stored row coordinates (per-row `provider_overrides.trakt`, then the show's full episode map from cached seasons), used by `trackerSync.js` wherever a Trakt item touches local data. |
 | `traktOutboundNumbering.js` | Shared fail-closed mapping for single/batch Trakt writes, restore and retry; saved row overrides take precedence over cached translated-show maps. |
 | `splitEpisodeRepair.js` | Repair Split Episode Shows logic: read-only audit proving split episode rows against watched Emby/Jellyfin episodes and their `SeriesId`, per-show repair after a full backup (watch history and resume positions only, no dispatch), and undo from `split_episode_repair_log`. |
+| `watchPageLinks.js` | Read-only: the ids each Check my library row needs to link its title to the show or film page. |
 | `identityRepairScan.js` | Read-only classifier and scan of title-only movie rows (mergeable or review), stored in `runtime_state`; run by migration 78. No imports from `db.js`. |
 | `identityRepair.js` | Remake film identity apply: backup first, merge mergeable playstate rows, rekey history rows; never touches review rows or providers. |
 | `playstateAliasReview.js` | Watch-State Aliases card logic: lists episode-id rows without proof and unmatched title-keyed rows, folds a show's rows newest-state-wins, or stores them as "Different show" (settings row `playstateAliasDismissed`, whose keys the scheduled repair skips); dismissed entries can be restored. |

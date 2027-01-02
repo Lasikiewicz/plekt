@@ -1,11 +1,10 @@
-import { state, elements } from "./state.js?v=2.8.0.0.9";
-import { escapeHtml, escapeAttribute, slug, movieHref, movieTmdbHref, tvShowTmdbHref, tvShowTvdbHref, showTitleFrom, showEpisodeKey } from "./utils.js?v=2.8.0.0.9";
-import { tmdbProfile, tmdbPoster } from "./images.js?v=2.8.0.0.9";
-import { isWatchedHistoryAction } from "./sync.js?v=2.8.0.0.9";
-import { fetchTmdbDetails } from "./tmdb.js?v=2.8.0.0.9";
-import { movieBySlugOrId, clearMediaDetailState, mediaDetailRoot, mediaDetailLoaderHtml } from "./media-detail.js?v=2.8.0.0.9";
-import { registerMediaDetailCleanup } from "./media-detail-context.js?v=2.8.0.0.9";
-import { FILMOGRAPHY_PAGE_SIZE, resolvedTmdbCache } from "./explorer.js?v=2.8.0.0.9";
+import { state, elements } from "./state.js?v=2.8.0.0.12";
+import { escapeHtml, escapeAttribute, slug, movieHref, movieTmdbHref, tvShowTmdbHref, tvShowTvdbHref, showTitleFrom, showEpisodeKey } from "./utils.js?v=2.8.0.0.12";
+import { tmdbProfile, tmdbPoster } from "./images.js?v=2.8.0.0.12";
+import { isWatchedHistoryAction } from "./sync.js?v=2.8.0.0.12";
+import { movieBySlugOrId, clearMediaDetailState, mediaDetailRoot, mediaDetailLoaderHtml } from "./media-detail.js?v=2.8.0.0.12";
+import { registerMediaDetailCleanup } from "./media-detail-context.js?v=2.8.0.0.12";
+import { FILMOGRAPHY_PAGE_SIZE } from "./explorer.js?v=2.8.0.0.12";
 
 let _cb = {};
 const PERSON_LIBRARY_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -181,24 +180,27 @@ export async function loadCastMemberDetails(personId, personName = null) {
     const personKey = String(personId);
     if (state.personCreditsPersonId !== personKey) {
       state.personCreditsPersonId = personKey;
-      state.personCreditsFilter = "movie";
+      state.personCreditsFilter = "all";
       state.personCreditsYear = "all";
       state.personCreditsGenre = "all";
       state.personCreditsSort = "date_desc";
       state.personCreditsMovieSort = "date_desc";
       state.personCreditsTvSort = "date_desc";
+      state.personCreditsAllSort = "date_desc";
     }
-    state.personCreditsFilter = state.personCreditsFilter || "movie";
+    state.personCreditsFilter = state.personCreditsFilter || "all";
     state.personCreditsYear = state.personCreditsYear || "all";
     state.personCreditsGenre = state.personCreditsGenre || "all";
     state.personCreditsSort = state.personCreditsSort || "date_desc";
-    if (!["movie", "tv"].includes(state.personCreditsFilter)) state.personCreditsFilter = "movie";
+    if (!["all", "movie", "tv"].includes(state.personCreditsFilter)) state.personCreditsFilter = "all";
     if (state.personCreditsGenre !== "all" && !creditGenreIds.includes(Number(state.personCreditsGenre))) state.personCreditsGenre = "all";
     if (!["popularity", "date_desc", "date_asc", "title_asc", "title_desc"].includes(state.personCreditsSort)) state.personCreditsSort = "date_desc";
     state.personCreditsMovieSort = state.personCreditsMovieSort || state.personCreditsSort;
     state.personCreditsTvSort = state.personCreditsTvSort || state.personCreditsSort;
+    state.personCreditsAllSort = state.personCreditsAllSort || state.personCreditsSort;
     if (!["popularity", "date_desc", "date_asc", "title_asc", "title_desc"].includes(state.personCreditsMovieSort)) state.personCreditsMovieSort = "date_desc";
     if (!["popularity", "date_desc", "date_asc", "title_asc", "title_desc"].includes(state.personCreditsTvSort)) state.personCreditsTvSort = "date_desc";
+    if (!["popularity", "date_desc", "date_asc", "title_asc", "title_desc"].includes(state.personCreditsAllSort)) state.personCreditsAllSort = "date_desc";
 
     const sortOptions = [
       ["popularity", "Popularity"],
@@ -302,7 +304,9 @@ export async function loadCastMemberDetails(personId, personName = null) {
             <h3>Filmography</h3>
             <span class="person-credits-count"><span id="personCreditsCount">${castCredits.length}</span> matching titles</span>
           </div>
+          <div class="person-credits-toolbar">
           <div class="person-media-filter-buttons" role="group" aria-label="Filmography type">
+            <button class="person-filter-button${state.personCreditsFilter === "all" ? " active" : ""}" type="button" data-person-media-type="all" aria-pressed="${state.personCreditsFilter === "all"}">All <span class="person-media-filter-count" id="personAllCount">0</span></button>
             <button class="person-filter-button${state.personCreditsFilter === "movie" ? " active" : ""}" type="button" data-person-media-type="movie" aria-pressed="${state.personCreditsFilter === "movie"}">Movies <span class="person-media-filter-count" id="personMoviesCount">0</span></button>
             <button class="person-filter-button${state.personCreditsFilter === "tv" ? " active" : ""}" type="button" data-person-media-type="tv" aria-pressed="${state.personCreditsFilter === "tv"}">TV Shows <span class="person-media-filter-count" id="personTvCount">0</span></button>
           </div>
@@ -310,7 +314,15 @@ export async function loadCastMemberDetails(personId, personName = null) {
             ${renderSelectFilter("personCreditsYearFilter", "Year", state.personCreditsYear, [["all", "All years"], ...yearOptions])}
             ${renderSelectFilter("personCreditsGenreFilter", "Genre", state.personCreditsGenre, [["all", "All genres"], ...creditGenreIds.map((genreId) => [String(genreId), PERSON_CREDIT_GENRES.get(genreId)])])}
           </div>
+          </div>
           <div class="person-credits-split">
+            <section class="person-credits-pane${state.personCreditsFilter === "all" ? " is-active" : ""}" data-person-media-pane="all"${state.personCreditsFilter === "all" ? "" : " hidden"}>
+              <div class="person-credits-pane-header">
+                <h4>All</h4>
+                ${renderFilterMenu("all-sort", "Sort", state.personCreditsAllSort, sortOptions)}
+              </div>
+              <div class="person-credits-grid" id="personAllGrid"><div class="person-credits-loading"><span>Sorting titles...</span></div></div>
+            </section>
             <section class="person-credits-pane${state.personCreditsFilter === "movie" ? " is-active" : ""}" data-person-media-pane="movie"${state.personCreditsFilter === "movie" ? "" : " hidden"}>
               <div class="person-credits-pane-header">
                 <h4>Movies</h4>
@@ -351,15 +363,15 @@ export async function loadCastMemberDetails(personId, personName = null) {
     const tvGrid = root.querySelector("#personTvGrid");
     const movieCount = root.querySelector("#personMoviesCount");
     const tvCount = root.querySelector("#personTvCount");
+    const allGrid = root.querySelector("#personAllGrid");
+    const allCount = root.querySelector("#personAllCount");
     const mediaTypeButtons = [...root.querySelectorAll("[data-person-media-type]")];
     const mediaTypePanes = [...root.querySelectorAll("[data-person-media-pane]")];
     const photosGrid = root.querySelector(".person-photos-grid");
-    const visibleCounts = { movie: FILMOGRAPHY_PAGE_SIZE, tv: FILMOGRAPHY_PAGE_SIZE };
-    let movieObserver = null;
-    let tvObserver = null;
+    const visibleCounts = { movie: FILMOGRAPHY_PAGE_SIZE, tv: FILMOGRAPHY_PAGE_SIZE, all: FILMOGRAPHY_PAGE_SIZE };
+    const observers = { movie: null, tv: null, all: null };
 
     const renderCreditCards = (credits) => {
-      const libraryTvCredits = [];
       const html = credits.map(credit => {
         const isTv = credit.media_type === "tv";
         const title = credit.title || credit.name || "Untitled";
@@ -393,18 +405,11 @@ export async function loadCastMemberDetails(personId, personName = null) {
           (isTv && filmographyLookup.allWatchedShows.some(s => String(s.tmdb_id || "") === String(credit.id))));
 
         if (libItem && isInLibrary) {
-          const cachedTmdb = isTv ? resolvedTmdbCache("tv", credit.id, title) : null;
-          const watchProgress = isTv ? libraryTvWatchProgress(libItem, cachedTmdb) : null;
-          if (isTv) libraryTvCredits.push({ credit, libItem, title });
           const href = personCreditLibraryHref(libItem, title);
           return `
             <a class="person-credit-card in-library" href="${escapeAttribute(href)}" data-library-item-type="${libItem.type}" data-library-item-id="${escapeAttribute(libItem.id || libItem.key)}" data-library-item-title="${escapeAttribute(title)}">
               <span class="person-credit-poster-wrap">
                 <img class="person-credit-poster" src="${escapeAttribute(posterUrl)}" alt="${escapeAttribute(title)}" loading="lazy" data-err="fav" />
-                <span class="person-credit-badges">
-                  <span class="library-badge">In Library</span>
-                  ${isTv ? personWatchBadgeMarkup(watchProgress, credit.id) : `<span class="watch-state-badge is-complete">Watched</span>`}
-                </span>
               </span>
               <div class="person-credit-info">
                 <span class="person-credit-title-row">
@@ -416,17 +421,11 @@ export async function loadCastMemberDetails(personId, personName = null) {
             </a>
           `;
         } else if (libItem && isWatched) {
-          const cachedTmdb = isTv ? resolvedTmdbCache("tv", credit.id, title) : null;
-          const watchProgress = isTv ? libraryTvWatchProgress(libItem, cachedTmdb) : null;
-          if (isTv) libraryTvCredits.push({ credit, libItem, title });
           const href = personCreditLibraryHref(libItem, title);
           return `
             <a class="person-credit-card in-library" href="${escapeAttribute(href)}" data-library-item-type="${libItem.type}" data-library-item-id="${escapeAttribute(libItem.id || libItem.key)}" data-library-item-title="${escapeAttribute(title)}">
               <span class="person-credit-poster-wrap">
                 <img class="person-credit-poster" src="${escapeAttribute(posterUrl)}" alt="${escapeAttribute(title)}" loading="lazy" data-err="fav" />
-                <span class="person-credit-badges">
-                  ${isTv ? personWatchBadgeMarkup(watchProgress, credit.id) : `<span class="watch-state-badge is-complete">Watched</span>`}
-                </span>
               </span>
               <div class="person-credit-info">
                 <span class="person-credit-title-row">
@@ -455,7 +454,7 @@ export async function loadCastMemberDetails(personId, personName = null) {
           `;
         }
       }).join("");
-      return { html, libraryTvCredits };
+      return html;
     };
 
     const matchesGenreFilter = (credit) => (
@@ -513,7 +512,11 @@ export async function loadCastMemberDetails(personId, personName = null) {
       if (!gridEl) return;
       if (resetVisible) visibleCounts[mediaType] = FILMOGRAPHY_PAGE_SIZE;
       updateYearOptions();
-      let filtered = castCredits.filter((credit) => credit.media_type === mediaType).filter(matchesGenreFilter);
+      // The All list combines movies and TV shows in one sorted list.
+      const inList = (credit) => (mediaType === "all"
+        ? credit.media_type === "movie" || credit.media_type === "tv"
+        : credit.media_type === mediaType);
+      let filtered = castCredits.filter(inList).filter(matchesGenreFilter);
       if (state.personCreditsYear !== "all") {
         const selectedYear = Number.parseInt(state.personCreditsYear, 10);
         filtered = filtered.filter((credit) => personCreditYear(credit) === selectedYear);
@@ -521,9 +524,7 @@ export async function loadCastMemberDetails(personId, personName = null) {
       filtered = sortCredits(filtered, sort);
       countEl.textContent = filtered.length;
 
-      const observerKey = mediaType === "movie" ? "movie" : "tv";
-      if (observerKey === "movie" && movieObserver) movieObserver.disconnect();
-      if (observerKey === "tv" && tvObserver) tvObserver.disconnect();
+      observers[mediaType]?.disconnect();
 
       if (filtered.length === 0) {
         gridEl.innerHTML = `<p class="muted-copy" style="grid-column: 1 / -1; text-align: center; padding: 2rem 0;">No matching filmography items found.</p>`;
@@ -534,12 +535,7 @@ export async function loadCastMemberDetails(personId, personName = null) {
       const page = filtered.slice(0, visibleCount);
       const hasMore = filtered.length > visibleCount;
 
-      const { html, libraryTvCredits } = renderCreditCards(page);
-      gridEl.innerHTML = html + (hasMore ? `<div class="filmography-load-sentinel" aria-hidden="true"></div>` : "");
-
-      if (libraryTvCredits.length > 0) {
-        hydratePersonFilmographyWatchStatuses(personId, libraryTvCredits);
-      }
+      gridEl.innerHTML = renderCreditCards(page) + (hasMore ? `<div class="filmography-load-sentinel" aria-hidden="true"></div>` : "");
 
       if (hasMore) {
         const sentinel = gridEl.querySelector(".filmography-load-sentinel");
@@ -549,8 +545,7 @@ export async function loadCastMemberDetails(personId, personName = null) {
             visibleCounts[mediaType] += FILMOGRAPHY_PAGE_SIZE;
             updateSection(mediaType, gridEl, countEl, sort, false);
           }, { root: gridEl, rootMargin: "600px" });
-          if (observerKey === "movie") movieObserver = observer;
-          else tvObserver = observer;
+          observers[mediaType] = observer;
           observer.observe(sentinel);
         }
       }
@@ -563,6 +558,12 @@ export async function loadCastMemberDetails(personId, personName = null) {
       personViewAbortController?.abort();
       personViewAbortController = null;
     });
+
+    const refreshSections = (resetVisible = true) => {
+      updateSection("all", allGrid, allCount, state.personCreditsAllSort, resetVisible);
+      updateSection("movie", movieGrid, movieCount, state.personCreditsMovieSort, resetVisible);
+      updateSection("tv", tvGrid, tvCount, state.personCreditsTvSort, resetVisible);
+    };
 
     root.addEventListener("click", (event) => {
       const mediaTypeButton = event.target.closest("[data-person-media-type]");
@@ -589,27 +590,27 @@ export async function loadCastMemberDetails(personId, personName = null) {
       if (filter === "genre") state.personCreditsGenre = value;
       if (filter === "movie-sort") state.personCreditsMovieSort = value;
       if (filter === "tv-sort") state.personCreditsTvSort = value;
+      if (filter === "all-sort") state.personCreditsAllSort = value;
       menu?.querySelectorAll("[data-person-filter-option]").forEach((item) => item.classList.toggle("active", item === option));
       if (filter === "year" || filter === "genre") {
-        updateSection("movie", movieGrid, movieCount, state.personCreditsMovieSort);
-        updateSection("tv", tvGrid, tvCount, state.personCreditsTvSort);
+        refreshSections();
       } else if (filter === "movie-sort") {
         updateSection("movie", movieGrid, movieCount, state.personCreditsMovieSort);
       } else if (filter === "tv-sort") {
         updateSection("tv", tvGrid, tvCount, state.personCreditsTvSort);
+      } else if (filter === "all-sort") {
+        updateSection("all", allGrid, allCount, state.personCreditsAllSort);
       }
     }, { signal });
 
     yearFilter?.addEventListener("change", () => {
       state.personCreditsYear = yearFilter.value;
-      updateSection("movie", movieGrid, movieCount, state.personCreditsMovieSort);
-      updateSection("tv", tvGrid, tvCount, state.personCreditsTvSort);
+      refreshSections();
     });
 
     genreFilter?.addEventListener("change", () => {
       state.personCreditsGenre = genreFilter.value;
-      updateSection("movie", movieGrid, movieCount, state.personCreditsMovieSort);
-      updateSection("tv", tvGrid, tvCount, state.personCreditsTvSort);
+      refreshSections();
     });
 
     photosGrid?.addEventListener("wheel", (event) => {
@@ -624,8 +625,7 @@ export async function loadCastMemberDetails(personId, personName = null) {
     }, { passive: false });
 
     // Initial render of the grid
-    updateSection("movie", movieGrid, movieCount, state.personCreditsMovieSort);
-    updateSection("tv", tvGrid, tvCount, state.personCreditsTvSort);
+    refreshSections();
 
     // Watched-state decoration is useful, but it is not required for the profile
     // shell or filmography to become usable. Load the large local snapshots after
@@ -652,8 +652,7 @@ export async function loadCastMemberDetails(personId, personName = null) {
     loadLibrarySnapshot().then((snapshot) => {
       if (renderToken !== personRenderToken) return;
       filmographyLookup = snapshot;
-      updateSection("movie", movieGrid, movieCount, state.personCreditsMovieSort, false);
-      updateSection("tv", tvGrid, tvCount, state.personCreditsTvSort, false);
+      refreshSections(false);
     }).catch(() => {});
 
   } catch (err) {
@@ -735,40 +734,4 @@ export function findLibraryItem(mediaType, tmdbId, title, filmographyLookup = nu
   }
 }
 
-export function libraryTvWatchProgress(libItem, tmdbData = null) {
-  const show = libItem?.item || {};
-  const watchedKeys = new Set();
-  for (const episode of show.episodes || []) {
-    if (!isWatchedHistoryAction(episode)) continue;
-    if (Number(episode.season || 0) <= 0) continue;
-    watchedKeys.add(showEpisodeKey(episode.season, episode.episode));
-  }
-  const watched = watchedKeys.size || Number(show.episode_count || 0);
-  const total = show.total_episodes || Number(tmdbData?.number_of_episodes || 0);
-  return {
-    watched,
-    total,
-    complete: total > 0 && watched >= total,
-  };
-}
 
-export function personWatchBadgeMarkup(progress, tmdbId) {
-  if (!progress?.watched) return "";
-  const label = progress.complete ? "Watched" : "Part watched";
-  const count = progress.total > 0 ? `${Number(progress.watched)}/${Number(progress.total)}` : `${Number(progress.watched)} ep`;
-  return `<span class="watch-state-badge ${progress.complete ? "is-complete" : "is-partial"}" data-person-watch-status="${escapeAttribute(tmdbId)}">${escapeHtml(label)} <small>${escapeHtml(count)}</small></span>`;
-}
-
-export async function hydratePersonFilmographyWatchStatuses(personId, credits = []) {
-  await Promise.all(credits.map(async ({ credit, libItem, title }) => {
-    const tmdbData = await fetchTmdbDetails("tv", credit.id, title);
-    if (window.location.pathname !== `/person/${personId}`) return;
-    const progress = libraryTvWatchProgress(libItem, tmdbData);
-    document.querySelectorAll(`[data-person-watch-status="${CSS.escape(String(credit.id))}"]`).forEach((badge) => {
-      badge.className = `watch-state-badge ${progress.complete ? "is-complete" : "is-partial"}`;
-      const label = progress.complete ? "Watched" : "Part watched";
-      const count = progress.total > 0 ? `${Number(progress.watched)}/${Number(progress.total)}` : `${Number(progress.watched)} ep`;
-      badge.innerHTML = `${escapeHtml(label)} <small>${escapeHtml(count)}</small>`;
-    });
-  }));
-}

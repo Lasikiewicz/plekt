@@ -3,7 +3,7 @@ import { selectByIdStmt, selectByMediaKeyStmt, selectEpisodesByShowLowerStmt, se
 import { db, transaction, getDataVersion, dataVersionTrigger } from "../db.js";
 import { timeCacheRebuildAsync } from "./cacheTelemetry.js";
 import { getCanonicalPosterUrl, getCanonicalSeasonPosterUrls } from "./mediaArtwork.js";
-import { canonicalTitleKey, cleanString, mediaKeyFor, showTitleFrom } from "./mediaRecordIdentity.js";
+import { cleanString, mediaKeyFor, showTitleFrom, recognisedTitleKey, canonicalTitleKey, namesDifferToChange } from "./mediaRecordIdentity.js";
 import { trackerImportSource } from "./trackers/registry.js";
 import { isTvdbSeasonBackground } from "./tvdbArtwork.js";
 
@@ -90,7 +90,8 @@ export function createHistoryArtworkRepository({
       rows = showLower ? selectEpisodesByShowLowerStmt.all(showLower) : [];
       if (!rows.length) {
         const showKey = canonicalTitleKey(existing.show_title || showTitleFrom(existing.title));
-        rows = selectAllEpisodesStmt.all().filter((row) => canonicalTitleKey(row.show_title || showTitleFrom(row.title)) === showKey);
+        rows = selectAllEpisodesStmt.all().filter((row) => canonicalTitleKey(row.show_title || showTitleFrom(row.title)) === showKey
+          && !namesDifferToChange(existing, row, true));
       }
     } else {
       rows = existing.media_key ? selectByMediaKeyStmt.all(existing.media_key) : [existing];
@@ -158,7 +159,7 @@ export function createHistoryArtworkRepository({
       for (const episode of group.episodes || []) {
         if (episode.id != null) byId.set(String(episode.id), group);
         if (episode.media_key) byMediaKey.set(String(episode.media_key), group);
-        const titleKey = canonicalTitleKey(group.title || episode.show_title || showTitleFrom(episode.title));
+        const titleKey = recognisedTitleKey(group.title || episode.show_title || showTitleFrom(episode.title));
         if (!titleKey || episode.season == null || episode.episode == null) continue;
         const coordinateKey = `${titleKey}|${episode.season}|${episode.episode}`;
         const existing = byCoordinate.get(coordinateKey);
@@ -239,7 +240,7 @@ export function createHistoryArtworkRepository({
 
     const withArtwork = (row) => {
       if (row?.media_type !== "episode") return row;
-      const titleKey = canonicalTitleKey(row.show_title || showTitleFrom(row.title));
+      const titleKey = recognisedTitleKey(row.show_title || showTitleFrom(row.title));
       const coordinateKey = titleKey && row.season != null && row.episode != null
         ? `${titleKey}|${row.season}|${row.episode}`
         : "";

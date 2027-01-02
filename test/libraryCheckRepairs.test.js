@@ -81,6 +81,28 @@ test("the six scans find each seeded problem and change no watch or watch state"
   assert.equal(found.identities.scan.totals.mergeable, 1);
 });
 
+test("listed watches carry what their title links to", async () => {
+  const { suspicious, episodes, films } = await scanAll();
+  assert.deepEqual(suspicious.removable_rows[0].page, { media_type: "movie", tmdb_id: "949" });
+  assert.deepEqual(suspicious.review_only[0].records.at(-1).page, { media_type: "movie", tmdb_id: "593" });
+  assert.deepEqual(films.reviewRows[0].page, { media_type: "movie", tmdb_id: "1398" });
+  assert.deepEqual(episodes.removableRows[0].page, { media_type: "episode", show_tmdb_id: "95396", show_tvdb_id: null });
+});
+
+test("a watch Remove would unwatch is not listed, and listed ones name their kind", async () => {
+  const add = db.prepare(`INSERT INTO watch_history (id, title, title_lower, media_type, watched_at, source, tmdb_id, media_key, sync_action, created_at, updated_at)
+    VALUES (?, 'Twin', 'twin', 'movie', ?, ?, ?, ?, 'watched', 1, 1)`);
+  add.run("twin-synced", "2025-03-08T10:00:00.000Z", "plex", "111", "movie:tmdb:111");
+  add.run("twin-hand", "2025-03-08T10:00:20.000Z", "manual", "222", "movie:tmdb:222");
+  bumpDataVersion();
+  const found = await call("phantom-watch-audit");
+  assert.deepEqual(found.review_only.map((group) => group.records.at(-1).id), ["review-second"]);
+  assert.equal(found.review_only[0].records.at(-1).kind, "duplicate");
+  assert.equal(found.removable_rows[0].kind, "duplicate");
+  db.prepare("DELETE FROM watch_history WHERE id IN ('twin-synced', 'twin-hand')").run();
+  bumpDataVersion();
+});
+
 test("the suspicious-watch count is exactly what its fix removes", async () => {
   const before = snapshot();
   const { removable_count: count } = await call("phantom-watch-audit");
@@ -148,7 +170,10 @@ test("keeping a possible rewatch stops it being listed until it is restored, and
   const ids = (rows) => rows.map((row) => row.id);
   const scan = () => call("duplicate-watch-scan?mediaType=movie");
   const keep = (id, on) => call("duplicate-watch-keep", { mediaType: "movie", id, keep: on });
-  await assert.rejects(keep("dup-film-new", true), /404/, "only a listed possible rewatch can be kept");
+  await keep("dup-film-new", true);
+  assert.equal((await call("duplicate-watch-scan?mediaType=movie")).removable, 0);
+  assert.equal((await call("duplicate-watch-cleanup", { mediaType: "movie" })).removed, 0);
+  await keep("dup-film-new", false);
   const { protected: protectedCount } = await scan();
 
   await keep("repeat-film-new", true);
@@ -164,7 +189,7 @@ test("keeping a possible rewatch stops it being listed until it is restored, and
 test("removing false repeats keeps the oldest watch and possible rewatches, one kind at a time", async () => {
   const before = snapshot();
   await call("duplicate-watch-cleanup", { mediaType: "episode" });
-  assert.deepEqual(changedRows(before).filter((key) => key.startsWith("watch_history/")), ["watch_history/dup-ep-new"]);
+  assert.deepEqual([...before.keys()].filter((key) => key.startsWith("watch_history/") && !snapshot().has(key)), ["watch_history/dup-ep-new"]);
   const afterEpisodes = snapshot();
   await call("duplicate-watch-cleanup", { mediaType: "movie" });
   const removed = [...afterEpisodes.keys()].filter((key) => key.startsWith("watch_history/") && !snapshot().has(key));
@@ -172,6 +197,21 @@ test("removing false repeats keeps the oldest watch and possible rewatches, one 
   assert.ok(db.prepare("SELECT 1 FROM watch_history WHERE id = 'dup-film-old'").get());
   assert.ok(db.prepare("SELECT 1 FROM watch_history WHERE id = 'repeat-film-new'").get(), "a possible rewatch is only listed");
   assert.ok(db.prepare("SELECT 1 FROM watch_history WHERE id = 'healthy-film'").get());
+});
+
+test("removing one suspicious watch leaves its earlier watch and watched state", async () => {
+  const id = "review-second";
+  const preview = await call("phantom-watch-remove", { id, preview: true });
+  assert.equal(preview.outcome, "watched");
+  await assert.rejects(call("phantom-watch-remove", { id, expect: "watched", other_watched_at: "" }), /409|changed since/);
+  const result = await call("phantom-watch-remove", { id, expect: preview.outcome, other_watched_at: preview.other_watched_at });
+  assert.equal(result.outcome, "watched");
+  assert.equal(db.prepare("SELECT watched_at FROM watch_history WHERE id = 'review-first'").get().watched_at, preview.other_watched_at);
+  assert.equal(db.prepare("SELECT 1 FROM watch_history WHERE id = ?").get(id), undefined);
+  assert.equal(db.prepare("SELECT state FROM playstate WHERE media_key = (SELECT media_key FROM watch_history WHERE id = 'review-first')").get()?.state, "watched");
+  const { isDeletedWatchSuppressed } = await import("../server/src/utils/dataRepo.js");
+  const survivor = db.prepare("SELECT * FROM watch_history WHERE id = 'review-first'").get();
+  assert.equal(isDeletedWatchSuppressed(survivor, survivor.watched_at), false);
 });
 
 test("after every fix the check finds nothing more to fix", async () => {

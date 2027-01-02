@@ -11,7 +11,7 @@ import { compactEpisode, createLibraryQueries } from "./libraryQueries.js";
 import { createHistoryArtworkRepository, deletePosterCacheByMediaKeySync } from "./historyArtworkRepository.js";
 import {
   cleanString, emptyToNull, numberOrNull, normalizeMediaType, normalizeWatchMediaType,
-  normalizeKeyPart, canonicalTitleKey, canonicalShowTitleKey, showTitleFrom, mediaKeyFor,
+  normalizeKeyPart, canonicalTitleKey, canonicalShowTitleKey, namesDifferToChange, namesDifferToRecognise, withoutNamedApart, showTitleFrom, mediaKeyFor, recognisedTitleKey, recognisedShowTitleKey, storedTitleGroupKey,
 } from "./mediaRecordIdentity.js";
 import { createPlaybackProgressRepository, playbackProgressPercent } from "./playbackProgressRepository.js";
 import crypto from "node:crypto";
@@ -35,6 +35,7 @@ import {
 import { recordWatchAuditEvent } from "./watchAudit.js";
 import { remoteEpisodeImportError } from "./episodeImportGuard.js";
 import { episodeNameFromSeason, isPlaceholderEpisodeTitleValue, resolvedEpisodeTitleForRecord } from "./episodeTitleRepair.js";
+import { EPISODE_TITLE_ACTIONABLE_SQL, EPISODE_TITLE_PLACEHOLDER_SQL } from "./episodeTitleGaps.js";
 import { getCanonicalPosterUrl, getCanonicalSeasonPosterUrls, saveCanonicalPoster } from "./mediaArtwork.js";
 import {
   initShowProgressCache, getCachedShowProgress, clearCachedShowProgress,
@@ -427,7 +428,7 @@ function normalizeImportedTitle(record = {}, mediaType = "") {
   ));
 }
 
-function resolveTelemetryFields(telemetryInput, jsonInput = null, fallbackContext = {}) {
+export function resolveTelemetryFields(telemetryInput, jsonInput = null, fallbackContext = {}) {
   const connId = cleanString(fallbackContext.source_connection_id ?? fallbackContext.sourceConnectionId ?? "");
   const serverId = cleanString(fallbackContext.source_server_id ?? fallbackContext.sourceServerId ?? "");
 
@@ -692,7 +693,7 @@ export function normalizeWatchRecordForInsert(record, fallbackSource = record?.s
 function titleProgressKey(row) {
   if (row.media_type !== "episode" || row.tmdb_id || row.tvdb_id) return "";
   const showTitle = row.show_title || showTitleFrom(row.title);
-  return showTitle ? canonicalTitleKey(showTitle) || normalizeKeyPart(showTitle) : "";
+  return showTitle ? recognisedTitleKey(showTitle) || normalizeKeyPart(showTitle) : "";
 }
 
 const titleProgressTmdbId = (showKey) => String(getCachedShowProgress(showKey)?.tmdb_id || "");
@@ -847,8 +848,8 @@ export async function getCachedShows({ includeScheduledLibraryHistory = false } 
       for (let i = 0; i < groups.length; i++) {
         if (i > 0 && i % YIELD_EVERY === 0) await new Promise((resolve) => setImmediate(resolve));
         const group = groups[i];
-        const showKey = canonicalTitleKey(group.title) || normalizeKeyPart(group.title);
-        const rawShowKey = canonicalTitleKey(group.raw_title) || normalizeKeyPart(group.raw_title);
+        const showKey = recognisedTitleKey(group.title) || normalizeKeyPart(group.title);
+        const rawShowKey = recognisedTitleKey(group.raw_title) || normalizeKeyPart(group.raw_title);
         const cachedProgress = getCachedShowProgress(showKey) || (rawShowKey !== showKey ? getCachedShowProgress(rawShowKey) : null);
         // group.tmdb_id, trusted unconditionally, comes from an actual recorded
         // watch_history row - Plembfin's own ground truth. cachedShowTmdbId's
@@ -1022,7 +1023,7 @@ export const { insertWatchRecordSync, prefetchWatchRecordAssets, insertWatchReco
   normalizeWatchRecord, validateWatchRecord, assertRestoreWriteAllowed,
   queueProgressUpdateForRecord, watchRowParams, isWatchedAction, findExistingStmt,
   prefetchTmdbMetadataBackground, invalidateHistoryDerivedCaches,
-  resolveTelemetryFields, upsertPlaystateForMedia, getPlaystateForMediaSync,
+  resolveTelemetryFields, upsertPlaystateForMedia, upsertPlaystateForMediaSync, getPlaystateForMediaSync,
 });
 
 const updateTelemetryStmt = db.prepare("UPDATE watch_history SET sync_dispatch_telemetry = ?, sync_dispatch_json = ?, updated_at = ? WHERE id = ?");
@@ -1063,7 +1064,7 @@ export function supersedeUnwatchedTransitionsForRecordSync(existing = {}) {
   if (!existing?.id) return 0;
   // siblingWatchRowsFor leaves a movie's unwatch markers out, so there is nothing to
   // find, and it reads every movie: 80 ms for each imported watch on a large library.
-  const related = existing.media_type === "episode" ? [existing, ...siblingWatchRowsFor(existing)] : [existing];
+  const related = existing.media_type === "episode" ? [existing, ...siblingWatchRowsFor(existing, namesDifferToChange)] : [existing];
   const unwatched = related.filter((row) => ["unwatched", "unplayed"].includes(String(row?.sync_action || "").toLowerCase()));
   if (!unwatched.length) return 0;
 
@@ -1078,7 +1079,7 @@ export function supersedeUnwatchedTransitionsForRecordSync(existing = {}) {
 // or the same episode (by show+season+episode), regardless of date. Used both
 // to list every watch date for the edit-date dialog and, filtered further by
 // relatedTrackedWatchRowsForDateEdit, to keep same-day duplicate rows in sync.
-export function siblingWatchRowsFor(existing = {}) {
+export function siblingWatchRowsFor(existing = {}, namesDiffer = namesDifferToChange) {
   if (!existing.id) return [];
   if (existing.media_type !== "episode") {
     const allMovies = selectMoviesStmt.all().filter(isPlektTrackedWatchRow);
@@ -1112,7 +1113,8 @@ export function siblingWatchRowsFor(existing = {}) {
       const sharesProviderId = ids.some((id) => [row.imdb_id, row.tmdb_id, row.tvdb_id]
         .map(cleanString)
         .includes(id));
-      const isUnambiguousTitleMatch = titleKey && canonicalTitleKey(row.title) === titleKey && providerClusters.size === 1;
+      const isUnambiguousTitleMatch = titleKey && canonicalTitleKey(row.title) === titleKey && providerClusters.size === 1
+        && !namesDiffer(existing, row);
       return sharesMediaKey || sharesProviderId || isUnambiguousTitleMatch;
     });
   }
@@ -1132,7 +1134,7 @@ export function siblingWatchRowsFor(existing = {}) {
   // Include tracked state rows here so legacy databases containing an unwatch
   // marker can still be found and compacted. New explicit unwatches remove the
   // watched rows instead of retaining them as visible historical plays.
-  const sameShow = sameShowAs(existing);
+  const sameShow = sameShowAs(existing, namesDiffer);
   return episodeRowsAtCoordinate(season, episode).filter((row) => {
     if (row.id === existing.id || !isPlektTrackedEpisodeRow(row)) return false;
     return canonicalTitleKey(showTitleFrom(row.show_title || row.title)) === showKey && sameShow(row);
@@ -1172,7 +1174,7 @@ export function clearWatchHistoryForMediaIdentitySync(media = {}, {
   const anchorRow = anchor?.id ? selectByIdStmt.get(String(anchor.id)) : null;
   if (anchorRow) {
     add(anchorRow);
-    siblingWatchRowsFor(anchorRow).forEach(add);
+    siblingWatchRowsFor(anchorRow, namesDifferToChange).forEach(add);
   }
 
   // When all watched rows have already been removed, the only thing left may
@@ -1185,12 +1187,12 @@ export function clearWatchHistoryForMediaIdentitySync(media = {}, {
     safeMovieIdentityRowsForTitle({
       ...media,
       title: media.title || anchorRow?.title || "",
-    }).forEach(add);
+    }, namesDifferToChange).forEach(add);
   }
   if (type === "episode" && season != null && episode != null) {
     const showTitle = media.show_title || media.showTitle || media.title || anchorRow?.show_title || anchorRow?.title || "";
     const showKey = canonicalTitleKey(showTitleFrom(showTitle));
-    const sameShow = sameShowAs({ ...media, media_type: type, title: showTitle });
+    const sameShow = sameShowAs({ ...media, media_type: type, title: showTitle }, namesDifferToChange);
     if (showKey) {
       episodeRowsAtCoordinate(season, episode)
         .filter((row) => (
@@ -1233,7 +1235,7 @@ const {
   recordDeletedWatchSuppression,
   isDeletedWatchSuppressed, lastDeletedWatchAt,
   deleteWatchDate,
-  deleteWatchDates,
+  deleteWatchDates, survivingWatchFor, otherWatchesFor,
   relatedTrackedWatchRowsForDateEdit,
   safeMovieIdentityRowsForTitle,
 } = createWatchDateRepository({
@@ -1251,7 +1253,7 @@ export {
   recordDeletedWatchSuppression,
   isDeletedWatchSuppressed, lastDeletedWatchAt,
   deleteWatchDate,
-  deleteWatchDates,
+  deleteWatchDates, survivingWatchFor, otherWatchesFor,
 };
 
 export async function updateWatchTelemetry(id, telemetry, { skipInvalidate = false } = {}) {
@@ -1325,7 +1327,7 @@ function sameEventKey(row = {}, providerGroupKey = "") {
   // Movies intentionally remain provider-ID-first so two films with the
   // same title are never collapsed merely because their titles match.
   if (type === "episode") {
-    const show = providerGroupKey || canonicalTitleKey(row.show_title || showTitleFrom(row.title));
+    const show = providerGroupKey || recognisedTitleKey(row.show_title || showTitleFrom(row.title));
     const season = row.season ?? "unknown";
     const episode = row.episode ?? "unknown";
     return show && season !== "unknown" && episode !== "unknown"
@@ -1339,7 +1341,7 @@ function sameEventKey(row = {}, providerGroupKey = "") {
         ? `movie|tmdb:${normalizeKeyPart(row.tmdb_id)}`
         : row.tvdb_id
           ? `movie|tvdb:${normalizeKeyPart(row.tvdb_id)}`
-          : `movie|title:${canonicalTitleKey(row.title)}`;
+          : `movie|title:${recognisedTitleKey(row.title)}`;
   }
   if (type === "tv") return `tv|${mediaKeyFor(row)}|${String(row.watched_at || "").slice(0, 10)}`;
   return mediaKeyFor(row);
@@ -1381,7 +1383,9 @@ function* sameEventDuplicateIdSteps(rows = [], windowMs = SAME_EVENT_WINDOW_MS, 
 // is removed together.
 function sameEventChainIdsFor(targetIds, rows = [], windowMs = SAME_EVENT_WINDOW_MS) {
   const targets = new Set(targetIds);
-  return [...new Set([...targetIds, ...sameEventChains(rows, windowMs).filter((ids) => ids.some((id) => targets.has(id))).flat()])];
+  const chained = sameEventChains(rows, windowMs).filter((ids) => ids.some((id) => targets.has(id))).flat();
+  // The chain is about to be deleted or rewritten.
+  return [...new Set([...targetIds, ...withoutNamedApart(chained, targetIds, rows)])];
 }
 
 // Every viewing recorded by more than one row, as a list of row ids.
@@ -1670,11 +1674,11 @@ function historyDedupeKey(row = {}, providerGroupKey = "") {
   if (mediaType === "episode") {
     const season = row.season ?? "unknown";
     const episode = row.episode ?? "unknown";
-    const showTitle = providerGroupKey || canonicalTitleKey(row.show_title || showTitleFrom(row.title));
+    const showTitle = providerGroupKey || recognisedTitleKey(row.show_title || showTitleFrom(row.title));
     if (showTitle && season !== "unknown" && episode !== "unknown") {
       return `episode|show:${showTitle}|s:${season}|e:${episode}`;
     }
-    return `episode|id:${imdb || tmdb || tvdb || canonicalTitleKey(row.title)}|s:${season}|e:${episode}`;
+    return `episode|id:${imdb || tmdb || tvdb || recognisedTitleKey(row.title)}|s:${season}|e:${episode}`;
   }
 
   if (mediaType === "movie") {
@@ -1682,13 +1686,14 @@ function historyDedupeKey(row = {}, providerGroupKey = "") {
     // (and re-fetched with a different poster URL each time) collapses to one entry.
     // Poster/title are only a fallback when no external ID is present.
     if (imdb || tmdb || tvdb) return `movie|${imdb ? `imdb:${imdb}` : tmdb ? `tmdb:${tmdb}` : `tvdb:${tvdb}`}`;
-    const poster = stablePosterKey(row.poster_url);
-    return `movie|${poster ? `poster:${poster}` : `title:${canonicalTitleKey(row.title)}`}`;
+    // A shared poster is no reason to fold two titles that are stored apart.
+    const poster = storedTitleGroupKey(row.title).startsWith("u.") ? "" : stablePosterKey(row.poster_url);
+    return `movie|${poster ? `poster:${poster}` : `title:${recognisedTitleKey(row.title)}`}`;
   }
 
   if (mediaType === "tv") return `tv|${mediaKeyFor(row)}|${String(row.watched_at || "").slice(0, 10)}`;
 
-  return `${mediaType || "unknown"}|${canonicalTitleKey(row.title)}|${row.watched_at || ""}`;
+  return `${mediaType || "unknown"}|${recognisedTitleKey(row.title)}|${row.watched_at || ""}`;
 }
 
 export async function listRecentTrackedWatchRows({ limit = 100, scanLimit = 400, includeScheduled = false } = {}) {
@@ -2056,7 +2061,7 @@ export {
 export async function listLibraryItemsForRefresh() {
   const movieMap = new Map();
   for (const row of (await getCachedMovies()).filter(isPlektTrackedWatchRow)) {
-    const key = row.tmdb_id ? `tmdb:${row.tmdb_id}` : `title:${canonicalTitleKey(row.title)}`;
+    const key = row.tmdb_id ? `tmdb:${row.tmdb_id}` : `title:${storedTitleGroupKey(row.title)}`;
     let group = movieMap.get(key);
     if (!group) { group = { mediaType: "movie", tmdbId: row.tmdb_id || "", title: row.title, records: [] }; movieMap.set(key, group); }
     if (row.id) group.records.push({ id: row.id, poster: row.poster_url || "" });
@@ -2066,7 +2071,7 @@ export async function listLibraryItemsForRefresh() {
   const showMap = new Map();
   for (const row of (await getCachedHistory()).filter((r) => r.media_type === "episode" && isPlektTrackedWatchRow(r))) {
     const title = showTitleFrom(row.title);
-    const key = canonicalTitleKey(title) || title.toLowerCase();
+    const key = storedTitleGroupKey(title) || title.toLowerCase();
     let group = showMap.get(key);
     if (!group) { group = { mediaType: "tv", tmdbId: cachedShowTmdbId(row.tmdb_id), title, records: [], _repAt: "" }; showMap.set(key, group); }
     if (row.id) group.records.push({ id: row.id, poster: row.poster_url || "" });
@@ -2138,7 +2143,7 @@ function retitledEpisode(existingTitle = "", newShowTitle = "", season = null, e
 // to absorb into that match; rows that already have provider ids remain scoped
 // to their own identity cluster.
 function rematchTitleAliasKey(value = "") {
-  return canonicalShowTitleKey(String(value || "").replace(/\s*\([^)]*\)\s*$/, ""));
+  return recognisedShowTitleKey(String(value || "").replace(/\s*\([^)]*\)\s*$/, ""));
 }
 
 // Two different shows can share one name (Scrubs 2001 and 2026, Kin, The Bay). Each carries its own
@@ -2214,7 +2219,10 @@ export function neverWatchedScopeForAnchor(id = "") {
   const showKey = canonicalTitleKey(showTitleFrom(title));
   const isWatch = (row) => !["unwatched", "unplayed"].includes(String(row.sync_action || "watched").toLowerCase());
   if (!isWatch(anchor)) return { ok: false, error: `This ${title} watch has already been removed.` };
-  const sameName = selectAllEpisodesStmt.all().filter((row) => isWatch(row) && canonicalTitleKey(showTitleFrom(row.show_title || row.title)) === showKey);
+  // Twin shows differ by id, so only their names are compared here.
+  const named = (row) => ({ title: showTitleFrom(row.show_title || row.title) });
+  const sameName = selectAllEpisodesStmt.all().filter((row) => isWatch(row) && canonicalTitleKey(showTitleFrom(row.show_title || row.title)) === showKey
+    && !namesDifferToChange(named(anchor), named(row), true));
   const clusters = clusterRowsByIdentity(sameName);
   const own = clusters.find((cluster) => cluster.some((row) => String(row.id) === String(anchor.id)));
   if (!own) return { ok: false, error: `This ${title} watch has no ID of its own, so Plekt cannot tell which show it belongs to.` };
@@ -2223,6 +2231,10 @@ export function neverWatchedScopeForAnchor(id = "") {
   if (!twins.length) return { ok: false, error: `Plekt does not hold a second show called ${title} with the same episode numbers, so this is not a twin show.` };
   return { ok: true, title, anchor, rows: own, twins };
 }
+
+// Whether Fix Match renames: wordless names share an empty canonical key.
+const namesAnotherShow = (from, to) => canonicalTitleKey(from) !== canonicalTitleKey(to)
+  || namesDifferToRecognise({ title: from }, { title: to }, true);
 
 export async function rematchShowWatchRecords({ id = "", showTitle = "", tvdbId = "", newShowTitle = "", posterUrl = "" } = {}) {
   const cleanTvdbId = cleanString(tvdbId);
@@ -2241,7 +2253,7 @@ export async function rematchShowWatchRecords({ id = "", showTitle = "", tvdbId 
   // the old route even though the ids now point somewhere else.
   const cleanNewShowTitle = cleanString(newShowTitle);
   const renameTo =
-    cleanNewShowTitle && canonicalTitleKey(cleanNewShowTitle) !== canonicalTitleKey(resolvedTitle)
+    cleanNewShowTitle && namesAnotherShow(resolvedTitle, cleanNewShowTitle)
       ? cleanNewShowTitle
       : "";
 
@@ -2258,7 +2270,7 @@ export async function rematchShowWatchRecords({ id = "", showTitle = "", tvdbId 
   const showKey = canonicalTitleKey(showTitleFrom(resolvedTitle));
   const allEpisodeRows = selectAllEpisodesStmt.all();
   const allExactRows = allEpisodeRows.filter((row) => (
-    canonicalTitleKey(showTitleFrom(row.show_title || row.title)) === showKey
+    canonicalTitleKey(showTitleFrom(row.show_title || row.title)) === showKey && !namesDifferToChange(anchor || { title: resolvedTitle }, row, true)
   ));
   const scope = scopeRematchRowsToAnchorShow(allExactRows, anchor);
   if (scope.error) return { ok: false, error: scope.error };
@@ -2276,6 +2288,7 @@ export async function rematchShowWatchRecords({ id = "", showTitle = "", tvdbId 
       if (exactRows.includes(row)) return false;
       if (cleanString(row.imdb_id) || cleanString(row.tmdb_id) || cleanString(row.tvdb_id)) return false;
       if (rematchTitleAliasKey(row.show_title || row.title) !== rematchTitleAliasKey(selectedTitle)) return false;
+      if (namesDifferToChange({ title: selectedTitle }, row, true)) return false;
       return targetCoordinates.has(`${row.season ?? ""}:${row.episode ?? ""}`);
     })
     : [];
@@ -2303,7 +2316,8 @@ export async function rematchShowWatchRecords({ id = "", showTitle = "", tvdbId 
   // their title and episode coordinates belong to this show, otherwise Fix
   // Match repairs the history while the stale target identity remains behind.
   const orphanPlaystateRows = db.prepare("SELECT * FROM playstate WHERE media_type = 'episode'").all().filter((playstate) => {
-    if (canonicalShowTitleKey(showTitleFrom(playstate.title || "")) !== showKey) return false;
+    if (canonicalShowTitleKey(showTitleFrom(playstate.title || "")) !== showKey
+      || namesDifferToChange(anchor || { title: resolvedTitle }, playstate, true)) return false;
     // A title-only playstate row could belong to either same-named show; only move one that names this one.
     if (scoped && !rows.some((row) => cleanString(row.tvdb_id) && cleanString(row.tvdb_id) === cleanString(playstate.tvdb_id))) return false;
     const titleCoordinates = episodeCoordinatesFromTitle(playstate.title || "");
@@ -2327,7 +2341,7 @@ export async function rematchShowWatchRecords({ id = "", showTitle = "", tvdbId 
       }));
       rematchShowEpisodeStmt.run(cleanTvdbId, rematchJson, updatedAt, row.id);
 
-      const renameAliasRow = aliasRows.includes(row) && cleanNewShowTitle && canonicalTitleKey(row.show_title || row.title) !== canonicalTitleKey(cleanNewShowTitle);
+      const renameAliasRow = aliasRows.includes(row) && cleanNewShowTitle && namesAnotherShow(row.show_title || row.title, cleanNewShowTitle);
       const nextShowTitle = renameTo || (renameAliasRow ? cleanNewShowTitle : "");
       const nextTitle = nextShowTitle ? retitledEpisode(row.title, nextShowTitle, row.season, row.episode) : row.title;
       if (nextShowTitle) {
@@ -2440,7 +2454,7 @@ export async function rematchShowWatchRecords({ id = "", showTitle = "", tvdbId 
     leftAloneRows: scope.leftAlone.length,
     showTitle: renameTo || resolvedTitle,
     previousShowTitle: resolvedTitle,
-    renamed: Boolean(renameTo || aliasRows.some((row) => cleanNewShowTitle && canonicalTitleKey(row.show_title || row.title) !== canonicalTitleKey(cleanNewShowTitle))),
+    renamed: Boolean(renameTo || aliasRows.some((row) => cleanNewShowTitle && namesAnotherShow(row.show_title || row.title, cleanNewShowTitle))),
     tvdbId: cleanTvdbId,
   };
 }
@@ -2478,6 +2492,7 @@ export async function setTraktEpisodeMatch({
   const showKey = canonicalTitleKey(showTitleFrom(resolvedTitle));
   const rows = selectAllEpisodesStmt.all().filter((row) => (
     canonicalTitleKey(showTitleFrom(row.show_title || row.title)) === showKey
+    && !namesDifferToChange(anchor || { title: resolvedTitle }, row, true)
     && Number(row.season) === cleanSourceSeason
     && (cleanSourceEpisode == null || Number(row.episode) === cleanSourceEpisode)
   ));
@@ -2581,7 +2596,7 @@ export async function mergeShows(sourceTitle, targetTitle) {
   if (!sourceTitle || !targetTitle) throw new Error("source_title and target_title are required");
   const sourceKey = canonicalTitleKey(sourceTitle);
   const targetKey = canonicalTitleKey(targetTitle);
-  if (sourceKey === targetKey) throw new Error("source and target are the same show");
+  if (storedTitleGroupKey(sourceTitle) === storedTitleGroupKey(targetTitle)) throw new Error("source and target are the same show");
 
   // Queue updates for both shows
   queueShowProgressUpdate(sourceTitle);
@@ -2591,7 +2606,7 @@ export async function mergeShows(sourceTitle, targetTitle) {
   if (!docs.length) {
     docs = selectAllEpisodesStmt.all().filter((row) => {
       const raw = row.show_title || row.title || "";
-      return canonicalTitleKey(showTitleFrom(raw)) === sourceKey;
+      return canonicalTitleKey(showTitleFrom(raw)) === sourceKey && !namesDifferToChange({ title: sourceTitle }, row, true);
     });
     if (!docs.length) throw new Error("No episodes found for source show");
   }
@@ -2621,7 +2636,8 @@ export async function mergeShows(sourceTitle, targetTitle) {
 export function listShowMerges({ targetTitle = "" } = {}) {
   const targetKey = canonicalTitleKey(targetTitle);
   return listShowMergesStmt.all()
-    .filter((row) => !targetKey || canonicalTitleKey(row.target_title) === targetKey)
+    .filter((row) => !targetTitle || (canonicalTitleKey(row.target_title) === targetKey
+      && !namesDifferToRecognise({ title: targetTitle }, { title: row.target_title })))
     .map((row) => ({
       id: row.id,
       sourceTitle: row.source_title,
@@ -2759,18 +2775,6 @@ export async function backfillUnknownShowTitles() {
   return fixed;
 }
 
-const EPISODE_TITLE_PLACEHOLDER_SQL = `(
-  episode_title IS NULL
-  OR TRIM(episode_title) = ''
-  OR (TRIM(episode_title) NOT GLOB '*[^0-9]*')
-  OR LOWER(TRIM(episode_title)) = 'episode'
-  OR (
-    LOWER(TRIM(episode_title)) GLOB 'episode [0-9]*'
-    AND SUBSTR(TRIM(episode_title), 9) <> ''
-    AND SUBSTR(TRIM(episode_title), 9) NOT GLOB '*[^0-9]*'
-  )
-)`;
-const EPISODE_TITLE_ACTIONABLE_SQL = `(episode_title_status IS NULL OR episode_title_status IN ('missing', 'retryable_error')) AND ${EPISODE_TITLE_PLACEHOLDER_SQL}`;
 const selectEpisodeTitleGapRowsStmt = db.prepare(`
   SELECT id, title, media_type, watched_at, show_title, imdb_id, tmdb_id, tvdb_id, season, episode,
     episode_title, episode_title_status, sync_dispatch_telemetry
@@ -2972,7 +2976,7 @@ export async function findExistingWatch(mediaKey, watchedAt) {
 // Keep a synchronous variant for read-only decisions that already run entirely
 // against SQLite, such as filtering stale manual-review rows. The async wrapper
 // below remains the public compatibility path for callers that use `.catch()`.
-export function findWatchedByAnyMediaKeySync(media) {
+export function findWatchedByAnyMediaKeySync(media, namesDiffer = namesDifferToRecognise) {
   const ids = media.ids || {};
   const seen = new Set();
   const candidates = [
@@ -2998,7 +3002,7 @@ export function findWatchedByAnyMediaKeySync(media) {
     const showTitleLower = rawShowTitle.trim().toLowerCase();
     // Two shows can share a title and coordinate (Scrubs 2001 and its reboot);
     // a row whose ids prove the other show is not this episode's watch.
-    const sameShow = sameShowAs({ ...media, media_type: "episode" });
+    const sameShow = sameShowAs({ ...media, media_type: "episode" }, namesDiffer);
     if (showTitleLower) {
       const row = findWatchedByShowCoordinatesStmt.all(season, episode, showTitleLower).find(sameShow);
       if (row) return rowToWatch(row);
@@ -3018,14 +3022,14 @@ export function findWatchedByAnyMediaKeySync(media) {
       const targetKey = canonicalShowTitleKey(rawShowTitle);
       if (targetKey) {
         const match = watchedEpisodeRowsForShowKey(season, episode, targetKey)
-          .find((row) => canonicalShowTitleKey(row.show_title) === targetKey && sameShow(row));
+          .find((row) => recognisedShowTitleKey(row.show_title) === recognisedShowTitleKey(rawShowTitle) && sameShow(row));
         if (match) return rowToWatch(match);
       }
     }
   } else if (type === "movie") {
     // Remakes share a title; a row whose ids prove another film is not this
     // movie's watch (Beauty and the Beast 1991 vs 2017).
-    const sameFilm = sameFilmAs(media);
+    const sameFilm = sameFilmAs(media, namesDiffer);
     const titleLower = (media.title || "").trim().toLowerCase();
     if (titleLower) {
       const row = findWatchedByCoordinatesStmt.all("movie", null, null, null, null, titleLower).find(sameFilm);
@@ -3042,7 +3046,7 @@ export function findWatchedByAnyMediaKeySync(media) {
     const targetKey = canonicalTitleKey(media.title || "");
     if (targetKey) {
       const match = movieRowsForTitleKey(targetKey)
-        .find((row) => row.sync_action === "watched" && canonicalTitleKey(row.title) === targetKey && sameFilm(row));
+        .find((row) => row.sync_action === "watched" && recognisedTitleKey(row.title) === recognisedTitleKey(media.title) && sameFilm(row));
       if (match) return rowToWatch(match);
     }
   }
@@ -3068,7 +3072,7 @@ export function historyShowsWatchedSync(media = {}) {
   const type = normalizeMediaType(media.media_type || media.type);
   if (type === "episode" && media.season != null && media.episode != null) {
     const showKey = canonicalShowTitleKey(showTitleFrom(media.show_title || media.showTitle || media.title || ""));
-    const sameShow = sameShowAs({ ...media, media_type: "episode" });
+    const sameShow = sameShowAs({ ...media, media_type: "episode" }, namesDifferToRecognise);
     if (showKey) {
       episodeRowsForShowKey(media.season, media.episode, showKey)
         .filter((row) => canonicalShowTitleKey(showTitleFrom(row.show_title || row.title || "")) === showKey && sameShow(row))
@@ -3088,7 +3092,7 @@ export function historyShowsWatchedSync(media = {}) {
 // Plembfin row has the established show ids. Unwatch transitions use this
 // richer anchor so a provider rematch cannot split the new tombstone into a
 // second show cluster.
-export function findLatestWatchedByAnyMediaKeySync(media) {
+export function findLatestWatchedByAnyMediaKeySync(media, namesDiffer = namesDifferToRecognise) {
   const rows = [];
   const seen = new Set();
   const add = (row) => {
@@ -3098,8 +3102,8 @@ export function findLatestWatchedByAnyMediaKeySync(media) {
   };
 
   const type = normalizeMediaType(media.media_type || media.mediaType || media.type);
-  const sameShow = sameShowAs({ ...media, media_type: type });
-  const direct = findWatchedByAnyMediaKeySync(media);
+  const sameShow = sameShowAs({ ...media, media_type: type }, namesDiffer);
+  const direct = findWatchedByAnyMediaKeySync(media, namesDiffer);
   const directRow = direct?.id ? selectByIdStmt.get(direct.id) : null;
   if (directRow && sameShow(directRow)) add(directRow);
 
@@ -3118,7 +3122,7 @@ export function findLatestWatchedByAnyMediaKeySync(media) {
   }
 
   if (type === "movie") {
-    safeMovieIdentityRowsForTitle(media).forEach(add);
+    safeMovieIdentityRowsForTitle(media, namesDiffer).forEach(add);
   }
 
   if (!rows.length) return null;
@@ -3131,8 +3135,8 @@ export function findLatestWatchedByAnyMediaKeySync(media) {
   return rowToWatch(rows[0]);
 }
 
-export async function findWatchedByAnyMediaKey(media) {
-  return findWatchedByAnyMediaKeySync(media);
+export async function findWatchedByAnyMediaKey(media, namesDiffer) {
+  return findWatchedByAnyMediaKeySync(media, namesDiffer);
 }
 
 const updateMediaTypeStmt = db.prepare("UPDATE watch_history SET media_type = ?, updated_at = ? WHERE id = ?");
@@ -3210,7 +3214,7 @@ const {
   showGroupKeys, showGroupKeySteps, groupShowRows, groupShowRowsYielding, isShowArtworkCurrent,
   showSummaryIdentityKey,
 } = libraryGrouping;
-export { groupShowRows, groupShowRowsYielding };
+export { groupShowRows, groupShowRowsYielding, showGroupKeys };
 
 export const {
   queryMovies, queryMovieDetail, queryShows, queryShowDetail,

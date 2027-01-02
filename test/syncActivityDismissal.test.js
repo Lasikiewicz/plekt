@@ -19,11 +19,26 @@ const { activityGroupKeyFor } = await import("../server/src/utils/syncActivityId
 const { dismissSyncActivityEntry, handleRetrySyncHistory } = await import("../server/src/routes/sync.js");
 const { currentWatchRecordForSyncActivity } = await import("../server/src/routes/syncActivity.js");
 
+test("retries without a record id select the exact non-ASCII film or show", async () => {
+  for (const [first,second] of [["Bão","Bảo"],["東京","京都"],["!!!","???"],["けいおん!","けいおん!!"]]) {
+    for (const type of ["movie","episode"]) {
+      const fields = type === "episode" ? {season:1,episode:1} : {};
+      const name = value => type === "episode" ? value+" - S01E01" : value;
+      const add = title => insertWatchRecord({title:name(title),media_type:type,...fields,watched_at:"2026-01-01T00:00:00.000Z",source:"plex"},{prefetch:false});
+      const a = await add(first);
+      const b = await add(second);
+      assert.equal(currentWatchRecordForSyncActivity({mediaType:type,title:name(first)})?.id,a.id);
+      assert.equal(currentWatchRecordForSyncActivity({mediaType:type,title:name(second)})?.id,b.id);
+    }
+  }
+});
+
 test("legacy movie retries keep punctuation-insensitive matching and action preference", async () => {
   const add = (title, action, date) => insertWatchRecord({
     title, media_type: "movie", sync_action: action, watched_at: date, source: "plex",
   });
-  const watched = await add("É A.B.C.", "watched", "2026-01-01T00:00:00.000Z");
+  const watched = await add("… A.B.C.", "watched", "2026-01-01T00:00:00.000Z");
+  await add("É A.B.C.", "watched", "2026-01-03T00:00:00.000Z");
   const unwatched = await add("A B-C", "unwatched", "2026-01-02T00:00:00.000Z");
   const entry = { mediaType: "movie", title: "ABC" };
   assert.equal(currentWatchRecordForSyncActivity({ ...entry, action: "watched" })?.id, watched.id);

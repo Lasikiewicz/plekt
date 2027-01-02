@@ -38,6 +38,7 @@ identity. Mirror uses it to protect newly seen items.
 | `seerr_matches` | Admin database only: which account on the administrator's Seerr each Plekt user requests as (one to one). Holds the Seerr address and the account's ID, creation time, type and linked media account IDs used as proof, and whether the match is broken. In full admin backups only (`seerrMatches`). | `utils/seerrMatches.js`, `utils/seerrAccess.js` via `routes/userSeerrMatches.js` | `routes/userSeerrMatches.js`, `utils/seerrAccess.js` |
 | `seerr_proxy_problem` | Admin database only: one record of a proxy dropping `X-API-User`, and whether matched users' requests are stopped. Cleared by a successful connection test. Never backed up. | `utils/seerrAccess.js` | `utils/seerrMatches.js` |
 | `watch_history` | Canonical watch records (one row per unique watched item), plus `source_connection_id`, `source_server_id`, and `sync_dispatch_json` | webhook `completed`/`unplayed`, scheduled catch-up, import | history endpoints, dashboard |
+| `title_key_log` | Created on demand. Stores each batch's table, row number, old and new values, displaced rows and unresolved keys. Local to the database. | `rekeyTitleKeys` | offline `undoTitleKeys` on the unchanged database, newest batch first |
 | `live_tracking_cache` | Snapshot of currently-playing sessions from the scheduler, scoped with `connection_id` and `server_id` (`idx_live_tracking_connection`) | elected worker only | `handleNowPlaying` |
 | `active_sessions` | Live sessions from webhook `active` events (5-min TTL), scoped with `connection_id` and `server_id` (`idx_active_sessions_connection`) | webhook `active` phase | `handleNowPlaying`, `active-sessions` |
 | `playback_progress` | Resume position records, plus `source_connection_id`, `source_server_id`, `sync_dispatch_json`, and `episode_order` (JSON, nullable: the proof that a show in another episode order has its aired numbers here; older rows and older backups have none and are not sent) | webhook `ended`, sync orchestrator | resume propagation |
@@ -59,7 +60,7 @@ identity. Mirror uses it to protect newly seen items.
 | `rewatch_targets` | One row per run, episode, provider and connection (`plex`, `emby`, `jellyfin`, `silo`): the frozen server, account, item and mapping, the original flag, observation time and watch date, the latest observation, desired state, operation, status, settlement, generation, attempts, error, echo expiry and progress status | `rewatchRunner.js`, `rewatchState.js`, `rewatchCompletion.js` | Inbound and outbound shields, Show Detail summary, scheduler maintenance |
 | `sync_history` | Permanent log of sync dispatch results, with `activity_group_key` for grouped movie/show activity and `activity_item_key` for latest-result selection per movie/episode | sync outcome changes | sync-history and sync-activity endpoints |
 
-| `runtime_state` | Single-row JSON blob - last cron time, force-sync state/log, `nowPlayingRefresh` signal; also a row `identity_repair_scan` (remake-film identity scan result and last apply, migration 78) | scheduler, force-sync, webhooks | dashboard polling |
+| `runtime_state` | Single-row JSON blob - last cron time, force-sync state/log, `nowPlayingRefresh` signal; also a row `identity_repair_scan` (remake-film identity scan result and last apply, migration 78) and a row `titleKeyActivityMark` (newest compressed activity row already checked for old title keys) | scheduler, force-sync, webhooks | dashboard polling |
 | `restore_reports` | A completed authoritative restore's full result and log, keyed by run id | restore job | restore status view, on request |
 | `cache_versions` | Monotone cross-process cache generations (`history` for canonical watch state, `progress` for resume positions, `discover` for changed TMDB feed snapshots, `up_next` for changed dashboard queue snapshots) | SQLite triggers and explicit invalidation | every web/worker process |
 | `scheduler_lease` | Current worker leader, fencing generation, heartbeat and tick time | worker coordinator | health and worker coordination |
@@ -75,6 +76,7 @@ identity. Mirror uses it to protect newly seen items.
 | `settings` | JSON rows for connection settings and internal account-scoped Simkl batch quota reservations | config endpoint; Simkl batch budget | server clients; restart-safe batch holds |
 | `initial_sync_items` | Per-job/destination/item initial outward-sync payload and durable status/detail; compact job header is `settings.initial-outward-sync` | first-run outward coordinator | Setup Import & sync and the `/initial-sync` page, and startup interruption recovery |
 | `left_out_titles` | Titles a person left out of one media server on the Initial sync page: connection, type, IDs, season, episode, that server's item IDs and the reason. Kept through retries, restarts and restores | Initial sync page; cleared when an approved write is confirmed | `leftOutTitles.js`, asked by every path that writes to a media server |
+| `lost_watch_candidates` | Watches removed by mistake (bug 191): the removed row as JSON, when, the other title marked unwatched, `open` or `restored`, and the restored row's ID. Kept past log retention; in full and portable backups; cleared by the Watch History and factory wipes | `lostWatches.js`, before the log is pruned and on each list | Check my library; `lostWatchHolds.js` |
 | `anidb_metadata_cache` | Versioned descriptive anime payloads by namespaced AID, with last successful fetch time; cleared by the AniDB cache button | AniDB gateway | AniDB enrich/preview routes |
 | `anidb_matches` | User-confirmed anime matches by media key (TMDB or TVDB id) to AID; kept when the AniDB cache is cleared | AniDB matches route | AniDB enrich route |
 | `anidb_request_state` | Per-AID next permitted request time and safe error code, retained when payload cache is cleared | AniDB gateway | AniDB gateway |
@@ -240,6 +242,20 @@ the same number; both generations only increase, so their sum advances on every 
 either.
 
 
+## Title-only watch keys
+
+The type and episode coordinates precede `:title:`. For names whose letters cannot be
+represented by the legacy ASCII key, the suffix is `u.` and 32 lowercase hex digits
+([decision 97](decisions.md)). Sync Activity stores the new show or movie group and
+the more specific retry identity on the same event. Dismissal history and target results
+stay on that event. A rewatch review keeps its run and connection suffix, and its episode
+reference moves with the episode and every target. The conversion does not rewrite
+historical audit payloads. Readers can also identify a watch by record ID.
+
+Ratings, watchlist, playlist, Up Next, dropped-title and artwork keys end in the title
+itself. They use the same `u.` part for such names
+([decision 98](decisions.md)), for example `movie:title:u.<32 hex>`.
+
 ## Schema migrations
 
 `server/src/db.js` applies `schema.sql`, then runs ordered migration steps and records
@@ -351,6 +367,8 @@ can be checked against the bound Silo profile before retry.
 `originConnectionId` / `originServerId` from the row's `source_connection_id` /
 `source_server_id`) and falls back to parsing `sync_dispatch_telemetry` for legacy rows.
 `retry` is `null` when absent, and `targets[].kind` is `"watched"` or `"progress"`.
+A target skipped on purpose (a setting or rule) also carries `"decision": "skipped_by_policy"`. Such a
+skip does not make a row `partial`, on the first send or a retry; a target without a matching title still does.
 
 ## `up_next_provider_items` and `up_next_provider_feed_state`
 

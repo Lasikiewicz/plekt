@@ -20,6 +20,7 @@ import {
   acknowledgeWatchlistQueue,
   dropWatchlistQueueIntent,
   watchlistRemovalStands,
+  listLatestWatchlistMutations,
   claimWatchlistQueue,
   releaseWatchlistQueue,
   updateWatchlistSyncRun,
@@ -33,7 +34,7 @@ import {
   getWatchlistRestoreState,
   clearWatchlistRestorePending,
 } from "./personalWatchlistRepository.js";
-import { personalWatchlistMediaAliases, normalizePersonalWatchlistMedia } from "./personalWatchlistIdentity.js";
+import { findWatchlistMatch, idsConflict, personalWatchlistMediaAliases, normalizePersonalWatchlistMedia } from "./personalWatchlistIdentity.js";
 
 const ADAPTERS = { plex: plexAdapter };
 const SNAPSHOT_FUNCTIONS = { plex: plexAdapter.fetchPlexWatchlistSnapshot };
@@ -98,24 +99,52 @@ function retryAtForError(error, now = Date.now()) {
   return null;
 }
 
+function addAliases(map, media) {
+  for (const alias of personalWatchlistMediaAliases(media)) {
+    const listed = map.get(alias);
+    if (!listed) map.set(alias, [media]);
+    else if (!listed.includes(media)) listed.push(media);
+  }
+}
+
 function aliasMap(canonical) {
   const map = new Map();
-  for (const media of canonical) for (const alias of personalWatchlistMediaAliases(media)) if (!map.has(alias)) map.set(alias, media);
+  for (const media of canonical) addAliases(map, media);
   return map;
 }
 
 function matchingCanonical(remote, map) {
   let normalized;
   try { normalized = normalizePersonalWatchlistMedia(remote); } catch { return null; }
-  for (const alias of personalWatchlistMediaAliases(normalized)) {
-    const match = map.get(alias);
-    if (match) return match;
-  }
-  return null;
+  const candidates = new Set(personalWatchlistMediaAliases(normalized).flatMap((alias) => map.get(alias) || []));
+  return findWatchlistMatch(normalized, [...candidates]);
+}
+
+// A removal of a title that this server item names with other punctuation. It is
+// recognised as that title, and is newer than anything done to its own spelling.
+function removalUnderOtherPunctuation(media, removals) {
+  const ownRevision = Number(getLatestWatchlistMutation(media.media_key)?.canonical_revision || 0);
+  return removals.find((removal) => removal.canonical_revision > ownRevision
+    && findWatchlistMatch(media, [removal.media]) && !findWatchlistMatch(media, [removal.media], { change: true })) || null;
 }
 
 function remoteMedia(remote) {
   try { return normalizePersonalWatchlistMedia(remote); } catch { return null; }
+}
+
+// A server item whose own ids name another film than the record it is filed
+// under (left by the old name matching) is never removed on that record's say.
+const holdsAnotherTitle = (entry) => idsConflict(entry.media || {}, entry.provider_ids || {});
+
+// The item that shows `row`'s title is already on the server's list. It can be
+// recorded under the server's own spelling, a key Plekt never listed. Adding it
+// again would tie the listed key to that item, and its later removal there would
+// then remove the listed title.
+function presentProviderItem(scope, row) {
+  const listed = new Set(listCanonicalWatchlist().map((media) => media.media_key));
+  return previousRemoteRows(scope).find((item) => item.managed_by_plembfin && item.remote_state === "present" && item.provider_item_id
+    && (item.media_key === row.media_key || (!listed.has(item.media_key) && !getLatestWatchlistMutation(item.media_key)
+      && !holdsAnotherTitle(item) && findWatchlistMatch(row.media, [item.media]))));
 }
 
 function snapshotHash(items = []) {
@@ -149,6 +178,9 @@ async function recordProviderSnapshot(scope, config, run, snapshot, { destructiv
   const seenCanonicalKeys = new Set();
   let presentCount = 0;
   let addedCount = 0;
+  const removals = listLatestWatchlistMutations()
+    .filter((mutation) => mutation.desired_state === "absent")
+    .sort((left, right) => right.canonical_revision - left.canonical_revision);
 
   for (const item of snapshot.items || []) {
     const normalizedRemote = item.unnormalized ? null : remoteMedia(item);
@@ -159,7 +191,10 @@ async function recordProviderSnapshot(scope, config, run, snapshot, { destructiv
       continue;
     }
     let canonicalMedia = matchingCanonical(normalizedRemote, aliases);
-    let media = canonicalMedia || normalizedRemote;
+    // A name that only matches by ignoring punctuation is recorded as Plex
+    // spells it, so that its later absence cannot remove the listed title.
+    const exact = canonicalMedia && findWatchlistMatch(normalizedRemote, [canonicalMedia], { change: true });
+    let media = exact ? canonicalMedia : normalizedRemote;
     const existing = canonicalMedia
       ? previousRows.find((row) => row.media_key === canonicalMedia.media_key)
       : null;
@@ -173,10 +208,15 @@ async function recordProviderSnapshot(scope, config, run, snapshot, { destructiv
     if (providerItemId) seenProviderItems.add(providerItemId);
     if (canonicalMedia) seenCanonicalKeys.add(canonicalMedia.media_key);
     if (!canonicalMedia) {
-      const latest = getLatestWatchlistMutation(media.media_key);
+      const otherSpelling = removalUnderOtherPunctuation(media, removals);
+      const latest = otherSpelling || getLatestWatchlistMutation(media.media_key);
       const newerLocalRemoval = latest?.desired_state === "absent"
         && latest.canonical_revision > Number(previousRun?.canonical_revision || 0);
-      if (!newerLocalRemoval) {
+      // The removal never takes another spelling off the server, so that copy
+      // stays listed there. It is the same copy until a read has seen it gone.
+      const keptCopy = otherSpelling && previousRows.some((row) => row.media_key === media.media_key
+        && row.provider_item_id === providerItemId && row.remote_state !== "absent");
+      if (!newerLocalRemoval && !keptCopy) {
         const addition = applyWatchlistMutation(media, "present", {
           config,
           origin: scope.provider,
@@ -192,7 +232,7 @@ async function recordProviderSnapshot(scope, config, run, snapshot, { destructiv
           media = addition.media;
           managed = true;
           seenCanonicalKeys.add(media.media_key);
-          for (const alias of personalWatchlistMediaAliases(media)) aliases.set(alias, media);
+          addAliases(aliases, media);
         }
       }
     }
@@ -239,7 +279,7 @@ async function recordProviderSnapshot(scope, config, run, snapshot, { destructiv
   // when the next read repeats the same removal set.
   const heldKeys = Array.isArray(previousRun?.cursor?.heldRemovalKeys) ? previousRun.cursor.heldRemovalKeys : null;
   const absenceBasis = Boolean(previousRun?.complete_snapshot && (previousRun.status === "succeeded" || heldKeys));
-  const presentManaged = previousRows.filter((candidate) => candidate.remote_state === "present" && candidate.managed_by_plembfin && candidate.provider_item_id);
+  const presentManaged = previousRows.filter((candidate) => candidate.remote_state === "present" && candidate.managed_by_plembfin && candidate.provider_item_id && !holdsAnotherTitle(candidate));
   const removalCandidates = absenceBasis ? presentManaged.filter((row) => {
     if (seenProviderItems.has(row.provider_item_id)) return false;
     if (clean(row.container_id || "", 300) !== scannedContainerId) return false;
@@ -379,14 +419,7 @@ async function processQueueRow(row, config) {
 
   try {
     if (row.desired_state === "present") {
-      const alreadyPresent = listWatchlistProviderItems({
-        provider: scope.provider,
-        connectionId: scope.connectionId,
-        remoteScopeKey: scope.remoteScopeKey,
-        representation: scope.representation,
-        mediaKey: row.media_key,
-      }).find((item) => item.managed_by_plembfin && item.remote_state === "present" && item.provider_item_id);
-      if (alreadyPresent) {
+      if (presentProviderItem(scope, row)) {
         acknowledgeWatchlistQueue({
           ...scope,
           mediaKey: row.media_key,
@@ -441,7 +474,8 @@ async function processQueueRow(row, config) {
       (item) =>
         item.managed_by_plembfin &&
         item.provider_item_id &&
-        item.remote_state === "present",
+        item.remote_state === "present" &&
+        !holdsAnotherTitle(item),
     );
     for (const ledger of ledgerRows) {
       if (isAuthoritativeRestoreActive()) return { status: "paused" };

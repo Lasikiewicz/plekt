@@ -85,7 +85,7 @@ judged on its evidence (`repeatWatchPolicy.js`, [decision 78](decisions.md)):
 | Verdict | When | What the page offers |
 | --- | --- | --- |
 | Removable | A media app only reported a "watched" flag, with no playback | One button for TV and one for films removes them together, after a fresh count and a confirmation |
-| Review | No evidence either way (imports, older records without details), or a flag whose record was edited later | Listed with date and source, each with its own **Keep this** and **Remove** buttons (`POST /api/duplicate-watch-keep`, `POST /api/delete-watch-date`) |
+| Review | No evidence either way (imports, older records without details), or a flag whose record was edited later | Listed with date and source, each with its own **Keep this** and **Remove** buttons (`POST /api/duplicate-watch-keep`, `POST /api/duplicate-watch-cleanup` with `listed: "review"`) |
 | Protected | Completes an episode of a tracked rewatch, was added or approved by hand, has real playback behind it, or was marked **Keep this** | Not listed |
 
 **Keep this** changes no watch and sends nothing. It stores the watch's id in the settings row
@@ -93,14 +93,16 @@ judged on its evidence (`repeatWatchPolicy.js`, [decision 78](decisions.md)):
 Kept watches are listed under **Earlier repairs and dismissed items** (`keptRows` in the scan), where
 **Restore for review** lists them again.
 
-The server judges again before a bulk delete and ignores ids that are not removable, so the page cannot
-delete a possible rewatch. **False watches** in the season date window uses the same scan and cleanup,
+**Remove all** takes every listed row, removable and review, for TV and films after one confirmation
+(`listed: "all"` with the ids). The server judges each one again and skips any that is now protected, kept
+or gone. Without that, it judges again before a bulk delete and ignores ids that are not removable, so the
+false-watch buttons cannot delete a possible rewatch. **False watches** in the season date window uses the same scan and cleanup,
 limited to that season.
 
 | File | Role |
 | --- | --- |
-| `public/modules/tools-duplicates.js` | `scanDuplicateWatches()` - read-only lists for the check; `runDuplicateWatchCleanup(mediaType)` - counts again, confirms, then cleans up; one-by-one keep, restore and removal; `loadKeptWatches()` |
-| `server/src/routes/repeatWatches.js` | `handleDuplicateWatchScan` (`GET /api/duplicate-watch-scan?mediaType=`), `handleDuplicateWatchCleanup` (`POST /api/duplicate-watch-cleanup`, optional `ids` to narrow it), `handleDuplicateWatchKeep` (`POST /api/duplicate-watch-keep` with `mediaType`, `id`, `keep`) |
+| `public/modules/tools-duplicates.js` | `scanDuplicateWatches()` - read-only lists for the check; `runDuplicateWatchCleanup(mediaType)` - counts again, confirms, then cleans up; one-by-one keep, restore and removal; `removeAllRepeatWatches()`; `loadKeptWatches()` |
+| `server/src/routes/repeatWatches.js` | `handleDuplicateWatchScan` (`GET /api/duplicate-watch-scan?mediaType=`), `handleDuplicateWatchCleanup` (`POST /api/duplicate-watch-cleanup`, optional `ids` to narrow it, `listed: "all"` for Remove all), `handleDuplicateWatchKeep` (`POST /api/duplicate-watch-keep` with `mediaType`, `id`, `keep`) |
 | `server/src/utils/repeatWatchPolicy.js` | `classifyRepeatWatch` - removable, review or protected |
 | `server/src/utils/dataRepo.js` | `dedupeHistory` (with `playHistory`), `sameEventChains`, `deleteWatchDates` |
 

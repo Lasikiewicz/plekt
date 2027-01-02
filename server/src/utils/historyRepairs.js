@@ -1,5 +1,5 @@
 import { selectAllEpisodesStmt } from "./watchHistoryStatements.js";
-import { canonicalTitleKey, showTitleFrom } from "./mediaRecordIdentity.js";
+import { idEvidence, showTitleFrom, storedTitleGroupKey } from "./mediaRecordIdentity.js";
 import { settledDestinationLines } from "./trackers/telemetry.js";
 import { parseDispatchTelemetry, serializeDispatchTelemetry } from "./syncHistoryTelemetry.js";
 import { db } from "../db.js";
@@ -139,7 +139,7 @@ export function createHistoryRepairs({
     const rows = selectAllEpisodesStmt.all().filter(isPlektTrackedEpisodeRow);
     const groups = new Map();
     for (const row of rows) {
-      const showKey = canonicalTitleKey(showTitleFrom(row.show_title || row.title));
+      const showKey = storedTitleGroupKey(showTitleFrom(row.show_title || row.title));
       const season = row.season == null ? null : Number(row.season);
       const episode = row.episode == null ? null : Number(row.episode);
       if (!showKey || season == null || episode == null) continue;
@@ -249,11 +249,22 @@ export function createHistoryRepairs({
   // performed directly on a media server (not through Plekt) looks like.
   const AUTOMATIC_UNWATCH_ROW_SOURCES = new Set(["plex", "emby", "jellyfin"]);
 
+  // Titles written outside ASCII: only rows proven to be one title (a shared id, or one stored key) are consolidated
+  // together, since the repair deletes them. A shared name is no proof when the ids differ or are missing.
+  function provenParts(rows) {
+    let parts = [];
+    for (const row of rows) {
+      const linked = parts.filter((part) => part.some((other) => other.media_key === row.media_key || idEvidence(other, row) === "shared"));
+      parts = [...parts.filter((part) => !linked.includes(part)), [...linked.flat(), row]];
+    }
+    return parts;
+  }
+
   function findLikelyFalseUnwatchCandidates() {
     const rows = selectAllEpisodesStmt.all().filter(isPlektTrackedEpisodeRow);
     const groups = new Map();
     for (const row of rows) {
-      const showKey = canonicalTitleKey(showTitleFrom(row.show_title || row.title));
+      const showKey = storedTitleGroupKey(showTitleFrom(row.show_title || row.title));
       const season = row.season == null ? null : Number(row.season);
       const episode = row.episode == null ? null : Number(row.episode);
       if (!showKey || season == null || episode == null) continue;
@@ -263,15 +274,16 @@ export function createHistoryRepairs({
     }
 
     const candidates = [];
-    for (const groupRows of groups.values()) {
-      const hasWatched = groupRows.some((row) => (row.sync_action || "watched") === "watched");
-      if (hasWatched) continue;
-      const automaticUnwatched = groupRows.filter(
-        (row) => row.sync_action === "unwatched" && AUTOMATIC_UNWATCH_ROW_SOURCES.has(String(row.source || "").toLowerCase()),
-      );
-      if (!automaticUnwatched.length) continue;
-      const bestEvidence = groupRows.reduce((best, row) => (String(row.watched_at || "") < String(best.watched_at || "") ? row : best));
-      candidates.push({ show: groupRows[0].show_title || showTitleFrom(groupRows[0].title), rows: groupRows, bestEvidence });
+    for (const [groupKey, named] of groups) {
+      if (named.some((row) => (row.sync_action || "watched") === "watched")) continue;
+      for (const groupRows of groupKey.startsWith("u.") ? provenParts(named) : [named]) {
+        const automaticUnwatched = groupRows.filter(
+          (row) => row.sync_action === "unwatched" && AUTOMATIC_UNWATCH_ROW_SOURCES.has(String(row.source || "").toLowerCase()),
+        );
+        if (!automaticUnwatched.length) continue;
+        const bestEvidence = groupRows.reduce((best, row) => (String(row.watched_at || "") < String(best.watched_at || "") ? row : best));
+        candidates.push({ show: groupRows[0].show_title || showTitleFrom(groupRows[0].title), rows: groupRows, bestEvidence });
+      }
     }
     return candidates;
   }

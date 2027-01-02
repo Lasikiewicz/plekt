@@ -15,6 +15,7 @@ import { pauseCronSync, resumeCronSync } from "./watchHistoryBackups.js";
 import { interruptHeldMovesAfterRestore } from "./managedProfileHolding.js";
 import { quarantineRewatchAfterRestore } from "./rewatchState.js";
 import { closeTrackerWritesForRestore } from "./trackerWriteDiscard.js";
+import { rekeyTitleKeys } from "./rekeyTitleKeys.js";
 
 // Server-side restore of a full Plembfin backup file of any size. The file is
 // read from disk in pieces: the base64 payload is decoded and decrypted as a
@@ -242,10 +243,11 @@ async function verifyBackup(open, restores) {
 }
 
 async function importBackup(open, { portable, job, restores }) {
+  const fullRestore = new Map();
   let batch = [];
   let firstBatch = true;
   const flush = (name) => {
-    importCollectionBatch(name, batch, { reset: firstBatch, portable, seerrMatches: restores(name) });
+    importCollectionBatch(name, batch, { reset: firstBatch, portable, seerrMatches: restores(name), fullRestore });
     job.imported += batch.length;
     job.collectionImported += batch.length;
     firstBatch = false;
@@ -454,6 +456,7 @@ export async function runPlektRestore({ filePath, passphrase = "", label = "", r
     job.safetySnapshotPath = snapshotPath;
     try {
       await importBackup(open, { portable, job, restores });
+      rekeyTitleKeys(db, {covered:true});
       // Rewatch rows kept from before the restore (an older backup has none) are
       // quarantined too: the servers did not roll back with the database.
       quarantineRewatchAfterRestore();

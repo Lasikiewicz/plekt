@@ -18,6 +18,7 @@ import {
   countTraktImportPendingDispatch,
 } from "../utils/dataRepo.js";
 import { activityItemKeyFor } from "../utils/syncActivityIdentity.js";
+import { titleKeyPart } from "../utils/mediaRecordIdentity.js";
 import { clipSearch, searchTextMatcher } from "../utils/searchText.js";
 import { selectByIdStmt } from "../utils/watchHistoryStatements.js";
 import { MOVIE_RETRY_TITLE_INITIAL } from "../utils/watchHistorySyncQueries.js";
@@ -53,7 +54,9 @@ async function currentSyncActivityMatchReport() {
 }
 
 function syncActivityIdentityKey(value = "") {
-  return String(value || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "");
+  const part = titleKeyPart(value);
+  if (/^u\.[a-f0-9]{32}$/.test(part)) return part;
+  return part.replace(/[^a-z0-9]+/g, "");
 }
 
 function syncActivityCoordinate(value, { minimum = 0 } = {}) {
@@ -92,7 +95,10 @@ function currentWatchRecordForSyncActivity(entry = {}, debug = {}, identity = {}
 
   const coordinates = mediaType === "episode" ? syncActivityEpisodeCoordinates(entry, debug) : null;
   if (mediaType === "episode" && (coordinates.season == null || coordinates.episode == null)) return null;
-  const rows = coordinates ? selectRetryEpisodes.all(coordinates) : selectRetryMovies.all(titleKey[0]);
+  // A hash's first character says nothing about the title's indexed initial.
+  const rows = coordinates ? selectRetryEpisodes.all(coordinates)
+    : titleKey.startsWith("u.") ? db.prepare("SELECT "+retryColumns+" FROM watch_history WHERE media_type='movie'").all()
+    : selectRetryMovies.all(titleKey[0]);
 
   const candidates = rows.filter((row) => {
     const rowTitle = mediaType === "episode" ? showTitleFrom(row.show_title || row.title || "") : String(row.title || "").trim();

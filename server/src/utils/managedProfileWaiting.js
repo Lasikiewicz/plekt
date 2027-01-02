@@ -4,6 +4,7 @@ import { getTrackerConnection } from "./trackerConnectionRepo.js";
 import { trackerProviderForSource } from "./trackers/registry.js";
 import { summarizeResults, targetStateMetadata } from "./syncConnectionRouting.js";
 import { mergeTargetTelemetry } from "./syncHistoryTelemetry.js";
+import { TARGET_DECISIONS } from "./watchSyncPolicy.js";
 import { WAITING_DETAIL, isManagedMovePaused, isWaitingDetail } from "./managedProfilePause.js";
 
 // Trakt retries from the row's own line. Simkl and other trackers keep a saved write of their own, so they need none.
@@ -58,6 +59,6 @@ export function closeWaitingLines(merged, status, stillNeeded) {
   if (!left.length) return merged;
   const others = targets.filter((entry) => !left.includes(entry));
   const unused = left.filter((entry) => !others.some((other) => other.target === entry.target))
-    .map((entry) => ({ ...entry, status: "skipped", detail: "This server is no longer a destination" }));
+    .map((entry) => ({ ...entry, status: "skipped", decision: TARGET_DECISIONS.SKIPPED_BY_POLICY, detail: "This server is no longer a destination" }));
   return mergeTargetTelemetry({ ...merged.structured, targets: others }, { status, targets: unused });
 }

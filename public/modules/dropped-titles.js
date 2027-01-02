@@ -1,6 +1,7 @@
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.9";
-import { state, elements } from "./state.js?v=2.8.0.0.9";
-import { escapeAttribute } from "./utils.js?v=2.8.0.0.9";
+import { exactTitleName } from "./title-match.js?v=2.8.0.0.12";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.12";
+import { state, elements } from "./state.js?v=2.8.0.0.12";
+import { escapeAttribute } from "./utils.js?v=2.8.0.0.12";
 
 const API = "/api/dropped-titles";
 let unDropInProgress = false;
@@ -62,7 +63,8 @@ function itemFromButton(button) {
 }
 
 function titleSlug(value = "") {
-  return String(value || "").trim().toLowerCase().replace(/\(\d{4}\)/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return exactTitleName(String(value || "").replace(/\(\d{4}\)/g, ""),
+    (title) => title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""));
 }
 
 function yearOf(...values) {

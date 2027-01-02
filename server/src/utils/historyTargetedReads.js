@@ -15,6 +15,13 @@ const selectUntitledRowsStmt = db.prepare(`
   SELECT ${TIMING_COLUMNS} FROM watch_history
   WHERE media_type = 'episode' AND title_lower >= ? AND title_lower <= ? AND COALESCE(+show_title, '') = ''
 `);
+const selectStoredKeyStmt = db.prepare("SELECT title, media_type, watched_at, sync_action FROM watch_history WHERE media_key = ? ORDER BY rowid");
+
+// Every row under one stored key, with its title as the history cache gives it.
+// Titles without provider ids can share a key, so the caller compares the title.
+export function historyRowsForStoredKey(storedKey) {
+  return selectStoredKeyStmt.all(String(storedKey || "")).map((row) => ({ ...row, title: decodeStoredWatchTitle(row.title) }));
+}
 
 // Every episode row at a season and episode number. A stored NULL counts as 0,
 // as Number(null) does in the row filters this replaces. With `showKey`, rows that

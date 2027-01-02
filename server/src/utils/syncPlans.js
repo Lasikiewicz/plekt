@@ -10,6 +10,7 @@
 import crypto from "node:crypto";
 import { db, parseJson, toJson } from "../db.js";
 import { PLAN_TTL_MS } from "./forceSyncPlanner.js";
+import { pageSkipped } from "./withheldItems.js";
 
 export const PLAN_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
 
@@ -105,8 +106,14 @@ export function getSyncPlanActionsPage(id, { page = 1, pageSize = 50, risk = "" 
     pageSize: safeSize,
     totalActions: actions.length,
     totalPages,
-    actions: actions.slice(start, start + safeSize),
+    actions: actions.slice(start, start + safeSize).map(({ identity: _identity, ...action }) => action),
   };
+}
+
+// What the preview left out, withheld items apart from notices.
+export function getSyncPlanSkippedPage(id, options = {}) {
+  const row = selectPlan.get(String(id || ""));
+  return row ? pageSkipped(parseJson(row.skipped_json, []), options) : null;
 }
 
 export function confirmSyncPlan(id) {

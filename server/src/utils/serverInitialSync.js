@@ -16,9 +16,7 @@ import {
 import { listEffectiveServerConnections } from "./connectionConfig.js";
 import { runWithConcurrency } from "./concurrency.js";
 import {
-  findWatchedByAnyMediaKey,
   getCachedHistory,
-  getPlaystateForMedia,
   insertWatchRecord,
   invalidateHistoryDerivedCaches,
   listPlaybackProgressRowsForReplay,
@@ -30,11 +28,13 @@ import {
   watchRowToMedia,
 } from "./dataRepo.js";
 import { executeForceSyncPlan } from "./forceSyncExecutor.js";
+import { existingWatch, isStateOf, itemKeyFor, plannedItemStateSync, resolveWithPlekt, savedItemStateSync, withSavedStateTitles } from "./plannedItemState.js";
+import { cleanId, hasIds, idsOf, serverGroups } from "./titleResolver.js";
+import { createHeldLog } from "./initialSyncHeldLog.js";
+import { fileIndex, sharedEpisodeHeldUnwatched, withEveryScannedEpisode } from "./sharedEpisodeFiles.js";
 import {
   buildForceSyncPlan,
   collectServerWatchedItems,
-  createLooseMatchLookup,
-  groupWatchedItems,
   SYNC_SERVERS,
 } from "./forceSyncPlanner.js";
 import { OTHER_ORDER_REASON, isOtherOrderEpisode } from "./episodeOrder.js";
@@ -45,6 +45,7 @@ import { LEFT_OUT_TITLE_DETAIL } from "./leftOutTitles.js";
 import { createLoopStore } from "./loopStore.js";
 import { earliestTrackerWatchedAt, loadTrackerWatchedDateIndex } from "./mediaForceSync.js";
 import { syncCanonicalPlaystate, syncMediaProgress } from "./syncOrchestrator.js";
+import { isRestoredOnly } from "./lostWatchHolds.js";
 import { confirmSyncPlan, createSyncPlanRecord } from "./syncPlans.js";
 import { canReceiveState } from "./syncRoles.js";
 import { createWatchHistoryBackup, verifyWatchBackup } from "./watchHistoryBackups.js";
@@ -173,49 +174,65 @@ function rowToComparableMedia(row = {}, source = "manual") {
     season: media.season,
     episode: media.episode,
     episode_title: row.episode_title || undefined,
-    ids: {
-      imdb: clean(media.ids?.imdb) || undefined,
-      tmdb: clean(media.ids?.tmdb) || undefined,
-      tvdb: clean(media.ids?.tvdb) || undefined,
-    },
+    ids: idsOf(media),
     watched_at: media.watched_at || new Date().toISOString(),
     source,
     isValid: Boolean(clean(media.title) && ["movie", "episode"].includes(media.type)),
   };
 }
 
-function buildRemoteIndex(remoteItems = []) {
-  const groups = groupWatchedItems(remoteItems);
-  const byKey = new Map();
-  for (const group of groups) {
-    const key = mediaKeyFor({
-      title: group.title,
-      type: group.type,
-      season: group.season,
-      episode: group.episode,
-      ids: {
-        imdb: group.imdb || undefined,
-        tmdb: group.tmdb || undefined,
-        tvdb: group.tvdb || undefined,
-      },
-    });
-    if (key) byKey.set(key, group);
-  }
-  return { matchesLoose: createLooseMatchLookup(groups), byKey };
+// The server's items and everything Plekt holds, resolved together before any
+// decision. `plektItems` are the rows and media the run will ask about.
+function buildRemoteIndex(remoteItems = [], plektItems = []) {
+  return resolveWithPlekt({ servers: remoteItems, plekt: plektItems });
 }
 
-function matchesRemoteIndex(media, index) {
-  const key = mediaKeyFor(media);
-  if (key && index.byKey.has(key)) return true;
-  return index.matchesLoose({
-    title: media.title,
-    type: media.type,
-    season: media.season,
-    episode: media.episode,
-    imdb: media.ids?.imdb,
-    tmdb: media.ids?.tmdb,
-    tvdb: media.ids?.tvdb,
-  });
+// Nothing is changed for a Plekt item that is, or may be, on the server.
+// `action` says what was not done, for the held line.
+function presentOrUnclear(media, index, held, action) {
+  const { title, unclear, candidates } = index.of(media);
+  if (unclear || !title) { held.unclear("plekt", media, action, candidates); return true; }
+  if (title.servers.length) return true;
+  // Only the server's own unclear entries say it may hold this title.
+  const doubts = index.blockers(title).filter((entry) => !entry.plekt);
+  if (!doubts.length) return false;
+  held.blocked("plekt", media, action, title, doubts);
+  return true;
+}
+
+// A watched item on the server that could be either of two titles is not
+// imported. Neither is one known by name only while an entry of Plekt's could be it.
+function unclearOnServer(media, item, index, held, serverLabel) {
+  const { title, unclear, candidates } = index.of(item);
+  const action = `on ${serverLabel} was not imported`;
+  if (unclear) { held.unclear("server", media, action, candidates); return true; }
+  const doubts = title && !hasIds(media.ids) ? index.blockers(title).filter((entry) => entry.plekt) : [];
+  if (!doubts.length) return false;
+  held.blocked("server", media, action, title, doubts);
+  return true;
+}
+
+// Imports one server watch unless Plekt already has this title watched.
+async function importServerWatch({ media, item, index, label, detail, config, deps }) {
+  const { title } = index.of(item);
+  const sharedIdOnly = Boolean(title?.namesake);
+  const playstate = !sharedIdOnly && deps.getPlaystateForMedia
+    ? await deps.getPlaystateForMedia(media).catch(() => null)
+    : savedItemStateSync(media, mediaKeyFor(media), { sharedIdOnly });
+  if (playstate?.state === "watched" && isStateOf(playstate, media, mediaKeyFor(media))) return false;
+  const existing = await existingWatch(media, title, { sharedIdOnly, find: deps.findWatchedByAnyMediaKey });
+  if (!existing) {
+    const inserted = await (deps.insertWatchRecord || insertWatchRecord)({
+      ...media,
+      sync_action: "watched",
+      sync_dispatch_telemetry: settledTelemetry(label, media, detail),
+    }, { skipInvalidate: true, watchlistConfig: config });
+    supersedeUnwatchedTransitionsForRecordSync({ ...inserted.record, id: inserted.id });
+  }
+  // With a namesake the state is written under this title's own key, never another's.
+  await (deps.upsertPlaystateForMedia || upsertPlaystateForMedia)(media, "watched", media.watched_at,
+    { skipInvalidate: true, ...(sharedIdOnly ? { mediaKey: mediaKeyFor(media) } : {}) });
+  return true;
 }
 
 async function listAllCanonicalWatchedRows(isCancelled = () => false) {
@@ -236,34 +253,41 @@ async function listAllCanonicalWatchedRows(isCancelled = () => false) {
 // The preview planner groups history by media key. Resolve each historical
 // alias against the current playstate first, so an older watch cannot override
 // a later explicit unwatch recorded under another key.
-async function initialPlanHistory(historyRows, collected, isCancelled, deps) {
-  const resolve = deps.getPlaystateForMedia || getPlaystateForMedia;
+async function initialPlanHistory(historyRows, collected, isCancelled, deps, held, serverLabel) {
+  const resolve = deps.getPlaystateForMedia || plannedItemStateSync;
+  const remote = Object.values(collected?.itemsByConnection || collected?.itemsByServer || {}).flat();
+  const index = buildRemoteIndex(remote, withSavedStateTitles(historyRows));
+  const groups = serverGroups(index, remote);
   const rows = [];
   for (const row of historyRows) {
     if (await isCancelled()) break;
-    const state = await resolve(watchRowToMedia(row, "manual"));
+    const media = watchRowToMedia(row, "manual");
+    const key = String(row.media_key || "");
+    const found = await resolve(media, key, { sharedIdOnly: Boolean(index.of(row).title?.namesake) });
+    const state = isStateOf(found, media, key) ? found : null;
     rows.push(state?.state === "watched" || state?.state === "unwatched"
       ? { ...row, sync_action: state.state }
       : row);
   }
   // A current unwatch can exist without any history row. Include one plan-only
   // row for a matching watched server item so the chosen authority applies.
-  const existingKeys = new Set(rows.map((row) => row.media_key));
-  const remote = Object.values(collected?.itemsByConnection || collected?.itemsByServer || {}).flat();
+  const existingKeys = new Set(rows.map((row) => itemKeyFor(row.media_key, { title: row.title, type: row.media_type })));
   let sequence = 0;
-  for (const group of groupWatchedItems(remote)) {
+  for (const group of groups) {
     if (await isCancelled()) break;
     const media = {
       title: group.title, type: group.type, season: group.season, episode: group.episode,
       ids: { imdb: group.imdb || undefined, tmdb: group.tmdb || undefined, tvdb: group.tvdb || undefined },
     };
     const key = mediaKeyFor(media);
-    if (!key || existingKeys.has(key)) continue;
-    const state = await resolve(media);
+    const itemKey = itemKeyFor(key, media);
+    if (!key || group.unclear || existingKeys.has(itemKey)) continue;
+    const found = await resolve(media, key, { sharedIdOnly: group.resolved.namesake });
+    const state = isStateOf(found, media, key) ? found : null;
     if (state?.state !== "unwatched") continue;
     rows.push({ ...mediaToWatchRecord({ ...media, watched_at: state.watched_at || new Date().toISOString() }, "manual"),
       id: `initial-playstate-${++sequence}`, media_key: key, sync_action: "unwatched" });
-    existingKeys.add(key);
+    existingKeys.add(itemKey);
   }
   return rows;
 }
@@ -298,9 +322,12 @@ async function scanSingleConnectionItems({ config, connectionId, provider, logge
     || []
   );
   const resolveSeries = deps.withLibrarySeriesIds || withLibrarySeriesIds;
-  const resolved = await resolveSeries(rawList, config);
+  const listed = (await resolveSeries(rawList, config)).map((item) => ({ ...item, ...Object.fromEntries(["imdb", "tmdb", "tvdb"].map((kind) => [kind, cleanId(kind, item[kind]) || null])) }));
+  const tooLong = [];
+  const resolved = withEveryScannedEpisode(listed, (item, reason) => tooLong.push([item, reason]));
   const trackerIndex = await (deps.loadTrackerWatchedDateIndex || loadTrackerWatchedDateIndex)(logger).catch(() => null);
   const mediaItems = [];
+  const serverItems = new Map();
   for (const item of resolved) {
     const media = plannerMediaToSyncMedia(item, Date.now(), provider);
     if (!media || !media.isValid) continue;
@@ -316,8 +343,9 @@ async function scanSingleConnectionItems({ config, connectionId, provider, logge
       }
     }
     mediaItems.push(media);
+    serverItems.set(media, item);
   }
-  return { collected, rawItems: resolved, mediaItems };
+  return { collected, rawItems: resolved, mediaItems, serverItems, tooLong, unidentified: collected?.unidentified || [] };
 }
 
 async function pushResumeProgressToConnection({ config, connectionId, loopStore, logger, isCancelled, deps }) {
@@ -360,14 +388,19 @@ async function runPlektSourceOfTruth({ preflight, config, logger, isCancelled, d
   }
   if (await isCancelled()) return { ok: false, cancelled: true, error: "Initial sync cancelled." };
 
-  const historyRows = await initialPlanHistory(await (deps.getCachedHistory || getCachedHistory)(), collected, isCancelled, deps);
+  const held = createHeldLog(serverLabel, logger);
+  const historyRows = await initialPlanHistory(await (deps.getCachedHistory || getCachedHistory)(), collected, isCancelled, deps, held, serverLabel);
   if (await isCancelled()) return { ok: false, cancelled: true, error: "Initial sync cancelled." };
   const plan = (deps.buildForceSyncPlan || buildForceSyncPlan)({
     ...collected,
     historyRows,
+    identityRows: withSavedStateTitles(historyRows),
     scope: { connectionIds: [connectionId] },
     config,
+    neverSend: isRestoredOnly,
   });
+  held.planSkips(plan.skipped);
+  (collected.unidentified || []).forEach((item) => held.noSeriesIds(item));
   const record = (deps.createSyncPlanRecord || createSyncPlanRecord)(plan);
   const confirmed = (deps.confirmSyncPlan || confirmSyncPlan)(record.id);
   if (!confirmed?.ok) throw new Error(confirmed?.error || "Could not confirm initial sync plan.");
@@ -398,6 +431,8 @@ async function runPlektSourceOfTruth({ preflight, config, logger, isCancelled, d
     missingActions: execResult?.missingActions ?? 0,
     progressSent: progressResult.sent,
     snapshot: execResult?.snapshot?.name || null,
+    // The executor has already logged what it left out because Plekt's answer changed.
+    held: held.count + (execResult?.withheld?.length || 0),
   };
 }
 
@@ -406,43 +441,39 @@ async function runCombineSync({ preflight, config, logger, isCancelled, deps }) 
   const label = serverInitialSyncModeLabel("combine");
   logger(`${label}: scanning watched items from ${serverLabel}...`);
 
-  const { rawItems, mediaItems } = await scanSingleConnectionItems({
+  const { rawItems, mediaItems, serverItems, tooLong, unidentified } = await scanSingleConnectionItems({
     config, connectionId, provider, logger, isCancelled, deps,
   });
   if (await isCancelled()) return { ok: false, cancelled: true, error: "Initial sync cancelled." };
 
-  const remoteIndex = buildRemoteIndex(rawItems);
+  const historyRows = await (deps.getCachedHistory || getCachedHistory)();
+  const remoteIndex = buildRemoteIndex(rawItems, withSavedStateTitles(historyRows));
   let importedToPlekt = 0;
   let alreadyInPlekt = 0;
+  const held = createHeldLog(serverLabel, logger);
+  unidentified.forEach((item) => held.noSeriesIds(item));
+  tooLong.forEach(([item, reason]) => held.fileTooLong(item, reason));
+  const heldUnwatched = sharedEpisodeHeldUnwatched(historyRows);
 
   for (const media of mediaItems) {
     if (await isCancelled() || isAuthoritativeRestoreActive()) break;
-    const playstate = await (deps.getPlaystateForMedia || getPlaystateForMedia)(media).catch(() => null);
-    if (playstate?.state === "watched") {
-      alreadyInPlekt += 1;
-      continue;
-    }
-    const existing = await (deps.findWatchedByAnyMediaKey || findWatchedByAnyMediaKey)(media).catch(() => null);
-    if (!existing) {
-      const inserted = await (deps.insertWatchRecord || insertWatchRecord)({
-        ...media,
-        sync_action: "watched",
-        sync_dispatch_telemetry: settledTelemetry(label, media, `Imported from ${serverLabel} during initial combine sync.`),
-      }, { skipInvalidate: true, watchlistConfig: config });
-      supersedeUnwatchedTransitionsForRecordSync({ ...inserted.record, id: inserted.id });
-    }
-    await (deps.upsertPlaystateForMedia || upsertPlaystateForMedia)(media, "watched", media.watched_at, { skipInvalidate: true });
-    importedToPlekt += 1;
+    const item = serverItems.get(media);
+    if (unclearOnServer(media, item, remoteIndex, held, serverLabel)) continue;
+    if (item.sharedFile && heldUnwatched(media)) { held.unwatchedInFile(media); continue; }
+    const imported = await importServerWatch({ media, item, index: remoteIndex, label, detail: `Imported from ${serverLabel} during initial combine sync.`, config, deps });
+    if (imported) importedToPlekt += 1;
+    else alreadyInPlekt += 1;
   }
 
   logger(`${label}: imported ${importedToPlekt} watched item(s) from ${serverLabel} (${alreadyInPlekt} already in Plekt). Pushing Plekt state back...`);
   const canonicalRows = await (deps.listAllCanonicalWatchedRows || listAllCanonicalWatchedRows)(isCancelled);
   const toPush = [];
-  for (const row of canonicalRows) {
-    const media = rowToComparableMedia(row, "manual");
-    if (!media.isValid || isOtherOrderEpisode(media)) continue;
-    if (matchesRemoteIndex(media, remoteIndex)) continue;
-    toPush.push(media);
+  const pushable = canonicalRows.map((row) => rowToComparableMedia(row, "manual")).filter((media) => media.isValid && !isOtherOrderEpisode(media));
+  // Resolved again: the import above added to what Plekt holds.
+  const pushIndex = buildRemoteIndex(rawItems, [...withSavedStateTitles(await (deps.getCachedHistory || getCachedHistory)()), ...pushable]);
+  for (const media of pushable) {
+    if (presentOrUnclear(media, pushIndex, held, `was not sent to ${serverLabel}`)) continue;
+    toPush.push(pushIndex.of(media).title.namesake ? { ...media, sharedIdOnly: true } : media);
   }
 
   const loopStore = createLoopStore();
@@ -457,6 +488,7 @@ async function runCombineSync({ preflight, config, logger, isCancelled, deps }) 
         loopStore,
         "watched",
       );
+      if (media.sharedIdOnly && (summary?.results || []).some((entry) => entry.value?.status === "not_found")) held.noMatch(media);
       if (summary?.status === "success" || summary?.status === "partial") pushedToServer += 1;
       else if ((summary?.targetStates || []).some((state) => state.detail === LEFT_OUT_TITLE_DETAIL)) logger(`Left out: "${media.title}" was left out of ${serverLabel} on the Initial sync page.`);
     } catch (error) {
@@ -483,6 +515,7 @@ async function runCombineSync({ preflight, config, logger, isCancelled, deps }) 
     pushedToServer,
     pushErrors,
     progressSent: progressResult.sent,
+    held: held.count,
   };
 }
 
@@ -491,7 +524,7 @@ async function runServerSourceOfTruth({ preflight, config, logger, isCancelled, 
   const label = serverInitialSyncModeLabel("server_source_of_truth");
   logger(`${label}: scanning ${serverLabel}...`);
 
-  const { rawItems, mediaItems } = await scanSingleConnectionItems({
+  const { rawItems, mediaItems, serverItems, tooLong, unidentified } = await scanSingleConnectionItems({
     config, connectionId, provider, logger, isCancelled, deps,
   });
   if (await isCancelled()) return { ok: false, cancelled: true, error: "Initial sync cancelled." };
@@ -503,16 +536,24 @@ async function runServerSourceOfTruth({ preflight, config, logger, isCancelled, 
   verifyFn(snapshot.name);
   logger(`${label}: backup verified (${snapshot.name}). Applying ${serverLabel} watched state to Plekt...`);
 
-  const remoteIndex = buildRemoteIndex(rawItems);
   const canonicalRows = await (deps.listAllCanonicalWatchedRows || listAllCanonicalWatchedRows)(isCancelled);
+  const canonical = canonicalRows.map((row) => rowToComparableMedia(row, "force_sync")).filter((media) => media.isValid && !isOtherOrderEpisode(media));
+  const historyRows = await (deps.getCachedHistory || getCachedHistory)();
+  const remoteIndex = buildRemoteIndex(rawItems, [...withSavedStateTitles(historyRows), ...canonical]);
+  // Read before the unmarks below: what Plekt held unwatched when the run began.
+  const heldUnwatched = sharedEpisodeHeldUnwatched(historyRows);
+  // The server may hold these in files whose episodes could not all be listed, so they stay watched.
+  const notListed = fileIndex([...unidentified, ...rawItems.filter((item) => item.sharedFile)]);
   const nowIso = new Date().toISOString();
   let unmarkedInPlekt = 0;
+  const held = createHeldLog(serverLabel, logger);
+  unidentified.forEach((item) => held.noSeriesIds(item));
+  tooLong.forEach(([item, reason]) => held.fileTooLong(item, reason));
 
-  for (const row of canonicalRows) {
+  for (const media of canonical) {
     if (await isCancelled() || isAuthoritativeRestoreActive()) break;
-    const media = rowToComparableMedia(row, "force_sync");
-    if (!media.isValid || isOtherOrderEpisode(media)) continue;
-    if (matchesRemoteIndex(media, remoteIndex)) continue;
+    if (notListed(media)) continue;
+    if (presentOrUnclear(media, remoteIndex, held, `was not marked unwatched in Plekt to match ${serverLabel}`)) continue;
     const unwatchRecord = mediaToWatchRecord({
       ...media,
       source: "force_sync",
@@ -536,19 +577,10 @@ async function runServerSourceOfTruth({ preflight, config, logger, isCancelled, 
   let markedInPlekt = 0;
   for (const media of mediaItems) {
     if (await isCancelled() || isAuthoritativeRestoreActive()) break;
-    const playstate = await (deps.getPlaystateForMedia || getPlaystateForMedia)(media).catch(() => null);
-    if (playstate?.state === "watched") continue;
-    const existing = await (deps.findWatchedByAnyMediaKey || findWatchedByAnyMediaKey)(media).catch(() => null);
-    if (!existing) {
-      const inserted = await (deps.insertWatchRecord || insertWatchRecord)({
-        ...media,
-        sync_action: "watched",
-        sync_dispatch_telemetry: settledTelemetry(label, media, `Imported from ${serverLabel} as Source of Truth.`),
-      }, { skipInvalidate: true, watchlistConfig: config });
-      supersedeUnwatchedTransitionsForRecordSync({ ...inserted.record, id: inserted.id });
-    }
-    await (deps.upsertPlaystateForMedia || upsertPlaystateForMedia)(media, "watched", media.watched_at, { skipInvalidate: true });
-    markedInPlekt += 1;
+    const item = serverItems.get(media);
+    if (unclearOnServer(media, item, remoteIndex, held, serverLabel)) continue;
+    if (item.sharedFile && heldUnwatched(media)) { held.unwatchedInFile(media); continue; }
+    if (await importServerWatch({ media, item, index: remoteIndex, label, detail: `Imported from ${serverLabel} as Source of Truth.`, config, deps })) markedInPlekt += 1;
   }
 
   if (await isCancelled()) return { ok: false, cancelled: true, error: "Initial sync cancelled." };
@@ -561,6 +593,7 @@ async function runServerSourceOfTruth({ preflight, config, logger, isCancelled, 
     markedInPlekt,
     unmarkedInPlekt,
     snapshot: snapshot.name,
+    held: held.count,
   };
 }
 

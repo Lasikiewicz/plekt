@@ -5,9 +5,7 @@ import { isDemoMode } from "./demoMode.js";
 import { isUpNextSeedDeviceId } from "./embyClient.js";
 import { resolveDefaultConnectionId } from "./mediaConnectionRepo.js";
 
-function normalizePart(value) {
-  return String(value ?? "none").trim().toLowerCase().replace(/[^a-z0-9._:-]+/g, "-");
-}
+import { normalizeKeyPart as normalizePart, titleKeyPart } from "./mediaRecordIdentity.js";
 
 function explicitSessionConnectionId(media = {}) {
   return String(media.connectionId || media.connection_id || "").trim();
@@ -28,7 +26,7 @@ function sessionIdentity(media = {}) {
     normalizePart(media.type),
     normalizePart(media.season),
     normalizePart(media.episode),
-    providerParts.length ? providerParts.map(normalizePart).join(":") : normalizePart(media.title),
+    providerParts.length ? providerParts.map(normalizePart).join(":") : titleKeyPart(media.title),
   ].join(":");
 }
 

@@ -40,6 +40,7 @@ import {
   ensureRatingSourceRow,
   failPersonalRatingQueue,
   findCanonicalPersonalRating,
+  hasRecognisedPersonalRating,
   finishPersonalRatingSyncRun,
   getCanonicalPersonalRating,
   getOutstandingPersonalRatingIntent,
@@ -312,6 +313,9 @@ function applyRemoteObservation({ provider, media, rating, previous, config, mod
   }
 
   const existing = findCanonicalPersonalRating(media);
+  if (!existing && hasRecognisedPersonalRating(media)) {
+    return { changed: false, imported: false, cleared: false, conflict: false, queued: [] };
+  }
   const canonicalMedia = existing ? canonicalMediaFromRow(existing) : null;
   const remoteMedia = existing
     ? normalizePersonalRatingMedia({
@@ -492,6 +496,11 @@ async function runProviderSnapshotUnfenced(provider, { config, mode, logger = ()
 
   // Review the removal set before changing any observations or their baseline.
   const findPreviousSourceRow = createRatingSourceLookup(previousRows);
+  // Observations that share an id with a stored row take it before any title match.
+  for (const record of records) {
+    try { findPreviousSourceRow.claim(normalizePersonalRatingMedia(record.media || record)); } catch { /* counted below */ }
+  }
+  const matchRecord = (record, media) => findPreviousSourceRow.match(media, record.providerItemId || media.provider_item_ids?.[provider]);
   const observed = new Set();
   let preflightErrors = 0;
   for (const record of records) {
@@ -499,8 +508,8 @@ async function runProviderSnapshotUnfenced(provider, { config, mode, logger = ()
       const media = normalizePersonalRatingMedia(record.media || record);
       const rating = Number(record.rating);
       if (!Number.isInteger(rating) || rating < 1 || rating > 10) throw new Error("Invalid rating observation");
-      const previous = findPreviousSourceRow(media);
-      if (previous) observed.add(previous.media_key);
+      const { row: previous, couldBe } = matchRecord(record, media);
+      for (const row of previous ? [previous] : couldBe) observed.add(row.media_key);
     } catch { preflightErrors += 1; }
   }
   const baseline = previousRows.filter(row => row.remote_state === "rated");
@@ -524,8 +533,9 @@ async function runProviderSnapshotUnfenced(provider, { config, mode, logger = ()
     }
     try {
       const rawMedia = normalizePersonalRatingMedia(record.media || record);
-      const previous = findPreviousSourceRow(rawMedia);
-      if (previous) seenPrevious.add(previous.media_key);
+      const { row: previous, couldBe } = matchRecord(record, rawMedia);
+      for (const row of previous ? [previous] : couldBe) seenPrevious.add(row.media_key);
+      if (couldBe.length) continue;
       const media = normalizePersonalRatingMedia({
         ...rawMedia,
         media_key: previous?.media_key || rawMedia.media_key,

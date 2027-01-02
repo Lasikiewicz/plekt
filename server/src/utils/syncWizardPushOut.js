@@ -1,4 +1,5 @@
 import { groupReconciliationRecords } from "./reconciliationIdentity.js";
+import { withoutRestoredSnapshot } from "./lostWatchHolds.js";
 import { clearLeftOutTitle, leftOutTitleReason } from "./leftOutTitles.js";
 import { isRewatchTargetShielded } from "./rewatchShield.js";
 import { reconciliationRecordsFromSnapshot } from "./reconciliationSnapshot.js";
@@ -16,6 +17,7 @@ import { baseTitle, identityLabel, notOnServerSample, plektRecordIndex, summariz
 import { recordIds, wrongIdServersByTitle } from "./syncWizardIdentityFixes.js";
 import { rejectWizardReview } from "./syncWizardReview.js";
 import { defaultProviderOps } from "./syncWizardProviderOps.js";
+import { sharedFileHold } from "./sharedEpisodeFiles.js";
 import { fillPlexEpisodeIds, isAlternateOrderEpisode, loadAlternateOrders, placeOnAired } from "./syncWizardOrderCoordinates.js";
 import { adjustPreviewFingerprint, assertWizardLease, getCurrentPreview, getWizardRun, listActionsByStatus, listPreviews } from "./syncWizardStore.js";
 
@@ -134,7 +136,7 @@ export function planPushOut({ snapshot, inventories: scanned, retryRejects = [],
   // Shows Plekt keeps in an alternate order: server episodes are compared at their aired numbers.
   const inventories = orders?.size ? scanned.map((inventory) => ({ ...inventory, records: inventory.records.map((record) => placeOnAired(record, orders)) })) : scanned;
   const records = [
-    ...reconciliationRecordsFromSnapshot(snapshot),
+    ...reconciliationRecordsFromSnapshot(withoutRestoredSnapshot(snapshot)),
     ...inventories.flatMap((inventory) => inventory.records.map((record) => ({ ...record, provider: inventory.provider }))),
   ];
   records.sort((a, b) => { const x = recordOrder(a); const y = recordOrder(b); return x < y ? -1 : x > y ? 1 : 0; });
@@ -144,6 +146,11 @@ export function planPushOut({ snapshot, inventories: scanned, retryRejects = [],
     if (!UNCERTAIN_FLAG_REASONS.includes(flag.reason)) continue;
     for (const group of flag.groups) (flags.get(group) || flags.set(group, new Set()).get(group)).add(flag.reason);
   }
+  // The other titles an uncertain one could be, so a held line can name them.
+  const named = (title, ids) => { const label = identityLabel(ids); return `"${title}"${label ? ` (${label})` : ""}`; };
+  const rivalsOf = (group) => [...new Set(grouped.flagged
+    .filter((flag) => UNCERTAIN_FLAG_REASONS.includes(flag.reason) && flag.groups.includes(group))
+    .flatMap((flag) => flag.groups.filter((other) => other !== group).map((other) => named(titleOf(other.records), other.ids || {}))))].sort().slice(0, 3);
   const servers = new Map(inventories.map((inventory) => [inventory.connectionId, { connectionId: inventory.connectionId, provider: inventory.provider, writes: 0, idWrites: 0, unwatches: 0, converged: 0, unresolved: {} }]));
   const candidates = serverCandidates(inventories);
   const dateFallback = unknownDate && unknownDate !== "hold" ? makeUnknownDateFallback(grouped.groups, releaseDateOf, unknownDate) : null;
@@ -164,13 +171,13 @@ export function planPushOut({ snapshot, inventories: scanned, retryRejects = [],
   // One report per server, reason and item: `nativeIds` are the server's own item ids when it has the item,
   // else the identity's ids. `ids` labels the identity, so two Plekt identities with one title stay apart.
   const reported = new Set();
-  const report = (server, reason, detail, media, { ids = {}, nativeIds = [], wrongIdOn = [] } = {}) => {
+  const report = (server, reason, detail, media, { ids = {}, nativeIds = [], wrongIdOn = [], rivals = [] } = {}) => {
     const label = identityLabel(ids);
     const key = [server.connectionId, reason, media.title || "", media.season ?? "", media.episode ?? "", nativeIds.length ? [...nativeIds].map(String).sort().join(",") : `ids:${label}`].join("");
     if (reported.has(key)) return;
     reported.add(key);
     server.unresolved[reason] = (server.unresolved[reason] || 0) + 1;
-    unresolved.push({ reason, detail, connectionId: server.connectionId, title: media.title || "", season: media.season ?? null, episode: media.episode ?? null, ...(label ? { ids: label } : {}), identity: { ...ids }, itemIds: nativeIds.map(String), ...(wrongIdOn.length ? { wrongIdOn } : {}) });
+    unresolved.push({ reason, detail, connectionId: server.connectionId, title: media.title || "", season: media.season ?? null, episode: media.episode ?? null, ...(label ? { ids: label } : {}), identity: { ...ids }, itemIds: nativeIds.map(String), ...(wrongIdOn.length ? { wrongIdOn } : {}), ...(rivals.length ? { rivals } : {}) });
   };
 
   for (const group of grouped.groups) {
@@ -187,10 +194,10 @@ export function planPushOut({ snapshot, inventories: scanned, retryRejects = [],
         // on server when it has none at all.
         const known = candidates.get(server.connectionId);
         const candidate = uncertain.length && candidateTokens(group.type, group.season, group.episode, group.ids, label.title).some((token) => known?.has(token));
-        report(server, candidate ? "ambiguous_identity" : "missing_item", candidate ? uncertain.join(",") : "not_on_server", label, identity);
+        report(server, candidate ? "ambiguous_identity" : "missing_item", candidate ? uncertain.join(",") : "not_on_server", label, candidate ? { ...identity, rivals: rivalsOf(group) } : identity);
         continue;
       }
-      if (uncertain.length) { if (copies.some((record) => record.state === "unwatched")) report(server, "ambiguous_identity", uncertain.join(","), label, { ...identity, nativeIds: copies.map((record) => record.itemId) }); continue; }
+      if (uncertain.length) { if (copies.some((record) => record.state === "unwatched")) report(server, "ambiguous_identity", uncertain.join(","), label, { ...identity, nativeIds: copies.map((record) => record.itemId), rivals: rivalsOf(group) }); continue; }
       const unplayed = copies.filter((record) => record.state === "unwatched");
       if (!unplayed.length) {
         server.converged += 1;
@@ -241,10 +248,11 @@ export function planPushOut({ snapshot, inventories: scanned, retryRejects = [],
         const title = String(record.media?.title || record.media?.show_title || "").trim();
         const season = record.media?.season ?? null;
         const episode = record.media?.episode ?? null;
-        const key = `${record.media?.media_type || record.media?.type || ""}|${title.toLowerCase()}|${season ?? ""}|${episode ?? ""}`;
+        const type = record.media?.media_type || record.media?.type || "";
+        const key = `${type}|${title.toLowerCase()}|${season ?? ""}|${episode ?? ""}`;
         if (seenNoId.has(key)) continue;
         seenNoId.add(key);
-        skippedNoIds.push({ title, season, episode, reason: "missing_verified_id" });
+        skippedNoIds.push({ title, type, season, episode, reason: "missing_verified_id" });
       }
       continue;
     }
@@ -253,7 +261,9 @@ export function planPushOut({ snapshot, inventories: scanned, retryRejects = [],
     for (const record of entry.records.filter((row) => isProviderPlaystate(row) && row.state === "unwatched")) {
       const server = servers.get(record.connectionId);
       const wrongIdOn = [...(wrongIds.get(baseTitle(record.media?.title).toLowerCase()) || [])];
-      if (server) report(server, "ambiguous_identity", entry.reason, { title: record.media?.title, season: record.media?.season, episode: record.media?.episode }, { ids: record.media?.ids || {}, nativeIds: [record.itemId], wrongIdOn });
+      const own = named(record.media?.title || record.media?.show_title || "", recordIds(record));
+      const rivals = [...new Set(entry.records.map((other) => named(other.media?.title || other.media?.show_title || "", recordIds(other))))].filter((name) => name !== own).sort().slice(0, 3);
+      if (server) report(server, "ambiguous_identity", entry.reason, { title: record.media?.title, season: record.media?.season, episode: record.media?.episode }, { ids: record.media?.ids || {}, nativeIds: [record.itemId], wrongIdOn, rivals });
     }
   }
   for (const retry of retryRejects) {
@@ -436,6 +446,8 @@ export function createPushOutHandlers(deps = {}) {
       const { played } = state;
       if (played === null) return { skip: true, reason: "server_item_missing" };
       if (played === true) return { skip: true, reason: "already_watched_on_server" };
+      // A write by file ID marks every episode in the file.
+      if (state.file && await sharedFileHold(media(payload), "watched")([state.file])) return { skip: true, reason: "shared_file_state" };
       // The remote read can outlive an intervening local unwatch or correction.
       if (payload.plektToken != null && wizardItemStateToken(media(payload)) !== payload.plektToken) return { skip: true, reason: "plekt_changed_since_preview" };
       if (await getCanonicalWatchState(media(payload)) !== "watched") return { skip: true, reason: "plekt_no_longer_watched" };

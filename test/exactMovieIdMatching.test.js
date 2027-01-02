@@ -5,7 +5,8 @@ import { makeTempDataDir } from "./helpers.js";
 makeTempDataDir("plekt-exact-movie-ids-");
 
 const repo = await import("../server/src/utils/dataRepo.js");
-const { sameLibraryItem, mergeLibraryItems } = await import("../server/src/utils/libraryForceSync.js");
+const { mergeLibraryItems } = await import("../server/src/utils/libraryForceSync.js");
+const sameLibraryItem = (left, right) => mergeLibraryItems([left, right]).length === 1;
 const { groupReconciliationRecords } = await import("../server/src/utils/reconciliationIdentity.js");
 const { __resetJellyfinSeriesCache, findJellyfinItems } = await import("../server/src/utils/jellyfinClient.js");
 const { __resetEmbySeriesCache, findEmbyItems } = await import("../server/src/utils/embyClient.js");
@@ -20,7 +21,7 @@ async function insert(record) {
   return result.id;
 }
 
-test("library merge indexes newly acquired IDs and takes the earliest compatible group", () => {
+test("library merge follows shared IDs and leaves an item that fits two films out of both", () => {
   const movie = { type: "movie", title: "First", source: "plex" };
   const groups = mergeLibraryItems([
     movie,
@@ -30,8 +31,9 @@ test("library merge indexes newly acquired IDs and takes the earliest compatible
     { ...movie, title: "First", imdb: "tt456", source: "emby" },
   ]);
   assert.equal(groups.length, 3);
-  assert.deepEqual([...groups[0].watchedOn], ["plex", "emby", "jellyfin"]);
-  assert.equal(groups[0].timestamp, 55);
+  assert.equal(groups[0].unclear, true, "the film without ids could be tt123 or tt456");
+  assert.deepEqual([...groups[1].watchedOn], ["plex", "emby", "jellyfin"]);
+  assert.equal(groups[1].timestamp, 55);
   assert.equal(groups[2].imdb, "tt456");
 });
 

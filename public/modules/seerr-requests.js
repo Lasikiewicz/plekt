@@ -1,14 +1,14 @@
 // Everything the pages show and do about Seerr: request and availability pills, the season
 // picker, sending a request, and the per-title status they all read from.
-import { state } from "./state.js?v=2.8.0.0.9";
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.9";
-import { escapeHtml, escapeAttribute, formatSeasonTitle } from "./utils.js?v=2.8.0.0.9";
-import { fetchTmdbDetails } from "./tmdb.js?v=2.8.0.0.9";
-import { formatServerLabel } from "./server-disambiguation.js?v=2.8.0.0.9";
-import { applySeerrAccess, ensureSeerrCapabilities, seerrPageAccount, seerrPageFields } from "./seerr-capabilities.js?v=2.8.0.0.9";
-import { attachAdvanced, loadRequestOptions, openRequestDialog, rememberFocus, rememberPlace } from "./seerr-request-options.js?v=2.8.0.0.9";
-import { ifLoaded, lazyExport } from "./route-modules.js?v=2.8.0.0.9";
-import { movieAvailabilityLabel, tvAvailabilityLabel, tvAvailability4kLabel, tvAvailabilityCompactSummary, tvSeasonAvailability } from "./media-detail-shared.js?v=2.8.0.0.9";
+import { state } from "./state.js?v=2.8.0.0.12";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.12";
+import { escapeHtml, escapeAttribute, formatSeasonTitle } from "./utils.js?v=2.8.0.0.12";
+import { fetchTmdbDetails } from "./tmdb.js?v=2.8.0.0.12";
+import { formatServerLabel } from "./server-disambiguation.js?v=2.8.0.0.12";
+import { applySeerrAccess, ensureSeerrCapabilities, seerrPageAccount, seerrPageFields } from "./seerr-capabilities.js?v=2.8.0.0.12";
+import { attachAdvanced, loadRequestOptions, openRequestDialog, rememberFocus, rememberPlace } from "./seerr-request-options.js?v=2.8.0.0.12";
+import { ifLoaded, lazyExport } from "./route-modules.js?v=2.8.0.0.12";
+import { movieAvailabilityLabel, tvAvailabilityLabel, tvAvailability4kLabel, tvAvailabilityCompactSummary, tvSeasonAvailability } from "./media-detail-shared.js?v=2.8.0.0.12";
 
 const renderShowModalContent = ifLoaded("media-detail", "renderShowModalContent");
 const currentMediaRenderToken = ifLoaded("media-detail", "currentMediaRenderToken");
@@ -275,7 +275,7 @@ function unknownReason(status) {
   return names ? `${names} did not answer, so Plekt cannot tell whether you already have this.` : "Plekt could not check whether you already have this.";
 }
 
-const SEERR_ICON = '<img class="seerr-request-icon" src="/icons/seerr.svg?v=2.8.0.0.9" alt="" />';
+const SEERR_ICON = '<img class="seerr-request-icon" src="/icons/seerr.svg?v=2.8.0.0.12" alt="" />';
 
 const noteHtml = (label, { title = "", className = "" } = {}) => `
   <span class="rating-pill seerr-note-pill ${className}"${title ? ` title="${escapeAttribute(title)}"` : ""}>${escapeHtml(label)}</span>`;

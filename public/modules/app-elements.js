@@ -1,4 +1,4 @@
-import { elements } from "./state.js?v=2.8.0.0.9";
+import { elements } from "./state.js?v=2.8.0.0.12";
 
 export function bindElements() {
   Object.assign(elements, {
@@ -203,6 +203,7 @@ export function bindElements() {
     discoverRefreshButton: document.querySelector("#discoverRefreshButton"),
     personalMediaTopbarControls: document.querySelector("#personalMediaTopbarControls"),
     personalMediaPanel: document.querySelector("#personalMediaPanel"),
+    requestsTopbarControls: document.querySelector("#requestsTopbarControls"),
     timelineView: document.querySelector("#timeline-view"),
     refreshSyncButton: document.querySelector("#refreshSyncButton"),
     syncIssuesToggle: document.querySelector("#syncIssuesToggle"),

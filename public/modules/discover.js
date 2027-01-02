@@ -1,9 +1,10 @@
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.9";
-import { state, elements, currentTenantCacheKey } from "./state.js?v=2.8.0.0.9";
-import { escapeHtml, formatTmdbDate } from "./utils.js?v=2.8.0.0.9";
-import { hydratePosters } from "./images.js?v=2.8.0.0.9";
-import { renderMediaCard } from "./media-card.js?v=2.8.0.0.9";
-import { mediaKeyForPersonalItem } from "./personal-media.js?v=2.8.0.0.9";
+import { recognisedTitleName } from "./title-match.js?v=2.8.0.0.12";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.12";
+import { state, elements, currentTenantCacheKey } from "./state.js?v=2.8.0.0.12";
+import { escapeHtml, formatTmdbDate } from "./utils.js?v=2.8.0.0.12";
+import { hydratePosters } from "./images.js?v=2.8.0.0.12";
+import { renderMediaCard } from "./media-card.js?v=2.8.0.0.12";
+import { samePersonalEntry } from "./personal-media.js?v=2.8.0.0.12";
 
 const DISCOVER_TTL_MS = 10 * 60 * 1000;
 const DISCOVER_TIMEOUT_MS = 20000;
@@ -92,12 +93,11 @@ function persistDiscoverCache() {
 }
 
 function isWatchlisted(item) {
-  const key = mediaKeyForPersonalItem(item);
-  return (state.personalWatchlist || []).some((entry) => String(entry.media_key || mediaKeyForPersonalItem(entry)) === key);
+  return (state.personalWatchlist || []).some((entry) => samePersonalEntry(entry, item));
 }
 
 function discoverTitleKeys(value) {
-  const normalized = String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const normalized = recognisedTitleName(value, (title) => title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim());
   if (!normalized) return [];
   const withoutYear = normalized.replace(/\s+\d{4}$/, "").trim();
   return [...new Set([normalized, withoutYear].filter(Boolean))];

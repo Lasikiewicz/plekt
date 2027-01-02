@@ -1,6 +1,6 @@
-import { slug, isStackedDetail } from "./utils.js?v=2.8.0.0.9";
-import { state, elements, PERSONAL_MEDIA_VIEWS } from "./state.js?v=2.8.0.0.9";
-import { advancedSwitchShown } from "./settings-advanced.js?v=2.8.0.0.9";
+import { slug, isStackedDetail } from "./utils.js?v=2.8.0.0.12";
+import { state, elements, PERSONAL_MEDIA_VIEWS } from "./state.js?v=2.8.0.0.12";
+import { advancedSwitchShown } from "./settings-advanced.js?v=2.8.0.0.12";
 
 // The phone detail styles reach DETAIL_STACKED_MAX on movie and show pages only. Elsewhere this class
 // keeps them to phone widths.
@@ -42,6 +42,7 @@ export function renderPageTopbar(syncTopbarControlsMenuState) {
     elements.upcomingTopbarControls,
     elements.discoverTopbarControls,
     elements.personalMediaTopbarControls,
+    elements.requestsTopbarControls,
     elements.settingsAdvancedBar,
     elements.settingsSubMenu,
   ].filter(Boolean);
@@ -114,6 +115,7 @@ export function renderPageTopbar(syncTopbarControlsMenuState) {
   } else if (state.activeView === "requests") {
     title = "Requests";
     subtitle = "";
+    activeControls = elements.requestsTopbarControls;
   } else if (state.activeView === "settings") {
     title = settingsTopbarTitle();
     subtitle = "";

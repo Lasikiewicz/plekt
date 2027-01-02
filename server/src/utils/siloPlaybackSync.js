@@ -25,7 +25,8 @@ import {
   upsertSiloPlaybackReceipt, upsertSiloStateObservation,
 } from "./siloSyncRepo.js";
 import { canSourceSendState } from "./syncConnectionRouting.js";
-import { buildProgressTelemetry, buildTelemetry, recordSyncHistory } from "./syncHistoryTelemetry.js";
+import { buildProgressTelemetry, buildTelemetry, recordSyncHistory, telemetryByConnection } from "./syncHistoryTelemetry.js";
+import { withPendingDispatchHeld } from "./pendingDispatchGuard.js";
 import { syncMediaPlaystate, syncMediaProgress, shouldSyncResumeProgress } from "./syncOrchestrator.js";
 import { tryNewestWinsPartial } from "./resumeNewestWinsDeps.js";
 import { buildWatchProvenance } from "./watchProvenance.js";
@@ -610,9 +611,12 @@ async function handleCompletedPlaybackRow(ctx, row, pageRows) {
   if (canSendWatched && !isRestoreActive()) {
     let syncSummary;
     const shouldDefer = () => isRestoreActive() || getPlaystateForMediaSync(media)?.state === "unwatched";
-    try { syncSummary = await dispatchPlaystateFn({ ...media, watchRecordId: inserted.id }, effectiveConfig, loopStore, { shouldDefer }); }
-    catch (error) { syncSummary = { status: "error", details: String(error?.message || error || "Outbound sync failed"), skipped: false, targetStates: [] }; }
-    await updateWatchTelemetry(inserted.id, buildTelemetry({ ...media, source: "silo" }, syncSummary), { skipInvalidate: true });
+    await withPendingDispatchHeld(inserted.id, async () => {
+      try { syncSummary = await dispatchPlaystateFn({ ...media, watchRecordId: inserted.id }, effectiveConfig, loopStore, { shouldDefer }); }
+      catch (error) { syncSummary = { status: "error", details: String(error?.message || error || "Outbound sync failed"), skipped: false, targetStates: [] }; }
+      const telemetry = buildTelemetry({ ...media, source: "silo" }, syncSummary);
+      await updateWatchTelemetry(inserted.id, telemetryByConnection(telemetry, syncSummary?.targetStates), { skipInvalidate: true });
+    });
     await recordSyncHistoryFn({ ...media, source: "silo", watchRecordId: inserted.id }, syncSummary, "watched").catch(() => null);
   } else {
     const settled = buildTelemetry({ ...media, source: "silo" }, { skipped: true, status: "settled", details: "Silo connection sync role does not allow sending watched state", targetStates: [] });

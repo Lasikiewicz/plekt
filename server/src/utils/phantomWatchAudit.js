@@ -48,14 +48,16 @@ function compact(row) {
   };
 }
 
-export function auditPhantomWatchHistory(database, { sameEventWindowMs = SAME_EVENT_WINDOW_MS } = {}) {
+// `sameViewing(a, b)` says whether History already shows two record ids as one
+// watch; such pairs recorded in the same second are not worth listing.
+export function auditPhantomWatchHistory(database, { sameEventWindowMs = SAME_EVENT_WINDOW_MS, sameViewing = () => false } = {}) {
   const rows = database.prepare(`
     SELECT id, title, media_type, watched_at, source, imdb_id, tmdb_id, tvdb_id,
            season, episode, media_key, show_title, sync_action
     FROM watch_history
     WHERE watched_at IS NOT NULL
       AND (sync_action IS NULL OR LOWER(sync_action) NOT IN ('unwatched', 'unplayed'))
-    ORDER BY watched_at ASC
+    ORDER BY watched_at ASC, id ASC
   `).all();
 
   const { find, union } = unionFind(rows.length);
@@ -100,6 +102,7 @@ export function auditPhantomWatchHistory(database, { sameEventWindowMs = SAME_EV
       const gap = timeMs(current.watched_at) - timeMs(previous.watched_at);
       if (gap < 0 || gap > sameEventWindowMs) continue;
       if (!sourceIsPlatform(previous) && !sourceIsPlatform(current)) continue;
+      if (Math.floor(timeMs(previous.watched_at) / 1000) === Math.floor(timeMs(current.watched_at) / 1000) && sameViewing(previous.id, current.id)) continue;
       const sameKey = text(previous.media_key) && text(previous.media_key) === text(current.media_key);
       const sharedProvider = providerIds(previous).some((id) => providerIds(current).includes(id));
       const sameEpisode = episodeKey(previous) && episodeKey(previous) === episodeKey(current);

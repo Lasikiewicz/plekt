@@ -207,7 +207,9 @@ burst of notifications cannot produce a continuous request loop:
 `live_tracking_cache` rows against whatever the latest poll returned; anything
 previously tracked that isn't in the new result is treated as stopped, and
 either recorded as a completed watch (progress past the watched threshold) or
-a resume/progress update (below it). Two safeguards keep a poll problem from
+a resume/progress update (below it). A Plex session that ends below the threshold is still a
+completed watch when Plex itself marked it watched during that session
+(see [plex.md](plex.md)). Two safeguards keep a poll problem from
 being misread as the session actually stopping:
 
 - **A failed fetch to a server is not treated as "nothing is playing" on

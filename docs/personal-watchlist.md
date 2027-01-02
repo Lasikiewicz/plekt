@@ -45,6 +45,20 @@ incomplete snapshots cannot delete canonical entries. A watch from before, such 
 one, does not count as a removal: a title you watched years ago and have on your Plex
 watchlist stays there and is added to Plekt.
 
+## Which title an entry is
+
+Provider IDs decide first. Two films or shows of one name with different IDs are two
+entries, and adding or removing one leaves the other alone. The same holds when no ID is
+shared and the release years are more than one apart. Without an ID the name
+decides: a server list that differs only in punctuation counts as already listed and is not sent
+the title again, while a
+removal needs the stored spelling. So a title you removed is not imported again from a
+server entry that spells it with different punctuation, and that entry stays on the server's
+list. Remove it there and add it again to bring the title back. A removal with no ID that could mean either of two
+same-named entries removes neither, even when one of them was first added without an ID,
+and an add with no ID that could mean either changes neither. Titles in any script keep
+their own entry.
+
 ## Completion and removal
 
 Completed movies and explicitly completed TV shows that are on the watchlist at that moment

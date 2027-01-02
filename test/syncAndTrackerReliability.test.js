@@ -6,7 +6,15 @@ makeTempDataDir("plekt-sync-tracker-reliability-");
 
 const { db, bumpDataVersion, getDataVersion } = await import("../server/src/db.js");
 const { mediaKeyFor } = await import("../server/src/utils/dataRepo.js");
-const { buildForceSyncPlan, createLooseMatchLookup, findLooseMatch, groupWatchedItems } = await import("../server/src/utils/forceSyncPlanner.js");
+const { buildForceSyncPlan, groupWatchedItems } = await import("../server/src/utils/forceSyncPlanner.js");
+const { resolveWithPlekt } = await import("../server/src/utils/plannedItemState.js");
+// Is this Plekt row's title on the servers: "match", "unclear" or ""?
+const onServers = (servers, row) => {
+  const resolution = resolveWithPlekt({ servers, plekt: [row] });
+  const { title, unclear } = resolution.of(row);
+  if (unclear) return "unclear";
+  return title.servers.length ? "match" : resolution.blockers(title).length ? "unclear" : "";
+};
 const { resolveWatchSyncIntent } = await import("../server/src/utils/watchSyncPolicy.js");
 const { createTrackerWriteIntent, finishTrackerWriteIntent, settleLinkedTrackerWriteIntent, trackerRetryRecordIds } = await import("../server/src/utils/trackerWriteIntents.js");
 const { saveTrackerConnection } = await import("../server/src/utils/trackerConnectionRepo.js");
@@ -14,35 +22,38 @@ const { createSimklBatchQueue } = await import("../server/src/utils/trackers/sim
 const { findPlexItem, fetchPlexPersonalRatingSnapshot } = await import("../server/src/utils/plexClient.js");
 const { fetchJellyfinPersonalRatingSnapshot } = await import("../server/src/utils/jellyfinClient.js");
 
-test("initial sync fallback agrees with the linear matcher across IDs, titles and episode coordinates", () => {
+test("initial sync finds a Plekt item on the server by id, or by name and episode number", () => {
   const episode = { type: "episode", title: "One Show - Pilot", season: 1, episode: 1, tmdb: "44" };
   const groups = groupWatchedItems([episode, { ...episode, imdb: "tt46" },
     { type: "movie", title: "The Movie", tvdb: "88" }]);
-  const matches = createLooseMatchLookup(groups);
-  for (const media of [
-    { ...episode, title: "Translated", tmdb: null, imdb: "tt46" },
-    { ...episode, title: "One-Show - S01E01", season: "1", tmdb: "99" },
-    { ...episode, episode: 2 }, { ...episode, season: undefined },
-    { type: "movie", title: "Translated", tvdb: 88 },
-    { type: "movie", title: "Translated", tvdb: "88" },
-    { type: "movie", title: "The movie!" },
-  ]) assert.equal(matches(media), Boolean(findLooseMatch(media, groups)));
+  for (const [media, expected] of [
+    [{ ...episode, title: "Translated", tmdb: null, imdb: "tt46" }, "match"],
+    // One id of a Plekt episode row that differs does not prove another show.
+    [{ ...episode, title: "One-Show - S01E01", season: "1", tmdb: "99" }, "match"],
+    [{ ...episode, episode: 2 }, ""], [{ ...episode, season: undefined }, ""],
+    [{ type: "movie", title: "Translated", tvdb: 88 }, "match"],
+    [{ type: "movie", title: "Translated", tvdb: "88" }, "match"],
+    [{ type: "movie", title: "The movie!" }, "match"],
+    [{ type: "movie", title: "The movie!", tvdb: "89" }, ""],
+  ]) assert.equal(onServers(groups, media), expected, JSON.stringify(media));
 });
 
-test("Force Sync keeps first-match order when an earlier group gains another group's ID", () => {
+test("Force Sync groups by shared id first, whatever the order of the items", () => {
   const movie = { type: "movie", source: "plex", title: "First", targetKey: "p1" };
-  const groups = groupWatchedItems([
+  const items = [
     movie,
     { ...movie, title: "Other", tmdb: "42" },
     { ...movie, title: "First!", tmdb: "42", targetKey: "p2" },
     { ...movie, title: "Translated", tmdb: "42", source: "emby", targetKey: "e1", timestamp: 123 },
     { ...movie, title: "Numeric ID", tmdb: 42 },
-  ]);
-  assert.equal(groups.length, 3);
-  assert.deepEqual([...groups[0].watchedOnTargets], ["p1", "p2", "e1"]);
-  assert.deepEqual([...groups[0].watchedOn], ["plex", "emby"]);
-  assert.equal(groups[0].timestamp, 123);
-  assert.equal(groups[1].title, "Other");
+  ];
+  for (const list of [items, [...items].reverse()]) {
+    const groups = groupWatchedItems(list);
+    assert.equal(groups.length, 1);
+    assert.deepEqual([...groups[0].watchedOnTargets].sort(), ["e1", "p1", "p2"]);
+    assert.deepEqual([...groups[0].watchedOn].sort(), ["emby", "plex"]);
+    assert.equal(groups[0].timestamp, 123);
+  }
 });
 
 test("Force Sync indexes episode show titles by numeric coordinates and keeps invalid coordinates separate", () => {
@@ -55,12 +66,10 @@ test("Force Sync indexes episode show titles by numeric coordinates and keeps in
   assert.equal(groups[1].episode, 2);
 });
 
-test("Force Sync findLooseMatch keeps distinct episodes sharing series IDs separate and preserves source/syncIntent/watched_at", async () => {
-  const groups = [];
+test("Force Sync keeps distinct episodes sharing series IDs separate and preserves source/syncIntent/watched_at", async () => {
   const ep1 = { type: "episode", title: "Severance - S01E01", season: 1, episode: 1, tvdb: "371980", tmdb: "95396", source: "plex", timestamp: new Date("2024-03-01T12:00:00.000Z") };
   const ep2 = { type: "episode", title: "Severance - S01E02", season: 1, episode: 2, tvdb: "371980", tmdb: "95396", source: "emby", timestamp: new Date("2024-03-02T12:00:00.000Z") };
-  groups.push({ ...ep1, watchedOn: new Set(["plex"]) });
-  assert.equal(findLooseMatch(ep2, groups), null);
+  assert.equal(onServers(groupWatchedItems([ep1]), ep2), "");
 
   const key1 = mediaKeyFor({ title: ep1.title, type: "episode", season: 1, episode: 1, ids: { tvdb: "371980", tmdb: "95396" } });
   const key2 = mediaKeyFor({ title: ep2.title, type: "episode", season: 1, episode: 2, ids: { tvdb: "371980", tmdb: "95396" } });

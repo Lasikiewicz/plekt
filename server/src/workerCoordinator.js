@@ -1,4 +1,5 @@
 import { runForceSync } from "./utils/forceSyncRun.js";
+import { isRestoredOnly } from "./utils/lostWatchHolds.js";
 import { runScheduledSync } from "./scheduled.js";
 import { runTmdbMetadataRefreshJob, runTvdbMetadataRefreshJob } from "./routes/maintenance.js";
 import { PLAYSTATE_ALIAS_REPAIR_JOB, runPlaystateAliasRepairJob } from "./utils/playstateAliasRepair.js";
@@ -6,7 +7,8 @@ import { handleWebhook, runRetryAllSyncActivityJob } from "./routes/sync.js";
 import { collectServerWatchedItems, buildForceSyncPlan } from "./utils/forceSyncPlanner.js";
 import { requestWizardShutdown, resetWizardShutdown, runSyncWizardJob } from "./utils/syncWizardRuntime.js";
 import { createSyncPlanRecord } from "./utils/syncPlans.js";
-import { getCachedHistory, getPlaystateForMediaSync, backfillUnknownShowTitles, backfillMissingEpisodeSeasons } from "./utils/dataRepo.js";
+import { getCachedHistory, backfillUnknownShowTitles, backfillMissingEpisodeSeasons } from "./utils/dataRepo.js";
+import { plannedItemStateSync, withSavedStateTitles } from "./utils/plannedItemState.js";
 import { loadMediaConfig, setRuntimeState } from "./utils/configStore.js";
 import {
   runScheduledTick,
@@ -329,7 +331,8 @@ export function createWorkerCoordinator({ holderId, role, tick = runScheduledTic
         const isCancelled = async () => getBackgroundJob(job.id)?.cancelRequested === true;
         const collected = await collectServerWatchedItems(config, { scope: job.payload?.scope, logger: log, isCancelled });
         if (await isCancelled()) throw new Error("Force Sync preview cancelled.");
-        const plan = buildForceSyncPlan({ ...collected, historyRows: await getCachedHistory(), config, getCanonicalPlaystate: getPlaystateForMediaSync });
+        const historyRows = await getCachedHistory();
+        const plan = buildForceSyncPlan({ ...collected, historyRows, identityRows: withSavedStateTitles(historyRows), config, getCanonicalPlaystate: plannedItemStateSync, neverSend: isRestoredOnly });
         const record = createSyncPlanRecord(plan);
         result = { success: true, planId: record.id, summary: record.summary, status: record.status };
         log(`Force Sync preview complete: ${record.id}`);

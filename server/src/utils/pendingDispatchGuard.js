@@ -13,3 +13,13 @@ export function acquirePendingDispatch(recordId) {
     activePendingDispatches.delete(id);
   };
 }
+
+/** Keeps the pending sweep off a row until `work`, which sends it and saves the result, has finished. */
+export async function withPendingDispatchHeld(recordId, work) {
+  const release = acquirePendingDispatch(recordId);
+  try {
+    return await work();
+  } finally {
+    release?.();
+  }
+}

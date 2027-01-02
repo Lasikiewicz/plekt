@@ -9,6 +9,7 @@ import { sweepOrphanArtwork } from "./diskMaintenance.js";
 import { compactSharedMetadataStoreAsync, compactUserDatabaseAsync, truncateWal, withLockWait } from "./storageCompaction.js";
 import { pruneHeldMoves } from "./managedProfileHolding.js";
 import { pruneExpiredWatchAuditEvents } from "./watchAudit.js";
+import { saveLostWatchCandidates } from "./lostWatches.js";
 
 // SQLite's own planner statistics refresh. Cheap when there is little to do,
 // and it keeps query plans current as tables grow, so it runs once a day.
@@ -53,6 +54,7 @@ export async function runDatabaseMaintenance() {
   };
   if (shouldStop()) return { ...result, stopped: true };
   pruneHeldMoves();
+  saveLostWatchCandidates();
   result.auditRowsPruned = pruneExpiredWatchAuditEvents();
 
   for (const database of [activeDb, ...(shared ? [shared] : [])]) {

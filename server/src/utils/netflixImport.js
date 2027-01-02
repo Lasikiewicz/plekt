@@ -782,6 +782,7 @@ export async function commitNetflixImport(previewId, {
   const records = await withoutPlaysBeforeUnwatch(matched);
   const inserted = await batchInsertWatchRecords(records, {
     source: NETFLIX_SOURCE,
+    fileBatchSize: 100,
     prefetch: false,
     ...(settledTelemetry ? { telemetryForRecord: () => settledTelemetry } : {}),
   });

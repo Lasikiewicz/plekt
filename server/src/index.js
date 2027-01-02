@@ -11,6 +11,7 @@ import { handleActiveSessions, handleCronSync, handleCronSyncServers, handleCron
 import { handleForceSync, handleForceSyncPlan, handleForceSyncCancellation, handleMediaForceSync, handleMediaForceSyncStatus, handleServerInitialSync, handleServerInitialSyncCancel, handleServerInitialSyncStatus, handleStopForceSync } from "./routes/forceSync.js";
 import { handleManualUnwatch, handleManualWatch } from "./routes/manualWatches.js";
 import { handleDuplicateWatchCleanup, handleDuplicateWatchKeep, handleDuplicateWatchScan } from "./routes/repeatWatches.js";
+import { handleLostWatches, handleLostWatchRestore } from "./routes/lostWatches.js";
 import { handlePlaybackProgressList, handlePlaybackProgressUnwatch, handlePlaybackProgressWatch, handleUpNextRemove, handleUpNextSync, handleUpNextDismissed, handleUpNextRestore } from "./routes/progressSync.js";
 import { handleDismissSyncHistory, handleRetryAllSyncActivity, handleRetrySync, handleRetrySyncActivityGroup, handleRetrySyncHistory } from "./routes/syncRetries.js";
 import { handleDismissSyncMatch, handleSyncActivity, handleSyncActivityGroup, handleSyncHistory, handleSyncJobs, handleSyncLibraries } from "./routes/syncActivity.js";
@@ -23,7 +24,8 @@ import { handleMediaDetailCore } from "./routes/mediaDetail.js";
 import { handleDiscover, handleDiscoverDismiss, handleFanartImages, handleFixMatchSearch, handleMediaSearch, handleOmdbRating, handlePoster, handlePosterBatch, handleRemoteArtwork, handleTmdbCollection, handleTmdbDetails, handleTmdbDetailsBatch, handleTmdbImages, handleTmdbPerson, handleTmdbPoster, handleTmdbProfile, handleTmdbSearch, handleTmdbSeason, handleTvdbImages, handleTvdbSearch, handleUpcoming, handleUpNext, handleUpNextShow, handleYoutubeMeta } from "./routes/metadata.js";
 import { handleUpNextReport } from "./routes/upNextReport.js";
 import { handleCalendarFeed, handleCalendarFeedSettings } from "./routes/calendarFeed.js";
-import { handleAdminFixHistory, handleBackfillStatus, handleBackfillTrakt, handleCacheStats, handleChangelog, handleClearCache, handleDebugPlexMatch, handleDiagnosticLogs, handlePing, handleRefreshTmdbMetadata, handleRefreshTvdbMetadata, handleRematchTvShows, handleSyncHealth, handleSyncMatchReport, handleEpisodeTitleAudit, handleEpisodeTitleBackfill, handlePhantomWatchAudit, handlePhantomWatchRepair, handleStaleTraktImportAudit, handleStaleTraktImportRepair, handleStalePendingWatchAudit, handleStalePendingWatchRepair, handleSplitIdentityUnwatchAudit, handleSplitIdentityUnwatchRepair, handleLikelyFalseUnwatchAudit, handleLikelyFalseUnwatchRepair } from "./routes/maintenance.js";
+import { handleAdminFixHistory, handleBackfillStatus, handleBackfillTrakt, handleCacheStats, handleChangelog, handleClearCache, handleDebugPlexMatch, handleDiagnosticLogs, handlePing, handleRefreshTmdbMetadata, handleRefreshTvdbMetadata, handleRematchTvShows, handleSyncHealth, handleSyncMatchReport, handleEpisodeTitleAudit, handleEpisodeTitleBackfill, handleStaleTraktImportAudit, handleStaleTraktImportRepair, handleStalePendingWatchAudit, handleStalePendingWatchRepair, handleSplitIdentityUnwatchAudit, handleSplitIdentityUnwatchRepair, handleLikelyFalseUnwatchAudit, handleLikelyFalseUnwatchRepair } from "./routes/maintenance.js";
+import { handlePhantomWatchAudit, handlePhantomWatchKeep, handlePhantomWatchRemove, handlePhantomWatchRemoveAll, handlePhantomWatchRepair } from "./routes/phantomWatches.js";
 import { handleWipeDataPreview, handleWipeData } from "./routes/wipeData.js";
 import { handleEmbyLikeAuth, handleMediaConnections, handlePlexAuth, handleSiloConnect, handleSiloWritebackConfig } from "./routes/mediaAuth.js";
 import { handlePlexShares } from "./routes/plexShares.js";
@@ -106,7 +108,7 @@ const DEMO_DISABLED_ROUTE_PATTERNS = Object.freeze([
   /^(?:tmdb-search|tvdb-search|fix-match-search|fix-match-context|media-search|refresh-tmdb-metadata|refresh-tvdb-metadata)(?:\/|$)/i,
   /^(?:remote-artwork|tmdb-poster|tmdb-profile|fanart-images|tvdb-images|tmdb-images|season-poster-options|youtube-meta|omdb-rating)(?:\/|$)/i,
   /^(?:admin-|phantom-watch-|episode-title-|stale-|split-identity-|split-episode-|movie-identity-|likely-false-)/i,
-  /^(?:rematch-show|merge-shows|duplicate-watch-|playstate-aliases|show-season-source|episode-order)/i,
+  /^(?:rematch-show|merge-shows|duplicate-watch-|lost-watches|playstate-aliases|show-season-source|episode-order)/i,
   /^(?:diagnostic-logs|debug-plex-match|webhook)$/i,
   /^webhook-port(?:\/|$)/i,
   /^webhook-test(?:\/|$)/i,
@@ -313,6 +315,8 @@ async function dispatch(req, res) {
     if (path === "duplicate-watch-scan") return handleDuplicateWatchScan(req, res);
     if (path === "duplicate-watch-cleanup") return handleDuplicateWatchCleanup(req, res);
     if (path === "duplicate-watch-keep") return handleDuplicateWatchKeep(req, res);
+    if (path === "lost-watches") return handleLostWatches(req, res);
+    if (path === "lost-watches/restore") return handleLostWatchRestore(req, res);
     if (path === "update-watch-dates") return handleUpdateWatchDates(req, res);
     if (path === "rematch-show") return handleRematchShow(req, res);
     if (path === "merge-shows") return handleMergeShows(req, res);
@@ -345,6 +349,9 @@ async function dispatch(req, res) {
     if (path === "stop-force-sync") return handleStopForceSync(req, res);
     if (path === "phantom-watch-audit") return handlePhantomWatchAudit(req, res);
     if (path === "phantom-watch-repair") return handlePhantomWatchRepair(req, res);
+    if (path === "phantom-watch-remove") return handlePhantomWatchRemove(req, res);
+    if (path === "phantom-watch-remove-all") return handlePhantomWatchRemoveAll(req, res);
+    if (path === "phantom-watch-keep") return handlePhantomWatchKeep(req, res);
     if (path === "episode-title-audit") return handleEpisodeTitleAudit(req, res);
     if (path === "episode-title-backfill") return handleEpisodeTitleBackfill(req, res);
     if (path === "stale-trakt-import-audit") return handleStaleTraktImportAudit(req, res);

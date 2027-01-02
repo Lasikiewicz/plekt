@@ -516,7 +516,10 @@ test("backup and restore supports legacy single-server backups and full multi-se
       }
 
       const wh = db.prepare("SELECT * FROM watch_history WHERE id = 'wh-old-1'").get();
-      assert.equal(wh.sync_dispatch_json, null);
+      // The old text is kept and read into JSON, marked as restored (decision 101).
+      const restoredDispatch = JSON.parse(wh.sync_dispatch_json);
+      assert.equal(restoredDispatch.restored, true);
+      assert.deepEqual(restoredDispatch.targets.map(({ target, status, detail }) => [target, status, detail]), [["emby", "success", "OK"]]);
       assert.equal(wh.source_connection_id, "");
       assert.equal(wh.source_server_id, "");
 

@@ -92,7 +92,7 @@ Exported names per source file, sorted. Rows with more than 4 exports list the f
 - `media-detail.js`: clearMediaDetailState, closeDebugModal, closeMediaDetail, closeMediaInfoModal and 32 more
 - `media-info-summary.js`: auditEventsForRecord, infoSyncSummary, infoSyncTargetStates, infoWatchDetails and 2 more
 - `media-lightbox.js`: initMediaLightbox
-- `media-person.js`: closePersonProfile, findLibraryItem, hydratePersonFilmographyWatchStatuses, initMediaPerson and 3 more
+- `media-person.js`: closePersonProfile, findLibraryItem, initMediaPerson, loadCastMemberDetails
 - `media-records.js`: dedupeMediaRecords, mediaRecordIdentity
 - `media-routing.js`: movieById, movieBySlugOrId, nowPlayingHref
 - `mobile-search.js`: initMobileSearch
@@ -112,7 +112,7 @@ Exported names per source file, sorted. Rows with more than 4 exports list the f
 - `page-topbar.js`: isPersonalMediaView, renderPageTopbar
 - `part-watched-time.js`: PART_WATCHED_ALTERNATE, clearProgressBody, loadMoviePartWatchedAt, markWatchedWhenPartWatched and 4 more
 - `personal-media-metadata.js`: hydratePersonalMetadata, personalMetadataItems, propagatePersonalMetadata
-- `personal-media.js`: addToCustomList, addToWatchlist, closePersonalDialog, customListsForPersonalItem and 19 more
+- `personal-media.js`: addToCustomList, addToWatchlist, closePersonalDialog, customListsForPersonalItem and 20 more
 - `playlist-episode-picker.js`: episodePickerHtml, episodesInPlaylist, openEpisodePicker, pickedEpisodes
 - `playlist-import.js`: candidateKey, importDialogBodyHtml, importMergeOption, importPicks and 2 more
 - `playlist-rule-editor.js`: bindRuleEditor, choiceCardHtml, readRuleFromForm, ruleEditorHtml
@@ -171,18 +171,21 @@ Exported names per source file, sorted. Rows with more than 4 exports list the f
 - `sync-activity.js`: activityPlatform, attentionIssueMarkup, buildSyncActivityLog, clearClientAttention and 46 more
 - `sync.js`: activeSessionsKey, categorizeIssues, getActiveTargets, getMediaTargetSyncStatus and 38 more
 - `tautulli-import.js`: initTautulliImport, refreshTautulliImport
+- `title-match.js`: exactTitleName, recognisedTitleName, sameTitle, sameTitleIgnoringYear and 5 more
 - `tmdb.js`: anidbAttributionHtml, anidbDisplayTitle, enrichPageMetadata, fetchMediaPageCore and 6 more
 - `tools-backups.js`: createPlektBackupNow, createPlektBackupRemoteNow, createRemoteWatchBackupNow, createWatchBackupNow and 30 more
-- `tools-duplicates.js`: initDuplicateWatchTools, loadKeptWatches, removeRepeatWatches, runDuplicateWatchCleanup and 2 more
+- `tools-duplicates.js`: initDuplicateWatchTools, loadKeptWatches, removeAllRepeatWatches, removeRepeatWatches and 3 more
 - `tools-health.js`: initHealthTools, loadSyncHealth, renderSyncHealthMarkup
 - `tools-identity-repair.js`: initIdentityRepairTools, scanFilmIdentities
 - `tools-library-check.js`: LIBRARY_CHECKS, checkSummary, initLibraryCheck, outcomeState and 2 more
+- `tools-library-rows.js`: HISTORY_BOX, LISTED_ROWS, STALE_LIST, createRowLock and 9 more
+- `tools-lost-watches.js`: initLostWatchTools, scanLostWatches
 - `tools-maintenance.js`: cancelFullSyncWatchstates, fetchSyncMatchReport, initMaintenanceTools, loadCacheStats and 10 more
 - `tools-playstate-aliases.js`: initPlaystateAliasTools, loadDismissedAliases, scanPlaystateAliases
 - `tools-poster-fix.js`: initPosterFixTool, runPosterFix
 - `tools-split-episode-repair.js`: initSplitEpisodeRepairTools, loadSplitEpisodeRuns, scanSplitEpisodes
 - `tools-storage.js`: initStorageTools, loadStorageStatus
-- `tools-watch-repairs.js`: initWatchRepairTools, runEpisodeTitleBackfill, runPhantomWatchRepair, scanEpisodeNames and 1 more
+- `tools-watch-repairs.js`: initWatchRepairTools, loadKeptSuspiciousWatches, removeAllSuspicious, runEpisodeTitleBackfill and 4 more
 - `tools-wipe-data.js`: initWipeDataTools, loadWipeDataPreview, runWipeData
 - `tools.js`: APPEARANCE_DEFAULTS, appendImportLog, applyAppearanceToBody, cancelFullSyncWatchstates and 49 more
 - `tracker-direction.js`: TRACKER_DIRECTION_REQUIRED, chosenTrackerDirection, saveTrackerDirection, trackerDirectionMarkup

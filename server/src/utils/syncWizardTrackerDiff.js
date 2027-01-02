@@ -1,4 +1,5 @@
 import { groupReconciliationRecords } from "./reconciliationIdentity.js";
+import { withoutRestoredSnapshot } from "./lostWatchHolds.js";
 import { reconciliationRecordsFromSnapshot } from "./reconciliationSnapshot.js";
 import { plektStateOf, setStateOf, UNCERTAIN_FLAG_REASONS } from "./syncWizardPullIn.js";
 import { makeUnknownDateFallback, newestUsableWatchedAt, plektFirstWatchedAt, plektWatchedAt } from "./plektWatchDates.js";
@@ -88,7 +89,7 @@ const titleOf = (records) => String((records.find((record) => record.media?.titl
  * (no verified id, uncertain identity, no watched date). Items are the group's series/movie ids only.
  */
 export function plektWatchedItems(snapshot, { releaseDateOf = () => "", unknownDate = "hold" } = {}) {
-  const grouped = groupReconciliationRecords(reconciliationRecordsFromSnapshot(snapshot));
+  const grouped = groupReconciliationRecords(reconciliationRecordsFromSnapshot(withoutRestoredSnapshot(snapshot)));
   const dateFallback = unknownDate === "hold" ? null : makeUnknownDateFallback(grouped.groups, releaseDateOf, unknownDate);
   const flags = new Map();
   for (const flag of grouped.flagged) {

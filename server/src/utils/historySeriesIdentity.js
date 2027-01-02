@@ -5,13 +5,10 @@ import {
 import { progressProviderIds, profileIdsFilledFromRecord } from "./playbackProgressRepository.js";
 import { db } from "../db.js";
 import { createPerUserState } from "./perUserState.js";
+import { titleKeyWithAsciiPart } from "./titleMatch.js";
 
 export function normalizeRepairShowTitle(value = "") {
-  return String(value || "")
-    .toLowerCase()
-    .replace(/\s*\((?:19|20)\d\d\)\s*$/, "")
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
+  return titleKeyWithAsciiPart(String(value || "").replace(/\s*\((?:19|20)\d\d\)\s*$/, ""));
 }
 
 export function showTitleFromEpisodeTitle(value = "") {

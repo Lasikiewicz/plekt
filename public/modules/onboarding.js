@@ -3,26 +3,26 @@
 // wherever possible - openServiceEditModal() for every provider connect/test
 // flow, and the webhook-guide functions - so setup and Settings never diverge
 // in behavior, only in presentation.
-import { setupGoal, suggestedImport, destinationCountHint, destinationReview, DEFAULT_SETUP_GOAL, armedTransfer, importsActionsMarkup } from "./setup-migration.js?v=2.8.0.0.9";
-import { createOnboardingSections } from "./onboarding-sections.js?v=2.8.0.0.9";
-import { createSetupHistory, showCurrentSetupStep } from "./setup-history.js?v=2.8.0.0.9";
-import { confirmStep, firstPushExclusions, keepConfirmedSteps, setupStepDone } from "./setup-truth.js?v=2.8.0.0.9";
-import { createOnboardingTrackers } from "./onboarding-trackers.js?v=2.8.0.0.9";
-import { handleSiloSetupClick } from "./onboarding-silo-actions.js?v=2.8.0.0.9";
-import { state, elements } from "./state.js?v=2.8.0.0.9";
-import { notWorking, serviceStatus } from "./connection-check.js?v=2.8.0.0.9";
-import { escapeHtml, escapeAttribute, isDemoMode, storageSet } from "./utils.js?v=2.8.0.0.9";
-import { setupSwitchMarkup } from "./supervisor-switch.js?v=2.8.0.0.9";
-import { openServiceEditModal, mountInlineServiceEditor } from "./settings-services.js?v=2.8.0.0.9";
-import { loadPluginUpdates, serverPluginLabel, onPluginStatusChange } from "./plugin-update-notice.js?v=2.8.0.0.9";
-import { claimAdminAccount } from "./auth.js?v=2.8.0.0.9";
-import { saveSetupWatchlistChoice, setupWatchlistChecked } from "./onboarding-watchlist.js?v=2.8.0.0.9";
-import { mountServerEditor, renderServerConnectionRows, renderServerSummary } from "./settings-servers.js?v=2.8.0.0.9";
-import { lazyExport, loadRouteModule, loadedRouteModule } from "./route-modules.js?v=2.8.0.0.9";
-import { createSetupOptions, WATCH_IMPORT_MODES, UNKNOWN_WATCH_DATE_CHOICES } from "./onboarding-options.js?v=2.8.0.0.9";
-import { findConnection, formatServerLabel, listConfiguredConnections } from "./server-disambiguation.js?v=2.8.0.0.9";
-import { isPlexShareConnection, monitoredLibraryNames } from "./plex-shares.js?v=2.8.0.0.9";
-import { loadInitialSyncSummary } from "./initial-sync.js?v=2.8.0.0.9";
+import { setupGoal, suggestedImport, destinationCountHint, destinationReview, DEFAULT_SETUP_GOAL, armedTransfer, importsActionsMarkup } from "./setup-migration.js?v=2.8.0.0.12";
+import { createOnboardingSections } from "./onboarding-sections.js?v=2.8.0.0.12";
+import { createSetupHistory, showCurrentSetupStep } from "./setup-history.js?v=2.8.0.0.12";
+import { confirmStep, firstPushExclusions, keepConfirmedSteps, setupStepDone } from "./setup-truth.js?v=2.8.0.0.12";
+import { createOnboardingTrackers } from "./onboarding-trackers.js?v=2.8.0.0.12";
+import { handleSiloSetupClick } from "./onboarding-silo-actions.js?v=2.8.0.0.12";
+import { state, elements } from "./state.js?v=2.8.0.0.12";
+import { notWorking, serviceStatus } from "./connection-check.js?v=2.8.0.0.12";
+import { escapeHtml, escapeAttribute, isDemoMode, storageSet } from "./utils.js?v=2.8.0.0.12";
+import { setupSwitchMarkup } from "./supervisor-switch.js?v=2.8.0.0.12";
+import { openServiceEditModal, mountInlineServiceEditor } from "./settings-services.js?v=2.8.0.0.12";
+import { loadPluginUpdates, serverPluginLabel, onPluginStatusChange } from "./plugin-update-notice.js?v=2.8.0.0.12";
+import { claimAdminAccount } from "./auth.js?v=2.8.0.0.12";
+import { saveSetupWatchlistChoice, setupWatchlistChecked } from "./onboarding-watchlist.js?v=2.8.0.0.12";
+import { mountServerEditor, renderServerConnectionRows, renderServerSummary } from "./settings-servers.js?v=2.8.0.0.12";
+import { lazyExport, loadRouteModule, loadedRouteModule } from "./route-modules.js?v=2.8.0.0.12";
+import { createSetupOptions, WATCH_IMPORT_MODES, UNKNOWN_WATCH_DATE_CHOICES } from "./onboarding-options.js?v=2.8.0.0.12";
+import { findConnection, formatServerLabel, listConfiguredConnections } from "./server-disambiguation.js?v=2.8.0.0.12";
+import { isPlexShareConnection, monitoredLibraryNames } from "./plex-shares.js?v=2.8.0.0.12";
+import { loadInitialSyncSummary } from "./initial-sync.js?v=2.8.0.0.12";
 
 let _cb = {};
 const loadWatchBackups = lazyExport("tools-backups", "loadWatchBackups");
@@ -687,7 +687,7 @@ export function renderSetupPage() {
     root.innerHTML = `<div class="settings-content"><p class="muted-copy">Loading setup...</p></div>`;
     return;
   }
-  const logoSrc = document.documentElement.classList.contains("light-mode") ? "/plekt_header_logo_light.png?v=2.8.0.0.9" : "/plekt_header_logo_dark.png?v=2.8.0.0.9";
+  const logoSrc = document.documentElement.classList.contains("light-mode") ? "/plekt_header_logo_light.png?v=2.8.0.0.12" : "/plekt_header_logo_dark.png?v=2.8.0.0.12";
   if (restoreView) {
     renderRestoreView(root, logoSrc);
     return;

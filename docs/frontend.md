@@ -890,11 +890,12 @@ The size limits and grandfathered files that constrain these modules are in `CLA
 | Maintenance diagnostics, cache tools, sync repair tools, and sync health | `modules/tools-maintenance.js`, `modules/tools-health.js` |
 | **Show advanced settings** switch and the list of advanced items | `modules/settings-advanced.js` |
 | Fix missing posters (Settings → Tools → Library Rebuilds): recent history, then imported Trakt watches | `modules/tools-poster-fix.js` |
-| Check my library (Settings → Tools): runs the six scans, shows results and the summary, opens linked results | `modules/tools-library-check.js` |
+| Check my library (Settings → Tools): runs the seven scans, shows results and the summary, opens linked results | `modules/tools-library-check.js` |
 | Suspicious watches and Missing episode names results: scans and confirmed fixes | `modules/tools-watch-repairs.js` |
 | Duplicate watches result: library-wide scan and cleanup | `modules/tools-duplicates.js` |
 | Shows split into separate episodes result: audit, per-show repair and undo of episode-id watch rows | `modules/tools-split-episode-repair.js` |
 | Films stored without an ID result: scan counts, review list and merge | `modules/tools-identity-repair.js` |
+| Watches removed by mistake result: list, selection and restore | `modules/tools-lost-watches.js` |
 | Episodes not linked to a show result: fold, dismiss or restore unproven episode-id playstate rows | `modules/tools-playstate-aliases.js` |
 | Wipe data (Settings → Tools → Wipe data): tick boxes for watch history, watchlist, and sync history/logs, plus full factory reset | `modules/tools-wipe-data.js` |
 | Auth, session, tokens | `modules/auth.js` |

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { db } from '../db.js';
 import { titleKey } from './initialSyncMatches.js';
+import { namesDifferToRecognise } from "./mediaRecordIdentity.js";
 
 // Titles the first sync held on a media server and the person chose to leave out so scheduled sync could resume
 // (setup test fixes, step 2). Each record belongs to one connection. Nothing automatic writes such a title to that
@@ -32,14 +33,19 @@ function pickIds(...sources) {
 function identityOf(media = {}) {
   const named = text(media.type || media.media_type || media.mediaType).toLowerCase();
   const type = named === 'episode' || (!named && coordinate(media.season) != null) ? 'episode' : 'movie';
-  if (type === 'movie') return { type, season: null, episode: null, ids: pickIds(media.ids, media), title: titleKey(media.title) };
+  if (type === 'movie') {
+    const ids = pickIds(media.ids, media);
+    return { type, season: null, episode: null, ids, title: titleKey(media.title), media: { title: text(media.title) } };
+  }
   const show = pickIds(media.showIds, media.show_ids, { imdb: media.show_imdb_id, tmdb: media.show_tmdb_id, tvdb: media.show_tvdb_id });
   const own = text(media.idScope).toLowerCase() === 'episode' ? {} : pickIds(media.ids, media);
   const code = /^(.*?)\s*(?:-\s*)?\bS(\d{1,3})E(\d{1,4})\b/i.exec(text(media.title));
+  const name = text(media.showTitle || media.show_title || media.seriesTitle) || text(code?.[1]) || text(media.title);
   return {
+    media: { title: name },
     type, season: coordinate(media.season) ?? coordinate(code?.[2]), episode: coordinate(media.episode) ?? coordinate(code?.[3]),
     ids: Object.keys(show).length ? show : own,
-    title: titleKey(text(media.showTitle || media.show_title || media.seriesTitle) || text(code?.[1]) || media.title),
+    title: titleKey(name),
   };
 }
 
@@ -60,13 +66,14 @@ function sameTitle(row, identity) {
   const ids = pickIds(row);
   const shared = NAMESPACES.filter((name) => ids[name] && identity.ids[name]);
   if (shared.length) return shared.some((name) => ids[name] === identity.ids[name]);
-  return Boolean(identity.title) && row.title_key === identity.title;
+  return Boolean(identity.title) && row.title_key === identity.title && !namesDifferToRecognise(row, { ...identity.media, ids: identity.ids }, identity.type === "episode");
 }
 
 /** Whether two payloads or stored rows are the same film or episode, by the same rules. */
 export function isSameTitle(one, other) {
   const [a, b] = [identityOf(one), identityOf(other)];
-  return a.type === b.type && a.season === b.season && a.episode === b.episode && sameTitle({ ...a.ids, title_key: a.title }, b);
+  const row = { ...a.media, ids: a.ids, ...a.ids, title_key: a.title };
+  return a.type === b.type && a.season === b.season && a.episode === b.episode && sameTitle(row, b);
 }
 
 function matching(media, target, { itemIds = [] } = {}) {
@@ -154,7 +161,7 @@ export function withoutLeftOutWrites(actions = [], skipped = []) {
   if (!hasLeftOutTitles()) return actions;
   return actions.filter((action) => {
     const reason = leftOutActionReason(action);
-    if (reason) skipped.push({ mediaKey: action.mediaKey, title: action.media?.title, target: action.target, ...(action.connectionId ? { connectionId: action.connectionId } : {}), reason });
+    if (reason) skipped.push({ code: "left_out", kind: "withheld", side: action.connectionId || action.target, mediaKey: action.mediaKey, title: action.media?.title, target: action.target, ...(action.connectionId ? { connectionId: action.connectionId } : {}), reason });
     return !reason;
   });
 }

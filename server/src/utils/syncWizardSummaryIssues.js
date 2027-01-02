@@ -21,6 +21,7 @@ const SKIP_REASONS = Object.freeze({
   plekt_changed_since_preview: { fix: "decide", message: "Plekt's copy changed after the preview was made." },
   plekt_no_longer_watched: { fix: "decide", message: "Plekt no longer has this item as watched." },
   server_item_missing: { fix: "app_side", message: "The item is no longer on the server." },
+  shared_file_state: { fix: "decide", message: "Its file also holds an episode Plekt does not have as watched." },
   connection_unavailable: { fix: "app_side", message: "The server connection is not available." },
 });
 const READBACK_MESSAGE = "The server accepted the write but did not keep it.";

@@ -53,7 +53,10 @@ import { pruneSyncPlans } from "./utils/syncPlans.js";
 import { runDbOptimizeIfDue } from "./utils/dbMaintenance.js";
 import { sendInstallCheckIfDue } from "./utils/installCheck.js";
 import { pruneExpiredWatchAuditEvents, pruneWatchAuditPayloads } from "./utils/watchAudit.js";
+import { saveLostWatchCandidates } from "./utils/lostWatches.js";
 import { pruneSyncActivityPayloadsIfDue } from "./utils/syncActivityRetention.js";
+import { withPendingDispatchHeld } from "./utils/pendingDispatchGuard.js";
+import { telemetryByConnection } from "./utils/syncHistoryTelemetry.js";
 import { runScheduledPlaystateAliasRepair } from "./utils/playstateAliasRepair.js";
 import { maintainTrackerWriteIntents } from "./utils/trackerWriteIntents.js";
 import { db, pruneLiveChangesIfDue } from "./db.js";
@@ -80,6 +83,7 @@ import { resolvePlexWatchDate, resolveWatchImportDate, runtimeMinutesForSourceIt
 import { dismissPendingManualWatchReviewsForMedia, enqueueManualWatchReview, hasPendingManualWatchReviewForMedia } from "./utils/manualWatchReview.js";
 import { brandEnv } from "./utils/brandEnv.js";
 import { createPerUserState } from "./utils/perUserState.js";
+import { sameTitleIgnoringYear } from "./utils/titleMatch.js";
 
 const NEXT_AIRING_REFRESH_INTERVAL_MS = 30 * 60 * 1000;
 const EPISODE_IDENTITY_REPAIR_INTERVAL_MS = 15 * 60 * 1000;
@@ -99,10 +103,6 @@ const PLEX_NOTIFICATION_STATE_DEDUPE_MS = 60 * 1000;
 
 export function shouldDeferScheduledOutbound(progress = {}) {
   return Math.max(0, Number(progress.total || 0) - Number(progress.completed || 0)) > LARGE_DISPATCH_PENDING_THRESHOLD;
-}
-
-function playbackTitleKey(value = "") {
-  return String(value || "").toLowerCase().replace(/\(\d{4}\)/g, "").replace(/[^a-z0-9]+/g, "").trim();
 }
 
 function parseLivePayload(row = {}) {
@@ -131,7 +131,7 @@ function livePlaybackMatchesMedia(row = {}, media = {}, connectionId = "") {
   if (media.season != null && rowSeason != null && Number(media.season) !== Number(rowSeason)) return false;
   if (media.episode != null && rowEpisode != null && Number(media.episode) !== Number(rowEpisode)) return false;
   const title = row.title || payload.title || "";
-  return playbackTitleKey(title) === playbackTitleKey(media.title);
+  return sameTitleIgnoringYear(title, media.title);
 }
 
 async function hasRecentPlexThresholdPlayback(media, connectionId = "") {
@@ -487,10 +487,11 @@ async function runScheduledTickSteps({ isLeader = () => true, refreshing = async
   }, 5_000);
   await runWithTimeBudget("Database optimize", () => runDbOptimizeIfDue(), 10_000);
   await runWithTimeBudget("Install check", () => sendInstallCheckIfDue(), 15_000);
-  await runWithTimeBudget("Audit payload prune", () => ({
-    changed: pruneWatchAuditPayloads(),
-    expiredRows: pruneExpiredWatchAuditEvents(),
-  }), 10_000);
+  await runWithTimeBudget("Audit payload prune", () => {
+    // Before pruning, so a removal is saved while the log still shows it.
+    saveLostWatchCandidates();
+    return { changed: pruneWatchAuditPayloads(), expiredRows: pruneExpiredWatchAuditEvents() };
+  }, 10_000);
   await runWithTimeBudget("Sync Activity payload prune", () => ({ changed: pruneSyncActivityPayloadsIfDue() }), 10_000);
   await runWithTimeBudget("Plex URI refresh", () => refreshDuePlexConnectionUris().catch(() => ({ refreshed: [], promoted: [] })), 15_000);
   plexNotificationListener?.syncConnections?.().catch(() => null);
@@ -699,7 +700,7 @@ async function processPlexLibraryItemChange(ratingKey, metadataOverride = null, 
   let media = buildPlexMediaFromMetadata(metadata, { phase: Number(metadata.viewCount || 0) > 0 ? "completed" : "unplayed" });
   if (media.localOnly) {
     const { watchedAt } = watchedAtForPlexItem(metadata);
-    if (media.phase === "completed" && watchedAt) await storePlexPersonalWatch(media, watchedAt);
+    if (media.phase === "completed" && watchedAt) await storePlexPersonalWatch({ ...media, sourceConnectionId: realConnId }, watchedAt);
     return;
   }
   media = attachNativeProviderItemId(
@@ -892,20 +893,23 @@ async function processPlexLibraryItemChange(ratingKey, metadataOverride = null, 
     const ids = { ...(media.ids || {}), imdb: media.ids?.imdb || result.record?.imdb_id, tmdb: media.ids?.tmdb || result.record?.tmdb_id, tvdb: media.ids?.tvdb || result.record?.tvdb_id };
     const dispatchMedia = { ...media, ids, watchRecordId: result.id };
     await upsertPlaystateForMedia(dispatchMedia, "watched", watchedAt, { skipInvalidate: true });
-    const summary = await syncMediaPlaystate(dispatchMedia, config, loopStore).catch((error) => ({
-      skipped: false,
-      status: "error",
-      details: `Plex watch-state propagation failed: ${error.message || String(error)}`,
-      targetStates: [],
-    }));
-    const telemetry = [
-      "Origin: plex",
-      `Dispatch status: ${summary.status || "unknown"}`,
-      `Details: ${summary.details || "Plex library watch-state notification processed."}`,
-      ...provenanceTelemetryLines(media.watchProvenance),
-      ...(summary.targetStates || []).map((state) => `Target ${state.target} status: ${state.status}${state.detail ? ` - ${state.detail}` : ""}`),
-    ].join("\n");
-    await updateWatchTelemetry(result.id, telemetry, { skipInvalidate: true });
+    const summary = await withPendingDispatchHeld(result.id, async () => {
+      const sent = await syncMediaPlaystate(dispatchMedia, config, loopStore).catch((error) => ({
+        skipped: false,
+        status: "error",
+        details: `Plex watch-state propagation failed: ${error.message || String(error)}`,
+        targetStates: [],
+      }));
+      const telemetry = [
+        "Origin: plex",
+        `Dispatch status: ${sent.status || "unknown"}`,
+        `Details: ${sent.details || "Plex library watch-state notification processed."}`,
+        ...provenanceTelemetryLines(media.watchProvenance),
+        ...(sent.targetStates || []).map((state) => `Target ${state.target} status: ${state.status}${state.detail ? ` - ${state.detail}` : ""}`),
+      ].join("\n");
+      await updateWatchTelemetry(result.id, telemetryByConnection(telemetry, sent.targetStates), { skipInvalidate: true });
+      return sent;
+    });
     await appendSyncHistory({
       mediaType: media.type,
       title: media.title,

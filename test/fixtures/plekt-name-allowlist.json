@@ -5204,7 +5204,7 @@
           1
         ],
         [
-          "const presentManaged = previousRows.filter((candidate) => candidate.remote_state === \"present\" && candidate.managed_by_plembfin && candidate.provider_item_id);",
+          "const presentManaged = previousRows.filter((candidate) => candidate.remote_state === \"present\" && candidate.managed_by_plembfin && candidate.provider_item_id && !holdsAnotherTitle(candidate));",
           1
         ],
         [
@@ -5212,7 +5212,7 @@
           1
         ],
         [
-          "}).find((item) => item.managed_by_plembfin && item.remote_state === \"present\" && item.provider_item_id);",
+          "return previousRemoteRows(scope).find((item) => item.managed_by_plembfin && item.remote_state === \"present\" && item.provider_item_id",
           1
         ],
         [
@@ -6919,6 +6919,19 @@
       "lines": [
         [
           "const dataDir = makeTempDataDir(\"plembfin-multiprocess-primitives-\");",
+          1
+        ]
+      ]
+    },
+    "test/nonLatinPersonalKeyMove.test.js": {
+      "reason": "internal",
+      "lines": [
+        [
+          "insert(\"personal_watchlist_provider_items\", { ...scope, media_key: key, media_json: media(title, \"movie\", { media_key: key }), provider_item_id: item, remote_state: \"present\", managed_by_plembfin: 1, sync_status: \"synced\", updated_at: 200 });",
+          1
+        ],
+        [
+          "insert(\"personal_watchlist_provider_items\", { ...scope, media_key: \"movie:title:\", media_json: media(STORY, \"movie\", { media_key: \"movie:title:\" }), provider_item_id: \"plex-story\", remote_state: \"present\", managed_by_plembfin: 1, sync_status: \"synced\", updated_at: 150 });",
           1
         ]
       ]

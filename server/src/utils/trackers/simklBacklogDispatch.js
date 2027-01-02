@@ -3,7 +3,7 @@ import { finishTrackerWriteIntent, trackerIntentConnectionCurrent } from '../tra
 import { loadMediaConfig, isAuthoritativeRestoreActive } from '../configStore.js';
 import { watchedPlayedSyncEnabled } from '../syncFlags.js';
 import { updateWatchTelemetry } from '../dataRepo.js';
-import { isTargetSynced } from '../syncHistoryTelemetry.js';
+import { isTargetSynced, parseDispatchTelemetry, telemetryByConnection } from '../syncHistoryTelemetry.js';
 import { listTrackerConnections } from '../trackerConnectionRepo.js';
 import { updateSyncHistoryTargetOutcome } from '../syncHistoryTargetUpdate.js';
 
@@ -36,7 +36,7 @@ export async function recordSimklBacklogResult(intent,results) {
   if(!result)return;
   const config=await loadMediaConfig();
   if(!trackerIntentConnectionCurrent(intent))return;
-  const row=db.prepare('SELECT media_key,media_type,title,show_title,season,episode,source,watched_at,sync_action,sync_dispatch_telemetry FROM watch_history WHERE id=?').get(intent.watch_record_id);
+  const row=db.prepare('SELECT media_key,media_type,title,show_title,season,episode,source,watched_at,sync_action,sync_dispatch_telemetry,sync_dispatch_json FROM watch_history WHERE id=?').get(intent.watch_record_id);
   if(!row||Date.parse(row.watched_at)!==Date.parse(intent.watched_at)||['unwatched','unplayed'].includes(row.sync_action))return;
   const status=result.status==='failed'?'error':result.status==='not_found'?'skipped':result.status;
   const lines=String(row.sync_dispatch_telemetry||'').split(/\r?\n/).filter(line=>! /^(?:Target\s+)?Simkl status:/i.test(line));
@@ -45,7 +45,10 @@ export async function recordSimklBacklogResult(intent,results) {
   if(!config.plex?.disabled&&config.plex?.baseUrl&&config.plex?.token)required.push('plex');
   for(const p of ['emby','jellyfin'])if(!config[p]?.disabled&&config[p]?.baseUrl&&config[p]?.apiKey&&config[p]?.userId)required.push(p);
   const telemetry=lines.join('\n');
-  const overall=required.every(p=>isTargetSynced(telemetry,p,row.source))?'success':status==='error'?'error':'pending';
+  const saved=parseDispatchTelemetry(row);
+  // Once the watch was sent, a destination without a line was skipped on purpose. Calling the row pending would send it everywhere again.
+  const leftOut=p=>saved.status!=='pending'&&!saved.targets.some(t=>t.target===p);
+  const overall=required.every(p=>leftOut(p)||isTargetSynced(telemetry,p,row.source))?'success':status==='error'?'error':'pending';
   const next=lines.filter(line=>!/^Dispatch status:/i.test(line));
   next.push(`Dispatch status: ${overall}`);
   const updated=next.join('\n');
@@ -59,6 +62,9 @@ export async function recordSimklBacklogResult(intent,results) {
   });
   // Rewriting identical telemetry still fires the history version trigger.
   if(updated===String(row.sync_dispatch_telemetry||''))return activityUpdated;
-  await updateWatchTelemetry(intent.watch_record_id,updated,{skipInvalidate:true});
+  // The text alone would drop the connection ids the row holds, and the pending sweep would send it to every server again.
+  const targets=[...saved.targets.filter(t=>t.target!=='simkl'),{target:'simkl',status,decision:result.decision,detail:result.detail||''}];
+  const structured={...telemetryByConnection(updated,targets).structured,restored:saved.restored};
+  await updateWatchTelemetry(intent.watch_record_id,{text:updated,structured},{skipInvalidate:true});
   return true;
 }

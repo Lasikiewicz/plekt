@@ -113,6 +113,25 @@ A skipped app is never written at the aired numbers, which in its own order can 
 episode; this covers the resume-progress clear that runs before an unwatch as well. When it gets
 the show or the file later, [new item sync](webhooks.md) marks the episode there.
 
+**One file, several episodes.** Emby and Jellyfin list a file such as S01E01-E02 as one item with one watched mark.
+When Plekt syncs your whole history to servers (Set Plekt as Source of Truth), a played file counts as every episode
+in it, so the later episode is not marked again.
+
+A write never changes an episode in the file that Plekt holds the other way. This covers live sync, marking and
+unmarking in Plekt, Force Sync, initial sync (Combine and Add Missing) and Full Sync. The write is not sent, and the
+preview or the log says which episode disagrees. When Plekt knows nothing about the other episode, the write is sent,
+and the file counts as both. Mark both episodes the same (one by one in either order, or the whole season) and the file
+is marked. A resume position is not sent to a played file while Plekt holds another of its episodes as watched, because
+saving the position would take the played mark off the whole file.
+
+An import of a played file records every episode in it: initial sync, **Import Watched Status** (in Settings and for
+one title), the scheduled library history check and Full Sync. An episode already watched is not added again. A further
+episode gets the show's IDs, not the first episode's own, takes the file's play date and no title until metadata
+supplies one. The scheduled check sends only the first episode on; the others are recorded in Plekt and sent nowhere. An
+episode of such a file that Plekt holds as unwatched is not imported: Full Sync and **Import Watched Status** put it in
+Manual Watch review, and initial sync counts it as held. A file claiming more than 10 episodes adds only its first, and
+the log says so.
+
 Resume positions follow the same rule. A server reports a position under its own numbers, so Plekt
 finds the aired episode by its TVDB episode ID before it stores or sends the position, and keeps
 that proof with it. A position whose episode is not proven is neither stored nor sent, and the log

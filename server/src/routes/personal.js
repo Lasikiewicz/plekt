@@ -8,6 +8,7 @@ import { loadMediaConfig, publicMediaConfig } from "../utils/configStore.js";
 import { resolveDefaultConnectionId } from "../utils/mediaConnectionRepo.js";
 import { queuePersonalRatingMutation } from "../utils/personalRatingSync.js";
 import { recordWatchlistMutation } from "../utils/personalWatchlistRepository.js";
+import { deleteEpisodeRatingAliases } from "../utils/personalRatingRepository.js";
 import { normalizePersonalMediaType as normalizeMediaType, personalMediaKey } from "../utils/personalMediaKey.js";
 import { schedulePlaylistRuleCheck, schedulePlaylistSync } from "../utils/playlistSyncTriggers.js";
 import { handOffAutomaticPlaylistItem } from "../utils/playlistWatched.js";
@@ -174,8 +175,11 @@ function mediaFromBody(body = {}, { allowEpisode = false } = {}) {
 
 function mediaRow(row = {}, extra = {}) {
   const mediaType = normalizeMediaType(row.media_type) || "movie";
-  const showTmdbId = mediaType === "episode" && isKnownTvTmdbId(row.tmdb_id) ? row.tmdb_id : "";
-  const showTvdbId = mediaType === "episode" && isKnownSeriesTvdbId(row.tvdb_id) ? row.tvdb_id : "";
+  // The key names the show's id even before its metadata is cached, which keeps
+  // the episode ratings of two same-named shows apart in the browser.
+  const keyShow = mediaType === "episode" ? /^episode:(tmdb|tvdb):(.+):s[^:]*e[^:]*$/.exec(String(row.media_key || "")) : null;
+  const showTmdbId = keyShow?.[1] === "tmdb" ? keyShow[2] : mediaType === "episode" && isKnownTvTmdbId(row.tmdb_id) ? row.tmdb_id : "";
+  const showTvdbId = keyShow?.[1] === "tvdb" ? keyShow[2] : mediaType === "episode" && isKnownSeriesTvdbId(row.tvdb_id) ? row.tvdb_id : "";
   const showPosterUrl = mediaType === "episode"
     ? getCanonicalPosterUrl({
       ...row,
@@ -616,22 +620,6 @@ function upsertListItem(listId, media, timestamp, position = 0) {
     updated_at: timestamp,
   });
   return !exists;
-}
-
-function deleteEpisodeRatingAliases(media, { keepMediaKey = "" } = {}) {
-  if (media.media_type !== "episode") return;
-  const conditions = [
-    "media_type = 'episode'",
-    "lower(trim(show_title)) = lower(trim(?))",
-    "season = ?",
-    "episode = ?",
-  ];
-  const params = [media.show_title, media.season, media.episode];
-  if (keepMediaKey) {
-    conditions.push("media_key <> ?");
-    params.push(keepMediaKey);
-  }
-  db.prepare(`DELETE FROM personal_ratings WHERE ${conditions.join(" AND ")}`).run(...params);
 }
 
 export async function handlePersonalMedia(req, res) {

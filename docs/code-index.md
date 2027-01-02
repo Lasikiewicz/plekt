@@ -76,6 +76,8 @@ Each branch of `dispatch()` in `server/src/index.js`, sorted by path. Paths are 
 | `live-updates` | `handleLiveUpdates` | `routes/liveUpdates.js` |
 | `login` | `handleLogin` | `utils/auth.js` |
 | `logout` | `handleLogout` | `utils/auth.js` |
+| `lost-watches/restore` | `handleLostWatchRestore` | `routes/lostWatches.js` |
+| `lost-watches` | `handleLostWatches` | `routes/lostWatches.js` |
 | `managed-profile-moves/profiles` | `handleManagedProfileMoves` | `routes/managedProfileMoves.js` |
 | `managed-profile-moves/results` | `handleManagedProfileMoves` | `routes/managedProfileMoves.js` |
 | `managed-profile-moves/status` | `handleManagedProfileMoves` | `routes/managedProfileMoves.js` |
@@ -102,8 +104,11 @@ Each branch of `dispatch()` in `server/src/index.js`, sorted by path. Paths are 
 | `now-playing` | `handleNowPlaying` | `routes/sessionSync.js` |
 | `omdb-rating` | `handleOmdbRating` | `routes/metadata.js` |
 | `personal-media` | `handlePersonalMedia` | `routes/personal.js` |
-| `phantom-watch-audit` | `handlePhantomWatchAudit` | `routes/maintenance.js` |
-| `phantom-watch-repair` | `handlePhantomWatchRepair` | `routes/maintenance.js` |
+| `phantom-watch-audit` | `handlePhantomWatchAudit` | `routes/phantomWatches.js` |
+| `phantom-watch-keep` | `handlePhantomWatchKeep` | `routes/phantomWatches.js` |
+| `phantom-watch-remove-all` | `handlePhantomWatchRemoveAll` | `routes/phantomWatches.js` |
+| `phantom-watch-remove` | `handlePhantomWatchRemove` | `routes/phantomWatches.js` |
+| `phantom-watch-repair` | `handlePhantomWatchRepair` | `routes/phantomWatches.js` |
 | `ping` | `handlePing` | `routes/maintenance.js` |
 | `playback-progress/unwatch` | `handlePlaybackProgressUnwatch` | `routes/progressSync.js` |
 | `playback-progress/watch` | `handlePlaybackProgressWatch` | `routes/progressSync.js` |

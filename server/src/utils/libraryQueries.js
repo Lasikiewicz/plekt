@@ -1,6 +1,6 @@
 import { selectAllEpisodesStmt } from "./watchHistoryStatements.js";
 import { db, getActiveUserDb } from "../db.js";
-import { cleanString, normalizeKeyPart, canonicalTitleKey, showTitleFrom } from "./mediaRecordIdentity.js";
+import { cleanString, normalizeKeyPart, canonicalTitleKey, showTitleFrom, recognisedTitleKey, namesDifferToChange } from "./mediaRecordIdentity.js";
 import { annotateShowNumbering } from "./showSeasonTranslation.js";
 import { annotateEpisodeOrder } from "./episodeOrder.js";
 import { cachedNextAiringFor, readNextAiringCache } from "./nextAiringCache.js";
@@ -182,7 +182,7 @@ export function createLibraryQueries({
       else map.set(key, [position]);
     };
     rows.forEach((row, position) => {
-      add(index.title, canonicalTitleKey(showTitleFrom(row.show_title || row.title)), position);
+      add(index.title, recognisedTitleKey(showTitleFrom(row.show_title || row.title)), position);
       add(index.tmdb, String(row.show_tmdb_id || row.tmdb_id || ""), position);
       add(index.tvdb, String(row.show_tvdb_id || row.tvdb_id || ""), position);
       add(index.imdb, String(row.show_imdb_id || row.imdb_id || "").toLowerCase(), position);
@@ -228,7 +228,7 @@ export function createLibraryQueries({
     // the query and every row's title the same way (showTitleFrom strips the
     // year) and scan by that canonical key instead, so every row for this show
     // is found regardless of which exact text it happens to carry.
-    const key = resolvedTitle ? canonicalTitleKey(showTitleFrom(resolvedTitle)) : "";
+    const key = resolvedTitle ? recognisedTitleKey(showTitleFrom(resolvedTitle)) : "";
     // Use the episode-specific filter here. A show whose every
     // episode is currently unwatched (e.g. right after "Mark unwatched" on its
     // last watched episode) still needs to resolve here with its real episode
@@ -265,8 +265,8 @@ export function createLibraryQueries({
       ? [candidateShows.find(matchesSelectedIdentity)]
       : mostRecentShowFirst(candidateShows);
     if (show) {
-      const showKey = canonicalTitleKey(show.title) || normalizeKeyPart(show.title);
-      const rawShowKey = canonicalTitleKey(show.raw_title) || normalizeKeyPart(show.raw_title);
+      const showKey = recognisedTitleKey(show.title) || normalizeKeyPart(show.title);
+      const rawShowKey = recognisedTitleKey(show.raw_title) || normalizeKeyPart(show.raw_title);
       const cachedProgress = getCachedShowProgress(showKey) || (rawShowKey !== showKey ? getCachedShowProgress(rawShowKey) : null);
       // show.tmdb_id trusted unconditionally - see the matching comment in
       // getCachedShows above.
@@ -310,6 +310,7 @@ export function createLibraryQueries({
     const rows = (await getCachedHistory()).filter((row) => (
       row.media_type === "episode"
       && canonicalTitleKey(showTitleFrom(row.show_title || row.title)) === key
+      && !namesDifferToChange({ title }, row, true)
     ));
     const mostCommon = (field) => {
       const counts = new Map();

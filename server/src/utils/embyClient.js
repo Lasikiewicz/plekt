@@ -1,7 +1,10 @@
-import { fetchWithTimeout } from "./outbound.js"; import { prepareEpisodeOrderTarget, episodeOrderSkipResult, isOrderProgress, writesExactItems } from "./episodeOrderWatch.js"; import { unmonitoredLibraryIds, unmonitoredLibraryDetail } from "./unmonitoredLibraryDetail.js";
+import { fetchWithTimeout } from "./outbound.js"; import { prepareEpisodeOrderTarget, episodeOrderSkipResult, isOrderProgress, writesExactItems, hasEpisodeOrderIdentity } from "./episodeOrderWatch.js"; import { unmonitoredLibraryIds, unmonitoredLibraryDetail } from "./unmonitoredLibraryDetail.js";
+import { heldSend, isRestoredOnly } from "./lostWatchHolds.js";
 import { compoundEpisodeItemsForMedia } from "./compoundEpisode.js";
+import { filesHolding, sharedFileHold, sharedFileResumeHold } from "./sharedEpisodeFiles.js";
 import { restoreLookupKey } from "./restoreLookupCache.js";
-import { nativeProviderItemIds } from "./providerItemIds.js";
+import { sameTitleIgnoringYear as titleMatches, titleMatchKey } from "./titleMatch.js";
+import { nativeProviderItemIds, sharesProviderId } from "./providerItemIds.js";
 import { canonicalPlayedDateIso } from "./watchSyncPolicy.js";
 import { embyLikePlayedDate, isEmbyLikePlayed } from "./watchDates.js";
 import { traceLog } from "./logVerbose.js";
@@ -238,11 +241,6 @@ function extractYear(title) {
   return match ? Number(match[1]) : undefined;
 }
 
-function titleMatches(a, b) {
-  const clean = (s) => String(s || "").toLowerCase().replace(/\(\d{4}\)/g, "").trim().replace(/[^a-z0-9]/g, "");
-  return clean(a) === clean(b);
-}
-
 function yearMatches(dbTitle, resultYear) {
   const dbYear = extractYear(dbTitle);
   if (!dbYear || !resultYear) return true;
@@ -329,15 +327,15 @@ function mediaIdentitiesCompatible(left = {}, right = {}) {
 }
 
 function normalizedShowTitle(media = {}) {
-  return parseShowTitle(media.title).title.toLowerCase().replace(/[^a-z0-9]/g, "");
+  return titleMatchKey(parseShowTitle(media.title).title);
 }
 
 function embySeriesAliases(config, media) {
-  const scope = `emby|${trimTrailingSlash(config.baseUrl).toLowerCase()}|${String(config.userId).toLowerCase()}`;
+  const scope = `emby|${trimTrailingSlash(config.baseUrl).toLowerCase()}|${String(config.userId).toLowerCase()}${media.sharedIdOnly ? "|shared-id" : ""}`;
   const aliases = providerTerms(media.ids).map((term) => `${scope}|${term.toLowerCase()}`);
   const year = extractYear(media.title);
   const title = normalizedShowTitle(media);
-  if (title) aliases.push(`${scope}|title:${title}${year ? `|year:${year}` : ""}`);
+  if (title && !media.sharedIdOnly) aliases.push(`${scope}|title:${title}${year ? `|year:${year}` : ""}`);
   return [...new Set(aliases)];
 }
 
@@ -487,6 +485,7 @@ async function searchEmbyFallback(config, media, targetType) {
       if (!yearMatches(media.title, item.ProductionYear)) return false;
       if (targetType === "Series" && seriesIdsConflict(media, item.ProviderIds)) return false;
       if (targetType === "Movie" && movieIdsConflict(media, item.ProviderIds)) return false;
+      if (media.sharedIdOnly && !sharesProviderId(media.ids, item.ProviderIds)) return false;
       return true;
     });
 
@@ -606,7 +605,21 @@ export async function findEmbyItems(config, media) {
   return [];
 }
 
+// The items a played or unplayed mark goes to: those found, else the file holding the episode as a later one.
+async function findEmbyItemsToMark(config, media) {
+  const items = await findEmbyItemsForMutation(config, media);
+  if (items?.length || media.type !== "episode" || writesExactItems(media)) return items;
+  const inFile = filesHolding((await resolveEmbySeriesIdentity(config, media)).episodesByCoordinate, media);
+  if (!inFile.length || !embyLibraryEnforced(config)) return inFile.length ? inFile : items;
+  const { allowed } = await filterAuthorizedTargetItems("emby", config, inFile, { lane: media.lane || "sync" });
+  return allowed.length ? allowed : items;
+}
+
+// Reads an item known only by its ID. An alternate-order one was verified to hold one episode.
+const embyItemReader = (config, media) => (hasEpisodeOrderIdentity(media) ? null : (id) => fetchEmbyItemState(config, id, { lane: media.lane || "sync" }));
+
 export async function markEmbyPlayed(config, media) {
+  if (isRestoredOnly(media)) return heldSend("emby");
   try {
     requireEmbyConfig(config);
     if (embyLibraryEnforced(config) && !getProviderLibrarySelection(config, "emby").hasSelectedLibraries) {
@@ -616,11 +629,13 @@ export async function markEmbyPlayed(config, media) {
     const orderSkip = episodeOrderSkipResult(media,"emby",config);
     if (orderSkip) return orderSkip;
 
-    const items = await findEmbyItemsForMutation(config, media);
+    const items = await findEmbyItemsToMark(config, media);
     if (!items || items.length === 0) {
       console.log(`[NOT FOUND] No matching item in Emby library for: "${media.title}"`);
       return noMatchingLibraryItem("emby", media, items);
     }
+    const held = await sharedFileHold(media, "watched", embyItemReader(config, media))(items);
+    if (held) return { platform: "emby", status: "skipped", code: "shared_file_state", detail: held };
 
     const datePlayed = embyDatePlayedParam(media);
     let lastHttpStatus = 200;
@@ -682,11 +697,13 @@ export async function markEmbyUnplayed(config, media) {
     const orderSkip = episodeOrderSkipResult(media,"emby",config);
     if (orderSkip) return orderSkip;
 
-    const items = await findEmbyItemsForMutation(config, media);
+    const items = await findEmbyItemsToMark(config, media);
     if (!items || items.length === 0) {
       console.log(`[NOT FOUND] No matching item in Emby library for: "${media.title}"`);
       return noMatchingLibraryItem("emby", media, items);
     }
+    const held = await sharedFileHold(media, "unwatched", embyItemReader(config, media))(items);
+    if (held) return { platform: "emby", status: "skipped", code: "shared_file_state", detail: held };
 
     let lastHttpStatus = 200;
     const markJobs = items.map(async (item) => {
@@ -762,6 +779,9 @@ export async function setEmbyProgress(config, media, { protectNewerView = false,
     if (!hasPosition) {
       return { platform: "emby", status: "skipped", detail: "No resume position supplied" };
     }
+
+    const held = await sharedFileResumeHold(media, embyItemReader(config, media))(items);
+    if (held) return { platform: "emby", status: "skipped", code: "shared_file_state", detail: held };
 
     let lastHttpStatus = 200;
     const progressJobs = items.map(async (item) => {

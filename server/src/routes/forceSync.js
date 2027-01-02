@@ -6,7 +6,7 @@ import {
   loadRuntimeState, setRuntimeState, appendRuntimeLog, SYNC_OPERATION_FORCE,
 } from "../utils/configStore.js";
 import { forceSyncStopAction } from "../utils/forceSyncControl.js";
-import { getSyncPlanActionsPage, getSyncPlanSummary, confirmSyncPlan } from "../utils/syncPlans.js";
+import { getSyncPlanActionsPage, getSyncPlanSkippedPage, getSyncPlanSummary, confirmSyncPlan } from "../utils/syncPlans.js";
 import {
   enqueueBackgroundJob, getBackgroundJob, getBackgroundJobLogs, getLatestBackgroundJob,
   requestBackgroundJobCancellation, workerAvailable, BACKGROUND_JOB_STALE_MS,
@@ -278,7 +278,8 @@ export async function handleForceSyncPlan(req, res) {
       pageSize: req.query.pageSize,
       risk: req.query.risk,
     });
-    return sendJson(res, { plan, actions: page }, 200, { "Cache-Control": "no-store" });
+    const skipped = getSyncPlanSkippedPage(id, { page: req.query.skippedPage, pageSize: req.query.skippedPageSize, kind: req.query.skippedKind });
+    return sendJson(res, { plan, actions: page, skipped }, 200, { "Cache-Control": "no-store" });
   }
 
   if (req.method === "POST" && id) {

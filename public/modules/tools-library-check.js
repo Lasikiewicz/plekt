@@ -1,16 +1,19 @@
-// Settings -> Tools -> Check my library: one button runs six read-only scans, one
+// Settings -> Tools -> Check my library: one button runs seven read-only scans, one
 // at a time, and lists only the problems found. Each result is the repair's own
 // box, with its review list and its separate confirmed fix. Nothing here changes
-// a watch: the fixes live in the repair modules.
+// a watch: the fixes live in the repair modules. What a fix did, or why it
+// failed, goes on a plain line inside that result.
 //
 // A result is hidden by CSS until it has something to say or is open, so a link
 // to it (#playstate-aliases, for example) works by opening it.
 
-import { initDuplicateWatchTools, loadKeptWatches, scanDuplicateWatches } from "./tools-duplicates.js?v=2.8.0.0.9";
-import { initIdentityRepairTools, scanFilmIdentities } from "./tools-identity-repair.js?v=2.8.0.0.9";
-import { initPlaystateAliasTools, loadDismissedAliases, scanPlaystateAliases } from "./tools-playstate-aliases.js?v=2.8.0.0.9";
-import { initSplitEpisodeRepairTools, loadSplitEpisodeRuns, scanSplitEpisodes } from "./tools-split-episode-repair.js?v=2.8.0.0.9";
-import { initWatchRepairTools, scanEpisodeNames, scanSuspiciousWatches } from "./tools-watch-repairs.js?v=2.8.0.0.9";
+import { initDuplicateWatchTools, loadKeptWatches, scanDuplicateWatches } from "./tools-duplicates.js?v=2.8.0.0.12";
+import { initIdentityRepairTools, scanFilmIdentities } from "./tools-identity-repair.js?v=2.8.0.0.12";
+import { initLostWatchTools, scanLostWatches } from "./tools-lost-watches.js?v=2.8.0.0.12";
+import { HISTORY_BOX, revealBoxMessage, showBoxMessage } from "./tools-library-rows.js?v=2.8.0.0.12";
+import { initPlaystateAliasTools, loadDismissedAliases, scanPlaystateAliases } from "./tools-playstate-aliases.js?v=2.8.0.0.12";
+import { initSplitEpisodeRepairTools, loadSplitEpisodeRuns, scanSplitEpisodes } from "./tools-split-episode-repair.js?v=2.8.0.0.12";
+import { initWatchRepairTools, loadKeptSuspiciousWatches, scanEpisodeNames, scanSuspiciousWatches } from "./tools-watch-repairs.js?v=2.8.0.0.12";
 
 // Each scan resolves to { fix, look, status, error }: how many things its fix
 // would change, how many are only for the reader to look at, the words for its
@@ -22,6 +25,7 @@ export const LIBRARY_CHECKS = Object.freeze([
   { id: "playstate-aliases", name: "Episodes not linked to a show", scan: scanPlaystateAliases },
   { id: "split-episode-repair", name: "Shows split into separate episodes", scan: scanSplitEpisodes },
   { id: "identity-repair", name: "Films stored without an ID", scan: scanFilmIdentities },
+  { id: "lost-watch-restore", name: "Watches removed by mistake", scan: scanLostWatches },
 ]);
 
 let checks = LIBRARY_CHECKS;
@@ -106,10 +110,12 @@ async function runCheck(check) {
   showOutcome(check, outcome);
 }
 
-// One check on its own: after its fix, or when a link opens its result.
-export function recheckLibraryItem(id) {
+// One check on its own: after its fix, or when a link opens its result. `fresh`
+// is for after a change: a scan already under way may have read the old list.
+export function recheckLibraryItem(id, { fresh = false } = {}) {
   const check = checks.find((entry) => entry.id === id);
   if (!check) return Promise.resolve();
+  if (fresh && rechecking.has(id)) return rechecking.get(id).then(() => recheckLibraryItem(id));
   if (!rechecking.has(id)) {
     rechecking.set(id, runCheck(check).finally(() => {
       rechecking.delete(id);
@@ -122,12 +128,13 @@ export function recheckLibraryItem(id) {
 function resetResults() {
   outcomes = new Map();
   fullCheckDone = false;
+  showBoxMessage(HISTORY_BOX);
   for (const { id } of checks) {
     const box = byId(id);
     if (!box) continue;
     delete box.dataset.checkState;
+    showBoxMessage(id);
     box.open = false;
-    box.querySelectorAll(".compact-terminal").forEach((log) => log.classList.add("hidden"));
   }
 }
 
@@ -160,7 +167,7 @@ export async function runLibraryCheck() {
 // Undo and restore stay reachable when the check finds nothing, and need no
 // media server to be online.
 async function loadHistoryLists() {
-  const results = await Promise.allSettled([loadSplitEpisodeRuns(), loadDismissedAliases(), loadKeptWatches()]);
+  const results = await Promise.allSettled([loadSplitEpisodeRuns(), loadDismissedAliases(), loadKeptWatches(), loadKeptSuspiciousWatches()]);
   const failed = results.find(({ status }) => status === "rejected");
   const error = byId("libraryCheckHistoryError");
   if (!error) return;
@@ -176,12 +183,14 @@ export function initLibraryCheck(callbacks = {}, { checkList = LIBRARY_CHECKS } 
   checks = checkList;
   outcomes = new Map();
   fullCheckDone = false;
-  const shared = { ...callbacks, recheck: recheckLibraryItem };
+  // The list drawn again after an action can push its message off screen.
+  const shared = { ...callbacks, recheck: (id) => recheckLibraryItem(id, { fresh: true }).then(() => revealBoxMessage()) };
   initWatchRepairTools(shared);
   initDuplicateWatchTools(shared);
   initPlaystateAliasTools(shared);
   initSplitEpisodeRepairTools(shared);
   initIdentityRepairTools(shared);
+  initLostWatchTools(shared);
   byId("libraryCheckButton")?.addEventListener("click", () => runLibraryCheck());
   for (const { id } of checks) {
     const box = byId(id);

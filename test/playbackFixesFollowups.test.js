@@ -71,7 +71,7 @@ test("Item 23: empty or wrong Netflix import CSV returns HTTP 400 with a clear e
   }
 });
 
-test("Item 28: first sync logs and skips a watch with no external IDs without holding a blocking review row", async () => {
+test("Item 28: first sync logs and counts a watch with no external IDs without storing a blocking review row", async () => {
   const watchedAt = "2025-04-01T20:00:00.000Z";
   const noIdMedia = { type: "movie", title: "Home Video Without IDs", ids: {}, isValid: true };
   await insertWatchRecord(mediaToWatchRecord({ ...noIdMedia, watched_at: watchedAt }, "plex"), { skipInvalidate: true });
@@ -104,11 +104,11 @@ test("Item 28: first sync logs and skips a watch with no external IDs without ho
   });
 
   assert.equal(result.writes, 0);
-  assert.equal(result.held, 0, "no-ID watch must not be held as a blocking review row");
+  assert.equal(result.held, 1, "the watch is counted as held");
   assert.equal(result.skippedNoIds, 1);
   assert.deepEqual(storedRows, [], "no blocking review rows stored");
   assert.equal(logs.length, 1);
-  assert.match(logs[0], /Skipped 1 watch with no external IDs for emby: Home Video Without IDs/);
+  assert.match(logs[0], /^Held: "Home Video Without IDs" was not sent to Emby\. Plekt has no IMDb, TMDB or TVDB id/);
 });
 
 test("Decision 75: rewatch stopped at 10% reverts only the latest watch row and preserves earlier watch history", async () => {

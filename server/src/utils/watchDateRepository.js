@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { db, transaction } from "../db.js";
-import { cleanString, normalizeMediaType, canonicalTitleKey, showTitleFrom, mediaKeyFor } from "./mediaRecordIdentity.js";
+import { cleanString, normalizeMediaType, canonicalTitleKey, showTitleFrom, mediaKeyFor, normalizeKeyPart, namesDifferToChange } from "./mediaRecordIdentity.js";
 import { PLEX_PERSONAL_SOURCE, recordPlexPersonalSuppression } from "./plexPersonalSuppression.js";
 import { settledDispatchTelemetry } from "./trackers/telemetry.js";
 import { serializeDispatchTelemetry } from "./syncHistoryTelemetry.js";
@@ -43,7 +43,7 @@ export function createWatchDateRepository({
     if (existing.media_type !== "episode") return [];
     const day = String(existing.watched_at || "").slice(0, 10);
     if (!day) return [];
-    return siblingWatchRowsFor(existing).filter((row) => String(row.watched_at || "").slice(0, 10) === day);
+    return siblingWatchRowsFor(existing, namesDifferToChange).filter((row) => String(row.watched_at || "").slice(0, 10) === day);
   }
 
   // Every watch date recorded for the same movie/episode as `id`, oldest first -
@@ -51,7 +51,7 @@ export function createWatchDateRepository({
   async function getWatchDatesForRecord(id) {
     const existing = selectByIdStmt.get(String(id));
     if (!existing) return null;
-    const rows = filterSameEventDuplicateRows([existing, ...siblingWatchRowsFor(existing)])
+    const rows = filterSameEventDuplicateRows([existing, ...siblingWatchRowsFor(existing, namesDifferToChange)])
       .map((row) => ({ id: row.id, watched_at: row.watched_at, source: row.source }))
       .sort((a, b) => String(a.watched_at || "").localeCompare(String(b.watched_at || "")));
     return {
@@ -151,20 +151,35 @@ export function createWatchDateRepository({
   // unwatched would contradict what the user just did. The survivor is promoted
   // to 'watched' in place so it stops looking unwatched on the next read and
   // so later duplicate/false-unwatch audits don't re-flag it.
-  function remainingWatchRowFor(deletedRow) {
+  function trustedSiblingRows(deletedRow) {
     const byExactKey = deletedRow.media_key ? selectByMediaKeyStmt.all(deletedRow.media_key) : [];
     const bySameIdentity = [
-      ...siblingWatchRowsFor(deletedRow),
+      ...siblingWatchRowsFor(deletedRow, namesDifferToChange),
       ...titleOnlyMovieSurvivorsFor(deletedRow),
     ];
     const byId = new Map();
     for (const row of [...byExactKey, ...bySameIdentity]) {
       if (row?.id) byId.set(row.id, row);
     }
-    const trusted = [...byId.values()].filter(isPlektTrackedEpisodeRow);
+    return [...byId.values()].filter(isPlektTrackedEpisodeRow);
+  }
+
+  // The watches that would be left if only `id` were removed (read-only), newest first.
+  function otherWatchesFor(id) {
+    const row = selectByIdStmt.get(String(id));
+    if (!row) return [];
+    return trustedSiblingRows(row).filter((other) => other.id !== row.id && isPlektTrackedWatchRow(other))
+      .sort((left, right) => String(right.watched_at || "").localeCompare(String(left.watched_at || "")));
+  }
+
+  const survivingWatchFor = (id) => otherWatchesFor(id)[0] || null;
+
+  function remainingWatchRowFor(deletedRow, { promote = true } = {}) {
+    const trusted = trustedSiblingRows(deletedRow);
     if (!trusted.length) return null;
     const watched = trusted.filter(isPlektTrackedWatchRow);
     const pool = watched.length ? watched : trusted;
+    if (!watched.length && !promote) return null;
     const newest = pool.reduce((best, row) => (String(row.watched_at || "") > String(best.watched_at || "") ? row : best));
     if (!watched.length) {
       const now = Date.now();
@@ -202,7 +217,7 @@ export function createWatchDateRepository({
   function sameRemovalCoordinates(left = {}, right = {}) {
     const leftType = normalizeMediaType(left.media_type || left.mediaType || left.type);
     const rightType = normalizeMediaType(right.media_type || right.mediaType || right.type);
-    if (!leftType || leftType !== rightType) return false;
+    if (!leftType || leftType !== rightType || namesDifferToChange(left,right,leftType === "episode")) return false;
     if (leftType !== "episode") return true;
     const leftShow = canonicalTitleKey(showTitleFrom(left.show_title || left.showTitle || left.title));
     const rightShow = canonicalTitleKey(showTitleFrom(right.show_title || right.showTitle || right.title));
@@ -240,13 +255,14 @@ export function createWatchDateRepository({
   // watch record uses "Part I". Only use this alias when every matching watched
   // row belongs to one provider-identity cluster, so same-title remakes remain
   // distinct and are not cleared together.
-  function safeMovieIdentityRowsForTitle(media = {}) {
+  function safeMovieIdentityRowsForTitle(media = {}, namesDiffer = namesDifferToChange) {
     const titleKey = canonicalMovieTitleKey(media.title || "");
     if (!titleKey) return [];
 
     const rows = movieRowsForTitleKey(titleKey, { rewordedKey: true }).filter((row) => (
       isPlektTrackedWatchRow(row)
         && canonicalMovieTitleKey(row.title || "") === titleKey
+        && !namesDiffer(media, row)
     ));
     return providerClusterCount(rows) <= 1 ? rows : [];
   }
@@ -263,7 +279,7 @@ export function createWatchDateRepository({
     const titleRows = selectMoviesStmt.all().filter((row) => canonicalTitleKey(row.title) === titleKey);
     const providerClusters = providerClusterCountForTitle([deletedRow, ...titleRows], titleKey);
     if (providerClusters > 1) return [];
-    return titleRows.filter((row) => !providerIdentityTokens(row).length);
+    return titleRows.filter((row) => !providerIdentityTokens(row).length && !namesDifferToChange(deletedRow,row));
   }
 
   function removalRowsHaveDirectIdentity(left = {}, right = {}) {
@@ -277,7 +293,7 @@ export function createWatchDateRepository({
     if (!sameRemovalCoordinates(left, right)) return false;
     const type = normalizeMediaType(left.media_type || left.mediaType || left.type);
     if (type !== "movie") return false;
-    if (canonicalTitleKey(left.title) !== canonicalTitleKey(right.title)) return false;
+    if (canonicalTitleKey(left.title) !== canonicalTitleKey(right.title) || namesDifferToChange(left, right)) return false;
     // A title-only row can safely join an ID cluster only when this removal
     // group contains one provider cluster. Two same-title films with unrelated
     // IDs remain separate rather than being guessed into one transition.
@@ -449,7 +465,12 @@ export function createWatchDateRepository({
     const source = String(media.source || "").toLowerCase();
     const stamp = normalizeDeletedWatchSuppressionDate(watchedAt);
     if (!source || !stamp) return false;
-    return suppressionKeysForMedia(media).some((key) => Boolean(selectDeletedWatchSuppressionStmt.get(source, key, stamp)));
+    const keys = suppressionKeysForMedia(media);
+    // An old marker may outlive the audit record. Only an exact date may
+    // consult the shared key, never Silo's undated lastDeletedWatchAt.
+    const key = mediaKeyFor(media);
+    if (key.includes(":title:")) keys.push("media:" + key.replace(/:title:.*$/, () => ":title:" + normalizeKeyPart(media.title)));
+    return keys.some((candidate) => Boolean(selectDeletedWatchSuppressionStmt.get(source, candidate, stamp)));
   }
 
   // When a watch of this title from this source was last deleted (ms, 0 = never). For a watched flag that has no
@@ -477,7 +498,7 @@ export function createWatchDateRepository({
     const existing = selectByIdStmt.get(String(id));
     if (!existing) return { ok: false, error: "Watch record not found" };
 
-    const candidateRows = [existing, ...siblingWatchRowsFor(existing)];
+    const candidateRows = [existing, ...siblingWatchRowsFor(existing, namesDifferToChange)];
     const chainIds = sameEventChainIdsFor([existing.id], candidateRows);
     const rowsToDelete = chainIds
       .map((chainId) => (chainId === existing.id ? existing : candidateRows.find((row) => row.id === chainId)))
@@ -542,9 +563,13 @@ export function createWatchDateRepository({
   // unwatched - real incident: removing a duplicate right after adding a watch
   // date at another episode's exact time. Deleting exactly the given ids, no
   // more, is the only behavior that matches what the caller actually decided.
-  async function deleteWatchDates(ids = []) {
+  // `onlyThese` is for removing one listed watch: nothing else changes state. An unwatched
+  // record is not turned back into a watch, and no re-import block is written that
+  // would also cover a remaining watch from the same app at the same time.
+  async function deleteWatchDates(ids = [], { onlyThese = false } = {}) {
     assertRestoreWriteAllowed("manual");
     const uniqueIds = [...new Set((ids || []).map((id) => String(id || "").trim()).filter(Boolean))];
+    const deletingIds = new Set(uniqueIds);
     const deleted = [];
     const notFound = [];
     const affectedMediaKeys = new Set();
@@ -560,7 +585,11 @@ export function createWatchDateRepository({
         continue;
       }
 
-      recordDeletedWatchSuppression(existing);
+      if (onlyThese && !existing.media_key && existing.title && existing.media_type) existing.media_key = mediaKeyFor(existing);
+      const twin = onlyThese && trustedSiblingRows(existing).some((other) => !deletingIds.has(other.id) && isPlektTrackedWatchRow(other)
+        && String(other.source || "").toLowerCase() === String(existing.source || "").toLowerCase()
+        && normalizeDeletedWatchSuppressionDate(other.watched_at) === normalizeDeletedWatchSuppressionDate(existing.watched_at));
+      if (!twin) recordDeletedWatchSuppression(existing);
       queueProgressUpdateForRecord(existing);
       deleteByIdStmt.run(existing.id);
       recordWatchAuditEvent({
@@ -591,7 +620,7 @@ export function createWatchDateRepository({
 
     const rawAffectedMedia = [];
     for (const mediaKey of affectedMediaKeys) {
-      const remainingRow = remainingWatchRowFor(representativeRowByMediaKey.get(mediaKey));
+      const remainingRow = remainingWatchRowFor(representativeRowByMediaKey.get(mediaKey), { promote: !onlyThese });
       rawAffectedMedia.push({
         mediaKey,
         remainingRow,
@@ -620,6 +649,7 @@ export function createWatchDateRepository({
     lastDeletedWatchAt,
     deleteWatchDate,
     deleteWatchDates,
+    survivingWatchFor, otherWatchesFor,
     relatedTrackedWatchRowsForDateEdit,
     safeMovieIdentityRowsForTitle,
   };

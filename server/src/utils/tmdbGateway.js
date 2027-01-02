@@ -12,6 +12,7 @@ import { readSeasonSource, readShowNumbering, resolveAndRecordSeasonSource } fro
 import { buildEpisodeNumberMap, translateEpisode } from "./episodeNumberMap.js";
 import { needsTranslatedSeasonWarmup, warmTranslatedRowSeasons } from "./translatedSeasonWarmup.js";
 import { todayLocalDate } from "./watchDates.js";
+import { sameTitle, titleKeyWithAsciiPart as canonicalTitle, titleMatchKey, unifyTitleText } from "./titleMatch.js";
 const API_ROOT = "https://api.themoviedb.org/3";
 const IMAGE_ROOT = "https://image.tmdb.org/t/p";
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -156,10 +157,6 @@ function hash(value) {
   return crypto.createHash("sha256").update(String(value)).digest("hex");
 }
 
-function canonicalTitle(value = "") {
-  return String(value).trim().toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-}
-
 function showTitleFromWarmupTitle(value = "") {
   return String(value || "")
     .replace(/\s*-\s*S\d{1,3}E\d{1,3}(?:\s*-\s*.*)?$/i, "")
@@ -293,7 +290,7 @@ function metadataCacheIds(item = {}) {
     if (normalizedTitle) {
       const titleKey = `title_${item.mediaType}_${hash(`${normalizedTitle}|${parts.year || ""}`)}`;
       const titleRow = metaGet(titleKey);
-      if (titleRow?.tmdbId) ids.push(`${item.mediaType}_${titleRow.tmdbId}`);
+      if (titleRow?.tmdbId && sameTitle(titleRow.title, parts.title || item.title)) ids.push(`${item.mediaType}_${titleRow.tmdbId}`);
     }
   }
   return [...new Set(ids)];
@@ -718,7 +715,8 @@ async function resolveTmdbId(mediaType, tmdbId, title, ids = {}, { ignoreTmdbId 
   if (!normalizedTitle) return "";
   const titleKey = `title_${type}_${hash(`${normalizedTitle}|${searchParts.year || ""}`)}`;
   const cached = metaGet(titleKey);
-  if (cached?.tmdbId) return String(cached.tmdbId);
+  // Older versions saved "Bão" and "Bảo" under one pointer, and pointers do not expire.
+  if (cached?.tmdbId && sameTitle(cached.title, searchTitle)) return String(cached.tmdbId);
   const searchParams = { query: searchTitle, page: 1, include_adult: false };
   if (searchParts.year) {
     if (type === "tv") searchParams.first_air_date_year = searchParts.year;
@@ -1169,10 +1167,13 @@ async function getTvShowDetails({ tmdbId = "", title = "", ids = {}, force = fal
   });
 }
 
+// A search for a title in any script, or for punctuation only, has its own cache entry.
+const searchTextKey = (query) => titleMatchKey(query, { separator: " " }) || unifyTitleText(query);
+
 export async function searchTmdb({ query, page = 1, mediaType = "multi" }) {
   const type = ["movie", "tv", "person"].includes(mediaType) ? mediaType : "multi";
   const safePage = Math.min(Math.max(Number(page) || 1, 1), 500);
-  const cacheKey = hash(`${type}|${canonicalTitle(query)}|${safePage}`);
+  const cacheKey = hash(`${type}|${searchTextKey(query)}|${safePage}`);
   return collapse(`search:${cacheKey}`, async () => {
     const row = searchGetStmt.get(cacheKey);
     const cached = row ? { response: parseJson(row.response), missing: Boolean(row.missing), updatedAtMs: row.updated_at_ms } : null;
@@ -1193,7 +1194,7 @@ export async function searchTmdb({ query, page = 1, mediaType = "multi" }) {
 export async function searchTmdbCollections({ query, page = 1 }) {
   const safePage = Math.min(Math.max(Number(page) || 1, 1), 500);
   const cleanQuery = String(query || "").trim();
-  const cacheKey = hash(`collection|${canonicalTitle(cleanQuery)}|${safePage}`);
+  const cacheKey = hash(`collection|${searchTextKey(cleanQuery)}|${safePage}`);
   return collapse(`search:${cacheKey}`, async () => {
     const row = searchGetStmt.get(cacheKey);
     const cached = row ? { response: parseJson(row.response), missing: Boolean(row.missing), updatedAtMs: row.updated_at_ms } : null;

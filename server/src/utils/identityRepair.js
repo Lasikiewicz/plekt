@@ -19,7 +19,7 @@ import { classifyTitleOnlyMovies, loadIdentityRows, parseSources, scanIdentityRe
 
 // Merges a title-only playstate row into its ID-keyed sibling, or rekeys it
 // onto the sibling's ids when no playstate row exists for that identity.
-function mergePlaystate(database, entry, now) {
+export function mergePlaystate(database, entry, now) {
   const title = database.prepare("SELECT * FROM playstate WHERE media_key = ?").get(entry.key);
   if (!title) return 0;
   const target = database.prepare("SELECT * FROM playstate WHERE media_key = ?").get(entry.siblingKey);

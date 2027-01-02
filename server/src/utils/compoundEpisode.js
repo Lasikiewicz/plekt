@@ -1,6 +1,7 @@
 import { db, parseJson } from "../db.js";
 import { runInSlices, runToEnd } from "./eventLoop.js";
 import { trackerProviderForSource } from "./trackers/registry.js";
+import { titleKeyWithAsciiPart, titleMatchKey } from "./titleMatch.js";
 
 // TV databases do not agree on how to number a two-part episode. One source
 // may expose "S05E21" as a single long episode while another exposes the same
@@ -38,11 +39,13 @@ function showTitleFrom(value = {}) {
 }
 
 export function canonicalText(value) {
-  return clean(value)
-    .toLowerCase()
-    .replace(/&/g, " and ")
-    .replace(/[^a-z0-9]+/g, "")
-    .trim();
+  return titleMatchKey(clean(value).replace(/&/g, " and "));
+}
+
+// A show whose name has no ASCII letter or digit has never had its episodes
+// paired, and a pairing sends the watch to another episode number. It stays so.
+function showKeyFor(value = {}) {
+  return titleKeyWithAsciiPart(showTitleFrom(value).replace(/&/g, " and "), { separator: "" });
 }
 
 function episodeTitleFrom(value = {}) {
@@ -213,7 +216,7 @@ function rowDetails(row = {}) {
   const coordinates = coordinatesFrom(row);
   const title = episodeTitleFrom(row);
   const marker = parseCompoundTitle(title);
-  const showKey = canonicalText(showTitleFrom(row));
+  const showKey = showKeyFor(row);
   const baseTitle = marker?.baseTitle || title;
   if (!showKey || coordinates.season == null || coordinates.episode == null || !canonicalText(baseTitle)) return null;
   return {
@@ -364,7 +367,7 @@ function* compoundEpisodeIndexSteps(rows, { seasonEpisodesResolver = null } = {}
   for (const row of Array.isArray(rows) ? rows : []) {
     if (++steps % 256 === 0) yield;
     if (String(row?.media_type || row?.mediaType || row?.type || "").toLowerCase() !== "episode") continue;
-    const showKey = canonicalText(showTitleFrom(row));
+    const showKey = showKeyFor(row);
     const coords = coordinatesFrom(row);
     if (!showKey || coords.season == null) continue;
     const seasonKey = `${showKey}:${coords.season}`;
@@ -401,7 +404,7 @@ function* compoundEpisodeIndexSteps(rows, { seasonEpisodesResolver = null } = {}
 
 export function compoundEpisodeForRow(row = {}, index = null, options = {}) {
   const coordinates = coordinatesFrom(row);
-  const showKey = canonicalText(showTitleFrom(row));
+  const showKey = showKeyFor(row);
   if (coordinates.season == null || coordinates.episode == null || !showKey) return null;
   const resolvedIndex = index || buildCompoundEpisodeIndex([row], options);
   return resolvedIndex.get(`${showKey}:${coordinates.season}:${coordinates.episode}`) || null;
@@ -438,7 +441,7 @@ export function compoundEpisodeForMedia(media = {}, { seasonEpisodesResolver = n
   if (String(media.type || media.mediaType || media.media_type || "").toLowerCase() !== "episode") return null;
   const coordinates = coordinatesFrom(media);
   if (coordinates.season == null || coordinates.episode == null) return null;
-  const showKey = canonicalText(showTitleFrom(media));
+  const showKey = showKeyFor(media);
   if (!showKey) return null;
 
   const marker = parseCompoundTitle(episodeTitleFrom(media));
@@ -543,7 +546,7 @@ export function canonicalizeCompoundEpisodeRows(rows = [], {
   const projected = (Array.isArray(rows) ? rows : []).map((row) => {
     if (String(row?.media_type || row?.mediaType || row?.type || "").toLowerCase() !== "episode") return row;
     const coordinates = coordinatesFrom(row);
-    const showKey = canonicalText(showTitleFrom(row));
+    const showKey = showKeyFor(row);
     const descriptor = index.get(`${showKey}:${coordinates.season}:${coordinates.episode}`);
     if (!descriptor) return row;
     const sourceCoordinate = { season: coordinates.season, episode: coordinates.episode };

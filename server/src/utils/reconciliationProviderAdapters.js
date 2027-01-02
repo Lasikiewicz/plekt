@@ -43,6 +43,7 @@ export function createReconciliationProviderAdapters({ fetchPlexMetadata = fetch
         releaseDate: item.PremiereDate || null,
         media: { type: episode ? "episode" : "movie", title: episode ? item.SeriesName : item.Name,
           season: item.ParentIndexNumber, episode: item.IndexNumber, ids, ...(episode ? { idScope: "series" } : {}),
+          ...(episode && item.IndexNumberEnd > item.IndexNumber ? { episodeEnd: item.IndexNumberEnd } : {}),
           ...(episode ? { episodeIds: normalizeProviderIds(item.ProviderIds || {}) } : {}) } };
     },
   });

@@ -69,6 +69,8 @@ test("a server import counts titles and reconciles with what was scanned", async
     "6 scanned · 2 imported · 1 already in Plekt · 1 duplicate · 1 already matched · 1 without a play date",
   );
 
+  assert.match(serverImportText({ ...entry(), counts: { ...counts, skipped: 3, skippedUnclear: 2 } }), /1 without a play date · 2 that could be either of two titles with one name$/);
+
   // The live figure advances once per title, however many lines the pull logs.
   const snapshots = [];
   let lines = 0;

@@ -446,6 +446,8 @@ html #settings-view .settings-pane details.library-check-result:not([open]):is(:
 .library-check-summary[data-tone="warning"] { color: var(--yellow); }
 .library-check-summary[data-tone="error"] { color: var(--red); }
 
+.library-check-message { margin: var(--space-2) 0 0; }
+
 .playstate-alias-rows.library-check-rows li {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
@@ -453,6 +455,16 @@ html #settings-view .settings-pane details.library-check-result:not([open]):is(:
 .playstate-alias-rows.library-check-rows--action li {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
   align-items: center;
+}
+
+.library-check-rows a {
+  color: inherit;
+  text-underline-offset: 0.2em;
+}
+
+.library-check-rows a:hover,
+.library-check-rows a:focus-visible {
+  color: var(--accent);
 }
 
 .library-check-row-actions {
@@ -463,6 +475,56 @@ html #settings-view .settings-pane details.library-check-result:not([open]):is(:
 .library-check-more > summary {
   cursor: pointer;
   padding-block: var(--space-2);
+}
+
+/* Watches removed by mistake: the whole row is the checkbox's label */
+.lost-watch-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-1);
+}
+
+html #settings-view .settings-pane .checkbox-label.lost-watch-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.4fr);
+  align-items: center;
+  column-gap: var(--space-3);
+  min-height: 2.75rem;
+  margin: 0;
+  overflow-wrap: anywhere;
+  user-select: auto;
+}
+
+.lost-watch-watched,
+.lost-watch-removed {
+  color: var(--muted);
+}
+
+@media (max-width: 760px) {
+  html #settings-view .settings-pane .checkbox-label.lost-watch-row {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding-block: var(--space-2);
+  }
+
+  .lost-watch-row > input {
+    grid-row: span 3;
+  }
+
+  .lost-watch-row > .lost-watch-watched,
+  .lost-watch-row > .lost-watch-removed {
+    grid-column: 2;
+  }
+
+  html #settings-view .settings-pane .lost-watch-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  html #settings-view .settings-pane .lost-watch-actions > button {
+    width: 100%;
+  }
 }
 
 /* Lists used by the Check my library results */

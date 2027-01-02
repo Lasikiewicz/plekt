@@ -1,5 +1,6 @@
 import { PAUSED_MESSAGE, isManagedMovePaused, managedMoveLeftOut } from "../utils/managedProfilePause.js";
 import { isManagedImportOnly } from "../utils/managedProfileUnwatch.js";
+import { isRestoredOnly } from "../utils/lostWatchHolds.js";
 import { leftOutTitleReason } from "../utils/leftOutTitles.js";
 import { REWATCH_WATCHED_SKIP, rewatchWatchedPushBlock } from "../utils/rewatchShield.js";
 import { createLoopStore } from "../utils/loopStore.js";
@@ -235,6 +236,7 @@ export async function applyWatchedStateToNewItem(media, loadedConfig = null) {
   }
 
   if (isManagedMovePaused()) return { applied: false, reason: PAUSED_MESSAGE };
+  if (isRestoredOnly(media)) return { applied: false, reason: "Restored in Plekt only, so it is not sent by itself" };
   if (isManagedImportOnly(media) || managedMoveLeftOut(existing.watched_at).includes(media.sourceConnectionId || config[target]?.connectionId)) {
     return { applied: false, reason: "Watched before this person moved from a Plex managed user, so it is not sent by itself" };
   }

@@ -1,5 +1,6 @@
 import { db, parseJson, toJson } from "../db.js";
 import { activityItemKeyFor } from "./syncActivityIdentity.js";
+import { statusWithSkips } from "./syncHistoryTelemetry.js";
 import { policySkipNote, TARGET_DECISIONS } from "./watchSyncPolicy.js";
 
 const TARGET_LABELS = {
@@ -84,7 +85,7 @@ export function summarizeTargetStates(targetStates = []) {
   }
   if (skipped.length) {
     return {
-      status: successes.length ? "partial" : "skipped",
+      status: statusWithSkips(targetStates),
       details: successes.length
         ? `Synced to ${formatTargets(successes)}; ${skipNotes}`
         : `Synced to no targets; ${skipNotes}`,

@@ -3,7 +3,7 @@ import { recordCacheRebuild } from "./cacheTelemetry.js";
 import { isCompanionSource } from "./companion/sources.js";
 import { batches, createLoopPause, runInSlices } from "./eventLoop.js";
 import { getCanonicalPosterUrl } from "./mediaArtwork.js";
-import { canonicalTitleKey, cleanString, showTitleFrom } from "./mediaRecordIdentity.js";
+import { cleanString, showTitleFrom, recognisedTitleKey } from "./mediaRecordIdentity.js";
 import { getTmdbRuntimeMap } from "./sharedMetadataStore.js";
 import { changedStatsShowBucket, isClosedStatsShowBucket, partitionStatsEpisodes, statsArtworkOwners } from "./watchStatsEpisodeChanges.js";
 
@@ -46,11 +46,11 @@ function createStatsPeriod(period, label) {
 }
 
 function statsMovieKey(row = {}) {
-  return row._statsMovieKey || row.imdb_id || row.tmdb_id || row.tvdb_id || canonicalTitleKey(row.title) || row.title || "unknown-movie";
+  return row._statsMovieKey || row.imdb_id || row.tmdb_id || row.tvdb_id || recognisedTitleKey(row.title) || row.title || "unknown-movie";
 }
 
 function statsShowKey(row = {}) {
-  return row._statsShowKey || canonicalTitleKey(row.show_title || showTitleFrom(row.title)) || "unknown-show";
+  return row._statsShowKey || recognisedTitleKey(row.show_title || showTitleFrom(row.title)) || "unknown-show";
 }
 
 function compactStatsMedia(row = {}, { key, type, title } = {}) {
@@ -226,7 +226,7 @@ function* statsMovieKeySteps(rows = []) {
     const nodes = idNodesFor(row);
     if (!nodes.length) continue;
     const clusterKey = find(nodes[0]);
-    const titleKey = canonicalTitleKey(row.title);
+    const titleKey = recognisedTitleKey(row.title);
     if (!titleClusters.has(titleKey)) titleClusters.set(titleKey, new Set());
     titleClusters.get(titleKey).add(clusterKey);
   }
@@ -239,7 +239,7 @@ function* statsMovieKeySteps(rows = []) {
       keys.set(row, find(nodes[0]));
       continue;
     }
-    const titleKey = canonicalTitleKey(row.title);
+    const titleKey = recognisedTitleKey(row.title);
     const matches = titleClusters.get(titleKey);
     const clusterKey = matches?.size === 1 ? [...matches][0] : `title:${titleKey || "unknown-movie"}`;
     keys.set(row, clusterKey);

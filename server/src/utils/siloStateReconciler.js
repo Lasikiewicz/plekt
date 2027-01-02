@@ -49,6 +49,7 @@ import { tryRewatchCompletion } from "./rewatchCompletion.js";
 import { setupImportIsPlektOnly } from "./initialSyncStore.js";
 import { keepOrderProvenance, resolveOrderMediaForPolling } from "./episodeOrderWatch.js";
 import { resolveOrderProgress } from "./episodeOrderProgress.js";
+import { namesDifferToRecognise, namesDifferToChange } from "./mediaRecordIdentity.js";
 
 const WRITEBACK_ECHO_WINDOW_MS = 10 * 60 * 1000;
 const OUTBOUND_PLAYED_GUARD_MS = 10 * 60 * 1000;
@@ -750,7 +751,7 @@ async function reconcileObservedMediaItem(ctx, parsed, opts = {}) {
     }
     return { action: "skipped_unknown_state" };
   }
-  const existingWatch = await deps.findWatchedByAnyMediaKey(parsed.media).catch(() => null);
+  const existingWatch = await deps.findWatchedByAnyMediaKey(parsed.media, parsed.userState.played ? namesDifferToRecognise : namesDifferToChange).catch(() => null);
   return parsed.userState.played
     ? reconcilePlayedItem(ctx, parsed, priorObservation, playstate, existingWatch, Boolean(opts.isExplicitEvent))
     : reconcileUnplayedItem(ctx, parsed, priorObservation, playstate, existingWatch, opts);

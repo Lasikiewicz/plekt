@@ -94,12 +94,13 @@ None of these talk to each other - they all talk to Plekt.
 
 ## Key Features
 
-- **Multi-server sync** - Connect multiple owned and friend-shared Plex, Emby, and Jellyfin servers per user from **Settings → Media servers** (`+ Add Media Server`). Each row shows the platform icon, server name, address when available, and status. The main Plex server also shows how many shares are connected. Expand a server to see its connection details and settings. Each user connects one Plex account and can add its other owned and friend-shared servers by ticking their libraries under the main Plex server's **Shared Libraries**. Each server has its own sync role (**Two-way** by default, **Plekt reads from this server only**, **Plekt writes to this server only**, or **Monitor only**), monitored libraries, local pacing, Plex historical-sync, Continue Watching / Next Up mirroring, and Seerr availability settings, with per-server targeting in Force Sync and Rating Sync
+- **Multi-server sync** - Connect multiple owned and friend-shared Plex, Emby, and Jellyfin servers per user from **Settings → Media servers** (`+ Add Media Server`). Each row shows the platform icon, server name, address when available, and status. The main Plex server also shows how many shares are connected. Expand a server to see its connection details and settings. Each user connects one Plex account and can add its other owned and friend-shared servers by ticking their libraries under the main Plex server's **Shared Libraries**. Each server has its own sync role (**Two-way** by default, **Plekt reads from this server only**, **Plekt writes to this server only**, or **Monitor only**), monitored libraries, local pacing, Plex historical-sync, Continue Watching / Next Up mirroring, and Seerr availability settings, with per-server targeting in Force Sync and Rating Sync Films and shows that share a name but have different IDs are kept apart when watches sync between servers, and an item Plekt cannot tell apart is left unchanged.
 - **Canonical sync** - Seamless two-way sync keeps watched state aligned across every connected app with intelligent auto-reconciliation
 - **Full Sync wizard** - A resumable, step-by-step wizard in **Settings → Sync → Sync Tools → Full Sync**: choose servers and libraries (with an optional Plekt backup), scan each selected server in parallel (one library at a time per server), pull watched items Plekt lacks into Plekt and lock in match fixes on **Pull in**, then advance to the separate **Review** step to decide conflicts and approve every write (the Review summary shows writes per server and warns that Push out writes to all media servers), then **Push out** applies only what you approved to every copy on the servers (it will not start if nothing is approved). The Summary lists what was written, what was skipped and each issue with a fix: Retry failed writes (safe repeats only), Fix in Plex/Emby/Jellyfin/Silo, or Decide on Review. Full Sync tracker delivery is off. A queued Simkl watch pauses if its local record disappears. Older pending wizard updates are checked for matching receipts without resending. Changing legacy Plex credentials requires a fresh transfer review. A Plex correction stops if the target IDs changed or the match lacks an approved ID. Full Sync and initial transfer recheck local watches after reading the destination. A new run starts from the previous scope, a stage with nothing to write needs one Continue, a run survives restarts and a left-menu indicator above Sync - Idle resumes it; items that couldn't match are listed once per title with the reason and a link to the Check my library result that fixes them.
 - **Force Sync for one title** - From a movie or show page, send Plekt's watched state to one app or all of them, or import watched state from them, with season choice and live progress. Title pushes finish local media servers before draining a paced, retrying Trakt queue. The library-wide Legacy Force Sync box was removed: use **Full Sync** for missing watches, **Advanced merge or overwrite** for one server's resume positions or unwatches, and **Compare with Plekt**, then **Only send to Trakt**, on the Trakt card for missing Trakt plays
 - **Silo watch sync** - Connect Silo with a Full access key made by the Silo admin, or with your own limited key plus a webhook, then select movie and TV libraries. Finalized playback recovery uses `admin:monitor:read` on the main API key or a separate monitoring key. Full Sync retries slow Silo item reads and records timestamped resumes without treating missing progress as a clear. Silo writeback requires its timestamped webhook. A confirmed watched flag does not guarantee that Silo preserved the original watch date. Failed Silo writes are retried in the background, restore issues offer **Retry on Silo**, and a watch-history restore replays to Silo (its full wipe does not clear Silo). An unwatch made in Silo while Plekt sends an older watch is kept when Plekt can detect it ([support matrix](docs/support-matrix.md#silo)). Queued tracker writes are checked against the source profile's monitored libraries. Seerr availability checks cover Plex, Emby and Jellyfin. See the [Silo setup and capability limits](docs/settings.md#silo-watch-sync) for watched state, resume and history import.
 - **Instant state restoration** - Automatically synchronizes watch history to newly added media and rebuilt server libraries
+- **Titles without provider IDs** - Plekt keeps separate watch dates and resume points for titles such as 東京 and 京都 or Bão and Bảo. [Older backups are converted automatically](docs/backups.md#older-title-keys).
 - **Cross-platform resume** - Pause playback on one server and pick up right where you left off on another
 - **Watch Now** - Open a title from the server icons on its detail page, including Silo. If an app has the title on several connected servers, choose which server to open.
 - **Rewatch** - Plekt rechecks missing episodes when a partial server library fills in during a rewatch, preserving newer plays and resume positions.
@@ -623,7 +624,7 @@ and Netflix imports are on this step too; the Tautulli connection they use is se
 **Connections**.
 A Silo import pauses for review only when some matches are ambiguous.
 Check each named recipient and fix or exclude blocked destinations. Continue starts server
-imports and then sends missing watches. Review **Initial sync results** for destination counts and next steps for held titles in Settings → Sync tools. A media server that finished but still holds titles offers **Leave these out and resume sync**: those titles are not sent to that server until you resolve them.
+imports and then sends missing watches. A played Emby or Jellyfin file holding several episodes is imported as each of them. Review **Initial sync results** for destination counts and next steps for held titles in Settings → Sync tools. A media server that finished but still holds titles offers **Leave these out and resume sync**: those titles are not sent to that server until you resolve them.
 When connecting another server later, use the **Send watched to servers** box to check counts
 before adding watches. This leaves existing plays, dates and progress alone. Signing
 back in does not repeat the offer. Merge and overwrite options are available separately
@@ -759,7 +760,7 @@ before the preview and its counts. Preview exact TMDB matches (series rows resol
 stripping Netflix `Season N:` / `Limited Series:` labels), review unmatched titles (episodes
 are grouped by show) in selectable cards. Skip is selected by default for review rows; candidate
 cards link to TMDB and TVDB search, and movie/show type is shown on each item. Choose matches or
-leave rows skipped before committing. Choosing a show does not select its episodes: match the
+leave rows skipped before committing. Netflix saves watches in batches so other requests can continue. If an import stops, the error reports how many watches were saved; retry the import to add the remainder without duplicates. Choosing a show does not select its episodes: match the
 episodes, then select the ones to include; unselected episodes stay skipped. Only episodes in the
 CSV are imported. Ambiguous shows use distinct episode-title evidence across the file rather
 than popularity or watch year; ties remain in review, and explicit seasons constrain matches.
@@ -809,8 +810,20 @@ entries when you are already near the bottom.
 cross-platform matches with a plain-language explanation and the relevant fix action.
 For problems in Plekt's own history, use **Settings → Tools → Check my library**. One button
 looks for suspicious or duplicate watches, missing episode names, episodes and films stored
-under the wrong identity, and shows split into separate episodes. Checking changes no watches,
-and each problem found has its own fix that asks first.
+under the wrong identity, shows split into separate episodes, and watches removed by mistake
+when a different title was marked unwatched. Checking changes no watches, and each problem found
+has actions beside the listed rows. The titles of suspicious watches, duplicate watches and films
+stored by title only open the show or film page. Keep or remove individual suspicious and duplicate watches.
+A suspicious watch is listed only when removing it leaves the title watched, and each one says what
+kind of watch it is, such as added by hand or a duplicate of a synced watch.
+Keeping a watch protects it from cleanup and can be undone under Earlier repairs and dismissed items.
+Removing one watch asks first and sends the corrected watched state to connected apps.
+**Remove all** does the same for every listed suspicious watch, including ones added by hand, or every
+listed duplicate watch for TV and films, after one question that counts them. After an action the check
+runs again, and a line inside the same result says what was done or what failed.
+Match or delete a film stored by title only. Film deletion is local to Plekt and a later
+sync can bring the film back. Missing episode names are grouped by show, with Fix Match
+available for shows that have a history record.
 
 ---
 

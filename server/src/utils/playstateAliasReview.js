@@ -151,6 +151,17 @@ export async function listUnprovenPlaystateAliases({
     .sort((left, right) => left.title.localeCompare(right.title));
 }
 
+// For Fix Match: one history record per possible show, so a same-named show is
+// not rematched by title. null where none can be told apart; [] for a show with
+// no history at all, which cannot be rematched.
+export function aliasShowAnchors(show) {
+  const rows = db.prepare("SELECT id, title, show_title, imdb_id, tmdb_id, tvdb_id FROM watch_history WHERE media_type = 'episode' ORDER BY watched_at DESC").all()
+    .filter((row) => normalizeRepairShowTitle(showTitleFromEpisodeTitle(row.show_title || row.title)) === show.showKey);
+  if (!rows.length) return [];
+  if (show.profiles.length < 2) return [rows[0].id];
+  return show.profiles.map((ids) => rows.find((row) => idsShareAny(rowIds(row), ids))?.id || null);
+}
+
 function listedShow(shows, showKey) {
   const show = shows.find((entry) => entry.showKey === String(showKey || ""));
   if (!show) throw Object.assign(new Error("That show has no unproven watch-state aliases left"), { status: 404 });

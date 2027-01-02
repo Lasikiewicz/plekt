@@ -259,7 +259,8 @@ function connectionSelectionForId(config = {}, connectionId = "") {
 
 export function getProviderLibrarySelection(config = {}, provider = "") {
   const targetKey = cleanId(provider);
-  const normalized = normalizeProvider(targetKey);
+  // A manual server is "legacy:<provider>" and, with no stored entry of its own, uses the provider's selection.
+  const normalized = normalizeProvider(config?.connections?.[targetKey] ? targetKey : targetKey.replace(/^legacy:/, ""));
   if (!normalized && targetKey && config?.connections?.[targetKey]) {
     const byConn = connectionSelectionForId(config, targetKey);
     if (byConn) return byConn;

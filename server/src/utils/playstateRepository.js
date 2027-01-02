@@ -1,7 +1,7 @@
 import { selectPlaystateStmt } from "./watchHistoryStatements.js";
 import {
-  cleanString, normalizeMediaType, canonicalShowTitleKey, showTitleFrom, mediaKeyFor,
-  sameEpisodeCoordinates, newestByUpdatedAt, identityRows,
+  cleanString, normalizeMediaType, canonicalTitleKey, recognisedShowTitleKey, recognisedTitleKey, canonicalShowTitleKey, showTitleFrom, mediaKeyFor,
+  sameEpisodeCoordinates, newestByUpdatedAt, identityRows, namesDifferToChange, namesDifferToRecognise,
 } from "./mediaRecordIdentity.js";
 import { db, parseJson, toJson } from "../db.js";
 import { assertOrderInsert } from "./episodeOrder.js";
@@ -95,7 +95,7 @@ export function createPlaystateRepository({
     };
   }
 
-  function upsertPlaystateSync(record, stateOverride = undefined, { allowDuringRestore = false, mediaKey: pinnedKey = "" } = {}) {
+  function upsertPlaystateSync(record, stateOverride = undefined, { allowDuringRestore = false, mediaKey: pinnedKey = "", strictAudit = false } = {}) {
     let normalized = normalizeWatchRecord(record, record.source || "webhook"); assertOrderInsert(normalized);
     const errors = validateWatchRecord(normalized);
     if (errors.length) throw new Error(errors.join(", "));
@@ -153,7 +153,7 @@ export function createPlaystateRepository({
       episode: normalized.episode,
       details: `Plekt playstate set to ${state}.`,
       payload: { state, watchedAt: normalized.watched_at, sources: [...sources].sort() },
-    });
+    }, { strict: strictAudit });
 
     return { mediaKey, state, record: normalized };
   }
@@ -193,14 +193,14 @@ export function createPlaystateRepository({
     };
     add(selectPlaystateStmt.get(mediaKeyFor(record)));
     playstateRowsForIdentity(record).forEach(add);
-    const sameShow = sameShowAs(record);
+    const sameShow = sameShowAs(record, namesDifferToChange);
     selectPlaystateByTitleStmt
       .all(record.media_type, record.title.toLowerCase())
       .filter((row) => sameEpisodeCoordinates(record, row) && sameShow(row))
       .forEach(add);
     if (record.media_type === "episode" && record.season != null && record.episode != null) {
       const showKey = canonicalShowTitleKey(showTitleFrom(record.title));
-      playstateRowsForShowKey(record.season, record.episode, showKey)
+      if (showKey) playstateRowsForShowKey(record.season, record.episode, showKey)
         .filter((row) => canonicalShowTitleKey(showTitleFrom(row.title)) === showKey && sameShow(row))
         .forEach(add);
     }
@@ -212,26 +212,28 @@ export function createPlaystateRepository({
   // another film. When a side has no id the title match stands only if the years
   // agree; a trailing "(YYYY)" is the only year stored, so an unknown year agrees.
   // Movie TVDB ids are too sparse across providers to prove a different film.
-  function sameFilmAs(media = {}) {
+  function sameFilmAs(media = {}, namesDiffer = namesDifferToChange) {
     const ids = media.ids || {};
     const imdb = cleanString(ids.imdb || media.imdb_id).toLowerCase();
     const tmdb = cleanString(ids.tmdb || media.tmdb_id);
     const titleYear = (value) => cleanString(value).match(/\((\d{4})\)\s*$/)?.[1] || "";
     const year = titleYear(media.title);
-    return (row) => !(imdb && cleanString(row.imdb_id) && cleanString(row.imdb_id).toLowerCase() !== imdb)
+    return (row) => !namesDiffer(media, row)
+      && !(imdb && cleanString(row.imdb_id) && cleanString(row.imdb_id).toLowerCase() !== imdb)
       && !(tmdb && cleanString(row.tmdb_id) && cleanString(row.tmdb_id) !== tmdb)
       && !(year && titleYear(row.title) && titleYear(row.title) !== year);
   }
 
   // Row filter for title/coordinate episode matches: false only for a row whose
   // ids prove it belongs to another show of the same title.
-  function sameShowAs(reference = {}) {
+  function sameShowAs(reference = {}, namesDiffer = namesDifferToChange) {
     const referenceType = normalizeMediaType(reference.media_type || reference.mediaType || reference.type);
-    if (referenceType === "movie") return sameFilmAs(reference);
+    if (referenceType === "movie") return sameFilmAs(reference, namesDiffer);
     if (referenceType !== "episode") return () => true;
     const showTitle = showTitleFrom(reference.show_title || reference.showTitle || reference.title || "");
     const referenceIds = mediaIdsForShowMatch(reference);
-    return (row) => !episodeRecordsNameDifferentShows(showTitle, referenceIds, mediaIdsForShowMatch(row));
+    return (row) => !namesDiffer(reference, row, true)
+      && !episodeRecordsNameDifferentShows(showTitle, referenceIds, mediaIdsForShowMatch(row));
   }
 
   // A rematch can leave one playstate row per provider identity. Updating only
@@ -274,10 +276,17 @@ export function createPlaystateRepository({
     return result;
   }
 
-  function getPlaystateForMediaSync(media) {
+  let storedTitleFilms;
+  function selectStoredTitleFilms() {
+    storedTitleFilms ||= db.prepare("SELECT * FROM playstate WHERE media_type = 'movie' AND media_key LIKE '%:title:u.%'");
+    return storedTitleFilms.all();
+  }
+
+  // `accepts` can turn down a row before the newest is chosen (see plannedItemState.js).
+  function getPlaystateForMediaSync(media, { accepts = null } = {}) {
     const record = playstateRecordFromMedia(media, media?.syncAction || "watched");
     const exact = selectPlaystateStmt.get(mediaKeyFor(record));
-    const sameShow = sameShowAs(record);
+    const sameShow = sameShowAs(record, namesDifferToRecognise);
     const related = selectPlaystateByTitleStmt
       .all(record.media_type, record.title.toLowerCase())
       .filter((row) => sameEpisodeCoordinates(record, row) && sameShow(row));
@@ -286,12 +295,20 @@ export function createPlaystateRepository({
     // "(YYYY)" only one side carries) alongside a provider-id rematch. Compare
     // every playstate row at this season+episode by normalized show title
     // before concluding there's no existing state for this episode.
+    // A film's punctuation makes another stored key ("u."), which the exact
+    // title read above misses. Only those rows are compared by title.
+    const titleKey = record.media_type === "movie" ? canonicalTitleKey(record.title) : "";
+    if (titleKey && /:title:u\./.test(mediaKeyFor({ ...record, ids: {} }))) {
+      const recognised = recognisedTitleKey(record.title);
+      related.push(...selectStoredTitleFilms().filter((row) => recognisedTitleKey(row.title) === recognised && sameShow(row)));
+    }
     let identities;
     let byShowTitle = [];
     if (record.media_type === "episode" && record.season != null && record.episode != null) {
       const showKey = canonicalShowTitleKey(showTitleFrom(record.title));
       const rows = playstateRowsForShowKey(record.season, record.episode, showKey, record);
-      byShowTitle = rows.filter(row => canonicalShowTitleKey(showTitleFrom(row.title)) === showKey && sameShow(row));
+      const recognised = recognisedShowTitleKey(showTitleFrom(record.title));
+      if (showKey) byShowTitle = rows.filter(row => recognisedShowTitleKey(showTitleFrom(row.title)) === recognised && sameShow(row));
       // That read already contains every possible ID match. Preserve
       // identityRows' provider priority for ties without loading whole series.
       identities = [];
@@ -314,7 +331,8 @@ export function createPlaystateRepository({
     // (or the reverse). Compare it with every related identity and title row so
     // the latest transition wins across the whole item, not merely within the
     // key shape supplied by the current caller.
-    const row = newestByUpdatedAt([exact, ...identities, ...related, ...byShowTitle]);
+    const found = [exact, ...identities, ...related, ...byShowTitle];
+    const row = newestByUpdatedAt(accepts ? found.filter((entry) => entry && accepts(playstateFromRow(entry))) : found);
     return row ? playstateFromRow(row) : null;
   }
 

@@ -17,10 +17,13 @@ const PLAYBACK_EVENT = /scrobble|playback[._ ]?(?:stop|complete)/i;
 // Settings row holding the ids of repeats the user marked "Keep this". Watch ids
 // survive a restore, so full backups carry the choice with the settings.
 const KEPT_SETTING = "keptRepeatWatches";
+// The same for "Keep" on a suspicious watch. Only the watch the user picked is
+// stored, so the kept list never shows the hidden copies behind it.
+const KEPT_SUSPICIOUS_SETTING = "keptSuspiciousWatches";
 
-function classifyRow(row, { rewatchIds, editedIds, keptIds }) {
+function classifyRow(row, { rewatchIds, editedIds, keptIds, suspiciousKeptIds }) {
   const provenance = normalizeWatchProvenance(row.watch_provenance) || {};
-  if (rewatchIds.has(row.id) || keptIds.has(row.id)) return "protected";
+  if (rewatchIds.has(row.id) || keptIds.has(row.id) || suspiciousKeptIds?.has(row.id)) return "protected";
   // Plex logs a play for a moved managed user, never a bare watched mark.
   if (row.source === "managed_profile_import") return "protected";
   if (String(row.source || "").toLowerCase() === "manual" || HAND_PATHS.has(provenance.ingest_path)) return "protected";
@@ -28,6 +31,23 @@ function classifyRow(row, { rewatchIds, editedIds, keptIds }) {
   if (played) return "protected";
   if (provenance.played_flag === true || FLAG_NOTE.test(provenance.note || "")) return editedIds.has(row.id) ? "review" : "removable";
   return PLAYBACK_EVENT.test(provenance.event || "") ? "protected" : "review";
+}
+
+const SAME_VIEWING_MS = 10 * 60 * 1000;
+const SYNCED_SOURCE = /^(?:plex|emby|jellyfin|silo)$|_import$/;
+const addedByHand = (row) => String(row.source || "").toLowerCase() === "manual"
+  || HAND_PATHS.has(normalizeWatchProvenance(row.watch_provenance)?.ingest_path);
+
+// What a listed watch is, from what is stored. `others` are the other watches of
+// the title. "synced" is the answer when nothing more certain can be said.
+export function watchKind(row, others = []) {
+  if (addedByHand(row)) return "hand";
+  const provenance = normalizeWatchProvenance(row.watch_provenance) || {};
+  if (provenance.played_flag === true || FLAG_NOTE.test(provenance.note || "")) return "flag";
+  const at = Date.parse(row.watched_at);
+  const copy = SYNCED_SOURCE.test(String(row.source || "").toLowerCase()) && others.some((other) => !addedByHand(other)
+    && Math.abs(Date.parse(other.watched_at) - at) <= SAME_VIEWING_MS);
+  return copy ? "duplicate" : "synced";
 }
 
 // `rows` is one viewing: the watch the user sees plus the echoes hidden behind
@@ -38,25 +58,43 @@ export function classifyRepeatWatch(rows, evidence) {
   return kinds.every((kind) => kind === "removable") ? "removable" : "review";
 }
 
-function loadKeptIds(database) {
-  const row = database.prepare("SELECT data FROM settings WHERE id = ?").get(KEPT_SETTING);
+function loadKeptIds(database, setting = KEPT_SETTING) {
+  const row = database.prepare("SELECT data FROM settings WHERE id = ?").get(setting);
   return new Set(row ? JSON.parse(row.data).ids : []);
 }
 
-export function setRepeatWatchKept(database, ids, keep) {
-  const kept = loadKeptIds(database);
+function setKeptIds(database, setting, ids, keep) {
+  const kept = loadKeptIds(database, setting);
   for (const id of ids) {
     if (keep) kept.add(id);
     else kept.delete(id);
   }
   database.prepare(`INSERT INTO settings (id, data, updated_at) VALUES (?, ?, ?)
-    ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`).run(KEPT_SETTING, JSON.stringify({ ids: [...kept] }), Date.now());
+    ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`).run(setting, JSON.stringify({ ids: [...kept] }), Date.now());
+}
+
+export function setRepeatWatchKept(database, ids, keep) {
+  setKeptIds(database, KEPT_SETTING, ids, keep);
+}
+
+export const loadKeptSuspiciousIds = (database) => loadKeptIds(database, KEPT_SUSPICIOUS_SETTING);
+
+export function setSuspiciousWatchKept(database, ids, keep) {
+  setKeptIds(database, KEPT_SUSPICIOUS_SETTING, ids, keep);
+}
+
+// Every watch the user chose to keep, in either list: no cleanup may delete one.
+export function loadKeptWatchIds(database) {
+  // The oldest upgrade repairs run before the settings table exists.
+  if (!database.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'settings'").get()) return new Set();
+  return new Set([...loadKeptIds(database), ...loadKeptSuspiciousIds(database)]);
 }
 
 export function loadRepeatWatchEvidence(database) {
   const ids = (sql) => new Set(database.prepare(sql).all().map((row) => String(row.id)));
   return {
     keptIds: loadKeptIds(database),
+    suspiciousKeptIds: loadKeptSuspiciousIds(database),
     rewatchIds: ids("SELECT watch_ref AS id FROM rewatch_episodes WHERE watch_ref IS NOT NULL"),
     editedIds: ids("SELECT DISTINCT watch_record_id AS id FROM watch_audit_events WHERE event_type = 'history_record_updated' AND watch_record_id IS NOT NULL"),
   };

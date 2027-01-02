@@ -17,6 +17,8 @@ import { closeUnsentTrackerWriteIntent, holdOpenTrackerWriteIntents, settleLinke
 import { SIMKL_REWATCH_SKIP, isRewatchPlay, isRewatchSimklPlay } from "./rewatchTrackerPolicy.js";
 import { earlierRestoreSends, planMissingRestorePlays, snapshotAfterRestore } from "./trackers/traktRestorePlan.js";
 import { simklFullSyncContext } from "./trackers/simklFullSyncContext.js";
+import { HELD_DETAIL, isRestoredOnly, withoutRestoredWatches } from "./lostWatchHolds.js";
+import { sameTitle, titleIdentityKey, titleMatchKey } from "./titleMatch.js";
 
 export { withTraktRateLimitRetry } from "./trackers/traktWrites.js";
 export { partitionTraktNotFoundBatch } from "./traktNotFoundPartition.js";
@@ -299,10 +301,7 @@ function restoreIdsFromRow(row = {}) {
 }
 
 function restoreSeriesKey(media = {}) {
-  return trackerShowTitle(media)
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "")
-    .trim();
+  return titleMatchKey(trackerShowTitle(media));
 }
 
 function restoreEpisodeCoordinate(row = {}) {
@@ -430,7 +429,7 @@ function restoreSeriesIdsFromDetails(details = {}) {
 
 function restoreDetailsMatchShow(media = {}, details = {}) {
   const actualTitle = restoreIdValue(details.name, details.title, details.original_name);
-  return Boolean(actualTitle && restoreSeriesKey({ showTitle: actualTitle }) === restoreSeriesKey(media));
+  return sameTitle(actualTitle, trackerShowTitle(media));
 }
 
 function restoreIdentitySourceSignature(ids = {}) {
@@ -461,7 +460,7 @@ async function resolveRestoreSeriesIds(media = {}, sources = [], {
   }
 
   for (const ids of uniqueSources) {
-    const key = `${restoreSeriesKey(media)}:${restoreIdentitySourceSignature(ids)}`;
+    const key = `${titleIdentityKey(showTitle)}:${restoreIdentitySourceSignature(ids)}`;
     const resolve = async () => {
       const details = await Promise.resolve().then(() => detailsResolver({
         mediaType: "tv",
@@ -586,7 +585,7 @@ async function prepareRestoreMediaForTrakt(row, {
   loggedSeriesFallbacks,
 } = {}) {
   const rawMedia = restoreMediaFromWatchRow(row);
-  const showKey = restoreSeriesKey(rawMedia);
+  const showKey = titleIdentityKey(trackerShowTitle(rawMedia));
   const identity = seriesIdentityIndex?.get(showKey);
   if (!resolvedSeriesByShow.has(showKey) && identity?.ids && Object.keys(identity.ids).length) {
     // Repeated ids are already the fail-closed series evidence built by
@@ -610,7 +609,7 @@ async function prepareRestoreMediaForTrakt(row, {
         detailsResolver,
       });
       if (canonicalIds) {
-        resolvedSeriesByShow.set(showKey, canonicalIds);
+        if (showKey) resolvedSeriesByShow.set(showKey, canonicalIds);
         logger(`Trakt restore: resolved the canonical series identity for "${trackerShowTitle(media)}" from imported metadata.`);
       }
     }
@@ -717,6 +716,10 @@ export async function dispatchTraktWatchStateBatch(items = [], state = "watched"
     const media = sourceMedia || {};
     if (trackerProviderForSource(media.source) === "trakt") {
       results[index] = batchDispatchResult(index, media, "skipped", "Source tracker echo suppressed");
+      continue;
+    }
+    if (state === "watched" && isRestoredOnly(media)) {
+      results[index] = batchDispatchResult(index, media, "skipped", HELD_DETAIL);
       continue;
     }
     eligible.push({ index, sourceMedia: media });
@@ -910,7 +913,7 @@ export async function replayTraktWatchHistory(rows = [], {
   if (!connection) return { skipped: true, reason: "Trakt is not connected", replayed: 0 };
   if (!trackerWritesAllowed(connection)) return { skipped: true, reason: IMPORT_ONLY_REASON, replayed: 0 };
 
-  const rawSourceRows = (Array.isArray(rows) ? rows : [])
+  const rawSourceRows = withoutRestoredWatches(Array.isArray(rows) ? rows : [])
     .filter((row) => !["unwatched", "unplayed"].includes(String(row.sync_action || row.syncAction || "watched").toLowerCase()))
     .sort((left, right) => String(left.watched_at || "").localeCompare(String(right.watched_at || "")) || String(left.id || "").localeCompare(String(right.id || "")));
   const compoundProjection = canonicalizeCompoundEpisodeRows(rawSourceRows);
@@ -1408,7 +1411,7 @@ export async function primeTrackerWatchStateIntents(entries = [], {
 } = {}) {
   const connection = getTrackerConnection("trakt");
   if (!connection || connection.status !== "connected" || !trackerWritesAllowed(connection)) return 0;
-  const eligible = entries.filter(({ media }) => trackerProviderForSource(media?.source) !== "trakt");
+  const eligible = entries.filter(({ media, state }) => trackerProviderForSource(media?.source) !== "trakt" && !(state === "watched" && isRestoredOnly(media)));
   // Resolve every item first, then publish the entire title under one SQLite
   // transaction. A poll in another process must never observe only the first
   // few hydrated markers while the remaining Force Sync items are still being
@@ -1446,6 +1449,7 @@ export async function dispatchTrackerWatchState(media, state, { lane = "sync", i
   const orderRecovery = state === "watched" && media.simklOrderMatch && media.simklFullSyncRunId
     && simklFullSyncContext()?.runId === media.simklFullSyncRunId
     && media.syncTargets?.length === 1 && media.syncTargets[0] === "simkl";
+  const restored = state === "watched" && isRestoredOnly(media); // asked before any renumbering
   if (!orderRecovery) media = await resolveOrderWatch(media, await loadMediaConfig(), {stateType:state});
   const requested = Array.isArray(media.syncTargets) ? new Set(media.syncTargets.map((target) => String(target).trim().toLowerCase())) : null;
   const connections = listTrackerConnections().filter(({ provider, status }) => status !== "disabled"
@@ -1464,6 +1468,10 @@ export async function dispatchTrackerWatchState(media, state, { lane = "sync", i
       if (provider === "simkl" && (media.watch_provenance || media.watchProvenance)?.episode_order && (media.type || media.media_type || media.mediaType) !== "episode") {
         closeUnsentTrackerWriteIntent(provider, media, state, "cancelled", "Simkl does not support alternate episode orders for this item");
         return { target: provider, status: "skipped", decision: TARGET_DECISIONS.SKIPPED_BY_POLICY, dismissed: true, detail: "Simkl does not support alternate episode orders for this item" };
+      }
+      if (restored) {
+        closeUnsentTrackerWriteIntent(provider, media, state, "cancelled", HELD_DETAIL);
+        return { target: provider, status: "skipped", decision: TARGET_DECISIONS.SKIPPED_BY_POLICY, dismissed: true, detail: HELD_DETAIL };
       }
       // Show rewatch: Simkl repeat plays are unverified, so a rewatch play never reaches Simkl.
       if (provider === "simkl" && state === "watched" && isRewatchSimklPlay(media)) return { target: provider, status: "skipped", decision: TARGET_DECISIONS.SKIPPED_BY_POLICY, dismissed: true, detail: SIMKL_REWATCH_SKIP };

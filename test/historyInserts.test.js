@@ -108,3 +108,77 @@ test("two imports of the same plays at once store them once", async (t) => {
   assert.equal(results[0].inserted + results[1].inserted, 25);
   assert.equal(results[0].skipped + results[1].skipped, 25);
 });
+
+test("file batches report committed rows after a later failure and retry without duplicates", async () => {
+  const rows = films(60000, 230);
+  db.exec(`CREATE TRIGGER refuse_file_chunk BEFORE INSERT ON watch_history
+    WHEN NEW.title = 'Batch film 60120'
+    BEGIN SELECT RAISE(ABORT, 'file chunk failed'); END`);
+  try {
+    await assert.rejects(batchInsertWatchRecords(rows, { prefetch: false, fileBatchSize: 100 }), (error) => {
+      assert.equal(error.partialImport.inserted, 100);
+      assert.match(error.message, /saving 100 watches/);
+      return true;
+    });
+  } finally { db.exec('DROP TRIGGER refuse_file_chunk'); }
+  const retry = await batchInsertWatchRecords(rows, { prefetch: false, fileBatchSize: 100 });
+  assert.equal(retry.inserted, 130);
+  assert.equal(retry.skipped, 100);
+  assert.equal((await batchInsertWatchRecords(rows, { prefetch: false, fileBatchSize: 100 })).inserted, 0);
+});
+
+test("duplicate plays within one batch are stored once", async () => {
+  const row = films(70000, 1)[0];
+  const result = await batchInsertWatchRecords([row, row], { prefetch: false });
+  assert.equal(result.inserted, 1);
+  assert.equal(result.skipped, 1);
+});
+
+test("Netflix file import reports a later batch failure and can retry its preview", async () => {
+  const { saveNetflixPreview, commitNetflixImport } = await import("../server/src/utils/netflixImport.js");
+  const rows = films(80000, 150);
+  const previewId = saveNetflixPreview({ records: rows, reviews: [], sourceRows: [], skippedRows: [], skipped: 0, needsReview: 0, matched: rows.length });
+  db.exec(`CREATE TRIGGER refuse_netflix_chunk BEFORE INSERT ON watch_history
+    WHEN NEW.title = 'Batch film 80120' BEGIN SELECT RAISE(ABORT, 'netflix chunk failed'); END`);
+  try {
+    await assert.rejects(commitNetflixImport(previewId), (error) => {
+      assert.equal(error.partialImport.inserted, 100);
+      return true;
+    });
+  } finally { db.exec('DROP TRIGGER refuse_netflix_chunk'); }
+  const result = await commitNetflixImport(previewId);
+  assert.equal(result.inserted, 50);
+  assert.equal(result.skipped, 100);
+});
+
+test("file batches roll back history, audit and playstate together on side-effect failures", async () => {
+  for (const [offset, table, condition] of [
+    [90000, "watch_audit_events", "NEW.event_type = 'history_added'"],
+    [91000, "playstate", "1"],
+    [92000, "watch_audit_events", "NEW.event_type = 'playstate_updated'"],
+  ]) {
+    const rows = films(offset, 4);
+    db.exec(`CREATE TRIGGER refuse_side_effect BEFORE INSERT ON ${table}
+      WHEN NEW.title = 'Batch film ${offset + 2}' AND ${condition}
+      BEGIN SELECT RAISE(ABORT, 'side effect failed'); END`);
+    try {
+      await assert.rejects(batchInsertWatchRecords(rows, { prefetch: false, fileBatchSize: 2 }), (error) => {
+        assert.equal(error.partialImport.inserted, 2);
+        return /side effect failed/.test(error.message);
+      });
+    } finally { db.exec("DROP TRIGGER refuse_side_effect"); }
+    for (const row of rows.slice(2)) {
+      assert.equal(db.prepare("SELECT COUNT(*) FROM watch_history WHERE title = ?").pluck().get(row.title), 0);
+      assert.equal(db.prepare("SELECT COUNT(*) FROM playstate WHERE title = ?").pluck().get(row.title), 0);
+      assert.equal(db.prepare("SELECT COUNT(*) FROM watch_audit_events WHERE title = ?").pluck().get(row.title), 0);
+    }
+    const retry = await batchInsertWatchRecords(rows, { prefetch: false, fileBatchSize: 2 });
+    assert.equal(retry.inserted, 2);
+    assert.equal(retry.skipped, 2);
+    for (const row of rows) {
+      assert.equal(db.prepare("SELECT COUNT(*) FROM watch_history WHERE title = ?").pluck().get(row.title), 1);
+      assert.equal(db.prepare("SELECT COUNT(*) FROM playstate WHERE title = ? AND state = 'watched'").pluck().get(row.title), 1);
+      assert.equal(db.prepare("SELECT COUNT(*) FROM watch_audit_events WHERE title = ? AND event_type IN ('history_added', 'playstate_updated')").pluck().get(row.title), 2);
+    }
+  }
+});

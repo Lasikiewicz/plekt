@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-const { librarySeriesItemId, resetSeriesIdentityCache, resolveSeriesIds, withSeriesIdentity } = await import("../server/src/utils/seriesIdentity.js");
+const { librarySeriesItemId, resetSeriesIdentityCache, resolveSeriesIds, seriesLookupFailed, withSeriesIdentity } = await import("../server/src/utils/seriesIdentity.js");
 
 test("a library-history episode resolves series ids instead of keeping its own episode ids", async () => {
   resetSeriesIdentityCache();
@@ -60,4 +60,16 @@ test("series identity lookup tolerates an unavailable provider and preserves the
 
   assert.equal(await resolveSeriesIds("emby", "10678", config.emby), null);
   assert.deepEqual(await withSeriesIdentity(media, config), media);
+});
+
+test("resetting the series identity cache forgets failed lookups too", async (t) => {
+  const config = { baseUrl: "http://reset.test", apiKey: "key", userId: "user" };
+  t.mock.method(globalThis, "fetch", async () => { throw new Error("offline"); });
+  t.mock.method(console, "log", () => {});
+  t.mock.method(console, "warn", () => {});
+  t.mock.method(console, "error", () => {});
+  await resolveSeriesIds("emby", "gone", config);
+  assert.equal(seriesLookupFailed("emby", "gone", config), true);
+  resetSeriesIdentityCache();
+  assert.equal(seriesLookupFailed("emby", "gone", config), false);
 });

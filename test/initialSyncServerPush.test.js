@@ -351,3 +351,12 @@ test('Plex is never held for a date, and the Full Sync wizard keeps sending the 
   assert.equal(planPushOut({ snapshot, inventories: [inventory('emby')], unknownDate: 'hold' }).writes.length, 0);
   assert.equal(planPushOut({ snapshot, inventories: [inventory('emby')] }).writes[0].payload.watchedAt, at);
 });
+
+test('a restored lost watch is not planned or sent, while its neighbour is', async () => {
+  await plektWatches('1'); await plektWatches('2');
+  db.prepare("UPDATE watch_history SET sync_dispatch_telemetry = 'Dispatch status: settled\nDetails: Restored in Plekt only' WHERE tmdb_id = '1'").run();
+  put('a', '1', false); put('b', '2', false);
+  const { rows } = await push();
+  assert.deepEqual(world.calls.map((call) => call.itemId), ['b']);
+  assert.equal(byTitle(rows, 'Movie 1'), undefined);
+});

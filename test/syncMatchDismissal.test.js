@@ -133,11 +133,11 @@ test("episodes of one show are dismissed separately", async () => {
   assert.deepEqual((await report()).titles.map((item) => item.episode), [2]);
 });
 
-test("different non-Latin films share a media key but are listed and dismissed separately", async () => {
+test("different non-Latin films have separate keys, listings and dismissals", async () => {
   const titles = ["東京物語", "七人の侍", "Сталкер", "Брат", "기생충", "हाथी", "हथी", "❤️", "⭐️"];
   const ids = {};
   for (const title of titles) ids[title] = await watch(title);
-  assert.equal(new Set(titles.map((title) => stored(ids[title]).media_key)).size, 1);
+  assert.equal(new Set(titles.map((title) => stored(ids[title]).media_key)).size, titles.length);
   const again = [await watch("東京物語"), await watch("東京物語")];
   const before = await report();
   assert.equal(before.titleCount, titles.length);
@@ -154,10 +154,19 @@ test("the same episode number of different non-Latin shows stays separate", asyn
   const episode = (show, title = `${show} - S01E01`) => watch(title, { media_type: "episode", show_title: show, season: 1, episode: 1 });
   const titan = await episode("進撃の巨人");
   const squid = await episode("イカゲーム");
-  assert.equal(stored(titan).media_key, stored(squid).media_key);
+  assert.notEqual(stored(titan).media_key, stored(squid).media_key);
   assert.equal((await report()).titleCount, 2);
   await dismiss(titan);
   assert.deepEqual(await listed(), ["イカゲーム - S01E01"]);
+});
+
+test("dismissal still protects a namesake under a shared legacy key", async () => {
+  const first = await watch("東京");
+  const second = await watch("京都");
+  db.prepare("UPDATE watch_history SET media_key='movie:none:none:title:-' WHERE id IN (?,?)").run(first,second);
+  await dismiss(first);
+  assert.equal(stored(second).sync_match_ignored_at,null);
+  assert.deepEqual(await listed(),["京都"]);
 });
 
 test("accented titles stay apart, and spellings of one title stay together", async () => {

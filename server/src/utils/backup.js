@@ -1,10 +1,16 @@
 import crypto from "node:crypto";
-import { bumpDataVersion, bumpUpNextVersion, db, parseJson, toCompressedJson, toJson } from "../db.js";
+import { bumpDataVersion, bumpUpNextVersion, db, getActiveUserDb, parseJson, toCompressedJson, toJson } from "../db.js";
+import { rekeyTitleKeys } from "./rekeyTitleKeys.js";
+import { copyBeforeBrowserRestore, pruneTitleKeyCopies } from "./titleKeyCopies.js";
+import { patchedMedia } from "./titleKeyChanges.js";
+import { mergeRestoredArtwork, mergeRestoredSeasonArtwork, mergeRestoredWatchlistRecord, mergeRestoredWatchlistRow } from "./personalKeyChanges.js";
+import { rekeyMediaTitle } from "./mediaRecordIdentity.js";
 import { extractTmdbExternalTvdbId, extractTmdbRuntimeMinutes, extractTmdbSeasonPosters } from "./sharedMetadataStore.js";
 import { clearWatchlistRemoteProjection, getWatchlistRestoreState, listLatestWatchlistMutations, markWatchlistRestorePending } from "./personalWatchlistRepository.js";
 import { activityGroupKeyFor, activityItemKeyFor } from "./syncActivityIdentity.js";
 import { BACKUP_FORMAT, LEGACY_REDACTED_SECRETS_FIELD, REDACTED_SECRETS_FIELD, TYPE_FIELD, backupValueType } from "./backupNames.js";
 import { scheduleShowProgressRebuild } from "./showProgressCache.js";
+import { restoredDispatchJson } from "./syncHistoryTelemetry.js";
 import { anidbBackupCollections } from "./anidbBackup.js";
 import { rewatchBackupCollections } from "./rewatchBackup.js";
 import { companionBackupCollections } from "./companion/backup.js";
@@ -35,6 +41,7 @@ export const BACKUP_COLLECTIONS = [
   "trackerWriteIntents",
   "initialSyncItems",
   "leftOutTitles",
+  "lostWatchCandidates",
   "droppedTitleTrackerState",
   "droppedTitleTrackerCursors",
   "settings",
@@ -133,6 +140,8 @@ function ids(row) {
   };
 }
 
+const withRestoredDispatch = (row) => ({ ...row, sync_dispatch_json: restoredDispatchJson(row) });
+
 const collections = {
   ...anidbBackupCollections(db),
   watchHistory: {
@@ -168,7 +177,7 @@ const collections = {
     insert: db.prepare(`INSERT OR REPLACE INTO watch_history
       (id,title,title_lower,media_type,watched_at,source,imdb_id,tmdb_id,tvdb_id,season,episode,poster_url,logo_url,backdrop_url,youtube_url,sync_action,sync_dispatch_telemetry,sync_dispatch_json,source_connection_id,source_server_id,sync_match_ignored_at,watch_provenance,media_key,show_title,show_title_lower,episode_title,created_at,updated_at)
       VALUES (@id,@title,@title_lower,@media_type,@watched_at,@source,@imdb_id,@tmdb_id,@tvdb_id,@season,@episode,@poster_url,@logo_url,@backdrop_url,@youtube_url,@sync_action,@sync_dispatch_telemetry,@sync_dispatch_json,@source_connection_id,@source_server_id,@sync_match_ignored_at,@watch_provenance,@media_key,@show_title,@show_title_lower,@episode_title,@created_at,@updated_at)`),
-    dataToRow: (id, d) => ({
+    dataToRow: (id, d) => withRestoredDispatch({
       id, title: d.title || "", title_lower: d.titleLower || String(d.title || "").toLowerCase(),
       media_type: d.mediaType || "", watched_at: d.watchedAt || "", source: d.source || "",
       imdb_id: d.ids?.imdb || null, tmdb_id: d.ids?.tmdb || d.tmdbId || null, tvdb_id: d.ids?.tvdb || null,
@@ -326,6 +335,8 @@ const collections = {
   initialSyncItems:initialSyncBackupCollection(),
   leftOutTitles: rawCollection("left_out_titles", "id", ["connection_id","provider","media_type","title","show_title","title_key","season","episode","imdb_id","tmdb_id","tvdb_id","item_ids","reason","detail","created_at"],
     { title: "", show_title: "", title_key: "", imdb_id: "", tmdb_id: "", tvdb_id: "", item_ids: "[]", reason: "", detail: "", created_at: 0 }),
+  lostWatchCandidates: rawCollection("lost_watch_candidates", "id", ["event_id","record","removed_at","removed_with","state","restored_at","restored_record_id"],
+    { event_id: 0, removed_with: "", state: "open", restored_record_id: "" }),
   droppedTitleTrackerState: droppedTitleTrackerStateCollection(),
   droppedTitleTrackerCursors: rawCollection("dropped_title_tracker_cursors", "provider", ["connection_id","account_id","activities_json","updated_at"]),
   settings: browserSettingsCollection(),
@@ -619,7 +630,10 @@ export function createWatchlistRestoreRevision() {
   const supersede = db.prepare("UPDATE personal_watchlist_mutations SET superseded_at = ? WHERE media_key = ? AND superseded_at IS NULL");
   const meta = db.prepare("SELECT revision FROM personal_watchlist_meta WHERE id = 1");
   const updateMeta = db.prepare("UPDATE personal_watchlist_meta SET revision = ?, updated_at = ? WHERE id = 1");
-  let revision = Number(meta.get()?.revision || 0);
+  // Restored records keep the backup's own numbers, which can be higher than this
+  // install's counter. Start above both, so none of them stays newest.
+  const restored = db.prepare("SELECT MAX(canonical_revision) FROM personal_watchlist_mutations").pluck().get();
+  let revision = Math.max(Number(meta.get()?.revision || 0), Number(restored) || 0);
   let lastRevision = revision;
   db.transaction(() => {
     for (const [mediaKey, entry] of desired) {
@@ -635,7 +649,7 @@ export function createWatchlistRestoreRevision() {
   return { ...pending, revision: lastRevision, restoredItems: desired.size };
 }
 
-function importWatchlistCollectionBatch(name, documents, { reset = false } = {}) {
+function importWatchlistCollectionBatch(name, documents, { reset = false, fullRestore = null } = {}) {
   const config = collections[name];
   if (!config) throw new Error(`Unknown backup collection: ${name}`);
   if (!Array.isArray(documents)) throw new Error("Backup documents must be an array");
@@ -658,7 +672,9 @@ function importWatchlistCollectionBatch(name, documents, { reset = false } = {})
       const id = String(document?.id || "").trim();
       if (!id) throw new Error(`A ${name} document is missing its id`);
       const data = reviveValue(document.data || {});
-      config.insert.run(config.dataToRow(id, data));
+      let row = config.dataToRow(id, data);
+      row = name === "personalWatchlist" ? mergeRestoredWatchlistRow(db, row) : mergeRestoredWatchlistRecord(db, row);
+      if (row) config.insert.run(row);
     }
 
     if (name === "personalWatchlistProviderItems") {
@@ -688,6 +704,9 @@ function importWatchlistCollectionBatch(name, documents, { reset = false } = {})
             last_error = 'Restore requires explicit watchlist publish.', updated_at = ?
       `).run(Date.now());
     }
+    // Older backups bring older keys. Move them before the restore revision reads
+    // them. A full restore moves everything once, at its end.
+    if (!fullRestore) rekeyTitleKeys(getActiveUserDb(), { table: config.table, covered: true });
   });
   run();
   let restore = null;
@@ -697,10 +716,32 @@ function importWatchlistCollectionBatch(name, documents, { reset = false } = {})
   return { collection: name, imported: documents.length, reset: Boolean(reset), restore };
 }
 
-export function importCollectionBatch(name, documents, { reset = false, portable = false, seerrMatches = false } = {}) {
+// Keyed by title too, but moved as whole tables rather than by the inserted rows.
+const personalTitleCollections = new Set(["mediaArtwork", "seasonArtwork", "droppedTitles"]);
+const titleCollections = new Set(["watchHistory","playstate","playbackProgress","companionDeletions","manualWatchReviews","leftOutTitles","rewatchRuns","rewatchEpisodes"]);
+
+// A personal restore merges artwork into what is here. Other rows pass through unchanged.
+function mergeRestoredTitleRow(name, row) {
+  switch (name) {
+    case "mediaArtwork": return mergeRestoredArtwork(db, row);
+    case "seasonArtwork": return mergeRestoredSeasonArtwork(db, row);
+    default: return row;
+  }
+}
+
+export function importCollectionBatch(name, documents, options = {}) {
+  // A full restore has its own snapshot. A browser restore gets one copy, before its first batch.
+  const browser = !options.fullRestore && collections[name] && Array.isArray(documents) && documents.length <= 250;
+  const copy = browser ? copyBeforeBrowserRestore(getActiveUserDb()) : null;
+  const result = writeCollectionBatch(name, documents, options);
+  pruneTitleKeyCopies(copy);
+  return result;
+}
+
+function writeCollectionBatch(name, documents, { reset = false, portable = false, seerrMatches = false, fullRestore = null } = {}) {
   // Who may request as whom on Seerr. Only a full restore by the install administrator may write it.
   if (name === "seerrMatches" && !seerrMatches) throw new Error("Seerr matches can only be restored from a full backup");
-  if (WATCHLIST_BACKUP_COLLECTIONS.has(name)) return importWatchlistCollectionBatch(name, documents, { reset });
+  if (WATCHLIST_BACKUP_COLLECTIONS.has(name)) return importWatchlistCollectionBatch(name, documents, { reset, fullRestore });
   const config = collections[name];
   if (!config) throw new Error(`Unknown backup collection: ${name}`);
   if (!Array.isArray(documents)) throw new Error("Backup documents must be an array");
@@ -712,6 +753,12 @@ export function importCollectionBatch(name, documents, { reset = false, portable
     if (reset && !config.preserveOnRestore && !(portable && name === "settings")) db.prepare(`DELETE FROM ${config.table}`).run();
     // The first batch that replaces watch history also ends the old Companion history id, in the same commit.
     if (reset && name === "watchHistory") replaceCompanionHistory();
+    const rowids = [];
+    const heldOnBinding = name === "manualWatchReviews" && !fullRestore
+      ? db.prepare("SELECT updated_at FROM manual_watch_reviews WHERE rewatch_run_id=? AND rewatch_episode_key=? AND connection_id=? AND id<>?").pluck()
+      : null;
+    const stateAtKey = ["playstate", "playbackProgress", "manualWatchReviews"].includes(name)
+      ? db.prepare(`SELECT updated_at FROM ${config.table} WHERE media_key=?`) : null;
     for (const document of documents) {
       const id = String(document?.id || "").trim();
       // Older versions exported a keyless tracker cache row; drop it, as the
@@ -722,10 +769,34 @@ export function importCollectionBatch(name, documents, { reset = false, portable
       const importData = name === "settings" && portable
         ? mergeRedactedSettings(parseJson(db.prepare("SELECT data FROM settings WHERE id = ?").get(id)?.data, {}), data)
         : data;
-      config.insert.run(config.dataToRow(id, importData));
+      let row = config.dataToRow(id, importData);
+      if (!fullRestore) row = mergeRestoredTitleRow(name, row);
+      if (!row) continue;
+      // An unrelated ASCII title may still own the old key (A! and A界).
+      // Compare timestamps at the new key before INSERT OR REPLACE can
+      // remove the existing title. Other collisions go through the undo log.
+      if (stateAtKey && row.media_key?.includes(":title:")) {
+        const destination = rekeyMediaTitle(row.media_key, row.title);
+        if (destination !== row.media_key && stateAtKey.get(row.media_key)) {
+          if (stateAtKey.get(destination)?.updated_at >= row.updated_at) continue;
+          if (row.media_json) Object.assign(row, patchedMedia(row, destination));
+          row.media_key = destination;
+        }
+      }
+      // The rewatch binding is unique too: a merge keeps the newer review.
+      if (heldOnBinding && row.rewatch_run_id && heldOnBinding.get(row.rewatch_run_id, row.rewatch_episode_key, row.connection_id, row.id) >= row.updated_at) continue;
+      if (name === "rewatchTargets" && fullRestore) {
+        row.episode_key = fullRestore.get(JSON.stringify([row.run_id,row.episode_key])) || row.episode_key;
+      }
+      const result = config.insert.run(row);
+      if (titleCollections.has(name)) rowids.push(result.lastInsertRowid);
     }
+    // Browser imports commit one batch at a time. No committed batch may
+    // expose an old title key. Both kinds of restore already took their copy.
+    if (rowids.length) rekeyTitleKeys(getActiveUserDb(), {table:config.table,rowids,covered:true,fullRestore});
+    if (!fullRestore && personalTitleCollections.has(name)) rekeyTitleKeys(getActiveUserDb(), { table: config.table, covered: true });
   });
-  run();
+  run.immediate();
 
   if (["settings", "tvdbMetadataCache"].includes(name)) db.prepare("DELETE FROM tvdb_metadata_cache WHERE id LIKE 'order_catalogue_v%'").run();
   if (name === "settings") invalidateLibraryMembershipCache();

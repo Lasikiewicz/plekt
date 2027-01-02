@@ -14,7 +14,7 @@ const episodesBy = Object.fromEntries(["imdb", "tmdb", "tvdb"].map((name) => [na
 const episodesByTitle = db.prepare(`SELECT ${COLUMNS} FROM watch_history WHERE media_type='episode' AND season=? AND episode=? AND show_title_lower=? AND ${WATCHED}`);
 const moviesByTitle = db.prepare(`SELECT ${COLUMNS} FROM watch_history WHERE media_type='movie' AND title_lower=? AND ${WATCHED}`);
 
-function watchedRows(media = {}) {
+export function watchedRows(media = {}) {
   const ids = media.ids || {};
   const rows = new Map();
   const add = (found) => found.forEach((row) => rows.set(row.id, row));

@@ -1,6 +1,7 @@
 import { bumpDataVersion, db, transaction } from "../db.js";
 import { isPlektTrackedWatchRow } from "./dataRepo.js";
 import { withPlaylistLock } from "./playlistPushEngine.js";
+import { restoredWatchIds } from "./lostWatchHolds.js";
 
 // Watch state for playlists (plan/archive/custom-playlist-sync step 8e,
 // decisions 53 to 57): the watch index the rule engine reads, and "Remove
@@ -11,7 +12,7 @@ function text(value = "") {
 }
 
 const selectWatchRowsStmt = db.prepare(`
-  SELECT media_type, tmdb_id, tvdb_id, imdb_id, season, episode, sync_action, sync_dispatch_telemetry,
+  SELECT id, media_type, tmdb_id, tvdb_id, imdb_id, season, episode, sync_action, sync_dispatch_telemetry,
     watch_provenance, watched_at, updated_at
   FROM watch_history WHERE media_type IN ('movie', 'episode')
 `);
@@ -26,7 +27,10 @@ export function idKeys(prefix, ids, suffix = "") {
 // count (an unwatched row, or an unscoped library scan row, is not a watch).
 export function readWatchIndex() {
   const latest = new Map();
+  // A restored lost watch stays in Plekt: it must not change a playlist on a server.
+  const restored = restoredWatchIds();
   for (const row of selectWatchRowsStmt.all()) {
+    if (restored.has(row.id)) continue;
     const at = Date.parse(text(row.watched_at)) || Number(row.updated_at || 0);
     const ids = { tmdb: row.tmdb_id, tvdb: row.tvdb_id, imdb: row.imdb_id };
     const keys = row.media_type === "movie"

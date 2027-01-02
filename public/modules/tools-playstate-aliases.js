@@ -1,6 +1,7 @@
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.9";
-import { state } from "./state.js?v=2.8.0.0.9";
-import { escapeAttribute, escapeHtml, episodeCode, formatDate } from "./utils.js?v=2.8.0.0.9";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.12";
+import { state } from "./state.js?v=2.8.0.0.12";
+import { escapeAttribute, escapeHtml, episodeCode, formatDate } from "./utils.js?v=2.8.0.0.12";
+import { HISTORY_BOX, showBoxMessage } from "./tools-library-rows.js?v=2.8.0.0.12";
 
 // ── Watch-state aliases ─────────────────────────────────────────────────────
 // Episode playstate rows keyed on the episode's own ids that no TMDB or TVDB
@@ -8,10 +9,11 @@ import { escapeAttribute, escapeHtml, episodeCode, formatDate } from "./utils.js
 // scheduled repair never folds these; the user decides per show. Only local
 // playstate changes, nothing is dispatched to connected platforms.
 
-let _setMessage = () => {};
 let _showConfirmModal = () => {};
 let _clearDerivedUiCaches = () => {};
 let _recheck = async () => {};
+let _openFixMatchDialog = () => {};
+const BOX = "playstate-aliases";
 let shows = [];
 let dismissed = [];
 
@@ -30,18 +32,6 @@ const REASONS = {
 
 function byId(id) { return document.getElementById(id); }
 function authHeaders() { return buildAuthHeaders(state.token); }
-
-// The app-wide message line is not visible on the settings page, so the
-// outcome of a fold or dismiss is also written into the card, as the sibling
-// repair cards do with their logs.
-function showResult(text, tone, logId = "playstateAliasLog") {
-  const log = byId(logId);
-  if (log) {
-    log.textContent = text;
-    log.classList.remove("hidden");
-  }
-  _setMessage(text, tone);
-}
 
 function idsText(ids = {}) {
   const parts = [["IMDb", ids.imdb], ["TMDB", ids.tmdb], ["TVDB", ids.tvdb]]
@@ -77,6 +67,9 @@ function renderShow(show) {
     </li>`;
   }).join("");
   const key = escapeAttribute(show.showKey);
+  const anchors = show.anchors || [];
+  const matchButtons = anchors.map((id, index) => (id ? `
+    <button class="button-ghost sync-action-btn sync-tool-button" type="button" data-alias-action="match" data-alias-show="${key}" data-profile="${index}" aria-label="${escapeAttribute(`Fix Match: ${show.title}${several ? `, show ${index + 1}` : ""}`)}">${several ? `Fix Match show ${index + 1}` : "Fix Match"}</button>` : "")).join("");
   const foldButtons = show.profiles.map((ids, index) => `
     <button class="button-primary sync-action-btn sync-tool-button" type="button" data-alias-action="fold" data-alias-show="${key}" data-profile="${index}">${several ? `Belongs to show ${index + 1}` : "Belongs to this show"}</button>`).join("");
   return `<article class="playstate-alias-show">
@@ -86,7 +79,9 @@ function renderShow(show) {
     <ul class="playstate-alias-rows">${rows}</ul>
     <div class="settings-actions">
       ${foldButtons}
+      ${matchButtons}
       ${show.profiles.length ? "" : '<p class="playstate-alias-note">Match this show in your history before moving these entries.</p>'}
+      ${anchors.length ? "" : '<p class="playstate-alias-note">Fix Match needs a watch of this show in your history, and there is none.</p>'}
       <button class="button-ghost sync-action-btn sync-tool-button" type="button" data-alias-action="dismiss" data-alias-show="${key}">Different show</button>
     </div>
   </article>`;
@@ -154,13 +149,24 @@ function confirmAction(button) {
   if (button.dataset.aliasAction === "restore") {
     button.disabled = true;
     postAction("restore", { showKey: button.dataset.aliasShow })
-      .then((result) => showResult(`Restored ${result.restored} dismissed ${result.restored === 1 ? "entry" : "entries"}, listed again under Episodes not linked to a show.`, "success", "libraryCheckHistoryLog"))
-      .catch((error) => { button.disabled = false; showResult(error.message, "error", "libraryCheckHistoryLog"); })
+      .then((result) => showBoxMessage(HISTORY_BOX, `Restored ${result.restored} dismissed ${result.restored === 1 ? "entry" : "entries"}, listed again under Episodes not linked to a show.`, "success"))
+      .catch((error) => { button.disabled = false; showBoxMessage(HISTORY_BOX, `Restoring the episodes failed: ${error.message}`, "error"); })
       .finally(() => _recheck("playstate-aliases"));
     return;
   }
   const show = shows.find((entry) => entry.showKey === button.dataset.aliasShow);
   if (!show) return;
+  if (button.dataset.aliasAction === "match") {
+    const id = show.anchors?.[Number(button.dataset.profile || 0)];
+    if (id) {
+      // Not awaited: the dialog closes while the check runs again.
+      _openFixMatchDialog(null, id, show.title, "episode", () => {
+        showBoxMessage(BOX, `Match saved for ${show.title}.`, "success");
+        Promise.resolve(_clearDerivedUiCaches()).then(() => _recheck("playstate-aliases"));
+      });
+    }
+    return;
+  }
   const count = show.rows.length;
   const entries = `${count} watch-state entr${count === 1 ? "y" : "ies"}`;
   const isFold = button.dataset.aliasAction === "fold";
@@ -168,28 +174,29 @@ function confirmAction(button) {
     ? `Move ${entries} into ${show.title}?\n\nFor each episode the newest watch state wins and the older entry is deleted. Only Plekt's local watch state changes; nothing is sent to connected platforms. This cannot be undone.`
     : `Mark ${entries} as a different show than ${show.title}?\n\nThey are left as they are and not listed again, and the automatic repair will not move them. You can restore them under Earlier repairs and dismissed items.`;
   _showConfirmModal(message, async () => {
+    if (button.disabled) return;
     button.disabled = true;
     try {
       if (isFold) {
         const result = await postAction("fold", { showKey: show.showKey, profile: Number(button.dataset.profile || 0) });
-        showResult(`${show.title}: ${result.rekeyed} watch state(s) moved to the show, ${result.deleted} older entr${result.deleted === 1 ? "y" : "ies"} removed.`, "success");
+        showBoxMessage(BOX, `${show.title}: ${result.rekeyed} watch state(s) moved to the show, ${result.deleted} older entr${result.deleted === 1 ? "y" : "ies"} removed.`, "success");
         await _clearDerivedUiCaches();
       } else {
         await postAction("dismiss", { showKey: show.showKey });
-        showResult(`${show.title}: ${entries} marked as a different show.`, "success");
+        showBoxMessage(BOX, `${show.title}: ${entries} marked as a different show.`, "success");
       }
     } catch (error) {
-      showResult(`${show.title}: ${error.message}`, "error");
+      showBoxMessage(BOX, `${show.title}: ${error.message}`, "error");
     }
     await _recheck("playstate-aliases");
   }, { title: isFold ? "Belongs to this show" : "Different show", approveLabel: isFold ? "Move" : "Mark" });
 }
 
 export function initPlaystateAliasTools(callbacks = {}) {
-  if (callbacks.setMessage) _setMessage = callbacks.setMessage;
   if (callbacks.showConfirmModal) _showConfirmModal = callbacks.showConfirmModal;
   if (callbacks.clearDerivedUiCaches) _clearDerivedUiCaches = callbacks.clearDerivedUiCaches;
   if (callbacks.recheck) _recheck = callbacks.recheck;
+  if (callbacks.openFixMatchDialog) _openFixMatchDialog = callbacks.openFixMatchDialog;
   for (const id of ["playstateAliasList", "playstateAliasDismissed"]) {
     byId(id)?.addEventListener("click", (event) => {
       const button = event.target.closest("[data-alias-action]");

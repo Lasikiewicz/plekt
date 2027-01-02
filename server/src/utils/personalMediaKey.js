@@ -1,6 +1,8 @@
 // Stable keys for personal ratings, watchlist, and playlist items. Shared by
 // the personal route and the playlist pull pass, which imports app-added items.
 
+import { personalTitlePart } from "./personalTitleKey.js";
+
 const MAX_TEXT_LENGTH = 4000;
 const MAX_TITLE_LENGTH = 300;
 
@@ -14,11 +16,15 @@ function numberOrNull(value) {
   return Number.isInteger(number) ? number : null;
 }
 
-function titleKey(value) {
-  return cleanText(value, MAX_TITLE_LENGTH)
+export function personalTitleSlug(value) {
+  return String(value ?? "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
+}
+
+function titleKey(value) {
+  return personalTitlePart(cleanText(value, MAX_TITLE_LENGTH), personalTitleSlug);
 }
 
 export function normalizePersonalMediaType(value) {

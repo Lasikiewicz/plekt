@@ -2055,7 +2055,7 @@ body #statsTopbarControls .stats-filter-field .field {
 
   /* The topbar logo is created with the dark-theme asset. */
   html.light-mode body.media-detail-active:not(:where(.stacked-detail-off)) .mobile-detail-brand-logo img {
-    content: url("/plekt_header_logo_light.png?v=2.8.0.0.9");
+    content: url("/plekt_header_logo_light.png?v=2.8.0.0.12");
   }
 
   html.light-mode .media-detail-page:is(.media-detail-show-page, .media-detail-movie-page) .immersive-logo {

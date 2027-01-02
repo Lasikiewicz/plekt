@@ -1,5 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
+import { personalTitlePart } from "./personalTitleKey.js";
+import { personalTitleSlug } from "./personalMediaKey.js";
 import { db, parseJson, transaction } from "../db.js";
 import { MEDIA_DIR } from "../paths.js";
 import { isTvdbSeasonBackground } from "./tvdbArtwork.js";
@@ -113,10 +115,7 @@ function titleFor(item = {}, mediaType = mediaTypeFor(item)) {
 }
 
 function titleKey(value) {
-  return clean(value)
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
+  return personalTitlePart(clean(value), personalTitleSlug);
 }
 
 function firstId(...values) {

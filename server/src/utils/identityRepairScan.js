@@ -95,6 +95,14 @@ export function classifyTitleOnlyMovies(titleRows = [], idRows = []) {
   return results;
 }
 
+// A title-only film matched to a YouTube video has been identified: it has no
+// film id to find, so it is not listed.
+function youtubeKeys(database) {
+  if (!hasTable(database, "watch_history")) return new Set();
+  if (!database.prepare("PRAGMA table_info(watch_history)").all().some((column) => column.name === "youtube_url")) return new Set();
+  return new Set(database.prepare("SELECT media_key FROM watch_history WHERE media_type = 'movie' AND youtube_url IS NOT NULL AND youtube_url != ''").all().map((row) => row.media_key));
+}
+
 export function loadIdentityRows(database) {
   const titleRows = [];
   const idRows = [];
@@ -132,7 +140,29 @@ export function loadIdentityRows(database) {
       else if (idKeyOf(row.media_key)) idRows.push({ table: "watch_history", key: row.media_key, titleLower: row.title_lower, ids: idsOfRow(row) });
     }
   }
-  return { titleRows, idRows };
+  const videos = youtubeKeys(database);
+  return { titleRows: titleRows.filter((row) => !videos.has(row.key)), idRows };
+}
+
+// One entry per film (media key), however many tables and rows hold it. A film
+// with any row to review is listed for review. `historyId` is a history record
+// of it when there is one.
+function listFilms(database, entries) {
+  const select = hasTable(database, "watch_history")
+    ? database.prepare(`SELECT id FROM watch_history WHERE media_key = ? AND media_type = 'movie'
+        ORDER BY LOWER(COALESCE(sync_action, 'watched')) IN ('unwatched', 'unplayed'), watched_at DESC LIMIT 1`)
+    : null;
+  const films = new Map();
+  for (const entry of entries) {
+    const film = films.get(entry.key) || { key: entry.key, title: "", class: "mergeable", reason: "", mergeable: false };
+    films.set(entry.key, film);
+    film.title ||= entry.title;
+    if (entry.class === "mergeable") film.mergeable = true;
+    else Object.assign(film, { class: "review", reason: entry.reason });
+  }
+  return [...films.values()]
+    .map((film) => ({ ...film, historyId: select?.get(film.key)?.id || null }))
+    .sort((left, right) => left.title.localeCompare(right.title));
 }
 
 // Read-only. Returns counts per class and table, plus sample keys.
@@ -151,6 +181,7 @@ export function scanIdentityRepair({ database, now = Date.now() } = {}) {
       mergeable: counts.mergeable.playstate + counts.mergeable.watch_history,
       review: counts.review.playstate + counts.review.watch_history,
     },
+    films: listFilms(database, entries),
     mergeableSamples: pick("mergeable", SAMPLE_LIMIT),
     review: pick("review", REVIEW_LIMIT),
   };

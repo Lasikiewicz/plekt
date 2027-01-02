@@ -1,5 +1,6 @@
 import { rewatchWebhookUnplayedResponse } from "../utils/rewatchShield.js";
 import { webhookRewatchResponse } from "../utils/rewatchCompletion.js";
+import { applyPlexScrobbleToStop, notePlexScrobble } from "../utils/plexSessionCompletion.js";
 import { embyLikeUnplayedIsPartWatchedClear } from "../utils/plexWatchstate.js";
 import { sendJson, sendOptions, methodNotAllowed } from "../utils/http.js";
 import { verifyWebhookToken } from "../appConfig.js";
@@ -35,7 +36,7 @@ import {
   resumePositionUnchanged, resumeProgressAuthorityTimestamp, resumeProgressEventTimestamp,
   resumeWebhookPhaseForPlaystate,
 } from "../utils/resumeAuthority.js";
-import { acquirePendingDispatch } from "../utils/pendingDispatchGuard.js";
+import { acquirePendingDispatch, withPendingDispatchHeld } from "../utils/pendingDispatchGuard.js";
 import { acquireKeyedLock } from "../utils/keyedLock.js";
 import { tryNewestWinsPartial } from "../utils/resumeNewestWinsDeps.js";
 import { rewatchResumeBlockReason, rewatchResumeBlocksStored } from "../utils/rewatchResume.js";
@@ -78,7 +79,7 @@ import {
 import { shouldSkipPostRestoreCompletedWebhook } from "./backups.js";
 import { EMBY_LIKE_SOURCES, applyWatchedStateToNewItem, queueNewContainer } from "./newItemSync.js";
 import { posterPathFromMedia, normalizeWebhook } from "./webhookMedia.js";
-import { formatDispatchTelemetry, recordSyncHistory, platformLabel } from "./syncRecording.js";
+import { dispatchTelemetryByConnection, formatDispatchTelemetry, recordSyncHistory, platformLabel } from "./syncRecording.js";
 import { applyManualUnwatch } from "./manualWatches.js";
 
 function isSyntheticUpNextWebhook(media = {}) {
@@ -837,14 +838,17 @@ export async function handleWebhook(req, res) {
             watchRecord.sync_action = "watched";
             watchRecord.sync_dispatch_telemetry = formatDispatchTelemetry({ skipped: false, status: "pending", details: "Propagation queued", targetStates: [] }, episodeMedia, "watched");
             const dbResult = await insertWatchRecord(watchRecord, { skipInvalidate: true, watchlistConfig: config });
-            await upsertPlaystateForMedia(episodeMedia, "watched", dbResult.record.watched_at, { skipInvalidate: true });
-            const summary = await syncMediaPlaystate({ ...episodeMedia, watchRecordId: dbResult.id }, config, loopStore).catch((error) => ({
-              skipped: false,
-              status: "error",
-              details: `Propagation failed: ${error.message || String(error)}`,
-              targetStates: [],
-            }));
-            await updateWatchTelemetry(dbResult.id, formatDispatchTelemetry(summary, episodeMedia, "watched"), { skipInvalidate: true });
+            const summary = await withPendingDispatchHeld(dbResult.id, async () => {
+              await upsertPlaystateForMedia(episodeMedia, "watched", dbResult.record.watched_at, { skipInvalidate: true });
+              const sent = await syncMediaPlaystate({ ...episodeMedia, watchRecordId: dbResult.id }, config, loopStore).catch((error) => ({
+                skipped: false,
+                status: "error",
+                details: `Propagation failed: ${error.message || String(error)}`,
+                targetStates: [],
+              }));
+              await updateWatchTelemetry(dbResult.id, dispatchTelemetryByConnection(sent, episodeMedia, "watched"), { skipInvalidate: true });
+              return sent;
+            });
             await recordSyncHistory(episodeMedia, summary, "watched");
             await deletePlaybackProgress(episodeMedia).catch(() => null);
             await dbResult.assetPrefetch?.catch(() => null);
@@ -867,6 +871,7 @@ export async function handleWebhook(req, res) {
     });
   }
 
+  await applyPlexScrobbleToStop(media);
   if (media.phase === "active") {
     await upsertActiveSession(media);
     await setRuntimeState({ nowPlayingRefresh: Date.now() }).catch(() => null);
@@ -1079,6 +1084,7 @@ export async function handleWebhook(req, res) {
       return sendJson(res, { ok: true, inserted: false, skipped: true, reason: "Webhook delivery test" });
     }
 
+    await notePlexScrobble(media);
     const rewatchBody = await webhookRewatchResponse(media, config, loopStore); if (rewatchBody) return sendJson(res, rewatchBody); // Show rewatch completion
     if (media.playedFlagOnly) {
       const { mode, dateChoice } = await resolveWebhookFlagWatchDate(media);
@@ -1293,7 +1299,7 @@ export async function handleWebhook(req, res) {
       const today = localCalendarDay(new Date());
       const isPlayedFlagEcho = Boolean(media.playedFlagOnly);
       const lastWatchedMs = Date.parse(existingPlaystate.watched_at || "");
-      const isRecentPlexStop = media.source === "plex"
+      const isRecentPlexStop = media.afterScrobble === true || media.source === "plex"
         && String(media.event || "").toLowerCase() === "media.stop"
         && Number.isFinite(lastWatchedMs)
         && Date.now() >= lastWatchedMs
@@ -1406,7 +1412,7 @@ export async function handleWebhook(req, res) {
       details: summary.details,
       targetStates: summary.targetStates,
     });
-    await updateWatchTelemetry(result.id, formatDispatchTelemetry(summary, media, "watched"), { skipInvalidate: true });
+    await updateWatchTelemetry(result.id, dispatchTelemetryByConnection(summary, media, "watched"), { skipInvalidate: true });
     await recordSyncHistory(media, summary, "watched");
     await deletePlaybackProgress(media).catch(() => null);
     // Multi-episode files (Emby IndexNumberEnd / Jellyfin EpisodeNumberEnd):
@@ -1425,14 +1431,17 @@ export async function handleWebhook(req, res) {
         extraRecord.sync_dispatch_telemetry = formatDispatchTelemetry({ skipped: false, status: "pending", details: "Propagation queued", targetStates: [] }, extraMedia, "watched");
         const extraInserted = await insertWatchRecord(extraRecord, { skipInvalidate: true, watchlistConfig: config });
         extraMedia.watchRecordId = extraInserted.id;
-        await upsertPlaystateForMedia(extraMedia, "watched", extraInserted.record.watched_at, { skipInvalidate: true });
-        const extraSummary = await syncMediaPlaystate(extraMedia, config, loopStore).catch((error) => ({
-          skipped: false,
-          status: "error",
-          details: `Propagation failed: ${error.message || String(error)}`,
-          targetStates: [],
-        }));
-        await updateWatchTelemetry(extraInserted.id, formatDispatchTelemetry(extraSummary, extraMedia, "watched"), { skipInvalidate: true });
+        const extraSummary = await withPendingDispatchHeld(extraInserted.id, async () => {
+          await upsertPlaystateForMedia(extraMedia, "watched", extraInserted.record.watched_at, { skipInvalidate: true });
+          const sent = await syncMediaPlaystate(extraMedia, config, loopStore).catch((error) => ({
+            skipped: false,
+            status: "error",
+            details: `Propagation failed: ${error.message || String(error)}`,
+            targetStates: [],
+          }));
+          await updateWatchTelemetry(extraInserted.id, dispatchTelemetryByConnection(sent, extraMedia, "watched"), { skipInvalidate: true });
+          return sent;
+        });
         await recordSyncHistory(extraMedia, extraSummary, "watched");
         await deletePlaybackProgress(extraMedia).catch(() => null);
       }

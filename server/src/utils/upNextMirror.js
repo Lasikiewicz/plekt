@@ -3,6 +3,7 @@ import { leftOutTitleReason } from "./leftOutTitles.js";
 import { createUpNextDismissalFilter } from "./upNextDismissals.js";
 import { createDroppedTitleFilter } from "./droppedTitles.js";
 import { getCachedShows, getPlaystateForMediaSync } from "./dataRepo.js";
+import { isRestoredOnly, isRestoreHeldShow, restoredOnlyEpisodes } from "./lostWatchHolds.js";
 import { normalizeUpNextCandidate, upNextIdentityAliases } from "./upNextIdentity.js";
 import { hidePlexFromContinueWatching } from "./plexClient.js";
 import { hideEmbyFromResume } from "./embyClient.js";
@@ -217,7 +218,8 @@ function sameShow(left, right) {
 
 export async function finishedMirrorShows() {
   const shows = await getCachedShows().catch(() => []);
-  return shows.filter((show) => Number(show.total_episodes) > 0 && Number(show.episode_count) >= Number(show.total_episodes))
+  // A restored lost watch must not be what hides a show on a server.
+  return shows.filter((show) => Number(show.total_episodes) > 0 && Number(show.episode_count) - restoredOnlyEpisodes(show) >= Number(show.total_episodes) && !isRestoreHeldShow(show))
     .map((show) => ({ show_tmdb_id: show.tmdb_id, show_tvdb_id: show.tvdb_id, show_imdb_id: show.imdb_id }));
 }
 
@@ -257,6 +259,8 @@ export function planUpNextMirrorHides({ provider, visible = [], prior = [], desi
       && desired.some((candidate) => candidate.media_type === "episode" && sameShow(candidate, item))
       && !desired.some((candidate) => candidate.up_next_lane && sameShow(candidate, item));
     const finishedShow = item.media_type === "episode" && item.position_ms === 0 && finished.some((show) => sameShow(show, item));
+    // Only the user's own Remove or Drop may hide something a restored lost watch touches.
+    if (!wasDismissed && !wasDropped && (item.media_type === "movie" ? watched && isRestoredOnly({ ...item, type: "movie" }) : isRestoreHeldShow(item))) continue;
     const reason = wasDismissed ? "Dismissed" : wasDropped ? "Dropped" : watched || finishedShow ? "Finished" : superseded ? "Superseded" : "";
     // Left out of this server by the person: only their own Remove or Clear reaches it.
     if (reason && leftOutTitleReason(item, { provider, connectionId: row.connectionId || row.connection_id, isPrimary: true }, { itemIds: [item.provider_item_id] })) continue;

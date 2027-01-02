@@ -87,6 +87,6 @@ export async function handleNetflixImport(req, res, action = "", inboundTracked=
     if(inboundTracked)throw error;
     const rawStatus = Number(error?.status ?? error?.statusCode);
     const status = rawStatus >= 400 && rawStatus < 500 ? rawStatus : 502;
-    return sendJson(res, { ok: false, error: error.message || "Netflix import failed." }, status);
+    return sendJson(res, { ok: false, error: error.message || "Netflix import failed.", ...(error.partialImport ? { partialImport: error.partialImport } : {}) }, status);
   }
 }

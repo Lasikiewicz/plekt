@@ -46,6 +46,8 @@ import {
 import { insertRecentWatchIfMissing } from "./recentWatchImportInsert.js";
 import { appendSyncHistory, isAuthoritativeRestoreActive } from "./configStore.js";
 import { createLoopStore } from "./loopStore.js";
+import { withPendingDispatchHeld } from "./pendingDispatchGuard.js";
+import { telemetryByConnection } from "./syncHistoryTelemetry.js";
 import { syncMediaPlaystate } from "./syncOrchestrator.js";
 import { provenanceTelemetryLines, buildWatchProvenance } from "./watchProvenance.js";
 import { keepOrderProvenance } from "./episodeOrderWatch.js";
@@ -174,11 +176,12 @@ function stillPending(review) {
   return current?.status === "pending" ? current : null;
 }
 
-// Plex is the source of the play, so it is settled up front and never a target.
-const PLEX_SOURCE_LINE = "Target plex status: skipped - the play came from Plex";
+// The Plex server the play came from is settled up front and never a target.
+const PLEX_SOURCE_DETAIL = "the play came from Plex";
+const PLEX_SOURCE_LINE = `Target plex status: skipped - ${PLEX_SOURCE_DETAIL}`;
 
 function dispatchTelemetry(summary, media) {
-  return [
+  const text = [
     `Origin: ${TAUTULLI_SOURCE}`,
     `Loop-check: ${summary.skipped ? "Skipped propagation" : "Passed"}`,
     `Dispatch status: ${summary.status || "unknown"}`,
@@ -187,19 +190,24 @@ function dispatchTelemetry(summary, media) {
     PLEX_SOURCE_LINE,
     ...(summary.targetStates || []).map((target) => `Target ${target.target || "unknown"} status: ${target.status}${target.detail ? ` - ${target.detail}` : ""}`),
   ].join("\n");
+  const source = { target: "plex", connectionId: media.sourceConnectionId, serverId: media.sourceServerId, status: "skipped", detail: PLEX_SOURCE_DETAIL };
+  return telemetryByConnection(text, [source, ...(summary.targetStates || [])]);
 }
 
 // The single outbound send, same call and lane as an approved manual review.
 async function dispatchResolvedWatch(media, config, watchRecordId, reviewId) {
   const dispatchMedia = { ...media, source: "plex", watchRecordId };
   const run = hooks.dispatch || ((target, cfg) => syncMediaPlaystate(target, cfg, createLoopStore(), { lane: "interactive" }));
-  const summary = await Promise.resolve().then(() => run(dispatchMedia, config)).catch((error) => ({
-    skipped: false,
-    status: "error",
-    details: `Tautulli review propagation failed: ${error.message || String(error)}`,
-    targetStates: [],
-  }));
-  await updateWatchTelemetry(watchRecordId, dispatchTelemetry(summary || {}, media), { skipInvalidate: true }).catch(() => null);
+  const summary = await withPendingDispatchHeld(watchRecordId, async () => {
+    const sent = await Promise.resolve().then(() => run(dispatchMedia, config)).catch((error) => ({
+      skipped: false,
+      status: "error",
+      details: `Tautulli review propagation failed: ${error.message || String(error)}`,
+      targetStates: [],
+    }));
+    await updateWatchTelemetry(watchRecordId, dispatchTelemetry(sent || {}, media), { skipInvalidate: true }).catch(() => null);
+    return sent;
+  });
   await appendSyncHistory({
     mediaType: media.type || "unknown",
     title: media.title || "Unknown media",

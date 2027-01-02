@@ -27,6 +27,7 @@ import { dropOlderServerDispatches } from "./rewatchSupersede.js";
 import { REWATCH_INTENT_MARKER, completeRewatchEpisode, getRewatchRun, rewatchReviewMediaKey, targetState } from "./rewatchState.js";
 import { tagRewatchTrackerIntents } from "./rewatchTrackerPolicy.js";
 import { inboundTargetConnectionId } from "./syncConnectionRouting.js";
+import { telemetryByConnection } from "./syncHistoryTelemetry.js";
 import { syncMediaPlaystate } from "./syncOrchestrator.js";
 import { trackerProviderForSource } from "./trackers/registry.js";
 import { watchImportMode } from "./tuning.js";
@@ -145,7 +146,7 @@ export async function dispatchRewatchPlay(result, media, config, loopStore, { la
     const summary = await send(dispatchMedia, config, loopStore, { lane }).catch((error) => ({
       skipped: false, status: "error", details: `Rewatch propagation failed: ${error.message || String(error)}`, targetStates: [],
     }));
-    await updateWatchTelemetry(result.id, telemetryText(summary, media), { skipInvalidate: true });
+    await updateWatchTelemetry(result.id, telemetryByConnection(telemetryText(summary, media), summary.targetStates), { skipInvalidate: true });
     return summary;
   } finally {
     release();

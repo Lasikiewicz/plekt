@@ -574,7 +574,7 @@ body.person-detail-active #pageTopbarActions {
 
 .person-credits-section .person-media-filter-buttons {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.45rem;
   margin-bottom: 0.7rem;
 }
@@ -1550,4 +1550,102 @@ details.sync-tool-details > .tool-item-row.user-options {
 
 .account-user-only {
   display: none !important;
+}
+
+/* Filmography controls are plain text: no pills, no boxes around the tabs or the list. */
+.person-credits-section .person-credits-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  margin-bottom: 0.9rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.person-credits-section .person-media-filter-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+}
+
+.person-credits-section .person-media-filter-buttons .person-filter-button,
+.person-credits-section .person-media-filter-buttons .person-filter-button:hover {
+  min-height: 0;
+  padding: 0.5rem 0 0.6rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--muted);
+  margin-bottom: -1px;
+}
+
+.person-credits-section .person-media-filter-buttons .person-filter-button.active {
+  border-bottom-color: var(--blue);
+  background: none;
+  color: var(--text);
+}
+
+.person-credits-section .person-credits-pane,
+.person-credits-section .person-credits-pane.is-active {
+  border: 0;
+  background: none;
+  padding: 0;
+}
+
+.person-credits-section .person-credits-pane-header {
+  padding-bottom: 0.6rem;
+}
+
+.person-credits-section .person-filter-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+}
+
+.person-credits-section .person-filter-menu-option,
+.person-credits-section .person-filter-menu-option:hover {
+  min-height: 0;
+  padding: 0.15rem 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.person-credits-section .person-filter-menu-option.active {
+  color: var(--text);
+  font-weight: 800;
+  text-decoration: underline;
+  text-decoration-color: var(--blue);
+  text-underline-offset: 0.3rem;
+  text-decoration-thickness: 2px;
+}
+
+/* Year and Genre read as plain text fields, with no boxes. */
+.person-credits-section .person-credits-toolbar .person-credits-controls {
+  padding: 0 0 0.35rem;
+  margin-left: auto;
+  gap: 0.5rem 1.5rem;
+}
+
+.person-credits-section .person-credits-controls .person-credit-filter,
+.person-credits-section .person-credits-controls .person-credit-filter select {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.person-credits-section .person-credits-controls .person-credit-filter {
+  padding: 0;
+}
+
+.person-credits-section .person-credits-controls .person-credit-filter select {
+  padding: 0.15rem 0;
+  background-color: transparent;
 }

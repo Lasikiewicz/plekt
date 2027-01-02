@@ -1015,6 +1015,9 @@ membership and selection revision before dispatch.
      failure, success, or giving up), not on every identical failed attempt.
      A server whose sync role does not receive the state (**Plekt reads from this server only**, **Monitor only**)
      never counts as waiting, so it does not put a delivered watch in this queue.
+   - A row written by a full or browser backup restore is marked `restored` in `sync_dispatch_json`. It is not sent to a
+     server it has no line for, such as one connected after the backup, unless its sends to that kind of server were
+     all still pending or failed ([decision 101](decisions.md#101-a-restored-watch-is-not-sent-to-a-newly-connected-server)).
    - **Trakt** is retried the same way, but only while Trakt is connected and only
      when the row's Trakt line is an error caused by a rate limit (429), a Trakt
      server error (5xx), a timeout, or a connection failure. "Could not match" and

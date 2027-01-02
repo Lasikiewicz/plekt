@@ -1,13 +1,18 @@
 // Force sync run orchestration (split from scheduled.js).
 import crypto from "node:crypto";
 import { recordOutboundPlayedMarks, recordOutboundUnplayedMarks } from "./syncOrchestrator.js";
+import { isRestoredOnly } from "./lostWatchHolds.js";
 import { claimSyncOperation, isAuthoritativeRestoreActive, loadMediaConfig, loadRuntimeState, releaseSyncOperation, touchSyncOperation, SYNC_OPERATION_FORCE } from "./configStore.js";
 import { createLoopStore } from "./loopStore.js";
 import { watchedPlayedSyncEnabled } from "./syncFlags.js";
 import { leftOutTitleReason } from "./leftOutTitles.js";
 import { executeForceSyncPlan } from "./forceSyncExecutor.js";
 import { OTHER_ORDER_REASON, isOtherOrderEpisode } from "./episodeOrder.js";
-import { configuredSyncConnections, groupWatchedItems, mapEmbyLikeWatchedItem, mapPlexWatchedItem } from "./forceSyncPlanner.js";
+import { configuredSyncConnections, mapEmbyLikeWatchedItem, mapPlexWatchedItem } from "./forceSyncPlanner.js";
+import { byNewest, itemKeyFor, newestDisagree, plannedItemStateSync, resolveWithPlekt, TIED_REASON, withSavedStateTitles } from "./plannedItemState.js";
+import { serverGroups } from "./titleResolver.js";
+import { BLOCKED_REASON, UNCLEAR_REASON } from "./withheldItems.js";
+import { fileEpisodes, sharedFileConflicts, sharedFilesOn } from "./sharedEpisodeFiles.js";
 import { canReceiveState } from "./syncRoles.js";
 import { deleteWatchRecordById, getCachedHistory, invalidateHistoryDerivedCaches, mediaKeyFor } from "./dataRepo.js";
 import { runWithConcurrency } from "./scheduledConcurrency.js";
@@ -152,7 +157,7 @@ export async function runForceSync(logger = console.log, {
   const historyMap = new Map();
   for (const row of allWatchRows) {
     rowById.set(row.id, row);
-    const mKey = row.media_key;
+    const mKey = itemKeyFor(row.media_key, { title: row.title, type: row.media_type });
     if (!historyMap.has(mKey)) historyMap.set(mKey, []);
     historyMap.get(mKey).push({
       id: row.id,
@@ -161,16 +166,20 @@ export async function runForceSync(logger = console.log, {
     });
   }
   for (const [mKey, records] of historyMap.entries()) {
-    records.sort((a, b) => new Date(b.watchedAt) - new Date(a.watchedAt));
+    records.sort(byNewest);
   }
   logger(`Database: loaded ${allWatchRows.length} historical sync records.`);
 
   logger("Force Sync: grouping and matching items across servers...");
-  const groups = groupWatchedItems(allWatchedItems);
+  const resolution = resolveWithPlekt({ servers: allWatchedItems, plekt: withSavedStateTitles(allWatchRows) });
+  const sharedFiles = allWatchedItems.filter((item) => item.episodeEnd > item.episode);
+  const sharedFileConflict = sharedFileConflicts(allWatchRows, plannedItemStateSync);
+  const groups = serverGroups(resolution, allWatchedItems);
 
   // 4. Compute canonical media keys and watched state entries
   const watchedMap = new Map();
   for (const group of groups) {
+    if (group.unclear) { logger(`${group.title}: ${UNCLEAR_REASON}`); continue; }
     const mediaObj = {
       title: group.title,
       type: group.type,
@@ -183,7 +192,7 @@ export async function runForceSync(logger = console.log, {
       },
       episodeTitle: group.episodeTitle || undefined
     };
-    const key = mediaKeyFor(mediaObj);
+    const key = itemKeyFor(mediaKeyFor(mediaObj), mediaObj);
     watchedMap.set(key, { media: mediaObj, group });
   }
 
@@ -191,6 +200,12 @@ export async function runForceSync(logger = console.log, {
   // watched items are deliberately ignored; a platform cannot manufacture a
   // new canonical watch during Force Sync.
   const allConsideredKeys = new Set(historyMap.keys());
+  const groupByTitle = new Map(groups.filter((group) => !group.unclear).map((group) => [group.resolved, group]));
+  // Another stored spelling of this title whose newest row says unwatched.
+  const unwatchedElsewhere = (title, key) => title.plekt.some((row) => {
+    const other = itemKeyFor(row.media_key, { title: row.title, type: row.media_type });
+    return other !== key && historyMap.get(other)?.[0]?.syncAction === "unwatched";
+  });
   logger(`Force Sync: resolving Plekt-canonical watched state for ${allConsideredKeys.size} distinct items...`);
 
   let propagatedCount = 0;
@@ -292,9 +307,12 @@ export async function runForceSync(logger = console.log, {
   async function processConsideredKey(key) {
     if (await shouldAbort()) return false;
 
-    const serverWatchedEntry = watchedMap.get(key);
     const historyRecords = historyMap.get(key) || [];
     const lastHistoryRecord = historyRecords[0];
+    if (lastHistoryRecord && newestDisagree(historyRecords)) {
+      logger(`${rowById.get(lastHistoryRecord.id)?.title || key}: ${TIED_REASON}`);
+      return true;
+    }
 
     // No local history row at all means Plembfin never recorded a decision for
     // this item - not that it was explicitly marked unwatched. Treating an
@@ -310,6 +328,12 @@ export async function runForceSync(logger = console.log, {
       newestState = (actionLower === "unwatched" || actionLower === "unplayed") ? "unwatched" : "watched";
       newestTime = new Date(lastHistoryRecord.watchedAt).getTime();
     }
+
+    const plektRow = rowById.get(lastHistoryRecord?.id) || null;
+    const own = resolution.of(plektRow);
+    // Server items paired by the key are used only when they are this very title.
+    const keyed = watchedMap.get(key);
+    const serverWatchedEntry = keyed && keyed.group.resolved === own.title ? keyed : undefined;
 
     let serverWatchedOn = new Set();
     let serverWatchedOnTargets = new Set();
@@ -336,6 +360,8 @@ export async function runForceSync(logger = console.log, {
     }
 
     if (!mediaObj) return true;
+    if (own.unclear) { logger(`${mediaObj.title}: ${UNCLEAR_REASON}`); return true; }
+    if (own.title?.namesake) mediaObj = { ...mediaObj, sharedIdOnly: true };
     if (isOtherOrderEpisode(mediaObj)) { logger(`Skipping "${mediaObj.title}": ${OTHER_ORDER_REASON}`); return true; }
     mediaObj = {
       ...mediaObj,
@@ -343,6 +369,13 @@ export async function runForceSync(logger = console.log, {
       syncIntent: "historical",
       watched_at: lastHistoryRecord?.watchedAt || mediaObj.watched_at || undefined,
     };
+
+    // A server holding this title watched under another spelling is not told again.
+    const recognised = newestState === "watched" ? groupByTitle.get(own.title) : undefined;
+    if (recognised && !unwatchedElsewhere(own.title, key)) {
+      serverWatchedOn = new Set([...serverWatchedOn, ...recognised.watchedOn]);
+      serverWatchedOnTargets = new Set([...serverWatchedOnTargets, ...recognised.watchedOnTargets]);
+    }
 
     if (newestState === "watched") {
       const inHistory = historyRecords.some(r => r.syncAction === "watched");
@@ -362,15 +395,19 @@ export async function runForceSync(logger = console.log, {
         const alreadyWatched = targetConn.connectionId
           ? serverWatchedOnTargets.has(targetConn.targetKey)
           : serverWatchedOn.has(targetConn.provider);
-        if (!alreadyWatched) {
+        // A played file already marks every episode in it.
+        if (!alreadyWatched && !sharedFilesOn(sharedFiles, targetConn, mediaObj).length) {
           const label = connLabel(targetConn);
           const markerTarget = markerTargetFor(targetConn);
           if (leftOutTitleReason(mediaObj, targetConn)) { logger(`Left out: "${mediaObj.title}" was left out of ${label} on the Initial sync page.`); continue; }
+          // Before any echo claim: a claim for a write never made would swallow a later real one.
+          if (isRestoredOnly(mediaObj)) continue;
           logger(`Propagating: marking played "${mediaObj.title}" on ${label}`);
           try {
             await recordOutboundPlayedMarks(mediaObj, [markerTarget], loopStore).catch(() => null);
             const result = await markPlayedTarget(targetConn, mediaObj);
-            if (result?.status !== "not_found" && result?.status !== "skipped_by_policy") {
+            if (result?.code === "shared_file_state") { logger(`${mediaObj.title} (${label}): ${result.detail}`); continue; }
+            if (!["not_found", "skipped", "skipped_by_policy"].includes(result?.status)) {
               const itemIds = Array.isArray(result?.itemIds) && result.itemIds.length
                 ? result.itemIds
                 : result?.itemId
@@ -382,12 +419,14 @@ export async function runForceSync(logger = console.log, {
                 await recordOutboundPlayedMarks(mediaObj, [markerTarget], loopStore).catch(() => null);
               }
             }
-            if (result?.status !== "not_found" && result?.status !== "skipped_by_policy") propagatedCount++;
+            if (!["not_found", "skipped", "skipped_by_policy"].includes(result?.status)) propagatedCount++;
           } catch (err) {
             logger(`Error: failed to mark played for "${mediaObj.title}" on ${label}: ${err.message}`);
           }
         }
       }
+    } else if (newestState === "unwatched" && own.title && resolution.blockers(own.title).some((entry) => entry.plekt)) {
+      logger(`${mediaObj.title}: ${BLOCKED_REASON}`);
     } else if (newestState === "unwatched") {
       // The unwatched marker is already the canonical Plembfin decision. Do
       // not delete or recreate local history based on a remote discrepancy.
@@ -398,6 +437,10 @@ export async function runForceSync(logger = console.log, {
         const alreadyWatched = targetConn.connectionId
           ? serverWatchedOnTargets.has(targetConn.targetKey)
           : serverWatchedOn.has(targetConn.provider);
+        const doubted = own.title && resolution.blockers(own.title).some((entry) => entry.side === targetConn.targetKey);
+        if (alreadyWatched && doubted) { logger(`${mediaObj.title}: ${BLOCKED_REASON}`); continue; }
+        const inFile = sharedFilesOn(sharedFiles, targetConn, mediaObj).map((item) => sharedFileConflict(mediaObj, item.season, fileEpisodes(item), "unwatched")).find(Boolean);
+        if (inFile) { logger(`${mediaObj.title} (${connLabel(targetConn)}): ${inFile}`); continue; }
         if (alreadyWatched) {
           const label = connLabel(targetConn);
           const markerTarget = markerTargetFor(targetConn);
@@ -406,6 +449,7 @@ export async function runForceSync(logger = console.log, {
           try {
             await recordOutboundUnplayedMarks(mediaObj, [markerTarget], loopStore).catch(() => null);
             const result = await markUnplayedTarget(targetConn, mediaObj);
+            if (result?.code === "shared_file_state") { logger(`${mediaObj.title} (${label}): ${result.detail}`); continue; }
             if (result?.status !== "not_found") {
               const itemIds = Array.isArray(result?.itemIds) && result.itemIds.length
                 ? result.itemIds

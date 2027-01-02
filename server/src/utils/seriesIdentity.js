@@ -4,6 +4,7 @@ import { parsePlexGuids, normalizeProviderIds } from "./parsers.js";
 import { jellyfinAuthHeaders } from "./jellyfinAuth.js";
 import { isVerboseLogging } from "./logVerbose.js";
 import { getConnectionConfig, listEffectiveServerConnections } from "./connectionConfig.js";
+import { idsOf, twoValues } from "./titleResolver.js";
 
 // Resolving the *series* identity for an episode.
 //
@@ -69,6 +70,7 @@ function writeCache(key, value) {
 }
 
 export function resetSeriesIdentityCache() {
+  failedLookups.clear();
   cache.clear();
 }
 
@@ -98,6 +100,13 @@ async function fetchEmbyLikeSeriesIds(source, config, seriesItemId) {
   return normalizeProviderIds(item?.ProviderIds || {});
 }
 
+// Keys whose last lookup failed, which is not the same as a series with no ids.
+const failedLookups = new Set();
+
+export function seriesLookupFailed(source, seriesItemId, config) {
+  return failedLookups.has(cacheKey(source, String(seriesItemId || "").trim(), config));
+}
+
 // Returns the series' provider ids, or null when they cannot be resolved.
 // Never throws: an unreachable media server must not break ingestion, and the
 // caller keeps whatever ids it already had.
@@ -110,11 +119,13 @@ export async function resolveSeriesIds(source, seriesItemId, config) {
   if (cached !== undefined) return cached;
 
   let ids = null;
+  failedLookups.delete(key);
   try {
     if (source === "plex") ids = await fetchPlexSeriesIds(config, cleanId);
     else if (source === "emby" || source === "jellyfin") ids = await fetchEmbyLikeSeriesIds(source, config, cleanId);
   } catch (error) {
     console.warn("Series identity lookup failed", { source, seriesItemId: cleanId, error: error?.message || String(error) });
+    failedLookups.add(key);
     ids = null;
   }
 
@@ -245,4 +256,23 @@ export async function withSeriesIdentity(media, config, options = {}) {
     show_tmdb_id: seriesIds.tmdb || media.show_tmdb_id || undefined,
     show_tvdb_id: seriesIds.tvdb || media.show_tvdb_id || undefined,
   };
+}
+
+// Episodes of one native series that report different series ids take the ids of
+// the series item itself. Without an answer they are left as they are, and the
+// title resolver holds the series. `resolve` looks one series item up.
+export async function verifySeriesIds(items = [], resolve) {
+  const series = new Map();
+  for (const item of items) {
+    if (item?.type !== "episode" || !item.seriesItemId) continue;
+    if (!series.has(item.seriesItemId)) series.set(item.seriesItemId, []);
+    series.get(item.seriesItemId).push(item);
+  }
+  for (const [seriesItemId, episodes] of series) {
+    if (!twoValues(episodes.map((item) => idsOf(item)))) continue;
+    const ids = await resolve(seriesItemId);
+    if (!hasAnyId(ids)) continue;
+    for (const item of episodes) Object.assign(item, { imdb: ids.imdb || null, tmdb: ids.tmdb || null, tvdb: ids.tvdb || null });
+  }
+  return items;
 }

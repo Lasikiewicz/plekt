@@ -2,9 +2,8 @@
 .requests-controls {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   gap: var(--space-2) var(--space-3);
-  margin-bottom: var(--space-3);
 }
 
 .requests-controls.hidden {
@@ -18,8 +17,38 @@
   font-weight: 800;
 }
 
-#requestsRefresh {
-  margin-left: auto;
+/* The controls sit in the top bar, and stay hidden while requests cannot be used. */
+.page-topbar:has(#requestsTopbarControls:not(.hidden) > .requests-controls.hidden) .page-topbar-actions,
+body.page-controls-options-active #topbarControlsMenu:has(#requestsControls.hidden) {
+  display: none !important;
+}
+
+@media (max-width: 760px) {
+  body.page-controls-options-active #topbarControlsPanel > #requestsTopbarControls:not(.hidden) {
+    display: flex !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel .requests-controls:not(.hidden) {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.55rem;
+  }
+
+  /* The shared phone rules size these as square icon buttons, which clips their text. */
+  body.page-controls-options-active #topbarControlsPanel #requestsRefresh,
+  body.page-controls-options-active #topbarControlsPanel .requests-scopes .explorer-view-btn {
+    width: auto !important;
+    min-height: 2.75rem !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel .requests-scopes .explorer-view-btn {
+    flex: 1 1 0 !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #requestsRefresh {
+    width: 100% !important;
+  }
 }
 
 .requests-notice {
@@ -148,14 +177,6 @@ a.request-row-title:focus-visible {
 }
 
 @media (max-width: 480px) {
-  .requests-scopes {
-    flex: 1 1 100%;
-  }
-
-  .requests-scopes .explorer-view-btn {
-    flex: 1 1 0;
-  }
-
   .request-row-actions .button-small {
     min-height: 2.5rem;
   }

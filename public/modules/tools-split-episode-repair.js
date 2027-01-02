@@ -1,6 +1,7 @@
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.9";
-import { state } from "./state.js?v=2.8.0.0.9";
-import { escapeAttribute, escapeHtml, episodeCode, formatDate } from "./utils.js?v=2.8.0.0.9";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.12";
+import { state } from "./state.js?v=2.8.0.0.12";
+import { escapeAttribute, escapeHtml, episodeCode, formatDate } from "./utils.js?v=2.8.0.0.12";
+import { HISTORY_BOX, showBoxMessage } from "./tools-library-rows.js?v=2.8.0.0.12";
 
 // ── Repair Split Episode Shows ──────────────────────────────────────────────
 // Watch rows an Emby/Jellyfin Force Sync import stored under an episode's own
@@ -9,11 +10,11 @@ import { escapeAttribute, escapeHtml, episodeCode, formatDate } from "./utils.js
 // is read-only; the repair needs ticked shows, takes a full backup first, and
 // sends nothing to connected platforms. Each run can be undone.
 
-let _setMessage = () => {};
 let _showConfirmModal = () => {};
 let _clearDerivedUiCaches = () => {};
 let _recheck = async () => {};
 let audit = null;
+const BOX = "split-episode-repair";
 
 const REASONS = {
   "ids-differ": "The server reports different ids for this episode now, so it cannot be proven.",
@@ -24,15 +25,6 @@ const REASONS = {
 
 function byId(id) { return document.getElementById(id); }
 function authHeaders() { return buildAuthHeaders(state.token); }
-
-function showResult(text, tone, logId = "splitEpisodeLog") {
-  const log = byId(logId);
-  if (log) {
-    log.textContent = text;
-    log.classList.remove("hidden");
-  }
-  _setMessage(text, tone);
-}
 
 function idsText(ids = {}) {
   const parts = [["IMDb", ids.imdb], ["TMDB", ids.tmdb], ["TVDB", ids.tvdb]]
@@ -141,7 +133,7 @@ export async function loadSplitEpisodeRuns() {
 function confirmRepair() {
   const showKeys = [...document.querySelectorAll("#splitEpisodeList [data-split-show]:checked")].map((input) => input.dataset.splitShow);
   if (!showKeys.length) {
-    showResult("Tick at least one show to repair.", "error");
+    showBoxMessage(BOX, "Tick at least one show to repair.", "error");
     return;
   }
   const chosen = (audit?.shows || []).filter((show) => showKeys.includes(show.showKey));
@@ -157,10 +149,10 @@ function confirmRepair() {
         result.changed ? `${result.changed} changed since the check and left alone` : "",
         result.notProven?.length ? `${plural(result.notProven.length, "show")} no longer proven and skipped` : "",
       ].filter(Boolean).join("; ");
-      showResult(`${plural(result.repaired, "watch", "watches")} repaired${result.backup ? ` (backup ${result.backup})` : ""}${extras ? `; ${extras}` : ""}.`, "success");
+      showBoxMessage(BOX, `${plural(result.repaired, "watch", "watches")} repaired${result.backup ? ` (backup ${result.backup})` : ""}${extras ? `; ${extras}` : ""}.`, "success");
       await _clearDerivedUiCaches();
     } catch (error) {
-      showResult(error.message, "error");
+      showBoxMessage(BOX, `Repairing split shows failed: ${error.message}`, "error");
     } finally {
       if (button) button.disabled = false;
     }
@@ -172,18 +164,17 @@ function confirmUndo(runId) {
   _showConfirmModal("Undo this repair?\n\nEach watch and resume position it moved goes back to its old ids, unless it has changed since.", async () => {
     try {
       const result = await request("/api/split-episode-undo", { method: "POST", body: JSON.stringify({ runId }) });
-      showResult(`${plural(result.restored, "watch", "watches")} and ${plural(result.progressRestored, "resume position")} restored${result.changed ? `; ${result.changed} changed since and left alone` : ""}.`, "success", "libraryCheckHistoryLog");
+      showBoxMessage(HISTORY_BOX, `${plural(result.restored, "watch", "watches")} and ${plural(result.progressRestored, "resume position")} restored${result.changed ? `; ${result.changed} changed since and left alone` : ""}.`, "success");
       await _clearDerivedUiCaches();
       await loadSplitEpisodeRuns();
     } catch (error) {
-      showResult(error.message, "error", "libraryCheckHistoryLog");
+      showBoxMessage(HISTORY_BOX, `Undoing the repair failed: ${error.message}`, "error");
     }
     await _recheck("split-episode-repair");
   }, { title: "Undo repair", approveLabel: "Undo" });
 }
 
 export function initSplitEpisodeRepairTools(callbacks = {}) {
-  if (callbacks.setMessage) _setMessage = callbacks.setMessage;
   if (callbacks.showConfirmModal) _showConfirmModal = callbacks.showConfirmModal;
   if (callbacks.clearDerivedUiCaches) _clearDerivedUiCaches = callbacks.clearDerivedUiCaches;
   if (callbacks.recheck) _recheck = callbacks.recheck;

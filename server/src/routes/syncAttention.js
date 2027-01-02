@@ -38,6 +38,8 @@ import {
 import { getTrackerAdapter, isTrackerProvider, trackerProviderIds } from "../utils/trackers/registry.js";
 import { MEDIA_PROVIDERS } from "../utils/connectionConfig.js";
 import { siloKeptNewerState, siloWritebackReady } from "../utils/syncConnectionRouting.js";
+import { namesDifferToChange } from "../utils/mediaRecordIdentity.js";
+import { compareIds, copiesClash, idsOf } from "../utils/titleResolver.js";
 
 const RESTORE_WATERMARK_BUFFER_MS = 5_000;
 const TRACKER_RESTORE_RETRIES = { trakt: retryTraktRestoreItem };
@@ -256,7 +258,7 @@ function restoreIssueShowTitle(issue = {}) {
   ).trim();
 }
 
-function restoreHistoryRowForIssue(issue = {}) {
+export function restoreHistoryRowForIssue(issue = {}) {
   const type = restoreIssueType(issue);
   if (!type) return null;
   const rows = requireDb().prepare(`
@@ -272,27 +274,35 @@ function restoreHistoryRowForIssue(issue = {}) {
   if (bySourceKey) return bySourceKey;
 
   const sourceIds = issue.sourceIds && typeof issue.sourceIds === "object" ? issue.sourceIds : issue.ids || {};
-  const byProviderId = candidates.find((row) => ["imdb", "tmdb", "tvdb"].some((name) => (
-    sourceIds?.[name]
-    && String(row[`${name}_id`] || "").trim() === String(sourceIds[name]).trim()
-  )));
+  const verdictOn = (row) => compareIds(idsOf(sourceIds), idsOf(row));
+  const sharesId = (row) => verdictOn(row) === "same";
+  const byProviderId = candidates.find(sharesId);
+  // A row found by name must not carry other ids than the issue's. Without an id
+  // in common, rows of two titles of one name leave nothing to retry.
+  const oneNamed = (named) => {
+    const fitting = named.filter((row) => ["same", "unknown"].includes(verdictOn(row)));
+    return fitting.find(sharesId) || (copiesClash(fitting.map(idsOf), { policy: "sync" }) ? null : fitting[0]);
+  };
 
   if (type === "episode") {
     const season = Number(issue.sourceSeason ?? issue.season);
     const episode = Number(issue.sourceEpisode ?? issue.episode);
-    if (!Number.isInteger(season) || !Number.isInteger(episode)) return byProviderId || null;
+    // Without its place, or on another show's row at that place, nothing is this episode.
+    if (!Number.isInteger(season) || !Number.isInteger(episode)) return null;
     const coordinateRows = candidates.filter((row) => (
       Number(row.season) === season && Number(row.episode) === episode
     ));
     const showKey = canonicalShowTitleKey(restoreIssueShowTitle(issue));
-    const byShow = showKey && coordinateRows.find((row) => (
+    const byShow = showKey && oneNamed(coordinateRows.filter((row) => (
       canonicalShowTitleKey(row.show_title || showTitleFrom(row.title || "")) === showKey
-    ));
-    return byShow || coordinateRows[0] || byProviderId || null;
+        && !namesDifferToChange({ title: restoreIssueShowTitle(issue) }, row, true)
+    )));
+    return byShow || coordinateRows.find(sharesId) || null;
   }
 
   const titleKey = canonicalTitleKey(issue.sourceTitle || issue.title || "");
-  return candidates.find((row) => canonicalTitleKey(row.title || "") === titleKey)
+  return oneNamed(candidates.filter((row) => canonicalTitleKey(row.title || "") === titleKey
+    && !namesDifferToChange({ title: issue.sourceTitle || issue.title }, row)))
     || byProviderId
     || null;
 }

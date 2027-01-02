@@ -205,7 +205,7 @@ test("every ingest path that saves a watch dispatches with its record id", async
   const { readFile } = await import("node:fs/promises");
   for (const file of ["../server/src/scheduler.js", "../server/src/utils/recentWatchImport.js", "../server/src/routes/sync.js"]) {
     const source = await readFile(new URL(file, import.meta.url), "utf8");
-    const blocks = [...source.matchAll(/const (\w+) = (?:await insertWatchRecord\([^\n]*|insertOutcome\.result;)\n(?:[^\n]*\n){0,6}?[^\n]*syncMediaPlaystate\(([^\n]*)/g)];
+    const blocks = [...source.matchAll(/const (\w+) = (?:await insertWatchRecord\([^\n]*|insertOutcome\.result;)\n(?:[^\n]*\n){0,6}?[^\n]*(?:syncMediaPlaystate|sendImportedWatch)\(([^\n]*)/g)];
     assert.ok(blocks.length, file);
     for (const [block, id] of blocks) assert.match(block, new RegExp(`watchRecordId(: |\\s*=\\s*)${id}\\.id|watchRecordId = id`), block);
   }

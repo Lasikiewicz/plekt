@@ -12,6 +12,7 @@ import {
 import { watchedPlayedSyncEnabled } from "../utils/syncFlags.js";
 import { dispatchTrackerWatchBatch } from "../utils/trackerBulkDispatch.js";
 import { formatProviderOutcomeSummary, normalizeWatchSyncIntent, summarizeProviderOutcomes } from "../utils/watchSyncPolicy.js";
+import { acquirePendingDispatch } from "../utils/pendingDispatchGuard.js";
 import { dismissPendingManualWatchReviewsForMedia } from "../utils/manualWatchReview.js";
 import { applyUnwatchedTransition } from "../utils/watchStateTransitions.js";
 import { inRowNumbering } from "../utils/showSeasonTranslation.js";
@@ -24,7 +25,7 @@ import {
   supersedeUnwatchedTransitionsForRecordSync, reassertWatchRecordAuthoritySync,
   normalizeWatchRecordForInsert, getKnownShowIdentityForTitle, findExistingWatch,
 } from "../utils/dataRepo.js";
-import { formatDispatchTelemetry, recordSyncHistory, mediaFromWatchRecord } from "./syncRecording.js";
+import { dispatchTelemetryByConnection, recordSyncHistory, mediaFromWatchRecord } from "./syncRecording.js";
 import { statusFromTargetStates } from "./syncRetries.js";
 
 export function manualWatchMediaFromRecord(record = {}) {
@@ -213,6 +214,7 @@ export async function handleManualWatch(req, res) {
   const canonicalShowByTitle = new Map();
 
   for (const [index, rawRecord] of records.entries()) {
+    let releasePendingDispatch = null;
     try {
       let pending = {
         ...rawRecord,
@@ -275,6 +277,7 @@ export async function handleManualWatch(req, res) {
       let insertedTransition = false;
       if (exactExistingWatched && resyncOnly) {
         id = existing.id;
+        releasePendingDispatch = acquirePendingDispatch(id);
         skipped += 1;
       } else {
         // Clear any prior row (e.g. an unwatched placeholder) at this slot before inserting
@@ -295,6 +298,8 @@ export async function handleManualWatch(req, res) {
           prefetch: records.length <= 1,
         });
         id = insertResult.id;
+        // Keeps the pending sweep off this row until its result is saved, or it sends the same mark a second time.
+        releasePendingDispatch = acquirePendingDispatch(id);
         storedRecord = insertResult.record;
         await insertResult.assetPrefetch?.catch(() => null);
         inserted += 1;
@@ -317,10 +322,11 @@ export async function handleManualWatch(req, res) {
         media_key: rawRecord.media_key || rawRecord.mediaKey || data.mediaKey || undefined,
       }).catch(() => null);
       await setPlaystateForMediaIdentity(media, "watched", storedRecord.watched_at || record.watched_at, { skipInvalidate: true });
-      syncTasks.push({ media, id, record: { ...storedRecord, id } });
+      syncTasks.push({ media, id, record: { ...storedRecord, id }, releasePendingDispatch });
 
       results.push({ index, id, title: record.title, inserted: insertedTransition, status: "pending", targetStates: [] });
     } catch (error) {
+      releasePendingDispatch?.();
       rejected += 1;
       results.push({ index, rejected: true, error: error.message || String(error) });
     }
@@ -379,7 +385,7 @@ export async function handleManualWatch(req, res) {
           supersedeUnwatchedTransitionsForRecordSync(authoritativeRecord);
           await setPlaystateForMediaIdentity(task.media, "watched", task.record.watched_at, { skipInvalidate: true });
 
-          await updateWatchTelemetry(task.id, formatDispatchTelemetry(summary, task.media, "watched"), { skipInvalidate: true });
+          await updateWatchTelemetry(task.id, dispatchTelemetryByConnection(summary, task.media, "watched"), { skipInvalidate: true });
           await recordSyncHistory(task.media, summary, "watched");
         } catch (error) {
           console.error("Manual watch sync failed:", error);
@@ -428,12 +434,13 @@ export async function handleManualWatch(req, res) {
           const authoritativeRecord = reassertWatchRecordAuthoritySync(task.id) || task.record;
           supersedeUnwatchedTransitionsForRecordSync(authoritativeRecord);
           await setPlaystateForMediaIdentity(task.media, "watched", task.record.watched_at, { skipInvalidate: true });
-          await updateWatchTelemetry(task.id, formatDispatchTelemetry(summary, task.media, "watched"), { skipInvalidate: true });
+          await updateWatchTelemetry(task.id, dispatchTelemetryByConnection(summary, task.media, "watched"), { skipInvalidate: true });
           await recordSyncHistory(task.media, summary, "watched");
           completeDispatchTracking(trackingReservation, task.media);
         }
       }
     } finally {
+      for (const task of syncTasks) task.releasePendingDispatch?.();
       finishDispatchTracking(trackingReservation);
     }
     providerSummary = formatProviderOutcomeSummary(providerTargetStates);

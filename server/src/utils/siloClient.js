@@ -895,7 +895,7 @@ export async function fetchSiloCatalogItems(
 
   for (const libId of cleanLibraryIds) {
     if (await cancelCheck()) throw new Error("Silo request cancelled");
-    const { items } = await fetchSiloPaged(baseUrl, key, {
+    const { items, nextCursor } = await fetchSiloPaged(baseUrl, key, {
       path: "/api/v2/catalog",
       query: { library_id: libId, ...(pageSize ? { limit: pageSize } : {}) },
       profileId,
@@ -906,6 +906,8 @@ export async function fetchSiloCatalogItems(
       isCancelled: cancelCheck,
       fetchImpl: fetcher,
     });
+    // Anything picking one item must not take a list cut short at the page cap as complete.
+    if (nextCursor) catalogItems.truncated = true;
     for (const rawItem of items) {
       const normalized = sanitizeSiloItemDescriptor(rawItem, libId);
       if (normalized) {

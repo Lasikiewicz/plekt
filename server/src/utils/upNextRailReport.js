@@ -3,7 +3,8 @@ import { isUpNextMirrorOn } from "./connectionConfig.js";
 import { createDroppedTitleFilter } from "./droppedTitles.js";
 import { getPlaystateForMediaSync } from "./dataRepo.js";
 import { createUpNextDismissalFilter } from "./upNextDismissals.js";
-import { normalizeUpNextCandidate, upNextIdentityAliases } from "./upNextIdentity.js";
+import { normalizeUpNextCandidate, upNextIdentityAliases, upNextSlug } from "./upNextIdentity.js";
+import { personalTitlePart } from "./personalTitleKey.js";
 import { upNextMirrorInactiveReason } from "./upNextMirror.js";
 import { isPlektPrimaryUpNextFeed } from "./upNextRepository.js";
 
@@ -74,11 +75,7 @@ function maxWatchedSeasonForShow(candidate = {}, matchingShow = null) {
 }
 
 function showTitleSlug(value = "") {
-  return text(value)
-    .toLowerCase()
-    .replace(/\(\d{4}\)/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+  return personalTitlePart(text(value).replace(/\(\d{4}\)/g, ""), upNextSlug);
 }
 
 function itemCoordinate(item = {}) {

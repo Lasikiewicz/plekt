@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { db, bumpUpNextVersion, parseJson, toJson } from "../db.js";
-import { normalizeUpNextCandidate, upNextIdentityAliases } from "./upNextIdentity.js";
+import { dismissalShowPart, normalizeUpNextCandidate, upNextIdentityAliases, upNextSlug } from "./upNextIdentity.js";
+import { personalTitlePart } from "./personalTitleKey.js";
 
 // Dismissals were browser-local until this module existed, which meant the
 // server's queue and the user's queue were different lists. Anything pushing
@@ -110,12 +111,7 @@ function coordinateAlias(item = {}) {
 }
 
 function showTitleKey(item = {}) {
-  return text(item.show_title || item.showTitle)
-    .toLowerCase()
-    .replace(/\(\d{4}\)/g, "")
-    .replace(/\([^)]*\)$/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+  return dismissalShowPart(item.show_title || item.showTitle);
 }
 
 function showIdentityIds(item = {}) {
@@ -185,11 +181,7 @@ function showAliases(item = {}) {
   const nativeSeriesId = text(candidate.series_provider_item_id);
   const nativeProvider = text(candidate.provider || candidate.source).toLowerCase();
   if (nativeSeriesId && nativeProvider) aliases.push(`show:native:${nativeProvider}:${nativeSeriesId.toLowerCase()}`);
-  const showTitle = text(candidate.show_title)
-    .toLowerCase()
-    .replace(/\(\d{4}\)/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+  const showTitle = personalTitlePart(text(candidate.show_title).replace(/\(\d{4}\)/g, ""), upNextSlug);
   if (showTitle) aliases.push(`show:title:${showTitle}`);
   return aliases;
 }

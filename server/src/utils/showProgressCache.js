@@ -9,6 +9,7 @@ import { readSeasonSource } from "./seasonSource.js";
 import { translatedWatchedCount } from "./showSeasonTranslation.js";
 import { renameWithRetry } from "./tenancy.js";
 import { onUserFolderForgotten } from "./userFolders.js";
+import { recognisedTitleKey } from "./mediaRecordIdentity.js";
 
 const cacheState = createPerUserState(() => ({ directory: path.resolve(getActiveDataDir()), progressCache: {}, pendingShowUpdates: new Set(), counting: null, lookups: new Set(), unsaved: false, unannounced: false, upNextDue: false, initImmediate: null, initPromise: null, loaded: false, cacheMtimeMs: 0, activeRebuilds: new Set(), rebuildsStarted: 0, rebuildApplied: 0 }));
 
@@ -49,25 +50,6 @@ function isOpaqueProviderRef(value) {
 }
 
 // Pure helper functions decoupled from dataRepo.js to avoid circular dependency issues
-function decodeBasicHtmlEntities(value) {
-  return String(value ?? "")
-    .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCharCode(parseInt(code, 16)))
-    .replace(/&apos;/gi, "'")
-    .replace(/&#39;/g, "'")
-    .replace(/&quot;/gi, '"')
-    .replace(/&amp;/gi, "&");
-}
-
-function canonicalTitleKey(value) {
-  return decodeBasicHtmlEntities(value)
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, " ")
-    .replace(/[^\p{L}\p{N}]+/gu, "-")
-    .replace(/^-+|-+$/g, "");
-}
-
 function normalizeKeyPart(value) {
   return String(value ?? "none").trim().toLowerCase().replace(/[^a-z0-9._:-]+/g, "-");
 }
@@ -110,8 +92,8 @@ function isPlektTrackedWatchRow(row = {}) {
 }
 
 // The cache key of a show, from its title without the year.
-function showKeyFor(showTitle) {
-  return canonicalTitleKey(showTitle) || normalizeKeyPart(showTitle);
+export function showKeyFor(showTitle) {
+  return recognisedTitleKey(showTitle) || normalizeKeyPart(showTitle);
 }
 
 const PAGE_ROWS = 400;

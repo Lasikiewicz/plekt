@@ -82,7 +82,7 @@ export const TITLE_FIXES = Object.freeze({
 
 // Cause codes, as reported by the stages (a reason, or the flag kept in `detail`).
 const CAUSE_ORDER = ["conflicting_own_ids", "ambiguous_same_title", "conflicting_verified_ids", "episode_series_id_mismatch", "unclassified_id_scope", "episode_id_not_series_id",
-  "alternate_episode_order", "episode_order_unplaceable", "missing_verified_id", "no_verified_id", "invalid_episode_coordinate", "no_watched_date", "implausible_watch_date", "pending_write", "provider_limitation"];
+  "alternate_episode_order", "episode_order_unplaceable", "missing_verified_id", "no_verified_id", "invalid_episode_coordinate", "no_watched_date", "implausible_watch_date", "pending_write", "provider_limitation", "file_too_long"];
 const DETAIL_CAUSES = { no_usable_id: "no_verified_id", plekt_has_no_watched_date: "no_watched_date", plekt_watch_date_placeholder: "implausible_watch_date", tracker_write_already_open: "pending_write", provider_cannot_mark_played: "provider_limitation" };
 
 export function causesOf(entry) {
@@ -125,6 +125,7 @@ export function describeTitleCauses(causes = [], { title = "", plektRecords = 0 
     else if (cause === "implausible_watch_date") add("Watch date in Plekt is a placeholder");
     else if (cause === "pending_write") add("Already being sent by normal sync");
     else if (cause === "provider_limitation") add("The server cannot mark this item");
+    else if (cause === "file_too_long") add("One file claims more than 10 episodes, so only the first was imported", null, "check the file's episode numbers on the server");
     else add(String(cause).replaceAll("_", " "));
   }
   return { reason: words.join("; "), fix, ...(hint ? { hint } : {}) };

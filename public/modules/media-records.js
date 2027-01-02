@@ -1,4 +1,4 @@
-import { slug } from "./utils.js?v=2.8.0.0.9";
+import { slug } from "./utils.js?v=2.8.0.0.12";
 
 export function mediaRecordIdentity(record = {}, mode = "") {
   if (mode === "shows" || record.media_type === "episode") {

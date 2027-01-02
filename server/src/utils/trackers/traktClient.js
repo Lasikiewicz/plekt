@@ -1,6 +1,7 @@
 import { fetchWithTimeout } from "../outbound.js";
 import { ratingSnapshotArray } from "../ratingSnapshotSafety.js";
 import { guardStoredTrackerWrite } from "./writeGuard.js";
+import { titleMatchKey } from "../titleMatch.js";
 const API_BASE = "https://api.trakt.tv";
 const API_VERSION = "2";
 const USER_AGENT = "Plekt (https://github.com/Lasikiewicz/plekt)";
@@ -199,11 +200,7 @@ function trackerEpisodeCoordinates(media = {}) {
 function trackerEpisodeShowTitle(media = {}) {
   const explicit = media.showTitle || media.show_title || media.seriesTitle;
   const title = explicit || String(media.title || "").replace(/\s+-\s+S\d{1,3}E\d{1,3}.*$/i, "");
-  return String(title || "")
-    .replace(/\s*\(\d{4}\)\s*$/, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "")
-    .trim();
+  return titleMatchKey(String(title || "").replace(/\s*\(\d{4}\)\s*$/, ""));
 }
 
 export function trackerMediaMatches(left = {}, right = {}) {

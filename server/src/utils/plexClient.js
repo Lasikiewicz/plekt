@@ -1,9 +1,11 @@
 import { dedupePlexItemsByRatingKey, onePlexItemPerWatchState } from "./plexWatchCopies.js";
+import { heldSend, isRestoredOnly } from "./lostWatchHolds.js";
 import { isVerboseLogging, traceLog } from "./logVerbose.js"; import { unmonitoredLibraryIds, unmonitoredLibraryDetail } from "./unmonitoredLibraryDetail.js"; import { prepareEpisodeOrderTarget, episodeOrderSkipResult, isOrderProgress, writesExactItems } from "./episodeOrderWatch.js";
 import { plexRatingSnapshotPage, ratingSnapshotArray } from "./ratingSnapshotSafety.js";
 import { fetchPlexWithRefresh } from "./plexFetch.js";
 import { compoundEpisodeForMedia, compoundEpisodeItemsForMedia } from "./compoundEpisode.js";
 import { restoreLookupKey } from "./restoreLookupCache.js";
+import { sameTitleIgnoringYear as titleMatches, titleIdentityKey, titleMatchKey } from "./titleMatch.js";
 import { nativeProviderItemIds } from "./providerItemIds.js";
 import {
   filterAuthorizedTargetItems,
@@ -195,11 +197,6 @@ function removeTrailingYear(title) {
   return String(title || "").replace(/\s*\(\d{4}\)\s*$/, "").trim();
 }
 
-function titleMatches(a, b) {
-  const clean = (s) => String(s || "").toLowerCase().replace(/\(\d{4}\)/g, "").trim().replace(/[^a-z0-9]/g, "");
-  return clean(a) === clean(b);
-}
-
 function yearMatches(dbTitle, resultYear, explicitYear = null) {
   const dbYear = Number(explicitYear || 0) || extractYear(dbTitle);
   if (!dbYear || !resultYear) return true;
@@ -273,7 +270,7 @@ export function samePlexIdentityAcrossLibraries(primary = {}, candidate = {}) {
   return shared && !conflict;
 }
 
-async function pickShowSearchResultByIds(config, media, candidates, { requireSharedId = false } = {}) {
+async function pickShowSearchResultByIds(config, media, candidates, { requireSharedId = media?.sharedIdOnly === true } = {}) {
   const requested = Object.fromEntries(["imdb", "tmdb", "tvdb"]
     .map((provider) => [provider, String(media?.ids?.[provider] || "").trim().toLowerCase()])
     .filter(([, value]) => value));
@@ -342,7 +339,7 @@ async function pickMovieSearchResultByIds(config, media, candidates) {
     }
     nonConflicting.push(item);
   }
-  if (matched.length) return packPlexMatchItems(matched);
+  if (matched.length || media.sharedIdOnly) return matched.length ? packPlexMatchItems(matched) : undefined;
   if (nonConflicting.length === 1) return nonConflicting[0];
   if (nonConflicting.length > 1) {
     const primary = nonConflicting[0];
@@ -454,9 +451,9 @@ function getCacheKey(media, config = {}, { series = false } = {}) {
   const imdb = media?.ids?.imdb || media?.imdb || "";
   const tmdb = media?.ids?.tmdb || media?.tmdb || "";
   const tvdb = media?.ids?.tvdb || media?.tvdb || "";
-  const title = String(media?.title || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const title = titleIdentityKey(media?.title);
   
-  const scope = plexConnectionScope(config);
+  const scope = plexConnectionScope(config) + (media?.sharedIdOnly ? ":shared-id" : "");
   if (imdb) return `${scope}:${type}:${season}:${episode}:imdb:${imdb}`;
   if (tmdb) return `${scope}:${type}:${season}:${episode}:tmdb:${tmdb}`;
   if (tvdb) return `${scope}:${type}:${season}:${episode}:tvdb:${tvdb}`;
@@ -464,14 +461,14 @@ function getCacheKey(media, config = {}, { series = false } = {}) {
 }
 
 function plexSeriesAliases(config, media) {
-  const scope = plexConnectionScope(config);
+  const scope = plexConnectionScope(config) + (media?.sharedIdOnly ? ":shared-id" : "");
   const aliases = [];
   for (const [provider, value] of Object.entries(media.ids || {})) {
     if (value) aliases.push(`${scope}|${provider}:${String(value).toLowerCase()}`);
   }
-  const title = removeTrailingYear(parseShowTitle(media.title).title).toLowerCase().replace(/[^a-z0-9]/g, "");
+  const title = titleMatchKey(removeTrailingYear(parseShowTitle(media.title).title));
   const year = extractYear(media.title);
-  if (title) aliases.push(`${scope}|title:${title}${year ? `|year:${year}` : ""}`);
+  if (title && !media.sharedIdOnly) aliases.push(`${scope}|title:${title}${year ? `|year:${year}` : ""}`);
   return [...new Set(aliases)];
 }
 
@@ -997,6 +994,7 @@ async function filterUnwatchedPlexItems(config, items, media) {
 }
 
 export async function markPlexPlayed(config, media) {
+  if (isRestoredOnly(media)) return heldSend("plex");
   try {
     requirePlexConfig(config);
     if (plexLibraryEnforced(config) && !getProviderLibrarySelection(config, "plex").hasSelectedLibraries) {

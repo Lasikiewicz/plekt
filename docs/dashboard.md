@@ -412,7 +412,9 @@ load and then clears its stored copy. An episode dismissal keeps show identity a
 item's aliases and show/season/episode coordinate, so removing one episode keeps the whole show
 out of the rail across re-matches and provider id changes. A dismissed show returns when one of
 its episodes has a newer real playback position. Adding one back clears the dismissal and then
-runs the authoritative push, so every connected server mirrors the restored queue.
+runs the authoritative push, so every connected server mirrors the restored queue. Without a
+provider ID the title identifies a dismissal, a manual addition or a dropped title, and titles in
+any script stay apart ([decision 98](decisions.md)).
 
 The local fallback can queue the detail page's first unwatched released episode even when no
 provider feed mentions it. Watch history only records a native provider item id once something

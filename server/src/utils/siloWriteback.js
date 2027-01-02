@@ -2,6 +2,7 @@
 // auto-provisioning / manual webhook config, strict library & provider-ID guards,
 // clock-skew deferral, lost-acknowledgement readback recovery, and post-204
 // authoritative readback verification with echo-preventing state observations.
+import { heldSend, isRestoredOnly } from "./lostWatchHolds.js";
 import { createHash } from "node:crypto";
 import { assertSafeOutboundUrl, fetchWithTimeout, normalizeHttpUrl } from "./outbound.js";
 import { fetchSiloProfileExport, fetchSiloUserLibraries, normalizeSiloBaseUrl } from "./siloClient.js";
@@ -850,13 +851,16 @@ async function executeSiloWriteback({ action, media = {}, positionMs = 0, durati
   };
 
   const resolver = typeof options.resolveTarget === "function" ? options.resolveTarget : resolveSiloCatalogTarget;
+  let refused = "";
   const target = await resolver({
     baseUrl: ctx.baseUrl, apiKey: ctx.apiKey, profileId: ctx.profileId,
     allowedLibraryIds: ctx.allowedLibraryIds, selectedLibraryIds: ctx.selectedLibraryIds,
     media: normalizeMediaForLookup(media), fetchImpl: dateTrackingFetch,
     timeoutMs: options.timeoutMs, catalogCache: options.catalogCache || null, fetchDetail: true,
+    onRefused: (reason) => { refused = reason; },
   });
   if (!target || !cleanText(target.contentId)) {
+    if (refused) return { platform: "silo", status: "not_found", reason: "unclear_target", detail: refused };
     return { platform: "silo", status: "not_found", reason: "not_in_selected_libraries", detail: "No matching item found in selected and allowed Silo libraries" };
   }
   if (!ctx.selectedLibraryIds.includes(target.libraryId) || (ctx.allowedLibraryIds.length && !ctx.allowedLibraryIds.includes(target.libraryId))) {
@@ -1005,6 +1009,7 @@ async function executeSiloWriteback({ action, media = {}, positionMs = 0, durati
 
 export async function markSiloPlayed(arg1, arg2, options = {}) {
   const { media, connectionConfig, options: opts } = normalizeBinaryAdapterArgs(arg1, arg2, options);
+  if (isRestoredOnly(media)) return heldSend("silo");
   return executeSiloWriteback({ action: "watched", media, connectionConfig, options: opts });
 }
 
@@ -1032,13 +1037,15 @@ export async function clearSiloProgressForConnection(media = {}, connectionConfi
   }
   const baseFetcher = options.fetchImpl || fetchWithTimeout;
   const resolver = typeof options.resolveTarget === "function" ? options.resolveTarget : resolveSiloCatalogTarget;
+  let refused = "";
   const target = await resolver({
     baseUrl: ctx.baseUrl, apiKey: ctx.apiKey, profileId: ctx.profileId,
     allowedLibraryIds: ctx.allowedLibraryIds, selectedLibraryIds: ctx.selectedLibraryIds,
     media: normalizeMediaForLookup(media), fetchImpl: baseFetcher, timeoutMs: options.timeoutMs, fetchDetail: false,
+    onRefused: (reason) => { refused = reason; },
   });
   if (!target || !cleanText(target.contentId)) {
-    return { platform: "silo", status: "not_found", reason: "not_in_selected_libraries" };
+    return { platform: "silo", status: "not_found", reason: refused ? "unclear_target" : "not_in_selected_libraries", ...(refused ? { detail: refused } : {}) };
   }
   const clearRes = await clearSiloResumePosition({
     baseUrl: ctx.baseUrl, apiKey: ctx.apiKey, profileId: ctx.profileId, contentId: target.contentId,

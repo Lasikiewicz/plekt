@@ -20,7 +20,7 @@ export function createHistoryInserts({
   normalizeWatchRecord, validateWatchRecord, assertRestoreWriteAllowed,
   queueProgressUpdateForRecord, watchRowParams, isWatchedAction, findExistingStmt,
   prefetchTmdbMetadataBackground, invalidateHistoryDerivedCaches,
-  resolveTelemetryFields, upsertPlaystateForMedia, getPlaystateForMediaSync,
+  resolveTelemetryFields, upsertPlaystateForMedia, upsertPlaystateForMediaSync, getPlaystateForMediaSync,
 }) {
   // An imported play from before the title was marked unwatched is history only: the title stays unwatched and nothing is sent.
   const mediaFromRecord = (record) => ({
@@ -166,14 +166,36 @@ export function createHistoryInserts({
     return [`Origin: ${source}`, `Loop-check: Pending`, `Dispatch status: pending`, `Details: Awaiting outbound sync telemetry`].join("\n");
   }
 
-  // A large import is prepared, and followed up, with the event loop free between
-  // rows. Only storing the rows is one step, so an import is stored whole or not at all.
+  // Prepare and follow up with the event loop free between rows. File imports
+  // commit each small batch together with its audit and playstate writes.
   async function batchInsertWatchRecords(records, {
     source = "trakt_import",
     telemetryForRecord = null,
     prefetch = true,
     onProgress = null,
+    fileBatchSize = 0,
+    atomicFileBatch = false,
   } = {}) {
+    if (Number.isInteger(fileBatchSize) && fileBatchSize > 0) {
+      const result = { inserted: 0, updated: 0, skipped: 0, rejected: [] };
+      for (let start = 0; start < records.length; start += fileBatchSize) {
+        try {
+          const part = await batchInsertWatchRecords(records.slice(start, start + fileBatchSize), { source, telemetryForRecord, prefetch, atomicFileBatch: true });
+          result.inserted += part.inserted;
+          result.updated += part.updated;
+          result.skipped += part.skipped;
+          result.rejected.push(...part.rejected.map((item) => ({ ...item, index: item.index + start })));
+          onProgress?.({ done: Math.min(start + fileBatchSize, records.length), total: records.length });
+          await new Promise((resolve) => setImmediate(resolve));
+        } catch (error) {
+          result.inserted += error.committedInserted || 0;
+          error.partialImport = result;
+          error.message = `Import stopped after saving ${result.inserted} watches. Retry the import to save the remaining watches. ${error.message}`;
+          throw error;
+        }
+      }
+      return result;
+    }
     assertRestoreWriteAllowed(source);
     let inserted = 0;
     let skipped = 0;
@@ -245,14 +267,14 @@ export function createHistoryInserts({
           const params = preparedRows?.[index].params || paramsFor(normalized, historyOnly);
           // Another import may have stored the same play since the check above.
           const play = JSON.stringify([params.media_key, normalized.watched_at]);
-          if (!storedHere.has(play) && findExistingStmt.get(params.media_key, normalized.watched_at)) {
+          if (storedHere.has(play) || findExistingStmt.get(params.media_key, normalized.watched_at)) {
             skipped += 1;
             inserted -= 1;
             continue;
           }
           storedHere.add(play);
           // Queue show progress update
-          queueProgressUpdateForRecord(normalized);
+          if (!atomicFileBatch) queueProgressUpdateForRecord(normalized);
           const id = crypto.randomUUID();
           const storedAt = Date.now();
           insertWatchStmt.run({ id, ...params, created_at: storedAt, updated_at: storedAt });
@@ -287,6 +309,14 @@ export function createHistoryInserts({
             payload: { record: normalized, import: true, storedAt },
           });
         }
+        if (atomicFileBatch) {
+          recordWatchAuditEvents(insertedAuditEvents, { strict: true });
+          for (const record of insertedRecords) {
+            if (isWatchedAction(record) && !record.historyOnly) {
+              upsertPlaystateForMediaSync(mediaFromRecord(record), "watched", record.watched_at, { strictAudit: true });
+            }
+          }
+        }
       };
       for (let attempt = 1, stored = false; !stored; attempt += 1) {
         const mark = playstateMarkStmt.get();
@@ -303,11 +333,13 @@ export function createHistoryInserts({
           return true;
         }).immediate();
       }
-      for (const events of batches(insertedAuditEvents)) {
+      try {
+      if (atomicFileBatch) for (const record of insertedRecords) queueProgressUpdateForRecord(record);
+      if (!atomicFileBatch) for (const events of batches(insertedAuditEvents)) {
         recordWatchAuditEvents(events);
         await pause();
       }
-      for (const normalized of insertedRecords) {
+      if (!atomicFileBatch) for (const normalized of insertedRecords) {
         await pause();
         // A watch deleted, or a title marked unwatched, since the rows were stored stays that way.
         if (isWatchedAction(normalized) && !normalized.historyOnly && historyRowExistsStmt.get(normalized.id) && !isBeforeUnwatch(normalized)) {
@@ -320,7 +352,17 @@ export function createHistoryInserts({
           prefetchTmdbMetadataBackground(normalized.media_type, normalized.tmdb_id, normalized.title, normalized.id, normalized).catch(() => null);
         }
       }
-      await invalidateHistoryDerivedCaches("batchInsertWatchRecords");
+      } catch (error) {
+        error.committedInserted = insertedRecords.length;
+        throw error;
+      } finally {
+        try {
+          await invalidateHistoryDerivedCaches("batchInsertWatchRecords");
+        } catch (error) {
+          error.committedInserted = insertedRecords.length;
+          throw error;
+        }
+      }
       return { inserted, updated: 0, skipped, rejected };
     }
     return { inserted, updated: 0, skipped, rejected };

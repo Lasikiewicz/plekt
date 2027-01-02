@@ -1,6 +1,6 @@
 // The show's own episodes on a Companion review card: which ones Plekt already has as watched. Pure.
-import { code, plural } from "./companion-review-issues.js?v=2.8.0.0.9";
-import { escapeAttribute, escapeHtml } from "./utils.js?v=2.8.0.0.9";
+import { code, plural } from "./companion-review-issues.js?v=2.8.0.0.12";
+import { escapeAttribute, escapeHtml } from "./utils.js?v=2.8.0.0.12";
 
 export const dayText = (value) => new Date(value).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 const seasonName = (season) => (season ? `Season ${season}` : "Specials");

@@ -8,6 +8,7 @@ const repo=await import('../server/src/utils/trackerConnectionRepo.js');
 const {saveMediaConfig,saveProviderLibraryMonitoring}=await import('../server/src/utils/configStore.js');
 const {compareTrackerWithPlekt,startTrackerFullSync}=await import('../server/src/utils/trackers/fullSync.js');
 const {insertWatchRecord}=await import('../server/src/utils/dataRepo.js');
+const {leaveOutTitles}=await import('../server/src/utils/leftOutTitles.js');
 const {listWatchBackups,verifyWatchBackup}=await import('../server/src/utils/watchHistoryBackups.js');
 
 test('Simkl preview recovers audited rejection holds before offering sends without provider calls',async()=>{
@@ -116,6 +117,45 @@ test('approved import propagates only to the listed missing LAN destination afte
     assert.equal(result.status,'completed',JSON.stringify(result));assert.equal(result.imported,1);
     assert.deepEqual(writes,['/Users/u/PlayedItems/e3']);
     assert.equal(db.prepare('SELECT COUNT(*) n FROM watch_history').get().n,1);
+  } finally {globalThis.fetch=previous;}
+});
+
+// Bug 216: one server took the watch and the other was left out on purpose, so nothing is unconfirmed.
+for(const [name,refuse,expected] of [['an intentional skip on one server leaves the import completed',false,'completed'],['a refused server still makes the import partial',true,'partial']])
+test(name,async()=>{
+  for(const table of ['tracker_connections','tracker_write_intents','tracker_item_state','watch_history','playstate','left_out_titles','loop_keys'])db.prepare(`DELETE FROM ${table}`).run();
+  const server=host=>({disabled:false,baseUrl:`https://${host}.test`,apiKey:'fake',userId:'u'});
+  await saveMediaConfig({plex:{disabled:true},emby:server('emby'),jellyfin:server('jelly')});
+  for(const provider of ['emby','jellyfin'])saveProviderLibraryMonitoring(provider,{serverId:`${provider}-srv`,selectedIds:['lib-1']});
+  repo.saveTrackerConnection({provider:'trakt',clientId:'offline',remoteUserId:'offline-skip',accessToken:'fake',refreshToken:'fake',accessTokenExpiresAt:Date.now()+3600_000,baselineComplete:true});
+  const date='2020-01-01T00:00:00.000Z',media={type:'movie',title:'Skip movie',ids:{tmdb:'4'}};
+  repo.replaceTrackerSnapshot('trakt',[{mediaKey:'movie:tmdb:4',media,watchedAt:Date.parse(date)}]);
+  const previous=globalThis.fetch,writes=[];
+  globalThis.fetch=async(url,init={})=>{
+    const u=new URL(url);
+    if(u.hostname==='api.trakt.tv')return Response.json(u.pathname==='/sync/watched/movies'?[{last_watched_at:date,movie:{title:media.title,year:2020,ids:{tmdb:4}}}]:[],{headers:{'x-pagination-page-count':'1'}});
+    if(u.pathname.endsWith('/Ancestors'))return Response.json([{Id:'lib-1',Type:'CollectionFolder',CollectionType:'movies'}]);
+    if(init.method==='POST') {
+      if(refuse&&u.hostname==='jelly.test')return new Response('no',{status:403});
+      writes.push(u.hostname);return new Response();
+    }
+    if(u.searchParams.get('Filters')==='IsPlayed')return Response.json({Items:[],TotalRecordCount:0});
+    const item={Id:'i4',Name:media.title,Type:'Movie',ProviderIds:{Tmdb:'4'},UserData:{Played:false,PlayCount:0}};
+    return Response.json(/\/Items\/?$/.test(u.pathname)?{Items:[item],TotalRecordCount:1}:item);
+  };
+  try {
+    let state=await compareTrackerWithPlekt('trakt');
+    const pick=()=>state.preview.items.filter(r=>r.side==='plekt'&&r.selectable);
+    // The first start reads both servers fresh, so it asks for a review of the updated preview.
+    await assert.rejects(startTrackerFullSync('trakt','import',{planId:state.preview.id,selectedIds:pick().map(r=>r.id)}),{code:'FULL_SYNC_PLAN_STALE'});
+    state=repo.getTrackerConnection('trakt').fullSync;
+    const chosen=pick();
+    assert.deepEqual(chosen.map(r=>r.destinations),[['plekt','emby','jellyfin']]);
+    // The title is left out after the preview, so the run still asks for both servers.
+    if(!refuse)leaveOutTitles([{...media,connectionId:'legacy:jellyfin',provider:'jellyfin',reason:'write_not_confirmed',itemIds:[]}]);
+    await (await startTrackerFullSync('trakt','import',{planId:state.preview.id,selectedIds:chosen.map(r=>r.id)})).promise;
+    const result=repo.getTrackerConnection('trakt').fullSync;
+    assert.deepEqual([result.status,result.imported,result.propagationFailed,writes],[expected,1,refuse?1:0,['emby.test']],JSON.stringify(result));
   } finally {globalThis.fetch=previous;}
 });
 

@@ -5,12 +5,12 @@
 // usually sits inside an <a> card - portaling the menu items out of that
 // anchor means clicking them never triggers card navigation.
 
-import { isRouteModuleLoaded, loadRouteModule } from "./route-modules.js?v=2.8.0.0.9";
-import { currentTenantCacheKey, state } from "./state.js?v=2.8.0.0.9";
-import { customListsForPersonalItem, isPersonalWatchlisted, loadPersonalMedia, personalItemFromPosterMenuDataset } from "./personal-media.js?v=2.8.0.0.9";
-import { isShowInUpNext, upNextRemovalMatches } from "./up-next-shared.js?v=2.8.0.0.9";
-import { playlistAcceptsItem, playlistItemKind } from "./playlists.js?v=2.8.0.0.9";
-import { loadDroppedTitleState, handleDroppedTitleAction, isDroppedUnDropBusy } from "./dropped-titles.js?v=2.8.0.0.9";
+import { isRouteModuleLoaded, loadRouteModule } from "./route-modules.js?v=2.8.0.0.12";
+import { currentTenantCacheKey, state } from "./state.js?v=2.8.0.0.12";
+import { customListsForPersonalItem, isPersonalWatchlisted, loadPersonalMedia, personalItemFromPosterMenuDataset } from "./personal-media.js?v=2.8.0.0.12";
+import { isShowInUpNext, upNextRemovalMatches } from "./up-next-shared.js?v=2.8.0.0.12";
+import { playlistAcceptsItem, playlistItemKind } from "./playlists.js?v=2.8.0.0.12";
+import { loadDroppedTitleState, handleDroppedTitleAction, isDroppedUnDropBusy } from "./dropped-titles.js?v=2.8.0.0.12";
 
 let openMenu = null; // { dropdown, button, submenu, submenuTrigger, inlineSubmenu, actionPending, keepOpen, actionButton, openScrollY, openScrollX }
 

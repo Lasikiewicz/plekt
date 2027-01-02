@@ -42,6 +42,7 @@ const WIPE_SCOPES = {
     label: "Watch History",
     tables: [
       "watch_history",
+      "lost_watch_candidates",
       "initial_sync_items",
       "left_out_titles",
       "managed_profile_plays",
@@ -114,6 +115,7 @@ WIPE_SCOPES.factory = {
   resetAuth: true,
   tables: [
     "show_merge_history",
+    "lost_watch_candidates",
     "initial_sync_items",
     "left_out_titles",
     "managed_profile_plays",

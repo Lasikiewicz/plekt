@@ -1,5 +1,6 @@
 import { managedMoveLeftOut } from "./managedProfilePause.js";
 import { isManagedImportOnly } from "./managedProfileUnwatch.js";
+import { isRestoredOnly, isRestoreHeldShow } from "./lostWatchHolds.js";
 import { getUpNextVersion } from "../db.js";
 import { leftOutTitleReason } from "./leftOutTitles.js";
 import { REWATCH_WATCHED_SKIP, isRewatchTargetShielded } from "./rewatchShield.js";
@@ -800,6 +801,12 @@ export async function refreshProviderRail({ provider, config, targets = [], unre
         `The immediately preceding episode is not watched in ${provider}${seasonNote}.`,
         predPlaystate === "watched" ? "conflict" : "unsupported",
       );
+      continue;
+    }
+
+    // The refresh marks the previous episode watched, which a restored lost watch must never cause.
+    if (isRestoreHeldShow(item) || isRestoredOnly(providerRailMedia(provider, item, predecessor.episode, predecessor.coordinate))) {
+      addSkipped(title, "A watch of this show was restored in Plekt only, so the server is not changed for it.", "unsupported");
       continue;
     }
 

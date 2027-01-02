@@ -1,47 +1,50 @@
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.9";
-import { sourceLabel } from "./dashboard-date-burst-card.js?v=2.8.0.0.9";
-import { state } from "./state.js?v=2.8.0.0.9";
-import { escapeHtml, escapeAttribute, episodeCode, formatDate, platformName } from "./utils.js?v=2.8.0.0.9";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.12";
+import { sourceLabel } from "./dashboard-date-burst-card.js?v=2.8.0.0.12";
+import { state } from "./state.js?v=2.8.0.0.12";
+import { episodeCode, formatDate, platformName } from "./utils.js?v=2.8.0.0.12";
+import { createRowLock, HISTORY_BOX, listHtml, refreshHistoryBehind, rowButtons, rowHtml, rowsHtml, sameRows, showBoxMessage, STALE_LIST, titleLink } from "./tools-library-rows.js?v=2.8.0.0.12";
 
 // ── Library-wide duplicate watch cleanup ────────────────────────────────────
 // A result of Check my library. The server judges every repeat watch
 // (repeatWatchPolicy.js). Only "watched" flags with no playback can be removed
-// together, after a fresh count and a confirmation. Repeats with no evidence
-// either way are listed with their own Keep this and Remove buttons. Kept ones are
-// not listed again until restored under Earlier repairs and dismissed items.
+// together, after a fresh count and a confirmation. Every listed repeat also has
+// its own Keep this and Remove buttons, and Remove all removes every listed one.
+// Kept ones are not listed or removed by a cleanup until restored under Earlier
+// repairs and dismissed items.
 // Tracked rewatches, watches added by hand and real plays are never listed.
 
-let _setMessage = () => {};
 let _showConfirmModal = () => {};
 let _loadHistory = async () => {};
 let _clearDerivedUiCaches = () => {};
 let _recheck = async () => {};
-let reviewRows = new Map();
+const BOX = "remove-duplicate-watches";
+let listedRows = new Map();
 const keptRows = new Map();
+const lock = createRowLock(["duplicateWatchList", "duplicateWatchKept", "duplicateRemoveAllButton"]);
 
-const LISTED_ROWS = 20;
 const KINDS = [
   { mediaType: "episode", button: "duplicateWatchTvButton", label: "TV" },
   { mediaType: "movie", button: "duplicateWatchMovieButton", label: "film" },
 ];
 
 export function initDuplicateWatchTools(callbacks = {}) {
-  if (callbacks.setMessage) _setMessage = callbacks.setMessage;
   if (callbacks.showConfirmModal) _showConfirmModal = callbacks.showConfirmModal;
   if (callbacks.loadHistory) _loadHistory = callbacks.loadHistory;
   if (callbacks.clearDerivedUiCaches) _clearDerivedUiCaches = callbacks.clearDerivedUiCaches;
   if (callbacks.recheck) _recheck = callbacks.recheck;
   for (const kind of KINDS) byId(kind.button)?.addEventListener("click", () => runDuplicateWatchCleanup(kind.mediaType));
+  byId("duplicateRemoveAllButton")?.addEventListener("click", () => removeAllRepeatWatches());
   byId("duplicateWatchList")?.addEventListener("click", (event) => {
-    const button = event.target.closest("[data-repeat-watch]");
-    if (!button) return;
-    if (button.dataset.repeatAction === "keep") setKept(reviewRows.get(button.dataset.repeatWatch), true, "duplicateWatchList");
-    else removeOneWatch(button);
+    const button = event.target.closest("[data-row-action]");
+    const row = button && listedRows.get(button.dataset.watch);
+    if (!row) return;
+    if (button.dataset.rowAction === "keep") setKept(row, true);
+    else removeOneWatch(row);
   });
   byId("duplicateWatchKept")?.addEventListener("click", (event) => {
-    const button = event.target.closest("[data-repeat-watch]");
-    const row = button && [...keptRows.values()].flat().find((entry) => entry.id === button.dataset.repeatWatch);
-    setKept(row, false, "duplicateWatchKept");
+    const button = event.target.closest("[data-row-action]");
+    const row = button && [...keptRows.values()].flat().find((entry) => entry.id === button.dataset.watch);
+    if (row) setKept(row, false);
   });
 }
 
@@ -49,15 +52,6 @@ function byId(id) { return document.getElementById(id); }
 
 function plural(count, one, many = `${one}s`) {
   return `${Number(count).toLocaleString()} ${count === 1 ? one : many}`;
-}
-
-function showResult(text, tone, logId = "duplicateWatchLog") {
-  const log = byId(logId);
-  if (log) {
-    log.textContent = text;
-    log.classList.remove("hidden");
-  }
-  _setMessage(text, tone);
 }
 
 async function request(path, options = {}) {
@@ -79,27 +73,15 @@ function rowName(row) {
   return row.season == null || row.episode == null ? title : `${title} ${episodeCode(row.season, row.episode)}`;
 }
 
-const REVIEW_ACTIONS = { keep: "Keep this", remove: "Remove" };
+const ROW_ACTIONS = { keep: "Keep this", remove: "Remove" };
 const KEPT_ACTIONS = { restore: "Restore for review" };
 
-function rowHtml(row, actions) {
+function watchRow(row, actions) {
   // An import is named as one, not only by its service.
   const from = row.source ? ` (${/_import$/.test(row.source) ? `${sourceLabel(row.source)} import` : platformName(row.source)})` : "";
-  const buttons = Object.entries(actions || {}).map(([action, label]) => `<button class="button-ghost" type="button" data-repeat-action="${action}" data-repeat-watch="${escapeAttribute(row.id)}" aria-label="${escapeAttribute(`${label}: the ${formatDate(row.watchedAt)} watch of ${rowName(row)}`)}">${label}</button>`).join("");
-  return `<li><span>${escapeHtml(rowName(row))}</span><span>${escapeHtml(`${formatDate(row.watchedAt)}${from}. First watched ${formatDate(row.oldestWatchedAt)}`)}</span>${buttons ? `<div class="library-check-row-actions">${buttons}</div>` : ""}</li>`;
-}
-
-function rowsHtml(rows, actions) {
-  return `<ul class="playstate-alias-rows library-check-rows${actions ? " library-check-rows--action" : ""}">${rows.map((row) => rowHtml(row, actions)).join("")}</ul>`;
-}
-
-function listHtml(heading, rows, total, actions, expanded = false) {
-  if (!total) return "";
-  const list = (items) => rowsHtml(items, actions);
-  const rest = rows.slice(LISTED_ROWS);
-  const more = rest.length ? `<details class="library-check-more"${expanded ? " open" : ""}><summary>Show ${rest.length.toLocaleString()} more</summary>${list(rest)}</details>` : "";
-  const note = total > rows.length ? `<p class="playstate-alias-note">Listing ${rows.length.toLocaleString()} of ${Number(total).toLocaleString()}.</p>` : "";
-  return `<article class="playstate-alias-show"><h4>${escapeHtml(heading)}</h4>${list(rows.slice(0, LISTED_ROWS))}${more}${note}</article>`;
+  return rowHtml(rowName(row), `${formatDate(row.watchedAt)}${from}. First watched ${formatDate(row.oldestWatchedAt)}`,
+    rowButtons(actions, { watch: row.id }, `the ${formatDate(row.watchedAt)} watch of ${rowName(row)}`),
+    row.page && titleLink(row.showTitle || row.title, row.page, rowName(row)));
 }
 
 // Read-only. TV and films are checked separately, so one can fail without
@@ -115,7 +97,7 @@ export async function scanDuplicateWatches() {
       const body = await scanRepeatWatches(kind.mediaType);
       removable = Number(body.removable || 0);
       remove.total += removable;
-      remove.rows.push(...(body.removableRows || []));
+      remove.rows.push(...(body.removableRows || []).map((row) => ({ ...row, mediaType: kind.mediaType, removable: true })));
       review.total += Number(body.review || 0);
       review.rows.push(...(body.reviewRows || []).map((row) => ({ ...row, mediaType: kind.mediaType })));
       storeKept(kind.mediaType, body);
@@ -127,17 +109,17 @@ export async function scanDuplicateWatches() {
       button.textContent = `Remove ${plural(removable, `false ${kind.label} watch`, `false ${kind.label} watches`)}`;
     }
   }
-  reviewRows = new Map(review.rows.map((row) => [row.id, row]));
+  listedRows = new Map([...remove.rows, ...review.rows].map((row) => [row.id, row]));
   const list = byId("duplicateWatchList");
   if (list) {
-    const expanded = Boolean(list.querySelector(".library-check-more[open]"));
     list.innerHTML = [
-      listHtml(`Can be removed: ${remove.total.toLocaleString()}`, remove.rows, remove.total, null),
-      listHtml(`Look at these yourself: ${review.total.toLocaleString()}`, review.rows, review.total, REVIEW_ACTIONS, expanded),
+      listHtml(`Can be removed: ${remove.total.toLocaleString()}`, remove.rows.map((row) => watchRow(row, ROW_ACTIONS)), { more: "removable", container: list }),
+      listHtml(`Look at these yourself: ${review.total.toLocaleString()}`, review.rows.map((row) => watchRow(row, ROW_ACTIONS)), { more: "review", container: list }),
     ].join("");
     list.classList.toggle("hidden", !remove.total && !review.total);
   }
   byId("duplicateWatchReviewNote")?.classList.toggle("hidden", !review.total);
+  byId("duplicateRemoveAllButton")?.classList.toggle("hidden", !listedRows.size);
   return {
     fix: remove.total,
     look: review.total,
@@ -151,7 +133,7 @@ function storeKept(mediaType, body) {
   const list = byId("duplicateWatchKept");
   if (!list) return;
   const rows = [...keptRows.values()].flat();
-  list.innerHTML = rows.length ? rowsHtml(rows, KEPT_ACTIONS) : '<p class="playstate-alias-note">No kept watches.</p>';
+  list.innerHTML = rows.length ? rowsHtml(rows.map((row) => watchRow(row, KEPT_ACTIONS))) : '<p class="playstate-alias-note">No kept watches.</p>';
 }
 
 // For Earlier repairs and dismissed items, before any check has run.
@@ -159,53 +141,106 @@ export async function loadKeptWatches() {
   for (const { mediaType } of KINDS) storeKept(mediaType, await scanRepeatWatches(mediaType));
 }
 
-// No confirmation: nothing is deleted or sent, and it can be undone. The list's
-// buttons wait for the new scan, so a second click cannot act on an old list.
-async function setKept(row, keep, listId) {
-  if (!row) return;
-  const logId = keep ? "duplicateWatchLog" : "libraryCheckHistoryLog";
+// No confirmation: nothing is deleted or sent, and it can be undone.
+function setKept(row, keep) {
   const watch = `the ${formatDate(row.watchedAt)} watch of ${rowName(row)}`;
+  const box = keep ? BOX : HISTORY_BOX;
   // The other box may still hold the message this action undoes.
-  byId(keep ? "libraryCheckHistoryLog" : "duplicateWatchLog")?.classList.add("hidden");
-  const buttons = [...byId(listId).querySelectorAll("button")];
-  buttons.forEach((button) => { button.disabled = true; });
-  try {
-    await request("/api/duplicate-watch-keep", { method: "POST", body: JSON.stringify({ mediaType: row.mediaType, id: row.id, keep }) });
-    showResult(keep
-      ? `Kept ${watch}. It will not be listed again. You can restore it under Earlier repairs and dismissed items.`
-      : `Restored ${watch}. It is listed again under Duplicate watches.`, "success", logId);
-  } catch (error) {
-    showResult(`${keep ? "Keeping" : "Restoring"} the watch failed: ${error.message}`, "error", logId);
-  }
-  await _recheck("remove-duplicate-watches");
-  buttons.forEach((button) => { button.disabled = false; });
+  showBoxMessage(keep ? HISTORY_BOX : BOX);
+  return lock(async () => {
+    try {
+      await request("/api/duplicate-watch-keep", { method: "POST", body: JSON.stringify({ mediaType: row.mediaType, id: row.id, keep }) });
+      showBoxMessage(box, keep
+        ? `Kept ${watch}. It will not be listed again. You can restore it under Earlier repairs and dismissed items.`
+        : `Restored ${watch}. It is listed again under Duplicate watches.`, "success");
+    } catch (error) {
+      showBoxMessage(box, `${keep ? "Keeping" : "Restoring"} the watch failed: ${error.message}`, "error");
+    }
+    await _recheck("remove-duplicate-watches");
+  });
 }
 
-async function refreshAfterRemoval() {
-  await _clearDerivedUiCaches();
-  await _loadHistory({ force: true });
-}
-
-function removeOneWatch(button) {
-  const row = reviewRows.get(button.dataset.repeatWatch);
-  if (!row) return;
+// The server judges the watch again and removes it only while it is still listed.
+function removeOneWatch(row) {
   const name = rowName(row);
+  const why = row.removable
+    ? "An app only marked this as watched, with no playback."
+    : "Plekt cannot tell whether this was a real rewatch.";
   _showConfirmModal(
-    `Remove the ${formatDate(row.watchedAt)} watch of ${name}?\n\nPlekt cannot tell whether this was a real rewatch. The first watch, ${formatDate(row.oldestWatchedAt)}, is kept. The corrected watch state is sent to every connected app. This cannot be undone.`,
-    async () => {
-      button.disabled = true;
+    `Remove the ${formatDate(row.watchedAt)} watch of ${name}?\n\n${why} The first watch, ${formatDate(row.oldestWatchedAt)}, is kept. The corrected watch state is sent to every connected app. This cannot be undone.`,
+    () => lock(async () => {
       try {
-        await request("/api/delete-watch-date", { method: "POST", body: JSON.stringify({ id: row.id }) });
-        showResult(`Removed the ${formatDate(row.watchedAt)} watch of ${name}.`, "success");
-        await refreshAfterRemoval();
+        const body = await request("/api/duplicate-watch-cleanup", { method: "POST", body: JSON.stringify({ mediaType: row.mediaType, ids: [row.id], ...(row.removable ? {} : { listed: "review" }) }) });
+        if (!body.removed) throw new Error("That watch is no longer listed.");
+        showBoxMessage(BOX, `Removed the ${formatDate(row.watchedAt)} watch of ${name}.`, "success");
+        refreshHistoryBehind(_clearDerivedUiCaches, _loadHistory);
       } catch (error) {
-        button.disabled = false;
-        showResult(`Removing the watch failed: ${error.message}`, "error");
+        showBoxMessage(BOX, `Removing the watch failed: ${error.message}`, "error");
       }
       await _recheck("remove-duplicate-watches");
-    },
+    }),
     { title: "Remove this watch", approveLabel: "Remove" },
   );
+}
+
+// Every listed watch, TV and films, also the possible rewatches. Both are counted
+// again first, and a list that no longer matches is drawn again behind the
+// question. The server judges each one again before it deletes.
+export function removeAllRepeatWatches() {
+  return lock(async () => {
+    const found = [];
+    try {
+      for (const kind of KINDS) {
+        const body = await scanRepeatWatches(kind.mediaType);
+        const flags = (body.removableRows || []).map((row) => row.id);
+        const maybe = (body.reviewRows || []).map((row) => row.id);
+        found.push({ ...kind, ids: [...flags, ...maybe], flags: flags.length, maybe: maybe.length });
+      }
+    } catch (error) {
+      showBoxMessage(BOX, `Counting duplicate watches failed: ${error.message}`, "error");
+      return;
+    }
+    const sum = (key) => found.reduce((total, kind) => total + kind[key], 0);
+    const total = sum("flags") + sum("maybe");
+    if (!sameRows(listedRows, found.flatMap((kind) => kind.ids))) {
+      showBoxMessage(BOX, STALE_LIST);
+      await _recheck("remove-duplicate-watches");
+    }
+    if (!total) {
+      showBoxMessage(BOX, "There are no duplicate watches left to remove.", "success");
+      await _recheck("remove-duplicate-watches");
+      return;
+    }
+    const why = [
+      sum("flags") ? `${plural(sum("flags"), "watch", "watches")}: an app only marked it as watched, with no playback.` : "",
+      sum("maybe") ? `${plural(sum("maybe"), "watch", "watches")}: Plekt cannot tell whether it was a real rewatch.` : "",
+    ].filter(Boolean).join("\n");
+    _showConfirmModal(
+      `Remove all ${plural(total, "listed duplicate watch", "listed duplicate watches")}?\n\nTV: ${found[0].ids.length.toLocaleString()}\nFilms: ${found[1].ids.length.toLocaleString()}\n\n${why}\n\nThe first watch of each is kept, so every title stays watched. Kept watches, tracked rewatches, watches you added and real plays are not removed. The corrected watch state is sent to every connected app. This cannot be undone.`,
+      () => lock(async () => {
+        const done = [];
+        const errors = [];
+        let skipped = 0;
+        for (const kind of found.filter((entry) => entry.ids.length)) {
+          try {
+            const body = await request("/api/duplicate-watch-cleanup", { method: "POST", body: JSON.stringify({ mediaType: kind.mediaType, ids: kind.ids, listed: "all" }) });
+            done.push(plural(Number(body.removed || 0), `${kind.label} watch`, `${kind.label} watches`));
+            skipped += Number(body.skipped || 0);
+          } catch (error) {
+            errors.push(`Removing ${kind.label} watches failed: ${error.message}`);
+          }
+        }
+        showBoxMessage(BOX, [
+          done.length ? `Removed ${done.join(" and ")}.` : "",
+          skipped ? `${plural(skipped, "watch", "watches")} no longer listed or kept since, and left alone.` : "",
+          ...errors,
+        ].filter(Boolean).join(" "), errors.length ? "error" : "success");
+        if (done.length) refreshHistoryBehind(_clearDerivedUiCaches, _loadHistory);
+        await _recheck("remove-duplicate-watches");
+      }),
+      { title: "Remove all duplicate watches", approveLabel: "Remove all" },
+    );
+  });
 }
 
 export async function runDuplicateWatchCleanup(mediaType) {
@@ -220,13 +255,13 @@ export async function runDuplicateWatchCleanup(mediaType) {
   try {
     ids = (await scanRepeatWatches(mediaType)).removableIds || [];
   } catch (error) {
-    showResult(`Counting ${many} failed: ${error.message}`, "error");
+    showBoxMessage(BOX, `Counting ${many} failed: ${error.message}`, "error");
     return;
   } finally {
     button.disabled = false;
   }
   if (!ids.length) {
-    showResult(`There are no ${many} left to remove.`, "success");
+    showBoxMessage(BOX, `There are no ${many} left to remove.`, "success");
     await _recheck("remove-duplicate-watches");
     return;
   }
@@ -238,10 +273,10 @@ export async function runDuplicateWatchCleanup(mediaType) {
       button.disabled = true;
       try {
         const removed = Number((await removeRepeatWatches(mediaType)).removed || 0);
-        showResult(`Removed ${plural(removed, one, many)}. The corrected watch state was sent to every connected app.`, "success");
-        await refreshAfterRemoval();
+        showBoxMessage(BOX, `Removed ${plural(removed, one, many)}. The corrected watch state was sent to every connected app.`, "success");
+        refreshHistoryBehind(_clearDerivedUiCaches, _loadHistory);
       } catch (error) {
-        showResult(`Removing ${many} failed: ${error.message}`, "error");
+        showBoxMessage(BOX, `Removing ${many} failed: ${error.message}`, "error");
       } finally {
         button.disabled = false;
       }

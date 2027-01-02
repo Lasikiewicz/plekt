@@ -2,6 +2,7 @@ import { db } from "../../db.js";
 import { canonicalShowTitleKey, getPlaystateForMediaSync, isPlektTrackedEpisodeRow, sameFilmAs, sameShowAs, showTitleFrom } from "../dataRepo.js";
 import { movieRowsForTitleKeyOrIds } from "../titleCandidates.js";
 import { isCompanionSource } from "./sources.js";
+import { namesDifferToRecognise } from "../mediaRecordIdentity.js";
 
 // What Plekt already holds about one film or episode, read synchronously so the
 // saving transaction can check it. A title is found by any shared id, or by its name
@@ -42,11 +43,11 @@ function sameTitle(media) {
   const sharesId = (row) => ID_COLUMNS.some(([name, column]) => media.ids[name] && lower(row[column]) === lower(media.ids[name]));
   if (media.type === "movie") {
     const key = canonicalShowTitleKey(media.title);
-    const sameFilm = sameFilmAs({ ...media, title: media.year ? `${media.title} (${media.year})` : media.title });
+    const sameFilm = sameFilmAs({ ...media, title: media.year ? `${media.title} (${media.year})` : media.title }, namesDifferToRecognise);
     return (row) => sharesId(row) || (canonicalShowTitleKey(row.title) === key && sameFilm(row));
   }
   const key = canonicalShowTitleKey(media.showTitle);
-  const sameShow = sameShowAs({ ...media, media_type: "episode" });
+  const sameShow = sameShowAs({ ...media, media_type: "episode" }, namesDifferToRecognise);
   return (row) => sharesId(row) || (canonicalShowTitleKey(showTitleFrom(row.show_title || row.title)) === key && sameShow(row));
 }
 

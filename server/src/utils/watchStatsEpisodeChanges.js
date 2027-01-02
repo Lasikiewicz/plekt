@@ -1,9 +1,9 @@
 import { batches } from "./eventLoop.js";
-import { canonicalTitleKey, cleanString, normalizeKeyPart, showTitleFrom } from "./mediaRecordIdentity.js";
+import { canonicalTitleKey, cleanString, normalizeKeyPart, showTitleFrom, recognisedTitleKey } from "./mediaRecordIdentity.js";
 
 function showBucket(row) {
   const title = showTitleFrom(row.show_title || row.title);
-  return canonicalTitleKey(title) || normalizeKeyPart(title);
+  return recognisedTitleKey(title) || normalizeKeyPart(title);
 }
 
 export function* partitionStatsEpisodes(rows) {

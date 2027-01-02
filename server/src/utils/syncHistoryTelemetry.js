@@ -6,10 +6,23 @@ const TARGET_LINE_RE = /^(Target\s+)?(plex|emby|jellyfin|trakt|simkl|silo)(?:\s+
 const SYNCED_TARGET_STATUSES = new Set(["success", "fulfilled", "loop", "skipped"]);
 const FULFILLED_TARGET_STATUSES = new Set(["success", "fulfilled"]);
 const FAILURE_TARGET_STATUSES = new Set(["error", "failed"]);
+// TARGET_DECISIONS.SKIPPED_BY_POLICY. Not imported: watchSyncPolicy.js opens the database, and this parser does not need one.
+const INTENTIONAL_SKIP_DECISION = "skipped_by_policy";
 const PENDING_TARGET_STATUSES = new Set(["pending", "queued", "in_progress", "in progress"]);
 
 function cleanText(value) {
   return String(value ?? "").trim();
+}
+
+/** A target left out by a setting or rule, so the watch was never meant for it. A title it does not hold is not one of these. */
+export function isIntentionalSkip(entry = {}) {
+  return cleanText(entry.status).toLowerCase() === "skipped" && cleanText(entry.decision).toLowerCase() === INTENTIONAL_SKIP_DECISION;
+}
+
+/** The status when nothing failed but something was skipped. An intentional skip does not make a success partial. */
+export function statusWithSkips(targetStates = []) {
+  if (!targetStates.some((entry) => entry.status === "success")) return "skipped";
+  return targetStates.some((entry) => entry.status === "skipped" && !isIntentionalSkip(entry)) ? "partial" : "success";
 }
 
 function normalizeAction(value) {
@@ -31,6 +44,7 @@ function normalizeTargetEntry(entry = {}) {
   const detail = cleanText(entry.detail);
   const normalized = { target, connectionId, serverId, serverName, kind, status, detail };
   if (entry.unprefixed) normalized.unprefixed = true;
+  if (isIntentionalSkip(entry)) normalized.decision = INTENTIONAL_SKIP_DECISION;
   return normalized;
 }
 
@@ -85,6 +99,7 @@ export function createDispatchTelemetry(input = {}) {
     sourceEvent: cleanText(raw.sourceEvent ?? raw.source_event),
     settled: Boolean(raw.settled),
     forceSyncResolved: Boolean(raw.forceSyncResolved),
+    ...(raw.restored === true ? { restored: true } : {}),
     retry: normalizeRetry(raw.retry),
     targets,
   };
@@ -291,6 +306,14 @@ export function parseDispatchTelemetry(rowOrRaw) {
   return parseLegacyTelemetryText(String(rowOrRaw));
 }
 
+/**
+ * The stored JSON of a row that a backup restore writes. Its lines name the servers of the install that was backed up, so the
+ * pending sweep must know not to read a missing line as a server still waiting. A new mark replaces it with its own.
+ */
+export function restoredDispatchJson(row) {
+  return JSON.stringify(createDispatchTelemetry({ ...parseDispatchTelemetry(row), restored: true }));
+}
+
 export function extractTargetStates(rowOrRaw) {
   return parseDispatchTelemetry(rowOrRaw).targets.map((entry) => ({
     target: entry.target,
@@ -369,7 +392,8 @@ function overallStatusFromTargets(targets = [], fallbackStatus = "") {
   const skipped = targets.filter((entry) => ["skipped", "not_found", "loop"].includes(entry.status));
   if (failures.length) return successes.length ? "partial" : "error";
   if (pending.length) return "pending";
-  if (skipped.length) return successes.length ? "partial" : "skipped";
+  if (skipped.length && !successes.length) return "skipped";
+  if (skipped.some((entry) => !isIntentionalSkip(entry))) return "partial";
   if (successes.length) return "success";
   return cleanText(fallbackStatus).toLowerCase() || "skipped";
 }
@@ -399,6 +423,7 @@ export function mergeTargetTelemetry(existingRowOrRaw, updates = {}) {
       serverName: next.serverName || prev.serverName,
     } : next;
     if (prev?.unprefixed && !next.unprefixed) delete mergedEntry.unprefixed;
+    if (prev?.decision && !next.decision) delete mergedEntry.decision;
     mergedMap.set(key, mergedEntry);
   }
 
@@ -525,6 +550,14 @@ export function buildTelemetry(media, summary) {
     `Details: ${summary?.details || "No dispatch details returned"}`,
     ...targetStates.map((targetState) => formatTargetLine(normalizeTargetEntry({ ...targetState, kind: "watched" }), { prefix: "Target " })),
   ].join("\n");
+}
+
+/**
+ * A row's result text with each line's connection id kept. The text names a server by its display name only, and the pending
+ * sweep looks servers up by connection id, so a row saved from the text alone is sent to every named server again.
+ */
+export function telemetryByConnection(text, targetStates) {
+  return { text, structured: { ...parseDispatchTelemetry(text), targets: targetStates || [] } };
 }
 
 export function buildProgressTelemetry(media, summary) {

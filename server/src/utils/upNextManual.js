@@ -1,4 +1,6 @@
 import { db, bumpUpNextVersion } from "../db.js";
+import { upNextSlug } from "./upNextIdentity.js";
+import { personalTitlePart } from "./personalTitleKey.js";
 
 function queueAutomaticUpNextSync(reason) {
   void import("./upNextAutoSync.js")
@@ -11,11 +13,7 @@ function text(value = "") {
 }
 
 function normalizedTitle(value = "") {
-  return text(value)
-    .toLowerCase()
-    .replace(/\(\d{4}\)/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+  return personalTitlePart(text(value).replace(/\(\d{4}\)/g, ""), upNextSlug);
 }
 
 export function manualUpNextShowKey(show = {}) {

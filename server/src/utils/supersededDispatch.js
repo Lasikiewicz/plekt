@@ -1,6 +1,7 @@
 // A queued watch or unwatch that a newer state of the same item has replaced must not reach a server.
 import { getPlaystateForMediaSync, siblingWatchRowsFor } from "./dataRepo.js";
 import { parseDispatchTelemetry, serializeDispatchTelemetry } from "./syncHistoryTelemetry.js";
+import { namesDifferToRecognise } from "./mediaRecordIdentity.js";
 
 const stateOf = (row = {}) => (["unwatched", "unplayed"].includes(String(row.sync_action || "watched").toLowerCase()) ? "unwatched" : "watched");
 const isState = (row = {}) => ["watched", "unwatched", "unplayed"].includes(String(row.sync_action || "watched").toLowerCase());
@@ -19,7 +20,7 @@ export function oppositePlaystate(row, media) {
  */
 export function supersededByNewerState(row, media) {
   if (Number(oppositePlaystate(row, media)?.updated_at || 0) > recordedAt(row)) return true;
-  return siblingWatchRowsFor(row).some((other) => isState(other) && stateOf(other) !== stateOf(row)
+  return siblingWatchRowsFor(row, namesDifferToRecognise).some((other) => isState(other) && stateOf(other) !== stateOf(row)
     && recordedAt(other) > recordedAt(row) && !parseDispatchTelemetry(other).settled);
 }
 

@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { db, bumpUpNextVersion, parseJson, toJson } from "../db.js";
-import { normalizeUpNextCandidate } from "./upNextIdentity.js";
+import { normalizeUpNextCandidate, upNextSlug } from "./upNextIdentity.js";
+import { personalTitlePart } from "./personalTitleKey.js";
 
 // A dropped show or movie is hidden from Up Next for good (issue #47). This is
 // deliberately separate from up_next_dismissals: dismissals are capped at the
@@ -128,10 +129,7 @@ function yearOf(...values) {
 // Same title slug as the dismissal show:title alias, so a year in brackets
 // ("Scrubs (2001)") does not split one show into two titles.
 function titleSlug(value = "") {
-  return lower(value)
-    .replace(/\(\d{4}\)/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+  return personalTitlePart(text(value).replace(/\(\d{4}\)/g, ""), upNextSlug);
 }
 
 function mediaKind(item = {}) {

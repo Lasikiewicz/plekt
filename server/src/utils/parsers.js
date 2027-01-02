@@ -179,7 +179,7 @@ function plexClientFrom(payload = {}) {
     deviceId: firstDefined(player.machineIdentifier, player.machine_identifier, player.deviceId) || "",
     client: firstDefined(player.product, player.platform) || "",
     clientVersion: firstDefined(player.version, player.clientVersion) || "",
-    sessionId: firstDefined(player.machineIdentifier, player.sessionKey) || "",
+    sessionId: firstDefined(player.machineIdentifier, player.sessionKey, player.uuid) || "",
   };
 }
 

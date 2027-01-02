@@ -1,5 +1,5 @@
 // Groups retry candidates by the item they are about.
-import { canonicalTitleKey, mediaKeyFor, normalizeMediaType, showTitleFrom } from "./mediaRecordIdentity.js";
+import { mediaKeyFor, normalizeMediaType, showTitleFrom, recognisedTitleKey } from "./mediaRecordIdentity.js";
 
 // Classify retry candidates using the complete history as identity context.
 // Rows describing one remote item share a dispatch group and must be serialized
@@ -32,10 +32,10 @@ export function createDispatchGroupSteps({ showGroupKeySteps, movieGroupKeySteps
       let identityKey;
       if (type === "episode") {
         const showKey = episodeKeys.get(row)
-          || `title:${canonicalTitleKey(row.show_title || showTitleFrom(row.title)) || "unknown-show"}`;
+          || `title:${recognisedTitleKey(row.show_title || showTitleFrom(row.title)) || "unknown-show"}`;
         identityKey = `episode|${showKey}|s:${row.season ?? "unknown"}|e:${row.episode ?? "unknown"}`;
       } else if (type === "movie") {
-        identityKey = `movie|${movieKeys.get(row) || `title:${canonicalTitleKey(row.title) || "unknown-movie"}`}`;
+        identityKey = `movie|${movieKeys.get(row) || `title:${recognisedTitleKey(row.title) || "unknown-movie"}`}`;
       } else {
         identityKey = `${type || "media"}|${mediaKeyFor(row)}`;
       }

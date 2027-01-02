@@ -1,7 +1,8 @@
 import crypto from "node:crypto";
 import { db, parseJson, toJson, transaction } from "../db.js";
 import { resolveDefaultConnectionId } from "./mediaConnectionRepo.js";
-import { createRatingSourceLookup, personalRatingMediaAliases, ratingMediaForStorage, showTitleKey } from "./personalRatingIdentity.js";
+import { createRatingSourceLookup, normalizePersonalRatingMedia, personalRatingMediaAliases, ratingMediaForStorage, recognisedRatingTitle, showTitleKey } from "./personalRatingIdentity.js";
+import { idsConflict } from "./personalWatchlistIdentity.js";
 import { trackerRatingProviderIds } from "./trackers/registry.js";
 
 // The rating tables' provider columns are free text (migration 58); this list,
@@ -114,9 +115,37 @@ export function findCanonicalPersonalRating(media = {}) {
         AND episode = ?
       ORDER BY canonical_updated_at DESC, updated_at DESC, media_key ASC
     `).all(Number(media.season), Number(media.episode));
-    return candidates.find((row) => showTitleKey(row.show_title) === wanted) || null;
+    const show = normalizePersonalRatingMedia({ ...media, media_type: "episode" });
+    return candidates.find((row) => showTitleKey(row.show_title) === wanted && !idsConflict(show, row)) || null;
   }
   return null;
+}
+
+const hasRatingIds = (row) => Boolean(row.tmdb_id || row.tvdb_id || row.imdb_id);
+
+// A rating without ids whose name differs from a stored one only in punctuation
+// is that title: an import must not store and send it a second time.
+export function hasRecognisedPersonalRating(media = {}) {
+  const wanted = normalizePersonalRatingMedia(media);
+  if (hasRatingIds(wanted)) return false;
+  const episode = wanted.media_type === "episode";
+  const name = recognisedRatingTitle(episode ? wanted.show_title : wanted.title);
+  if (!name) return false;
+  return db.prepare("SELECT * FROM personal_ratings WHERE media_type = ? AND season IS ? AND episode IS ?")
+    .all(wanted.media_type, wanted.season, wanted.episode)
+    .some((row) => !hasRatingIds(row) && recognisedRatingTitle(episode ? row.show_title : row.title) === name);
+}
+
+// Episode ratings of one show can sit under several keys. A same-named show with
+// other ids is not that show.
+export function deleteEpisodeRatingAliases(media, { keepMediaKey = "" } = {}) {
+  if (media.media_type !== "episode") return;
+  const rows = db.prepare("SELECT media_key, tmdb_id, tvdb_id, imdb_id FROM personal_ratings WHERE media_type = 'episode' AND lower(trim(show_title)) = lower(trim(?)) AND season = ? AND episode = ?")
+    .all(media.show_title, media.season, media.episode);
+  const remove = db.prepare("DELETE FROM personal_ratings WHERE media_key = ?");
+  for (const row of rows) {
+    if (row.media_key !== keepMediaKey && !idsConflict(media, row)) remove.run(row.media_key);
+  }
 }
 
 export function upsertCanonicalPersonalRating(media = {}, rating, { origin = "manual", timestamp = Date.now() } = {}) {
@@ -195,7 +224,7 @@ export function createTraktEpisodeSourceLookup() {
       lookups.clear();
       lastVersion = version;
     }
-    if (!lookups.has(provider)) lookups.set(provider, createRatingSourceLookup(listRatingSourceRows(provider)));
+    if (!lookups.has(provider)) lookups.set(provider, createRatingSourceLookup(listRatingSourceRows(provider), { apart: true }));
     return lookups.get(provider)(media);
   };
 }

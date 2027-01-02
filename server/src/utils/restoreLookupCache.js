@@ -4,12 +4,10 @@
 // rows while one restore is fanning out, including concurrent requests that
 // have not completed their first lookup yet.
 
+import { titleIdentityKey } from "./titleMatch.js";
+
 function clean(value) {
   return String(value ?? "").trim();
-}
-
-function normalized(value) {
-  return clean(value).toLowerCase().replace(/[^a-z0-9]+/g, "");
 }
 
 function typeOf(media = {}) {
@@ -63,7 +61,7 @@ function compoundPart(media = {}) {
 export function restoreLookupKey(provider, config, media = {}) {
   const type = typeOf(media);
   const coordinates = coordinatesFrom(media);
-  const title = normalized(type === "episode" ? showTitleFrom(media) : clean(media.title).replace(/\s*\(\d{4}\)\s*$/, ""));
+  const title = titleIdentityKey(type === "episode" ? showTitleFrom(media) : clean(media.title).replace(/\s*\(\d{4}\)\s*$/, ""));
   const year = clean(media.title).match(/\((\d{4})\)/)?.[1] || "x";
   const identity = identityParts(media).join("|") || "identity:x";
   const compound = compoundPart(media);

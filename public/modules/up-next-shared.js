@@ -1,5 +1,6 @@
-import { state } from "./state.js?v=2.8.0.0.9";
-import { escapeAttribute, escapeHtml, slug, registerConfirmDialog, releaseConfirmDialog, trapDialogKey } from "./utils.js?v=2.8.0.0.9";
+import { exactTitleName, recognisedTitleName } from "./title-match.js?v=2.8.0.0.12";
+import { state } from "./state.js?v=2.8.0.0.12";
+import { escapeAttribute, escapeHtml, slug, registerConfirmDialog, releaseConfirmDialog, trapDialogKey } from "./utils.js?v=2.8.0.0.12";
 
 function identityValues(item = {}, kind = "tmdb") {
   const capitalized = `${kind.charAt(0).toUpperCase()}${kind.slice(1)}`;
@@ -13,13 +14,14 @@ function identityValues(item = {}, kind = "tmdb") {
 
 const UP_NEXT_PROVIDERS = new Set(["plex", "emby", "jellyfin"]);
 
-function showTitleSlug(item = {}) {
-  return String(item.show_title || item.showTitle || "")
-    .trim()
-    .toLowerCase()
-    .replace(/\(\d{4}\)/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+function asciiShowSlug(value) {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+}
+
+// `name` is exactTitleName where a removal is matched, and recognisedTitleName
+// where cards are only grouped or put first.
+function showTitleSlug(item = {}, name = exactTitleName) {
+  return name(String(item.show_title || item.showTitle || "").replace(/\(\d{4}\)/g, ""), asciiShowSlug);
 }
 
 function isEpisode(item = {}) {
@@ -28,9 +30,9 @@ function isEpisode(item = {}) {
 
 // The key builders below are title-based as well as id-based, so two
 // same-title shows share keys; pair them with provenDifferentShow.
-export function upNextCoordinateDismissalKey(item = {}) {
+export function upNextCoordinateDismissalKey(item = {}, name = exactTitleName) {
   if (!isEpisode(item)) return "";
-  const showTitle = showTitleSlug(item);
+  const showTitle = showTitleSlug(item, name);
   const season = Number(item.season);
   const episode = Number(item.episode);
   if (!showTitle || item.season == null || item.episode == null || item.season === "" || item.episode === "" || !Number.isInteger(season) || !Number.isInteger(episode) || season < 0 || episode < 0) return "";
@@ -50,15 +52,15 @@ function liveEpisode(session) {
 function liveSessionUpNextKey(session = {}) {
   const episode = liveEpisode(session);
   if (episode) {
-    return upNextCoordinateDismissalKey(episode);
+    return upNextCoordinateDismissalKey(episode, recognisedTitleName);
   }
-  return session.mediaType === "movie" ? `movie:${showTitleSlug({ show_title: session.title })}` : "";
+  return session.mediaType === "movie" ? `movie:${showTitleSlug({ show_title: session.title }, recognisedTitleName)}` : "";
 }
 
 function upNextItemLiveKey(item = {}) {
-  if (isEpisode(item)) return upNextCoordinateDismissalKey(item);
+  if (isEpisode(item)) return upNextCoordinateDismissalKey(item, recognisedTitleName);
   const mediaType = String(item.media_type || item.mediaType || "").trim().toLowerCase();
-  return mediaType === "movie" ? `movie:${showTitleSlug({ show_title: item.title })}` : "";
+  return mediaType === "movie" ? `movie:${showTitleSlug({ show_title: item.title }, recognisedTitleName)}` : "";
 }
 
 // A stable split: cards that match a live session come first, in their existing
@@ -88,7 +90,7 @@ export function oneCardPerEpisode(items = []) {
   const byKey = new Map();
   const ambiguous = new Set();
   for (const item of items) {
-    const key = upNextCoordinateDismissalKey(item);
+    const key = upNextCoordinateDismissalKey(item, recognisedTitleName);
     if (!key) continue;
     const group = byKey.get(key) || [];
     if (group.some((candidate) => provenDifferentShow(candidate, item))) ambiguous.add(key);
@@ -98,7 +100,7 @@ export function oneCardPerEpisode(items = []) {
   const out = [];
   const placed = new Set();
   for (const item of items) {
-    const key = upNextCoordinateDismissalKey(item);
+    const key = upNextCoordinateDismissalKey(item, recognisedTitleName);
     if (!key || ambiguous.has(key)) {
       out.push(item);
       continue;
@@ -351,8 +353,8 @@ export function manualShowMatches(show = {}, candidate = {}) {
     return left.some((value) => right.includes(value));
   });
   if (sameId) return true;
-  const leftTitle = slug(show.title || show.show_title || show.showTitle || "");
-  const rightTitle = slug(candidate.title || candidate.show_title || candidate.showTitle || "");
+  const leftTitle = exactTitleName(show.title || show.show_title || show.showTitle || "", slug);
+  const rightTitle = exactTitleName(candidate.title || candidate.show_title || candidate.showTitle || "", slug);
   return Boolean(leftTitle && rightTitle && leftTitle === rightTitle);
 }
 

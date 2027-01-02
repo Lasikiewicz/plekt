@@ -2,6 +2,9 @@
 // Provider feeds are deliberately normalized here rather than in route or UI
 // code so every ingest path makes the same safe merge decision.
 
+import { personalTitlePart } from "./personalTitleKey.js";
+import { recognisedTitleName, titleSharesStoredKey } from "./titleMatch.js";
+
 const PROVIDERS = ["plex", "emby", "jellyfin"];
 const ID_NAMES = ["imdb", "tmdb", "tvdb"];
 
@@ -13,12 +16,27 @@ function lower(value = "") {
   return text(value).toLowerCase();
 }
 
-function slug(value = "") {
+export function upNextSlug(value = "") {
   return lower(value)
     .replace(/\(\d{4}\)/g, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
 }
+
+const withoutYears = (value) => text(value).replace(/\(\d{4}\)/g, "");
+
+export function dismissalShowSlug(value = "") {
+  return upNextSlug(text(value).toLowerCase().replace(/\(\d{4}\)/g, "").replace(/\([^)]*\)$/g, ""));
+}
+
+// A trailing "(UK)" is presentation, so it goes before the title is keyed.
+export function dismissalShowPart(value = "") {
+  const title = withoutYears(value).replace(/\([^)]*\)$/g, "");
+  return personalTitlePart(title, dismissalShowSlug);
+}
+// The stored form, and the looser one that only groups cards.
+const slug = (value) => personalTitlePart(withoutYears(value), upNextSlug);
+const recognisedName = (value) => recognisedTitleName(withoutYears(value), upNextSlug);
 
 function numberOrNull(value) {
   if (value === null || value === undefined || value === "") return null;
@@ -584,7 +602,7 @@ function mergeGroup(rows) {
 
 function episodeTitleCoordinateKey(candidate = {}) {
   if (candidate.media_type !== "episode") return "";
-  const showTitle = slug(candidate.show_title || "");
+  const showTitle = recognisedName(candidate.show_title || "");
   const season = numberOrNull(candidate.season);
   const episode = numberOrNull(candidate.episode);
   if (!showTitle || season === null || episode === null) return "";
@@ -735,7 +753,7 @@ function reconcileTitleOnlyEpisodeGroups(groups) {
 }
 
 function movieTitleKey(candidate = {}) {
-  return candidate.media_type === "movie" ? slug(candidate.title || "") : "";
+  return candidate.media_type === "movie" ? recognisedName(candidate.title || "") : "";
 }
 
 function movieSourceValues(group = {}) {
@@ -882,6 +900,10 @@ function normalizedComparableName(value = "") {
     .replace(/\s+/g, " ");
 }
 
+function comparableShowName(value = "") {
+  return titleSharesStoredKey(text(value)) ? recognisedName(value) : normalizedComparableName(value);
+}
+
 function representativeRow(rows = []) {
   // Prefer the row that carries the richest usable metadata (external series
   // identity first for a shareable canonical key, then any completed title).
@@ -917,8 +939,8 @@ function sameEpisodeForReal(left, right) {
   if (season === null || episode === null) return false;
   if (numberOrNull(right.season) !== season || numberOrNull(right.episode) !== episode) return false;
 
-  const show = normalizedComparableName(left.show_title);
-  const rightShow = normalizedComparableName(right.show_title);
+  const show = comparableShowName(left.show_title);
+  const rightShow = comparableShowName(right.show_title);
   if (!show || show !== rightShow) return false;
 
   const title = normalizedComparableName(left.episode_title);
@@ -979,13 +1001,29 @@ function reconcileNativeVersusExternalNextUpGroups(groups) {
   }
 }
 
+// Servers punctuate one name differently. Only the merge uses this, so that a
+// dismissal or a removal still reaches nothing but the exact stored name.
+function recognisedMergeAlias(candidate = {}) {
+  if (hasVerifiedMediaIdentity(candidate)) return "";
+  const episode = candidate.media_type === "episode";
+  const name = episode ? candidate.show_title : candidate.title;
+  if (!name || !titleSharesStoredKey(withoutYears(name).trim())) return "";
+  if (episode) {
+    const key = episodeTitleCoordinateKey(candidate);
+    return key && `recognised:${key}`;
+  }
+  return candidate.year ? `recognised:movie|${recognisedName(name)}|${candidate.year}` : "";
+}
+
 export function mergeUpNextCandidates(candidates = [], { limit = 0 } = {}) {
   const groups = [];
   const aliasToGroup = new Map();
   for (const candidate of Array.isArray(candidates) ? candidates : []) {
     const normalized = candidate?.canonical_key ? candidate : normalizeUpNextCandidate(candidate);
     normalized._aliases = upNextIdentityAliases(normalized);
-    const matching = [...new Set(normalized._aliases.map((alias) => aliasToGroup.get(alias)).filter((group) => group))];
+    const recognised = recognisedMergeAlias(normalized);
+    const aliases = recognised ? [...normalized._aliases, recognised] : normalized._aliases;
+    const matching = [...new Set(aliases.map((alias) => aliasToGroup.get(alias)).filter((group) => group))];
     const group = matching[0] || { rows: [] };
     for (const other of matching.slice(1)) {
       group.rows.push(...other.rows);
@@ -995,7 +1033,7 @@ export function mergeUpNextCandidates(candidates = [], { limit = 0 } = {}) {
     }
     group.rows.push(normalized);
     if (!groups.includes(group)) groups.push(group);
-    for (const alias of normalized._aliases) aliasToGroup.set(alias, group);
+    for (const alias of aliases) aliasToGroup.set(alias, group);
   }
   reconcileTitleOnlyEpisodeGroups(groups);
   reconcileTitleOnlyMovieGroups(groups);

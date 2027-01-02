@@ -4,8 +4,10 @@ import { isOlderCompanionSource } from "./companion/sources.js";
 import { canReceiveState, canSendState } from "./syncRoles.js";
 import { MEDIA_PROVIDERS, listEffectiveServerConnections, providerSupportsWatchedSync } from "./connectionConfig.js";
 import { getProviderLibrarySelection } from "./librarySelection.js";
-import { canonicalShowTitleKey, canonicalTitleKey, showTitleFrom } from "./dataRepo.js";
+import { showTitleFrom } from "./dataRepo.js";
 import { PLEX_ALREADY_MATCHING_DETAIL, TARGET_DECISIONS } from "./watchSyncPolicy.js";
+import { statusWithSkips } from "./syncHistoryTelemetry.js";
+import { recognisedTitleKey, recognisedShowTitleKey } from "./mediaRecordIdentity.js";
 
 function cleanText(value = "") {
   return String(value ?? "").trim();
@@ -100,8 +102,9 @@ export function mediaCacheParts(media = {}) {
   const rawTitleForKey = media.type === "episode"
     ? (media.show_title || media.showTitle || showTitleFrom(media.title || ""))
     : media.title;
+  // A guard recognises: another server may punctuate the name differently.
   const canonicalTitleForKey = rawTitleForKey
-    ? (media.type === "episode" ? canonicalShowTitleKey(rawTitleForKey) : canonicalTitleKey(rawTitleForKey))
+    ? (media.type === "episode" ? recognisedShowTitleKey(rawTitleForKey) : recognisedTitleKey(rawTitleForKey))
     : "";
   const titleKey = canonicalTitleForKey ? `${coordinates}:title:${canonicalTitleForKey}` : "";
   return [...new Set([itemKey, ...providerKeys, titleKey].filter(Boolean))];
@@ -510,7 +513,7 @@ export function summarizeResults(targets, results, policyStates = []) {
 
   if (policySkippedTargets.length) {
     return {
-      status: successfulTargets.length ? "partial" : "skipped",
+      status: statusWithSkips(targetStates),
       details: successfulTargets.length
         ? [`Synced to ${formatTargetList(successfulTargets)}`, matchNote, policyNote].filter(Boolean).join("; ")
         : policyNote,
@@ -584,7 +587,7 @@ export function summarizeProgressResults(targets, results, leftOut = []) {
 
   if (missingTargets.length || skippedTargets.length) {
     return {
-      status: successfulTargets.length ? "partial" : "skipped",
+      status: statusWithSkips(targetStates),
       details: `Progress synced to ${formatTargetList(successfulTargets)}; no update on ${formatTargetList([...missingTargets, ...skippedTargets])}`,
       targetStates,
     };

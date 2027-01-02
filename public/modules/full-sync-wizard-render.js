@@ -2,9 +2,9 @@
 // no state. The controller (full-sync-wizard.js) wires the data-fs-* controls.
 // Visual language follows the neighbouring Sync Tools panels: plain status text, hairline
 // tiles, sync-progress bars and compact disclosure rows; copy stays to one short line per stage.
-import { FULL_SYNC_STAGE_LABELS } from "./full-sync-indicator.js?v=2.8.0.0.9";
-import { groupItemsByShow, couldntMatchInfo, mergeLockedInItems } from "./full-sync-model.js?v=2.8.0.0.9";
-import { episodeOrderPanelHtml } from "./full-sync-episode-order.js?v=2.8.0.0.9";
+import { FULL_SYNC_STAGE_LABELS } from "./full-sync-indicator.js?v=2.8.0.0.12";
+import { groupItemsByShow, couldntMatchInfo, mergeLockedInItems } from "./full-sync-model.js?v=2.8.0.0.12";
+import { episodeOrderPanelHtml } from "./full-sync-episode-order.js?v=2.8.0.0.12";
 
 // Tracker sync is switched off for now (server WIZARD_TRACKERS_ENABLED); its step and scope box are hidden.
 export const TRACKERS_ENABLED = false;
@@ -46,6 +46,7 @@ const REASONS = {
   tracker_write_already_open: ["Tracker write already open"],
   unsupported_media_type: ["Not a movie or episode"],
   invalid_episode_coordinate: ["Invalid season or episode number"],
+  file_too_long: ["File claims more than 10 episodes", "only the first was imported; check its episode numbers on the server"],
   episode_id_not_series_id: ["Episode ID where a show ID is expected", "fix the show's IDs on the server"],
   conflicting_own_ids: ["IMDb and TMDB ids point to different films", "this title's own ids disagree on this server"],
   conflicting_verified_ids: ["Conflicting IDs", "the same title carries IDs that disagree"],
@@ -63,6 +64,7 @@ const REASONS = {
   server_state_unverified: ["Server state could not be read", "try again later"],
   server_no_longer_watched: ["No longer watched on the server"],
   server_item_missing: ["Item no longer on the server"],
+  shared_file_state: ["One file, several episodes", "Plekt does not have them all as watched"],
   connection_unavailable: ["Server connection unavailable", "check the server under Settings > Media servers"],
   out_of_scope: ["Outside this run's scope"],
   not_pending: ["Review already decided"],
@@ -433,7 +435,7 @@ export function resumeBannerHtml(run, { showCancel = true } = {}) {
 // ---- scope ----
 // The Settings service icons (public/icons); Silo, Trakt and Simkl have their own artwork there.
 const ICONS = new Set(["plex", "emby", "jellyfin", "silo", "trakt", "simkl"]);
-const serviceIcon = (key) => (ICONS.has(key) ? `<img class="settings-service-icon" src="/icons/${key}.svg?v=2.8.0.0.9" alt="" width="18" height="18">` : "");
+const serviceIcon = (key) => (ICONS.has(key) ? `<img class="settings-service-icon" src="/icons/${key}.svg?v=2.8.0.0.12" alt="" width="18" height="18">` : "");
 // Library type (Plex movie/show, Emby/Jellyfin movies/tvshows) to its media-type box.
 const MEDIA_TYPES = [["movies", "Movies"], ["shows", "TV shows"], ["other", "Other libraries"]];
 export function mediaTypeOf(type) {

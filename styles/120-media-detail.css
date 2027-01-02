@@ -983,14 +983,13 @@ img[data-rail-src] {
   padding: 0.35rem;
   border-radius: 999px;
   background: transparent;
-  border: 1px solid color-mix(in srgb, var(--line-strong), transparent 20%);
+  border: 0;
   color: var(--text);
   text-decoration: none;
-  transition: border-color 120ms ease, color 120ms ease;
+  transition: color 120ms ease;
 }
 
 .person-social-link:hover {
-  border-color: var(--accent);
   color: var(--accent);
 }
 

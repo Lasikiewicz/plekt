@@ -24,7 +24,8 @@ import {
   findExistingWatch,
 } from "../utils/dataRepo.js";
 import { storedOrderFields } from "../utils/playbackProgressRepository.js";
-import { formatDispatchTelemetry, recordSyncHistory } from "./syncRecording.js";
+import { acquirePendingDispatch } from "../utils/pendingDispatchGuard.js";
+import { dispatchTelemetryByConnection, recordSyncHistory } from "./syncRecording.js";
 import { manualWatchMediaFromRecord, applyManualUnwatch } from "./manualWatches.js";
 import { getActiveUserName } from "../utils/userContext.js";
 
@@ -163,6 +164,8 @@ export async function handlePlaybackProgressWatch(req, res) {
   const mediaKey = String(body.media_key || "").trim();
   if (!mediaKey) return sendJson(res, { error: "media_key is required" }, 400);
 
+  // Keeps the pending sweep off the row until its result is saved.
+  let releasePendingDispatch = null;
   try {
     return await withProgressWatchLock(mediaKey, async () => {
     const progressRow = db.prepare("SELECT * FROM playback_progress WHERE media_key = ?").get(mediaKey);
@@ -194,10 +197,12 @@ export async function handlePlaybackProgressWatch(req, res) {
     let id = "";
     if (exactExistingWatched) {
       id = existing.id;
+      releasePendingDispatch = acquirePendingDispatch(id);
     } else {
       if (existing) await deleteWatchRecordById(existing.id, { skipInvalidate: true }).catch(() => null);
       const insertResult = await insertWatchRecord(normalizedRecord, { skipInvalidate: true, id: existing?.id || "", watchlistConfig: config });
       id = insertResult.id;
+      releasePendingDispatch = acquirePendingDispatch(id);
       await insertResult.assetPrefetch?.catch(() => null);
       media.ids = {
         imdb: insertResult.record.imdb_id || undefined,
@@ -219,7 +224,7 @@ export async function handlePlaybackProgressWatch(req, res) {
       targetStates: [],
     }));
     try {
-      await updateWatchTelemetry(id, formatDispatchTelemetry(summary, media, "watched"), { skipInvalidate: true });
+      await updateWatchTelemetry(id, dispatchTelemetryByConnection(summary, media, "watched"), { skipInvalidate: true });
       await recordSyncHistory(media, summary, "watched");
     } catch (error) {
       console.error("Progress watch sync bookkeeping failed:", error);
@@ -239,6 +244,8 @@ export async function handlePlaybackProgressWatch(req, res) {
     console.error("Mark watch from progress failed", error);
     if (error.code === "EPISODE_MAPPING_REQUIRED") return sendJson(res, { error: error.message, code: error.code }, 409);
     return sendJson(res, { error: "Mark watch from progress failed" }, 500);
+  } finally {
+    releasePendingDispatch?.();
   }
 }
 

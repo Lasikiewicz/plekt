@@ -74,6 +74,13 @@ identity plus season and episode coordinates in `media_key`; episode-level TMDB,
 TVDB, IMDb, and provider item IDs are stored separately for remote writes. This
 prevents an episode's leaf ID from fragmenting the show's episode rating record.
 
+Without an ID, the title identifies the rating, and titles in any script stay apart. A
+server rating that differs only in punctuation from a rated title does not create a
+second rating. A rating is never written to a title of the same name whose ID differs.
+A scan also keeps the episode ratings of same-named shows apart: an episode rating
+that could belong to either of them, because the server sends no show ID, changes
+neither.
+
 Authenticated Trakt snapshots read the account's ratings feed. For episode writes,
 Plekt can resolve a Trakt leaf ID from show identity and season/episode
 coordinates, then retry with the canonical episode ID when an external episode ID

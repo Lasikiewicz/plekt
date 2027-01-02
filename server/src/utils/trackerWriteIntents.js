@@ -27,6 +27,10 @@ const terminal = new Set(["settled", "cancelled", "rejected"]);
 const KNOWN = "provider IN (SELECT value FROM json_each(?))";
 const known = () => JSON.stringify(trackerProviderIds());
 const read = (id) => db.prepare("SELECT * FROM tracker_write_intents WHERE id=?").get(id) || null;
+// A title without provider ids has no identity on a tracker. Trakt's key for it is
+// only "movie:", "show:" or "episode::s1e1", the same for every such title, so
+// that key must never link one title's write or state to another's.
+const namesOneItem = (key) => Boolean(key) && !/^(?:(?:movie|show):$|episode::)/.test(key);
 const intentMaintenanceState = createPerUserState(() => ({ lastPruneAt: null }));
 const INTENT_PRUNE_INTERVAL_MS = 5 * 60_000;
 
@@ -153,9 +157,9 @@ export function createTrackerWriteIntent({ provider, connection, media, action, 
   };
   db.prepare(`INSERT OR IGNORE INTO tracker_write_intents (${Object.keys(row).join(",")}) VALUES (${Object.keys(row).map((key) => `@${key}`).join(",")})`).run(row);
   const intent = db.prepare("SELECT * FROM tracker_write_intents WHERE provider=? AND connection_id=? AND logical_key=?").get(provider, connection.id, row.logical_key);
-  // An item with no usable identity has an empty key; such an intent is held
-  // for review and must not create a keyless tracker_item_state row.
-  if (!key) return intent;
+  // An item with no usable identity must not create a tracker_item_state row
+  // that every other such item would share.
+  if (!namesOneItem(key)) return intent;
   db.prepare(`INSERT INTO tracker_item_state (provider,media_key,media_json,last_seen_at,last_outbound_intent_id) VALUES (?,?,?,?,?)
     ON CONFLICT(provider,media_key) DO UPDATE SET last_outbound_intent_id=excluded.last_outbound_intent_id`)
     .run(provider, key, row.media_json, now, intent.id);
@@ -227,10 +231,11 @@ export function cancelTrackerWriteIntent(id) {
 function capturedUnsentTraktIntent(provider, connection, media, action) {
   if (provider !== "trakt" || action !== "watched" || media.watchRecordId || media.trackerActionId) return null;
   const watchedAt = media.watched_at || media.watchedAt;
-  if (!watchedAt) return null;
+  const key = getTrackerAdapter(provider).identity.key(media);
+  if (!watchedAt || !namesOneItem(key)) return null;
   return db.prepare(`SELECT * FROM tracker_write_intents WHERE provider=? AND connection_id=? AND account_id=? AND media_key=? AND action=?
     AND watched_at=? AND watch_record_id IS NOT NULL AND status='pending' AND attempts=0 ORDER BY created_at,id LIMIT 1`)
-    .get(provider, connection.id, connection.remoteUserId || "", getTrackerAdapter(provider).identity.key(media), action, new Date(watchedAt).toISOString()) || null;
+    .get(provider, connection.id, connection.remoteUserId || "", key, action, new Date(watchedAt).toISOString()) || null;
 }
 
 export function trackerIntentForDispatch(provider, connection, media, action) {
@@ -437,7 +442,7 @@ export function trackerWriteAttentionItems() {
     const confirmedOnTracker = Boolean(
       duplicate
       || /^Ambiguous provider event \d+/.test(reason)
-      || (intent.media_key && intent.watched_at && (
+      || (namesOneItem(intent.media_key) && intent.watched_at && (
         hasRecordedTrackerPlay.get(intent.provider, intent.media_key, intent.watched_at)
         || hasSettledSamePlay.get(
           intent.id,

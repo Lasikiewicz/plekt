@@ -13,7 +13,7 @@
 import { withoutOtherOrderWrites } from "./episodeOrder.js";
 import { withoutLeftOutWrites } from "./leftOutTitles.js";
 import { withoutRewatchProtectedWrites } from "./rewatchShield.js";
-import { canonicalTitleKey, mediaKeyFor, showTitleFrom } from "./dataRepo.js";
+import { mediaKeyFor } from "./dataRepo.js";
 import { isImplausibleWatchDate } from "./watchDatePlausibility.js";
 import { remoteEpisodeImportError } from "./episodeImportGuard.js";
 import { isPlexLocalOnly, normalizeProviderIds, parsePlexGuids, parsePlexMediaIds } from "./parsers.js";
@@ -43,9 +43,15 @@ import { fetchSiloCatalogItemDetail, fetchSiloSeasonEpisodes, fetchSiloSeriesSea
 import { canReceiveState, syncRolesRevision } from "./syncRoles.js";
 import { listEffectiveServerConnections, providerSupportsWatchedSync } from "./connectionConfig.js";
 import { getProviderLibrarySelection } from "./librarySelection.js";
-import { librarySeriesItemId, resolveSeriesIds } from "./seriesIdentity.js";
+import { librarySeriesItemId, resolveSeriesIds, seriesLookupFailed, verifySeriesIds } from "./seriesIdentity.js";
 import { runWithConcurrency } from "./concurrency.js";
+import { actionIdentities, byNewest, identityIndex, isStateOf, itemKeyFor, newestDisagree, onWriteTargets, resolveWithPlekt, TIED_REASON } from "./plannedItemState.js";
+import { cleanId, ID_KINDS, idsOf, serverGroups } from "./titleResolver.js";
+import { dropOpposingWrites, dropRecognisedPlays, indexServerTitles, pairingKey } from "./forceSyncTitles.js";
+import { BLOCKED_REASON, confusedWith, countSkipped, notice, UNCLEAR_REASON, withheld } from "./withheldItems.js";
+import { fileEpisodes, sharedFileConflicts, sharedFilesOn } from "./sharedEpisodeFiles.js";
 
+export { dropOpposingWrites };
 export const SYNC_SERVERS = ["plex", "emby", "jellyfin", "silo"];
 export const PLAN_TTL_MS = 15 * 60 * 1000;
 
@@ -287,6 +293,8 @@ export function mapEmbyLikeWatchedItem(item = {}, source = "emby") {
     type: item.Type === "Episode" ? "episode" : "movie",
     season: item.ParentIndexNumber != null ? Number(item.ParentIndexNumber) : null,
     episode: item.IndexNumber != null ? Number(item.IndexNumber) : null,
+    // A file holding several episodes is listed as its first one.
+    ...(item.Type === "Episode" && fileEpisodes(item).length > 1 ? { episodeEnd: fileEpisodes(item).claimedEnd ?? fileEpisodes(item).at(-1) } : {}),
     imdb: ids.imdb || null,
     tmdb: ids.tmdb || null,
     tvdb: ids.tvdb || null,
@@ -404,7 +412,7 @@ async function fetchSiloWatchedItems(connConfig = {}, { libraryIds = null, isCan
               title: `${seriesTitle} - S${String(seasonNum).padStart(2, "0")}E${String(epNum).padStart(2, "0")}`,
               type: "episode", season: seasonNum, episode: epNum,
               imdb: seriesIds.imdb || null, tmdb: seriesIds.tmdb || null, tvdb: seriesIds.tvdb || null,
-              episodeTitle: String(ep?.title ?? ep?.name ?? "").trim() || null, source: "silo", timestamp: siloTimestampFrom(ep), timestampInferredFromRelease: false,
+              episodeTitle: String(ep?.title ?? ep?.name ?? "").trim() || null, nativeSeriesId: seriesId, source: "silo", timestamp: siloTimestampFrom(ep), timestampInferredFromRelease: false,
             });
           }
         }
@@ -426,6 +434,9 @@ async function fetchSiloWatchedItems(connConfig = {}, { libraryIds = null, isCan
   return watched;
 }
 
+// Ids in one spelling, and placeholders dropped, as soon as a server item is read.
+const cleanItemIds = (media) => { for (const kind of ID_KINDS) media[kind] = cleanId(kind, media[kind]) || null; };
+
 const countSiloWatchedItems = async (connConfig = {}, opts = {}) => (await fetchSiloWatchedItems(connConfig, { ...opts, includeTimestamps: false })).length;
 
 export const DEFAULT_CLIENTS = {
@@ -433,6 +444,7 @@ export const DEFAULT_CLIENTS = {
   listPlexLibraries, listEmbyLibraries, listJellyfinLibraries, listSiloLibraries,
   countPlexWatchedItems, countEmbyWatchedItems, countJellyfinWatchedItems, countSiloWatchedItems,
   resolveSeriesIds,
+  seriesLookupFailed,
 };
 
 function connectionDisplayLabel(conn) {
@@ -478,7 +490,7 @@ function fingerprintFor(items = []) {
 
 // Inspects each configured, in-scope server connection and returns the mapped
 // watched items plus per-connection fingerprints for staleness checks. Read-only.
-export async function collectServerWatchedItems(config, { scope: rawScope, logger = () => {}, clients: clientOverrides, isCancelled = async () => false, includeTimestamps = true } = {}) {
+export async function collectServerWatchedItems(config, { scope: rawScope, logger = () => {}, clients: clientOverrides, isCancelled = async () => false, includeTimestamps = true, only = () => true } = {}) {
   const scope = normalizeScope(rawScope);
   const clients = { ...DEFAULT_CLIENTS, ...(clientOverrides || {}) };
   const configuredConnections = configuredSyncConnections(config);
@@ -488,10 +500,11 @@ export async function collectServerWatchedItems(config, { scope: rawScope, logge
   const itemsByConnection = {};
   const fingerprints = {};
   const scopeErrors = [];
+  const unidentified = []; // watched episodes of a series with no ids, left out of the run
   const scannedConnections = [];
 
   const tasks = configuredConnections
-    .filter((conn) => connectionInScope(scope, conn))
+    .filter((conn) => connectionInScope(scope, conn) && only(conn))
     .map(async (conn) => {
       const server = conn.provider;
       const targetKey = conn.targetKey;
@@ -576,7 +589,7 @@ export async function collectServerWatchedItems(config, { scope: rawScope, logge
           }));
         }
 
-        const scoped = mapped.filter((media) => {
+        let scoped = mapped.filter((media) => {
           if (!itemInScope(scope, media)) return false;
           const rejection = remoteEpisodeImportError(media, { context: "library_scan" });
           if (rejection) {
@@ -585,28 +598,41 @@ export async function collectServerWatchedItems(config, { scope: rawScope, logge
           }
           return true;
         });
+        scoped.forEach(cleanItemIds);
         if (server === "emby" || server === "jellyfin" || server === "plex") {
           // Coalesce in-flight lookups as well as cached results: episodes from
           // one series often appear next to each other in the watched feed.
           const seriesLookups = new Map();
+          const noSeriesIds = new Set();
           await runWithConcurrency(scoped, async (media) => {
             if (await isCancelled()) throw new Error("Force Sync preview cancelled.");
             if (media.type !== "episode" || media.imdb || media.tmdb || media.tvdb) return;
             // A Plex show can have no external ids at all; its episodes are then matched by title, as before.
             const optional = server === "plex";
             if (!media.seriesItemId && optional) return;
-            if (!media.seriesItemId) throw new Error(`Cannot resolve series identity for ${media.title}: missing series item ID.`);
+            if (!media.seriesItemId) { noSeriesIds.add(media); return; }
             if (!seriesLookups.has(media.seriesItemId)) {
               seriesLookups.set(media.seriesItemId, clients.resolveSeriesIds(server, media.seriesItemId, connConfig));
             }
             const ids = await seriesLookups.get(media.seriesItemId);
             if (await isCancelled()) throw new Error("Force Sync preview cancelled.");
             if (optional && !ids) return;
-            if (!ids || !(ids.imdb || ids.tmdb || ids.tvdb)) throw new Error(`Cannot resolve series identity for ${media.title}.`);
+            if (!ids || !(ids.imdb || ids.tmdb || ids.tvdb)) {
+              // A server that did not answer may hold ids, so that still stops the run.
+              if (clients.seriesLookupFailed(server, media.seriesItemId, connConfig)) throw new Error(`Cannot resolve series identity for ${media.title}.`);
+              noSeriesIds.add(media);
+              return;
+            }
             media.imdb = ids.imdb || null;
             media.tmdb = ids.tmdb || null;
             media.tvdb = ids.tvdb || null;
           }, 4);
+          for (const media of noSeriesIds) logger(`${label}: skipped "${media.title}": its series has no IMDb, TMDB or TVDB id on ${conn.serverName || label}.`);
+          unidentified.push(...noSeriesIds);
+          scoped = scoped.filter((media) => !noSeriesIds.has(media));
+          scoped.forEach(cleanItemIds);
+          await verifySeriesIds(scoped, (seriesItemId) => clients.resolveSeriesIds(server, seriesItemId, connConfig));
+          scoped.forEach(cleanItemIds);
         }
         itemsByConnection[targetKey] = scoped;
         itemsByServer[server].push(...scoped);
@@ -669,6 +695,7 @@ export async function collectServerWatchedItems(config, { scope: rawScope, logge
     itemsByConnection,
     fingerprints,
     scopeErrors,
+    unidentified,
     scannedServers,
     scannedConnections,
     configuredServers,
@@ -715,117 +742,10 @@ export async function collectServerFingerprintCounts(config, { scope: rawScope, 
 // Grouping and matching (identical logic to the pre-planner runForceSync)
 // ---------------------------------------------------------------------------
 
-export function findLooseMatch(media, groups) {
-  for (const group of groups) {
-    if (media.type !== group.type) continue;
-    if (media.type === "episode" && (
-      Number(media.season) !== Number(group.season)
-      || Number(media.episode) !== Number(group.episode)
-    )) continue;
-    if (media.imdb && group.imdb && media.imdb === group.imdb) return group;
-    if (media.tmdb && group.tmdb && media.tmdb === group.tmdb) return group;
-    if (media.tvdb && group.tvdb && media.tvdb === group.tvdb) return group;
-
-    const cleanTitle = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-    if (media.type === "episode") {
-      const getShowName = (t) => t.split(" - ")[0].trim();
-      const mediaShow = getShowName(media.title);
-      const groupShow = getShowName(group.title);
-      if (
-        cleanTitle(mediaShow) === cleanTitle(groupShow) &&
-        Number(media.season) === Number(group.season) &&
-        Number(media.episode) === Number(group.episode)
-      ) {
-        return group;
-      }
-    } else if (cleanTitle(media.title) === cleanTitle(group.title)) {
-      return group;
-    }
-  }
-  return null;
-}
-
-// Each loose match is either a shared, strictly equal provider ID or a
-// normalized title. Episodes additionally require equal numeric coordinates.
-function looseMatchKeys(media) {
-  const isEpisode = media.type === "episode";
-  const season = Number(media.season);
-  const episode = Number(media.episode);
-  if (isEpisode && (Number.isNaN(season) || Number.isNaN(episode))) return [];
-  const prefix = isEpisode ? `episode:${season}:${episode}:` : `${media.type}:`;
-  const title = String(media.title || "");
-  const name = isEpisode ? title.split(" - ")[0] : title;
-  const keys = [prefix + "title:" + name.toLowerCase().replace(/[^a-z0-9]/g, "")];
-  for (const field of ["imdb", "tmdb", "tvdb"]) {
-    const id = media[field];
-    if (id) keys.push(`${prefix}${field}:${typeof id}:${id}`);
-  }
-  return keys;
-}
-
-// Initial sync only needs membership after the exact media-key check misses.
-// Build once on demand, including every ID acquired during grouping.
-export function createLooseMatchLookup(groups) {
-  let keys;
-  return (media) => {
-    if (!keys) {
-      keys = new Set();
-      for (const group of groups) {
-        for (const key of looseMatchKeys(group)) keys.add(key);
-      }
-    }
-    return looseMatchKeys(media).some(key => keys.has(key));
-  };
-}
-
+// One entry per title, in the order of its first item. `unclear` marks an entry
+// that could belong to two titles; see titleResolver.js.
 export function groupWatchedItems(allWatchedItems = []) {
-  const groups = [];
-  // A later observation can add an ID to an earlier group. Always retain
-  // the lowest matching position, independent of the order IDs arrived in.
-  const first = new Map();
-  function indexGroup(position) {
-    for (const key of looseMatchKeys(groups[position])) {
-      if (position < (first.get(key) ?? Infinity)) first.set(key, position);
-    }
-  }
-  for (const media of allWatchedItems) {
-    const targetKey = media.targetKey || media.connectionId || media.source;
-    let position = Infinity;
-    for (const key of looseMatchKeys(media)) position = Math.min(position, first.get(key) ?? Infinity);
-    const group = groups[position];
-    if (group) {
-      group.watchedOn.add(media.source);
-      if (targetKey) group.watchedOnTargets.add(targetKey);
-      if (media.timestamp && (!group.timestamp || media.timestamp > group.timestamp)) {
-        group.timestamp = media.timestamp;
-      }
-      let gainedId = false;
-      for (const field of ["imdb", "tmdb", "tvdb"]) {
-        if (!group[field] && media[field]) {
-          group[field] = media[field];
-          gainedId = true;
-        }
-      }
-      if (gainedId) indexGroup(position);
-      if (!group.episodeTitle && media.episodeTitle) group.episodeTitle = media.episodeTitle;
-    } else {
-      groups.push({
-        title: media.title,
-        type: media.type,
-        season: media.season,
-        episode: media.episode,
-        imdb: media.imdb,
-        tmdb: media.tmdb,
-        tvdb: media.tvdb,
-        timestamp: media.timestamp,
-        episodeTitle: media.episodeTitle || null,
-        watchedOn: new Set([media.source]),
-        watchedOnTargets: new Set(targetKey ? [targetKey] : []),
-      });
-      indexGroup(groups.length - 1);
-    }
-  }
-  return groups;
+  return serverGroups(resolveWithPlekt({ servers: allWatchedItems }), allWatchedItems);
 }
 
 function matchBasisFor(media = {}) {
@@ -836,80 +756,6 @@ function matchBasisFor(media = {}) {
 // ---------------------------------------------------------------------------
 // Plan building
 // ---------------------------------------------------------------------------
-
-// Builds the full action list from collected server items + history rows.
-// Pure: no I/O, no writes. `historyRows` are raw rows from getCachedHistory().
-// The server item a write lands on: the target (plus connectionId when scoped)
-// plus the title and, for an episode, its season and episode. Provider ids are
-// left out on purpose, since the clash below comes from one item held under two
-// different id sets.
-function writeCoordinate(action = {}) {
-  const media = action.media || {};
-  if (!action.target) return "";
-  const targetKey = action.connectionId ? `${action.target}:${action.connectionId}` : action.target;
-  if (media.type === "episode") {
-    const title = canonicalTitleKey(showTitleFrom(media.title));
-    if (!title || media.season == null || media.episode == null) return "";
-    return `${targetKey}|episode|${title}|${media.season}|${media.episode}`;
-  }
-  const title = canonicalTitleKey(media.title);
-  return title ? `${targetKey}|${media.type || "movie"}|${title}` : "";
-}
-
-// Two Plekt identities for one server item (an episode stored under its own ids
-// and under its series ids) can ask one target to mark it played and unplayed in
-// the same plan. The executor runs actions concurrently, so whichever request
-// landed last would decide (Emby item 1787031 was unplayed then played 1 ms
-// apart). Neither write is evidence enough, so both are dropped and the item is
-// listed as skipped for the identity split to be fixed.
-// Movies are matched by provider id, so two same-titled movies with a differing
-// IMDb/TMDB/TVDB id are different films (Moana 2016 and 2026), not one split
-// item. Only ids that cannot tell them apart (one side lacks the kind) clash.
-// Episodes keep the title/season/episode match: a split episode's two
-// identities carry unrelated ids by definition.
-function movieIdsCompatible(a = {}, b = {}) {
-  return ["imdb", "tmdb", "tvdb"].every((kind) => !a[kind] || !b[kind] || String(a[kind]) === String(b[kind]));
-}
-
-export function dropOpposingWrites(actions = [], skipped = []) {
-  const writesByCoordinate = new Map();
-  for (const action of actions) {
-    if (action.kind !== "mark_played" && action.kind !== "mark_unplayed") continue;
-    const coordinate = writeCoordinate(action);
-    if (!coordinate) continue;
-    if (!writesByCoordinate.has(coordinate)) writesByCoordinate.set(coordinate, []);
-    writesByCoordinate.get(coordinate).push(action);
-  }
-  const clashingActions = new Set();
-  for (const writes of writesByCoordinate.values()) {
-    const played = writes.filter((action) => action.kind === "mark_played");
-    const unplayed = writes.filter((action) => action.kind === "mark_unplayed");
-    for (const p of played) {
-      for (const u of unplayed) {
-        if (p.media?.type === "episode" || movieIdsCompatible(p.media?.ids, u.media?.ids)) {
-          clashingActions.add(p);
-          clashingActions.add(u);
-        }
-      }
-    }
-  }
-  if (!clashingActions.size) return actions;
-  const reported = new Set();
-  return actions.filter((action) => {
-    if (!clashingActions.has(action)) return true;
-    const coordinate = writeCoordinate(action);
-    if (!reported.has(coordinate)) {
-      reported.add(coordinate);
-      skipped.push({
-        mediaKey: action.mediaKey,
-        title: action.media?.title,
-        target: action.target,
-        reason: `Plekt holds this item as both watched and unwatched under different identities, so ${action.target} was not asked to mark it played or unplayed. Fix the duplicate match, then run Force Sync again.`,
-      });
-    }
-    return false;
-  });
-}
 
 const SILO_READ_ONLY_REASON = "Silo outbound writeback webhook is not configured; Force Sync treats this Silo target as read-only.";
 
@@ -955,10 +801,16 @@ function resolvePlanTargetDescriptors({ scannedConnections = null, scannedServer
   }, config));
 }
 
+// Builds the full action list from collected server items + history rows.
+// Pure: no I/O, no writes. `historyRows` are raw rows from getCachedHistory().
+// `identityRows` are those plus the titles known only from a saved state, which
+// say who a title is (withSavedStateTitles); they are never replayed.
 export function buildForceSyncPlan({
+  neverSend = () => false, // watches that stay in Plekt (restored lost watches)
   itemsByServer = {},
   itemsByConnection = null,
   historyRows = [],
+  identityRows = historyRows,
   scope: rawScope,
   config = {},
   scannedServers = [],
@@ -996,25 +848,14 @@ export function buildForceSyncPlan({
   const allWatchedItems = itemsByConnection && typeof itemsByConnection === "object" && Object.keys(itemsByConnection).length > 0
     ? Object.values(itemsByConnection).flat()
     : SYNC_SERVERS.flatMap((server) => itemsByServer[server] || []);
-  const groups = groupWatchedItems(allWatchedItems);
-
-  const watchedMap = new Map();
-  for (const group of groups) {
-    const mediaObj = {
-      title: group.title,
-      type: group.type,
-      season: group.season,
-      episode: group.episode,
-      ids: {
-        imdb: group.imdb || undefined,
-        tmdb: group.tmdb || undefined,
-        tvdb: group.tvdb || undefined,
-      },
-      episodeTitle: group.episodeTitle || undefined,
-    };
-    const key = mediaKeyFor(mediaObj);
-    watchedMap.set(key, { media: mediaObj, group });
-  }
+  // Every server item and every history row is resolved together, also rows
+  // outside the scope: a remake watched last year still makes an entry unclear.
+  const resolution = resolveWithPlekt({ servers: allWatchedItems, plekt: identityRows });
+  const groups = serverGroups(resolution, allWatchedItems);
+  const skipped = [];
+  const { watchedMap } = indexServerTitles(groups, skipped);
+  const sharedFiles = allWatchedItems.filter((item) => item.episodeEnd > item.episode);
+  const sharedFileConflict = sharedFileConflicts(historyRows, getCanonicalPlaystate);
 
   const rowById = new Map();
   const historyMap = new Map();
@@ -1023,40 +864,34 @@ export function buildForceSyncPlan({
     if (!historyRowInScope(scope, row)) continue;
     scopedHistoryRowCount += 1;
     rowById.set(row.id, row);
-    const mKey = row.media_key;
+    const mKey = itemKeyFor(pairingKey(row), { title: row.title, type: row.media_type });
     if (!historyMap.has(mKey)) historyMap.set(mKey, []);
     historyMap.get(mKey).push({
       id: row.id,
       syncAction: row.sync_action || "watched",
       watchedAt: row.watched_at || new Date(now).toISOString(),
+      mediaKey: row.media_key,
     });
   }
   for (const records of historyMap.values()) {
-    records.sort((a, b) => new Date(b.watchedAt) - new Date(a.watchedAt));
+    records.sort(byNewest);
   }
 
   const allConsideredKeys = new Set(historyMap.keys());
   const actions = [];
-  const skipped = [];
+  const titleByAction = new Map();
   let seq = 0;
+  let planTitle = null;
 
   const pushAction = (action) => {
     seq += 1;
     actions.push({ seq, ...action });
+    titleByAction.set(actions[actions.length - 1], planTitle);
   };
 
-  for (const [key, entry] of watchedMap.entries()) {
-    if (historyMap.has(key)) continue;
-    skipped.push({
-      mediaKey: key,
-      title: entry.media.title,
-      reason: "Watched on a server but absent from Plekt history; the server-only state was not imported because Plekt is canonical.",
-    });
-  }
-
-  for (const key of allConsideredKeys) {
-    const serverWatchedEntry = watchedMap.get(key);
-    const historyRecords = historyMap.get(key) || [];
+  for (const itemKey of allConsideredKeys) {
+    const historyRecords = historyMap.get(itemKey) || [];
+    const key = historyRecords[0]?.mediaKey ?? itemKey;
     const lastHistoryRecord = historyRecords[0];
 
     let newestState = null;
@@ -1070,6 +905,13 @@ export function buildForceSyncPlan({
       decidedBy = { policy: "plembfin", evidence: "Plekt history", timestamp: newestTime };
     }
 
+    const plektItem = lastHistoryRecord ? rowById.get(lastHistoryRecord.id) : null;
+    const own = resolution.of(plektItem);
+    planTitle = own.title;
+    // Server items paired by the key are used only when they are this very title.
+    const keyed = watchedMap.get(itemKey);
+    const serverWatchedEntry = keyed && keyed.group.resolved === own.title ? keyed : undefined;
+
     let serverWatchedOn = new Set();
     let serverWatchedOnTargets = new Set();
     let mediaObj = serverWatchedEntry ? { ...serverWatchedEntry.media } : null;
@@ -1080,34 +922,42 @@ export function buildForceSyncPlan({
     }
 
     if (!mediaObj && lastHistoryRecord) {
-      const docData = rowById.get(lastHistoryRecord.id) || {};
+      const docData = plektItem || {};
       mediaObj = {
         title: docData.title,
         type: docData.media_type,
         season: docData.season != null ? Number(docData.season) : null,
         episode: docData.episode != null ? Number(docData.episode) : null,
-        ids: {
-          imdb: docData.imdb_id || undefined,
-          tmdb: docData.tmdb_id || undefined,
-          tvdb: docData.tvdb_id || undefined,
-        },
+        ids: idsOf(docData),
       };
     }
 
     if (!mediaObj) continue;
+    if (own.unclear) {
+      skipped.push(withheld("unclear_plekt_item", { mediaKey: key, title: mediaObj.title, ids: mediaObj.ids, side: "plekt", confusedWith: confusedWith(own.candidates), reason: UNCLEAR_REASON }));
+      continue;
+    }
+    const sharedIdOnly = Boolean(own.title?.namesake);
     // Current playstate is canonical even when an older watched history row
     // remains. The caller supplies the same alias-aware lookup used by the
     // rest of Plekt; pure planner callers can omit it for history fallback.
-    const current = getCanonicalPlaystate ? getCanonicalPlaystate(mediaObj) : null;
+    const found = getCanonicalPlaystate ? getCanonicalPlaystate(mediaObj, key, { sharedIdOnly }) : null;
+    const current = isStateOf(found, mediaObj, key) ? found : null;
     if (current?.state === "watched" || current?.state === "unwatched") {
       newestState = current.state;
       newestTime = Number(current.updated_at) || newestTime;
       decidedBy = { policy: authority.conflictPolicy, evidence: "Plekt playstate", timestamp: newestTime };
     }
+    if (current?.state !== "watched" && current?.state !== "unwatched" && newestDisagree(historyRecords)) {
+      skipped.push(withheld("state_unknown", { mediaKey: key, title: mediaObj.title, ids: mediaObj.ids, side: "plekt", reason: TIED_REASON }));
+      continue;
+    }
     mediaObj = {
       ...mediaObj,
       source: "force_sync",
       syncIntent: "historical",
+      // Another title has this name, so a server may only answer with an item that shares an id.
+      ...(sharedIdOnly ? { sharedIdOnly: true } : {}),
       watched_at: (current?.state === "watched" && current.watched_at) || lastHistoryRecord?.watchedAt || mediaObj.watched_at || undefined,
     };
 
@@ -1128,7 +978,8 @@ export function buildForceSyncPlan({
 
     if (newestState === "watched") {
       for (const desc of writeTargetsFor("watched")) {
-        if (!isWatchedOnDesc(desc)) {
+        // A played file already marks every episode in it.
+        if (!isWatchedOnDesc(desc) && !neverSend(mediaObj) && !sharedFilesOn(sharedFiles, desc, mediaObj).length) {
           const targetLabel = desc.connectionId && desc.serverName ? `${desc.provider} (${desc.serverName})` : desc.provider;
           pushAction({
             ...base,
@@ -1140,11 +991,23 @@ export function buildForceSyncPlan({
         }
       }
       for (const desc of readOnlySiloTargetsFor("watched")) {
-        if (!isWatchedOnDesc(desc)) skipped.push({ mediaKey: key, title: mediaObj.title, target: desc.provider, ...(desc.connectionId ? { connectionId: desc.connectionId } : {}), reason: SILO_READ_ONLY_REASON });
+        if (!isWatchedOnDesc(desc)) skipped.push(notice("silo_read_only", { mediaKey: key, title: mediaObj.title, side: desc.targetKey, target: desc.provider, ...(desc.connectionId ? { connectionId: desc.connectionId } : {}), reason: SILO_READ_ONLY_REASON }));
       }
     } else if (newestState === "unwatched") {
+      // While an unclear entry of Plekt's, or of this server's, could be this
+      // title, nothing says it is unwatched there.
+      const blockers = own.title ? resolution.blockers(own.title) : [];
       for (const desc of writeTargetsFor("unwatched")) {
-        if (isWatchedOnDesc(desc)) {
+        // Unmarking a file that holds several episodes needs each of them unwatched.
+        const inFile = sharedFilesOn(sharedFiles, desc, mediaObj).map((item) => sharedFileConflict(mediaObj, item.season, fileEpisodes(item), "unwatched")).find(Boolean);
+        if (inFile) {
+          skipped.push(withheld("shared_file_state", { mediaKey: key, title: mediaObj.title, ids: mediaObj.ids, side: desc.targetKey, target: desc.provider, ...(desc.connectionId ? { connectionId: desc.connectionId } : {}), reason: inFile }));
+          continue;
+        }
+        const doubts = isWatchedOnDesc(desc) ? blockers.filter((entry) => entry.plekt || entry.side === desc.targetKey || entry.side === desc.provider) : [];
+        if (doubts.length) {
+          skipped.push(withheld("unwatch_blocked", { mediaKey: key, title: mediaObj.title, side: [...new Set(doubts.map((entry) => entry.side))].sort().join(", "), target: desc.provider, ...(desc.connectionId ? { connectionId: desc.connectionId } : {}), confusedWith: confusedWith([own.title]), ids: mediaObj.ids, entries: [...new Set(doubts.map((entry) => String(entry.item.title || "")))].sort(), otherTitles: confusedWith([...new Set(doubts.flatMap((entry) => entry.candidates))].filter((other) => other !== own.title)), reason: BLOCKED_REASON }));
+        } else if (isWatchedOnDesc(desc)) {
           const targetLabel = desc.connectionId && desc.serverName ? `${desc.provider} (${desc.serverName})` : desc.provider;
           pushAction({
             ...base,
@@ -1156,18 +1019,33 @@ export function buildForceSyncPlan({
         }
       }
       for (const desc of readOnlySiloTargetsFor("unwatched")) {
-        if (isWatchedOnDesc(desc)) skipped.push({ mediaKey: key, title: mediaObj.title, target: desc.provider, ...(desc.connectionId ? { connectionId: desc.connectionId } : {}), reason: SILO_READ_ONLY_REASON });
+        if (isWatchedOnDesc(desc)) skipped.push(notice("silo_read_only", { mediaKey: key, title: mediaObj.title, side: desc.targetKey, target: desc.provider, ...(desc.connectionId ? { connectionId: desc.connectionId } : {}), reason: SILO_READ_ONLY_REASON }));
       }
     } else {
-      skipped.push({
+      skipped.push(withheld("state_unknown", {
         mediaKey: key,
         title: mediaObj.title,
+        side: "plekt",
         reason: "A server shows this watched but Plekt has no history record for it, so its unwatched/watched state cannot be determined safely.",
-      });
+      }));
     }
   }
 
-  const conflictFreeActions = withoutLeftOutWrites(withoutRewatchProtectedWrites(withoutOtherOrderWrites(dropOpposingWrites(actions, skipped), skipped), skipped), skipped); // Show rewatch targets, left-out titles, other episode orders
+  const { actions: needed, recognised } = dropRecognisedPlays(actions, skipped, titleByAction, groups);
+  for (const [key, entry] of watchedMap.entries()) {
+    if (historyMap.has(key) || recognised.has(entry.group)) continue;
+    skipped.push(notice("server_only", {
+      mediaKey: entry.mediaKey,
+      title: entry.media.title,
+      side: [...entry.group.watchedOnTargets].sort().join(", "),
+      reason: "Watched on a server but absent from Plekt history; the server-only state was not imported because Plekt is canonical.",
+    }));
+  }
+
+  const conflictFreeActions = withoutLeftOutWrites(withoutRewatchProtectedWrites(withoutOtherOrderWrites(dropOpposingWrites(needed, skipped, titleByAction), skipped), skipped), skipped); // Show rewatch targets, left-out titles, other episode orders
+  // What each write was decided from, so the send step can tell whether it still holds.
+  const identities = actionIdentities(identityIndex(allWatchedItems.filter(onWriteTargets(conflictFreeActions)), identityRows), conflictFreeActions.map((action) => action.media));
+  conflictFreeActions.forEach((action, at) => { action.identity = identities[at]; });
   const summary = summarizePlan({
     actions: conflictFreeActions,
     skipped,
@@ -1238,8 +1116,9 @@ export function summarizePlan(input = {}) {
     }
     if (action.risk === "destructive") destructive += 1;
     else additive += 1;
-    if (action.matchBasis === "title" && !uncertainKeys.has(action.mediaKey)) {
-      uncertainKeys.add(action.mediaKey);
+    const itemKey = action.matchBasis === "title" ? itemKeyFor(action.mediaKey, action.media) : "";
+    if (action.matchBasis === "title" && !uncertainKeys.has(itemKey)) {
+      uncertainKeys.add(itemKey);
       uncertainMatches += 1;
     }
   }
@@ -1258,6 +1137,9 @@ export function summarizePlan(input = {}) {
     destructive,
     uncertainMatches,
     skippedCount: skipped.length,
+    withheldCount: countSkipped(skipped).withheld,
+    noticeCount: countSkipped(skipped).notice,
+    skippedByCode: countSkipped(skipped).byCode,
     outboundWrites,
     totalWatchedFoundAcrossServers,
     consideredKeys,
@@ -1292,7 +1174,7 @@ export function planStaleness(plan, { counts = {}, config = {}, now = Date.now()
     const fresh = counts[server];
     if (fresh === null || fresh === undefined) continue; // could not verify - TTL still applies
     if (Number(fresh) !== Number(fingerprint.rawCount)) {
-      reasons.push(`${server} watched-item count changed (${fingerprint.rawCount} → ${fresh}).`);
+      reasons.push(`${fingerprint.serverName || server} watched-item count changed (${fingerprint.rawCount} → ${fresh}).`);
     }
   }
   return { stale: reasons.length > 0, reasons };

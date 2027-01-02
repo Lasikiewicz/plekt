@@ -23,7 +23,7 @@ authoritative module boundary:
 | `movie-progress.js` | Part watched bar on movie pages: drawing, clearing and live refresh |
 | `media-detail-show.js` | Show page rendering: header, season accordion, episode rows with watch state, season/episode deep-linking (`renderImmersiveShowModal`, `renderShowModalContent`) |
 | `media-detail-events.js` | One delegated click handler for everything inside the detail root: cast → person page, trailer → lightbox, poster → photo lightbox, watch buttons, recommendation cards |
-| `media-person.js` | Person pages: bio, filmography grid with watch badges (`loadCastMemberDetails`, `hydratePersonFilmographyWatchStatuses`) |
+| `media-person.js` | Person pages: bio, filmography grid (`loadCastMemberDetails`) |
 | `media-lightbox.js` | Trailer playback (YouTube embed) and photo lightbox |
 
 Supporting modules: `tmdb.js` (frontend metadata fetch + cache), `edit-dialogs.js`
@@ -540,7 +540,8 @@ of a premature "no episodes" message.
   row.
   - **Requests page** (`/requests`, `modules/seerr-requests-page.js`, `routes/seerrRequests.js`). In the menu after
     Watchlist, for accounts with an `own` or `shared` Seerr. If the connection goes away, the menu item does too
-    and an open page says why.
+    and an open page says why. The scope switch, the Show filter and Refresh sit in the top bar (in the page
+    options menu on phones), not in the page.
     - **My requests** lists what the acting Seerr account asked for, newest first, 20 at a time
       (`GET /api/seerr/requests`). Plekt always sends `requestedBy` and drops any row of somebody else. A
       pending one has **Cancel request**.
@@ -834,12 +835,12 @@ of a premature "no episodes" message.
 TTL), renders a sidebar with profile image, name, age, biography, and personal info
 (birthdate, place of birth, known-for department), plus social media links (IMDb,
 Instagram, X, Facebook, TikTok, Wikidata). The main content area shows filmography
-with Movies and TV Shows toggle buttons on one row, followed by boxed Year and Genre
-filters. Credits are sorted by default by release date (newest first); other sort options
-are popularity, release date (oldest first), and alphabetical title sort. A watch badge
-overlay on each credit indicates whether it's in the library. Filmography paginates with an
+with All, Movies and TV Shows toggle buttons on one row, followed by boxed Year and Genre
+filters. All lists movies and TV shows together with its own Sort menu; Movies and TV Shows each have their own list. Credits are sorted by default by release date (newest first); other sort options
+are popularity, release date (oldest first), and alphabetical title sort. Credit cards
+show no status pills or badges. Filmography paginates with an
 IntersectionObserver (`FILMOGRAPHY_PAGE_SIZE` 40) and matches entries against the local
-library (`findLibraryItem`, `hydratePersonFilmographyWatchStatuses`). The page layout
+library (`findLibraryItem`). The page layout
 is responsive and stacks vertically on smaller screens. On phones, the portrait is capped
 at 250px wide with top spacing and centered profile details, and a biography longer than
 five lines is clamped with a Read more/Show less control; larger screens keep the full

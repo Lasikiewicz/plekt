@@ -1,4 +1,5 @@
 import { isManagedImportOnly } from "./managedProfileUnwatch.js";
+import { isRestoredOnly } from "./lostWatchHolds.js";
 import { runWithConcurrency } from "./concurrency.js";
 import { yieldToEventLoop } from "./eventLoop.js";
 import { getCanonicalWatchState, getKnownShowIdentityForTitle, getPlaystateForMedia } from "./dataRepo.js";
@@ -388,7 +389,7 @@ export async function reconcileAvailableWatchedItems(config = {}, {
       // runtime-state read and JSON parse for every candidate that is not
       // canonically watched (the large majority of an unplayed inventory).
       if (await shouldStop()) return;
-      if (isManagedImportOnly(media)) { providerResult.skipped += 1; return; }
+      if (isManagedImportOnly(media) || isRestoredOnly(media)) { providerResult.skipped += 1; return; }
 
       providerResult.canonicalWatched += 1;
       result.canonicalWatched += 1;

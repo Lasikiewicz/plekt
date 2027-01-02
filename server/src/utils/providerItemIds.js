@@ -118,3 +118,12 @@ export function nativeProviderItemIds(media = {}, provider, options = {}) {
 
   return [...new Set(ids)];
 }
+
+// For a title whose name another title has too (`sharedIdOnly`): a server item found
+// by name counts only when it carries one of the requested ids.
+export function sharesProviderId(ids = {}, providerIds = {}) {
+  return [["imdb", "Imdb"], ["tmdb", "Tmdb"], ["tvdb", "Tvdb"]].some(([kind, field]) => {
+    const wanted = String(ids?.[kind] || "").trim().toLowerCase();
+    return wanted !== "" && wanted === String(providerIds?.[field] || "").trim().toLowerCase();
+  });
+}

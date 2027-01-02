@@ -8,6 +8,7 @@ import {
   numberOrNull,
   normalizeMediaType,
   canonicalShowTitleKey,
+  namesDifferToChange,
   showTitleFrom,
   playbackProgressKey,
   sameEpisodeCoordinates,
@@ -200,7 +201,7 @@ export function createPlaybackProgressRepository({
     if (!sameEpisodeCoordinates(left, right)) return false;
     const leftShow = progressShowKey(left);
     const rightShow = progressShowKey(right);
-    if (!leftShow || leftShow !== rightShow) return false;
+    if (!leftShow || leftShow !== rightShow || namesDifferToChange(left,right,true)) return false;
 
     // Prefer the identity profiles proven by watch history. This keeps same-title
     // reboots separate while still allowing a provider's episode-level id to

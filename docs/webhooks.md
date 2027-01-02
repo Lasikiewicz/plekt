@@ -142,7 +142,7 @@ For a selected alternate episode order, played-flag events retain their verified
 episode identity when the watch-date policy rebuilds provenance. A queued Manual Watch
 review carries that proof through approval; a missing or invalid identity remains blocked.
 
-- **Plex**: `media.stop` → `completed` if progress ≥ 90 else `ended`; configured
+- **Plex**: `media.stop` → `completed` if progress ≥ 90 or the same session already sent `media.scrobble`, else `ended`; configured
   "active" events → `active`; "complete" events → `completed`.
 - **Emby/Jellyfin**: `markplayed` / `userdata saved with played=true` →
   `completed`; `markunplayed` / `played=false` → `unplayed`; `playbackstop` →

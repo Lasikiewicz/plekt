@@ -2,6 +2,7 @@ import { appendSyncHistory } from "../utils/configStore.js";
 import { provenanceTelemetryLines } from "../utils/watchProvenance.js";
 import { recordWatchAuditEvents } from "../utils/watchAudit.js";
 import { mediaKeyFor } from "../utils/dataRepo.js";
+import { telemetryByConnection } from "../utils/syncHistoryTelemetry.js";
 
 export function formatDispatchTelemetry(summary, media, action = "watched") {
   const actionLabel = action === "unwatched" || action === "unplayed" ? "Marked Unwatched" : "Marked Watched";
@@ -19,6 +20,12 @@ export function formatDispatchTelemetry(summary, media, action = "watched") {
     lines.push(`${platformLabel(state.target)}${label ? ` [${label}]` : ""} status: ${state.status}${state.detail ? ` - ${state.detail}` : ""}`);
   }
   return lines.join("\n");
+}
+
+/** The same telemetry with each line's connection id kept (telemetryByConnection says why). */
+export function dispatchTelemetryByConnection(summary, media, action = "watched") {
+  const targets = (summary.targetStates || []).map((state) => ({ ...state, unprefixed: true }));
+  return telemetryByConnection(formatDispatchTelemetry(summary, media, action), targets);
 }
 
 export async function recordSyncHistory(media = {}, summary = {}, action = "watched") {

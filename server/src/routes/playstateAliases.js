@@ -5,6 +5,7 @@ import {
   dismissPlaystateAliasesForShow,
   foldPlaystateAliasesIntoShow,
   listUnprovenPlaystateAliases,
+  aliasShowAnchors,
   listDismissedPlaystateAliases,
   restoreDismissedPlaystateAliases,
 } from "../utils/playstateAliasReview.js";
@@ -22,7 +23,7 @@ export async function handlePlaystateAliases(req, res, path) {
     if (!action) {
       if (req.method !== "GET") return methodNotAllowed(res);
       const shows = await listUnprovenPlaystateAliases();
-      return sendJson(res, { ok: true, shows, dismissed: listDismissedPlaystateAliases() }, 200, { "Cache-Control": "no-store" });
+      return sendJson(res, { ok: true, shows: shows.map((show) => ({ ...show, anchors: aliasShowAnchors(show) })), dismissed: listDismissedPlaystateAliases() }, 200, { "Cache-Control": "no-store" });
     }
     if (req.method !== "POST") return methodNotAllowed(res);
     const body = await readJson(req);

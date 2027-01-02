@@ -20,7 +20,8 @@ import { librarySeriesItemId, withSeriesIdentity } from "./seriesIdentity.js";
 import { enqueueManualWatchReview } from "./manualWatchReview.js";
 import { feedStatesForImport, undecidedPlayedDate } from "./recentMarkEvidence.js";
 import { recheckPendingPlexReviewsFromTautulli, resolveNewPlexReviewFromTautulli } from "./tautulliReviewEvidence.js";
-import { addTimingHistoryRow, recordSyncHistory } from "./syncHistoryTelemetry.js";
+import { addTimingHistoryRow, recordSyncHistory, telemetryByConnection } from "./syncHistoryTelemetry.js";
+import { withPendingDispatchHeld } from "./pendingDispatchGuard.js";
 import { checkIncomingEpisodeSourceMismatch } from "./sourceMismatch.js";
 import { keepOrderProvenance, resolveOrderMediaForPolling } from "./episodeOrderWatch.js";
 import { getProviderLibrarySelection, resolveItemLibraryMembership } from "./librarySelection.js";
@@ -29,6 +30,8 @@ import { attachNativeProviderItemId } from "./providerItemIds.js";
 import { freshStartAt, leftOutForOlderWatch } from "./initialSyncStore.js";
 import { isOwnMoveMark } from "./managedProfilePause.js";
 import { createLoopPause } from "./eventLoop.js";
+import { withEveryListedEpisode } from "./sharedEpisodeFiles.js";
+import { settledDispatchTelemetry } from "./trackers/telemetry.js";
 
 // A library-history endpoint exposes the server's current played snapshot; it
 // does not prove another viewing occurred. A canonical Plembfin playstate can
@@ -151,6 +154,39 @@ async function writePlexCatchupCursor(connectionKey, { scope, nextSectionId }) {
       byConnection,
     },
   });
+}
+
+// A further episode of a shared file is recorded and sent nowhere.
+function keepInPlekt(watchRecord, source, connectionId) {
+  const settled = settledDispatchTelemetry(source, "A further episode of a played file, recorded in Plekt only.", {
+    targetDetail: "One file with another episode; not sent", ingestPath: `${source}_scheduled_library_history`, originConnectionId: connectionId, action: "watched",
+  });
+  watchRecord.sync_dispatch_telemetry = settled.text;
+  watchRecord.sync_dispatch_json = settled.json;
+}
+
+/** Sends one imported watch to the other servers and saves each server's answer on its row. */
+async function sendImportedWatch(media, { watchRecordId, sourceLabel, config, loopStore }) {
+  const summary = await withPendingDispatchHeld(watchRecordId, async () => {
+    const sent = await syncMediaPlaystate({ ...media, leftOutConnectionIds: leftOutForOlderWatch(media.watched_at), watchRecordId }, config, loopStore).catch((error) => ({
+      skipped: false,
+      status: "error",
+      details: `Outbound sync failed: ${error.message || String(error)}`,
+      targetStates: [],
+    }));
+    const telemetry = [
+      `Origin: ${sourceLabel.toLowerCase()}`,
+      `Loop-check: Passed`,
+      `Dispatch status: ${sent.status}`,
+      `Details: Watch event fetched from ${sourceLabel} library history; sync completed.`,
+      ...(sent.targetStates || []).map(
+        (t) => `Target ${t.target}${t.serverName ? ` [${t.serverName}]` : ""} status: ${t.status}${t.detail ? ` - ${t.detail}` : ""}`
+      ),
+    ].join("\n");
+    await updateWatchTelemetry(watchRecordId, telemetryByConnection(telemetry, sent.targetStates), { skipInvalidate: true });
+    return sent;
+  });
+  await recordSyncHistory(media, summary, "watched");
 }
 
 function currentWatchImportMode() {
@@ -449,7 +485,7 @@ export async function syncRecentlyWatchedFromPlex(config, loopStore, logger = co
           if (isAuthoritativeRestoreActive()) return syncedCount;
           try {
             if (isPlexLocalOnly(item)) {
-              if (await storePlexPersonalWatch(buildPlexMediaFromMetadata(item, { phase: "completed" }), watchedAt)) { syncedCount++; report?.found(connId, 1); }
+              if (await storePlexPersonalWatch({ ...buildPlexMediaFromMetadata(item, { phase: "completed" }), sourceConnectionId: realConnId || connId }, watchedAt, watchedAtForPlexItem(item).watchedAt)) { syncedCount++; report?.found(connId, 1); }
               continue;
             }
             let media = {
@@ -618,25 +654,7 @@ export async function syncRecentlyWatchedFromPlex(config, loopStore, logger = co
               historyChanged = true;
               if (isAuthoritativeRestoreActive()) return syncedCount;
               await upsertPlaystateForMedia(media, "watched", result.record.watched_at, { skipInvalidate: true });
-              const summary = await syncMediaPlaystate({ ...media, leftOutConnectionIds: leftOutForOlderWatch(media.watched_at), watchRecordId: result.id }, config, loopStore).catch((error) => ({
-                skipped: false,
-                status: "error",
-                details: `Outbound sync failed: ${error.message || String(error)}`,
-                targetStates: [],
-              }));
-
-              const telemetry = [
-                `Origin: plex`,
-                `Loop-check: Passed`,
-                `Dispatch status: ${summary.status}`,
-                `Details: Watch event fetched from Plex library history; sync completed.`,
-                ...summary.targetStates.map(
-                  (t) => `Target ${t.target}${t.serverName ? ` [${t.serverName}]` : ""} status: ${t.status}${t.detail ? ` - ${t.detail}` : ""}`
-                ),
-              ].join("\n");
-
-              await updateWatchTelemetry(result.id, telemetry, { skipInvalidate: true });
-              await recordSyncHistory(media, summary, "watched");
+              await sendImportedWatch(media, { watchRecordId: result.id, sourceLabel: "Plex", config, loopStore });
               addTimingHistoryRow(timingHistory, media, effectiveWatchedAt);
               syncedCount++;
               report?.found(connId, 1);
@@ -703,7 +721,7 @@ export async function syncRecentlyWatchedFromEmby(config, loopStore, logger = co
           limit: SCHEDULED_RECENT_WATCH_LIMIT,
           ...(embyLibraryEnforced ? { libraryIds: embySelection.selectedIds } : {}),
         });
-        for (const item of raw) {
+        for (const item of withEveryListedEpisode(raw, (_item, reason) => logger(`${connLabel}: ${reason}`))) {
           if (isAuthoritativeRestoreActive()) return syncedCount;
           try {
             // The item a webhook delivery test captured stays out of the scan until the person unmarks it or leaves it marked.
@@ -830,6 +848,7 @@ export async function syncRecentlyWatchedFromEmby(config, loopStore, logger = co
                 `Dispatch status: pending`,
                 `Details: Watch event fetched from Emby library history; queueing sync.`,
               ].join("\n");
+              if (item.addedFromFile) keepInPlekt(watchRecord, "emby", connId);
 
               const insertOutcome = insertRecentWatchIfMissing(media, watchRecord, {
                 watchlistConfig: config,
@@ -851,25 +870,13 @@ export async function syncRecentlyWatchedFromEmby(config, loopStore, logger = co
               historyChanged = true;
               if (isAuthoritativeRestoreActive()) return syncedCount;
               await upsertPlaystateForMedia(media, "watched", result.record.watched_at, { skipInvalidate: true });
-              const summary = await syncMediaPlaystate({ ...media, leftOutConnectionIds: leftOutForOlderWatch(media.watched_at), watchRecordId: result.id }, config, loopStore).catch((error) => ({
-                skipped: false,
-                status: "error",
-                details: `Outbound sync failed: ${error.message || String(error)}`,
-                targetStates: [],
-              }));
-
-              const telemetry = [
-                `Origin: emby`,
-                `Loop-check: Passed`,
-                `Dispatch status: ${summary.status}`,
-                `Details: Watch event fetched from Emby library history; sync completed.`,
-                ...(summary.targetStates || []).map(
-                  (t) => `Target ${t.target}${t.serverName ? ` [${t.serverName}]` : ""} status: ${t.status}${t.detail ? ` - ${t.detail}` : ""}`
-                ),
-              ].join("\n");
-
-              await updateWatchTelemetry(result.id, telemetry, { skipInvalidate: true });
-              await recordSyncHistory(media, summary, "watched");
+              if (item.addedFromFile) {
+                addTimingHistoryRow(timingHistory, media, effectiveWatchedAt);
+                syncedCount++;
+                report?.found(connId, 1);
+                continue;
+              }
+              await sendImportedWatch(media, { watchRecordId: result.id, sourceLabel: "Emby", config, loopStore });
               addTimingHistoryRow(timingHistory, media, effectiveWatchedAt);
               syncedCount++;
               report?.found(connId, 1);
@@ -930,7 +937,7 @@ export async function syncRecentlyWatchedFromJellyfin(config, loopStore, logger 
           limit: SCHEDULED_RECENT_WATCH_LIMIT,
           ...(jellyfinLibraryEnforced ? { libraryIds: jellyfinSelection.selectedIds } : {}),
         });
-        for (const item of raw) {
+        for (const item of withEveryListedEpisode(raw, (_item, reason) => logger(`${connLabel}: ${reason}`))) {
           if (isAuthoritativeRestoreActive()) return syncedCount;
           try {
             // The item a webhook delivery test captured stays out of the scan until the person unmarks it or leaves it marked.
@@ -1061,6 +1068,7 @@ export async function syncRecentlyWatchedFromJellyfin(config, loopStore, logger 
                 `Dispatch status: pending`,
                 `Details: Watch event fetched from Jellyfin library history; queueing sync.`,
               ].join("\n");
+              if (item.addedFromFile) keepInPlekt(watchRecord, "jellyfin", connId);
 
               const insertOutcome = insertRecentWatchIfMissing(media, watchRecord, {
                 watchlistConfig: config,
@@ -1082,25 +1090,13 @@ export async function syncRecentlyWatchedFromJellyfin(config, loopStore, logger 
               historyChanged = true;
               if (isAuthoritativeRestoreActive()) return syncedCount;
               await upsertPlaystateForMedia(media, "watched", result.record.watched_at, { skipInvalidate: true });
-              const summary = await syncMediaPlaystate({ ...media, leftOutConnectionIds: leftOutForOlderWatch(media.watched_at), watchRecordId: result.id }, config, loopStore).catch((error) => ({
-                skipped: false,
-                status: "error",
-                details: `Outbound sync failed: ${error.message || String(error)}`,
-                targetStates: [],
-              }));
-
-              const telemetry = [
-                `Origin: jellyfin`,
-                `Loop-check: Passed`,
-                `Dispatch status: ${summary.status}`,
-                `Details: Watch event fetched from Jellyfin library history; sync completed.`,
-                ...(summary.targetStates || []).map(
-                  (t) => `Target ${t.target}${t.serverName ? ` [${t.serverName}]` : ""} status: ${t.status}${t.detail ? ` - ${t.detail}` : ""}`
-                ),
-              ].join("\n");
-
-              await updateWatchTelemetry(result.id, telemetry, { skipInvalidate: true });
-              await recordSyncHistory(media, summary, "watched");
+              if (item.addedFromFile) {
+                addTimingHistoryRow(timingHistory, media, effectiveWatchedAt);
+                syncedCount++;
+                report?.found(connId, 1);
+                continue;
+              }
+              await sendImportedWatch(media, { watchRecordId: result.id, sourceLabel: "Jellyfin", config, loopStore });
               addTimingHistoryRow(timingHistory, media, effectiveWatchedAt);
               syncedCount++;
               report?.found(connId, 1);

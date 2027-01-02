@@ -427,7 +427,7 @@ The Netflix importer reads `CONTENT_INTERACTION/ViewingActivity.csv`
 from Account → Security & privacy → Download your personal information. It lists every profile on
 the account, so after choosing the file you tick the profiles you used (`#netflixProfileChoice`);
 If the CSV contains only one profile with usable titles, it is selected automatically; profiles containing only blank, unknown, unnamed-show or supplemental titles are omitted. Preview stays disabled until at least one is ticked, and only those profiles' rows are uploaded
-(12 MB limit). Trailers, previews and other `Supplemental Video Type` rows are dropped. Each title
+(12 MB limit). Netflix saves watches in batches so other requests can continue. If an import stops, the error reports how many watches were saved; retry the import to add the remainder without duplicates. Trailers, previews and other `Supplemental Video Type` rows are dropped. Each title
 counts once per UTC day: a profile's sessions for that title and day must total at least 5
 minutes, and several chosen profiles watching it the same day still give one play, dated at the
 latest session's end. Netflix's `(Episode N)` title suffix is stripped before matching; the number
@@ -710,6 +710,31 @@ same at any time.
 
 While an initial watch-state sync is running, its live progress and **Cancel operation** control also appear at the top of **Settings → Media servers**, and **Sync Activity** links directly there.
 
+### How titles are matched between servers
+
+Force Sync, initial sync and **Import Watched Status** match titles by their IMDb, TMDB and TVDB ids, and by name only
+where ids cannot decide it. Accuracy comes first:
+
+- Two films or shows with the same name and different ids are two titles. Watches never pass between them.
+- An entry that could be either of them (usually one with no ids) is left alone: nothing is sent, imported or removed
+  for it. Until its match is corrected, the titles it could be are also not marked unwatched on the strength of the side
+  that holds it.
+- Initial sync writes a **Held** line to its activity log for every title left out this way, naming the server and the
+  title it was confused with. The dialog then says how many were held and to check the log. **Send watched to
+  servers** does the same for every title it holds, including one with no ids at all.
+- A watched Emby or Jellyfin episode of a show that has no IMDb, TMDB or TVDB id on the server is left out. The
+  rest of the sync carries on; initial sync writes a **Held** line naming the episode and the server, and counts it.
+  Plekt keeps its own watch of that episode. If the server cannot answer the id lookup, the scan still stops.
+- Where one server lists two titles that differ only in punctuation (for example "けいおん!" and "けいおん!!") without
+  ids to join them, Plekt keeps them apart.
+- A title a server already holds as watched is not marked again because its punctuation differs from Plekt's. Marking
+  unwatched still needs the exact stored title.
+- A title whose history says watched and unwatched for the same moment is left as it is until you mark it again.
+- Before a Force Sync run sends anything, it reads the servers' watched items again. If Plekt or a server now says
+  something that changes which title an item is, that change is not sent. Create a fresh preview.
+
+To bring an item back into syncing, correct its match on the server (or **Fix Match** in Plekt) and run the sync again.
+
 ### Silo watch sync
 
 Full Sync and **Send watched to servers** read a Silo library at up to about 13 requests a second, so
@@ -875,6 +900,8 @@ shows the checklist directly.
 Plex Personal Media watches with only a local identifier are kept in Plekt history
 without catalogue matching or outbound watch sync. They are recorded once per item, and a watch
 you remove stays removed: later Plex plays of that item are not re-added automatically.
+When Plekt itself marks such an item watched in Plex, Plex reports that mark back; Plekt does not
+record it as a second watch.
 
 ### Per-server setting: historical watched items and Plex
 
@@ -1338,31 +1365,42 @@ fallback default) likewise lives per Plex server inside each Plex card's editor.
   recent history rows and also fills in missing media types (`POST /api/admin-fix-history`). The
   second finds posters for imported Trakt watches (`POST /api/admin-backfill-trakt`). Each part
   reports its own result. If one fails, the other still runs and the page names the failed part.
-- **Check my library** (`tools-library-check.js`, `/settings/tools#database-repairs`) runs six scans one
+- **Check my library** (`tools-library-check.js`, `/settings/tools#database-repairs`) runs seven scans one
   at a time with one button and lists only what they find. The scans change no watch or watch state
   (the film scan stores its own counts). Each result opens to a review list and its own confirmed fix;
-  there is no "fix everything" button. A failed scan does not stop the others: the summary names it
+  there is no "fix everything" button. After a fix or a row action the check runs again, and a line
+  inside the same result, under its list, says what was done or why it failed. A failed scan does not stop the others: the summary names it
   and never says "No problems found". An Emby or Jellyfin server that cannot be read counts as not
   checked, unless no libraries are selected on it. Results Plekt cannot fix are listed "to look at".
   The old anchors (`#phantom-watch-audit`, `#remove-duplicate-watches`, `#episode-title-gap-fix`,
-  `#playstate-aliases`, `#split-episode-repair`, `#identity-repair`) open that result and run only its
-  scan. **Earlier repairs and dismissed items** is always shown, so a split-show repair can be undone
+  `#playstate-aliases`, `#split-episode-repair`, `#identity-repair`, `#lost-watch-restore`) open that
+  result and run only its scan. **Earlier repairs and dismissed items** is always shown, so a split-show repair can be undone
   (`GET /api/split-episode-audit?runs=1` needs no media server) and dismissed episodes and kept watches restored even
   when nothing is found.
   **Suspicious watches** (`tools-watch-repairs.js`) lists the rows its fix would delete
   (`removable_count` and `removable_rows` from `GET /api/phantom-watch-audit`) apart from less certain
-  ones (`review_only`), which it never removes. The fix counts again and asks first; nothing is sent to
-  connected apps.
+  ones (`review_only`). Both hold only watches whose removal leaves the title watched, by the same
+  rule Remove uses, so the bulk fix deletes only those too. Each row and the Remove question name the
+  watch's kind: Added by hand, Duplicate of a synced watch, Marked watched, not played (a watched flag with
+  no playback) or Synced from the named app. Every row has Keep and Remove. Removing one watch asks first and sends the
+  corrected watched state to connected apps. **Remove all** takes every listed row, including ones added by
+  hand and the ones to look at (`POST /api/phantom-watch-remove-all`): it counts again (a list that changed since it
+  was shown is checked again first, here and for duplicate watches), names the count for
+  each kind and whether any title becomes unwatched, and each row removes only its own watch. A row no longer
+  listed or since kept is skipped. **Remove Suspicious Watches** counts again, asks first, deletes only the
+  removable rows and changes Plekt only.
   **Duplicate watches** (`tools-duplicates.js`) removes together only repeats an app marked as watched
-  with no playback. Possible rewatches are listed with their own **Keep this** and **Remove** buttons. A
+  with no playback. Every listed watch has its own **Keep this** and **Remove** buttons, and
+  **Remove all** removes every listed watch for TV and films, possible rewatches included, after one
+  question that counts them separately. A
   kept watch is not listed again until restored under **Earlier repairs and dismissed items**. Tracked
   rewatches, watches added by hand and real plays are left out; see [history-search.md](history-search.md).
-  **Missing episode names** scans the full watch history in one operation, backfills real names onto rows that only stored a coordinate ("8" /
+  **Missing episode names** groups gaps by show and offers Fix Match. It scans the full watch history in one operation and backfills real names onto rows that only stored a coordinate ("8" /
   "Episode 08"), and reports verified **No title provided** rows separately. Exact audit
   counts cover the full library; temporary metadata failures remain retryable rather than
   being presented as verified title-less records. **Episodes not linked to a show** lists
   episode watch states the automatic repair could not tie to their show, with the reason for
-  each. It includes unmatched title-keyed rows as well as episode-id aliases. **Belongs to this
+  each. It includes unmatched title-keyed rows as well as episode-id aliases. Fix Match uses a history record to identify the show when one exists. **Belongs to this
   show** moves them into the show (the newest watch state wins); **Different show** leaves them
   alone and stops them being listed or repaired again until restored. These actions change only
   Plekt's watch state; nothing is sent to connected platforms. **Shows split into separate
@@ -1376,6 +1414,24 @@ fallback default) likewise lives per Plex server inside each Plex card's editor.
   merging into an existing watch: an episode the show already has a watch for, under any key
   sharing a series id, is skipped for Fix Match. Nothing is dispatched; watches already sent elsewhere under
   the wrong ids are flagged for a manual check. Each run is listed with **Undo this repair**.
+  **Watches removed by mistake** (`tools-lost-watches.js`, `routes/lostWatches.js`,
+  `utils/lostWatches.js`) lists watches that older versions removed when a different title was marked
+  unwatched (titles in a non-Latin script shared a stored key). Matches come from the activity log:
+  a `history_deleted` event beside an unwatched marker, or a date delete, naming a different title. They
+  are saved to `lost_watch_candidates` before the log is pruned, so the list survives log retention;
+  removals pruned before that cannot be found. A name that differs only in punctuation counts as the
+  same title, unless one server had a watch under each spelling and both were removed at once: then
+  the other spelling is listed. Nothing is ticked. **Restore selected** adds the
+  watches back with their original dates, in Plekt only, with settled dispatch telemetry. A restored
+  watch, and the watched state it created, is never sent to an app or tracker by any path: automatic
+  sync, Force Sync, Initial sync, Full Sync, sending history to a user, retries, rewatch, Trakt show
+  replace or a backup restore (which also leaves the server's own mark on that title alone). It does
+  not count toward a playlist's watched rules or a show's completion, and a Plex move does not send it
+  (`utils/lostWatchHolds.js`). A row is recognised by its entry in the list or by its stored
+  "Restored in Plekt only" line, so a backup of watch history alone keeps it. Your own later watch or
+  unwatch of the title is sent as usual, with its own date. A restored show is also left alone by the
+  Up Next rail refresh and Mirror until you watch or unwatch one of its episodes. An import of an
+  older play does not end that.
   **Films stored without an ID** (`routes/identityRepair.js`, `utils/identityRepairScan.js`,
   `utils/identityRepair.js`): upgrade migration 78 runs a read-only scan of movie rows keyed
   `title:<slug>` (no IMDb, TMDB or TVDB id) in `playstate` and `watch_history` and stores the

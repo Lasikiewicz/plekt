@@ -52,14 +52,18 @@ export async function authorizeQueuedLibraryWatch(media, config = null) {
   const itemId = media.itemId || media.providerItemId || provenance?.item_id || provenance?.itemId;
   if (!itemId) return null;
   if (source === "silo") return authorizeQueuedSiloWatch(media, current, itemId);
+  // The item ID belongs to the server the watch came from, which need not be the main one of its type.
+  const sourceConnectionId = inboundTargetConnectionId(media, source);
+  const connectionId = current.connections?.[sourceConnectionId]?.provider === source && current[source]?.connectionId !== sourceConnectionId ? sourceConnectionId : "";
   const decision = await resolveItemLibraryMembership(source, current, {
     type: media.type || media.media_type,
     itemId,
-  });
+  }, { connectionId });
   if (!decision.allowed) return null;
-  const selection = getProviderLibrarySelection(await loadMediaConfig(), source);
+  const selection = getProviderLibrarySelection(await loadMediaConfig(), connectionId || source);
   if (!selection.hasSelectedLibraries || selection.revision !== decision.revision
     || !selection.selectedIdSet.has(decision.libraryId)) return null;
+  if (connectionId) return () => getStoredLibraryMonitoringRevision(source, connectionId) === selection.ownRevision;
   // An inherited choice (a linked user without their own) stays current while
   // the user still has none and the administrator's choice is unchanged.
   const isCurrent = selection.inheritedFromAdmin

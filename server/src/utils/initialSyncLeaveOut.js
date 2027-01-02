@@ -26,6 +26,7 @@ const REASONS = {
   newer_state_kept: 'The server has a newer change of its own, which was kept.',
   plekt_changed_since_preview: 'It changed in Plekt before it could be sent.',
   plekt_no_longer_watched: 'Plekt no longer has it as watched.',
+  shared_file_state: 'Its file also holds an episode Plekt does not have as watched.',
   connection_unavailable: 'The connection was not available.',
   connection_changed: 'The connection changed.',
   out_of_scope: 'It is outside the libraries in scope.',

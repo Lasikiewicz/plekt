@@ -1,5 +1,6 @@
 import { db, parseJson, toCompressedJson } from "../db.js";
 import { auditRetentionDays } from "./tuning.js";
+import { normalizeKeyPart as keyPart, titleKeyPart } from "./mediaRecordIdentity.js";
 
 const MAX_TEXT_LENGTH = 500;
 const MAX_TITLE_LENGTH = 500;
@@ -17,10 +18,6 @@ function numberOrNull(value) {
 
 function object(value) {
   return value && typeof value === "object" ? value : {};
-}
-
-function keyPart(value) {
-  return String(value ?? "none").trim().toLowerCase().replace(/[^a-z0-9._:-]+/g, "-");
 }
 
 function idsFrom(event = {}) {
@@ -92,7 +89,7 @@ function derivedMediaKey(event = {}) {
       ? `tmdb:${keyPart(fields.tmdb_id)}`
       : fields.tvdb_id
         ? `tvdb:${keyPart(fields.tvdb_id)}`
-        : `title:${keyPart(fields.title)}`;
+        : `title:${titleKeyPart(event.title || event.media?.title || fields.title)}`;
   return `${coordinates}:${id}`;
 }
 
@@ -236,17 +233,18 @@ export function pruneExpiredWatchAuditEvents(
   return pruneExpiredEventsStmt.run(cutoff, batchSize).changes;
 }
 
-export function recordWatchAuditEvent(event = {}) {
+export function recordWatchAuditEvent(event = {}, { strict = false } = {}) {
   try {
     const result = insertStmt.run(insertParams(event));
     return Number(result.lastInsertRowid);
   } catch (error) {
+    if (strict) throw error;
     console.error("Failed to store watch audit event", error);
     return null;
   }
 }
 
-export function recordWatchAuditEvents(events = []) {
+export function recordWatchAuditEvents(events = [], { strict = false } = {}) {
   const values = Array.isArray(events) ? events.filter(Boolean) : [];
   if (!values.length) return [];
   try {
@@ -256,6 +254,7 @@ export function recordWatchAuditEvents(events = []) {
     }));
     return run();
   } catch (error) {
+    if (strict) throw error;
     console.error("Failed to store watch audit events", error);
     return [];
   }

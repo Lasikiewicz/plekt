@@ -61,6 +61,19 @@ export async function fetchPlexWithRefresh(
     maxFailoverAttempts = 2,
   } = {},
 ) {
+  // Claimed before the write: Plex can report the mark while it is in flight.
+  // Loaded here so that reading from Plex does not open the database.
+  const target = new URL(String(url), "http://plex.invalid");
+  let releaseClaim = null;
+  if (target.pathname.endsWith("/:/scrobble")) {
+    const { claimPlexPersonalEcho } = await import("./plexPersonalEcho.js");
+    releaseClaim = await claimPlexPersonalEcho(target.searchParams.get("key"), config?.connectionId);
+  }
+  // A refused mark leaves nothing to echo. Without an answer, or after a gateway timeout, Plex may still have made it.
+  const answered = async (response) => {
+    if (response.status >= 400 && ![408, 502, 504].includes(response.status)) await releaseClaim?.();
+    return response;
+  };
   let currentUrl = url;
   let currentBaseUrl = String(config?.baseUrl || "").trim().replace(/\/+$/, "");
   const request = (targetUrl, token) => fetchImpl(targetUrl, {
@@ -96,9 +109,9 @@ export async function fetchPlexWithRefresh(
     if (!recovered) throw lastError;
   }
 
-  if (response.status !== 401 || !managedConnection(config)) return response;
+  if (response.status !== 401 || !managedConnection(config)) return answered(response);
   const token = await refreshToken({ connectionId: config.connectionId, force: true });
   config.token = token;
   response = await request(currentUrl, token);
-  return response;
+  return answered(response);
 }

@@ -2,6 +2,8 @@
 // grouped Sync Activity API. Keep this module free of database imports so it
 // can be used while the database schema is being upgraded.
 
+import { normalizeKeyPart, rekeyMediaTitle, titleKeyPart } from "./mediaRecordIdentity.js";
+
 const PROVIDERS = ["imdb", "tmdb", "tvdb", "trakt"];
 
 function text(value) {
@@ -15,6 +17,13 @@ function keyPart(value) {
     .replace(/\s+/g, " ")
     .replace(/[^a-z0-9._:-]+/g, "-")
     .replace(/^-+|-+$/g, "");
+}
+
+function activityTitle(value) {
+  if (!text(value)) return "";
+  // Preserve the activity-specific trimming of leading and trailing dashes.
+  const part = titleKeyPart(value);
+  return keyPart(part === normalizeKeyPart(value) ? value : part);
 }
 
 function coordinateKey(value) {
@@ -102,21 +111,25 @@ function episodeShowTitleOf(record = {}) {
 export function activityGroupKeyFor(record = {}) {
   const supplied = text(record.activityGroupKey || record.activity_group_key);
   if (supplied) return supplied;
+  return groupKey(record, activityTitle);
+}
 
+function groupKey(record, titlePart) {
   const mediaType = mediaTypeOf(record);
   const provider = providerIdsOf(record);
-  const mediaKey = mediaKeyOf(record);
+  const stored = mediaKeyOf(record);
+  const mediaKey = titlePart === keyPart ? stored : rekeyMediaTitle(stored, record.title);
 
   if (mediaType === "episode") {
     // Sync Activity is a show-level view. Episode coordinates stay on the
     // child event, but must not create a separate top-level row for every
     // episode in a bulk Trakt or server reconciliation.
-    const showTitle = keyPart(episodeShowTitleOf(record));
+    const showTitle = titlePart(episodeShowTitleOf(record));
     if (showTitle) return `show|title:${showTitle}`;
     // Some event producers only provide the display title (often the show
     // name) and episode-level provider IDs. Keep those events together by the
     // visible title before considering IDs that may identify one episode.
-    const title = keyPart(record.title);
+    const title = titlePart(record.title);
     if (title) return `show|title:${title}`;
     if (provider) return `show|${provider.provider}:${provider.value}`;
     if (mediaKey) return `show|media:${keyPart(mediaKey).replace(/^episode:[^:]+:[^:]+:/, "")}`;
@@ -126,12 +139,12 @@ export function activityGroupKeyFor(record = {}) {
   if (mediaType === "movie") {
     if (provider) return `movie|${provider.provider}:${provider.value}`;
     if (mediaKey) return `movie|media:${keyPart(mediaKey)}`;
-    return `movie|title:${keyPart(record.title)}`;
+    return `movie|title:${titlePart(record.title)}`;
   }
 
   if (provider) return `${mediaType}|${provider.provider}:${provider.value}`;
   if (mediaKey) return `${mediaType}|media:${keyPart(mediaKey)}`;
-  return `${mediaType}|title:${keyPart(record.title)}`;
+  return `${mediaType}|title:${titlePart(record.title)}`;
 }
 
 /**
@@ -146,13 +159,18 @@ export function activityGroupKeyFor(record = {}) {
  * title when available, with provider/media identity as fallbacks.
  */
 export function activityItemKeyFor(record = {}) {
+  return itemKey(record, activityTitle);
+}
+
+function itemKey(record, titlePart) {
   const mediaType = mediaTypeOf(record);
   const provider = providerIdsOf(record);
-  const mediaKey = mediaKeyOf(record);
+  const stored = mediaKeyOf(record);
+  const mediaKey = titlePart === keyPart ? stored : rekeyMediaTitle(stored, record.title);
   const coordinates = coordinatesOf(record);
 
   if (mediaType === "episode") {
-    const showTitle = keyPart(episodeShowTitleOf(record));
+    const showTitle = titlePart(episodeShowTitleOf(record));
     if (showTitle && coordinates.season !== "?" && coordinates.episode !== "?") {
       return `episode|show:${showTitle}|s:${coordinates.season}|e:${coordinates.episode}`;
     }
@@ -160,11 +178,11 @@ export function activityItemKeyFor(record = {}) {
       return `episode|${provider.provider}:${provider.value}|s:${coordinates.season}|e:${coordinates.episode}`;
     }
     if (mediaKey) return `episode|media:${keyPart(mediaKey)}`;
-    return `episode|title:${keyPart(record.title)}`;
+    return `episode|title:${titlePart(record.title)}`;
   }
 
   if (mediaType === "movie") {
-    const title = keyPart(record.title);
+    const title = titlePart(record.title);
     if (title) return `movie|title:${title}`;
     if (provider) return `movie|${provider.provider}:${provider.value}`;
     if (mediaKey) return `movie|media:${keyPart(mediaKey)}`;
@@ -173,7 +191,24 @@ export function activityItemKeyFor(record = {}) {
 
   if (provider) return `${mediaType}|${provider.provider}:${provider.value}`;
   if (mediaKey) return `${mediaType}|media:${keyPart(mediaKey)}`;
-  return `${mediaType}|title:${keyPart(record.title)}`;
+  return `${mediaType}|title:${titlePart(record.title)}`;
+}
+
+// Compare with the actual previous derivation. Preserve caller-supplied keys
+// and provider identities that can no longer be derived after payload pruning.
+export function activityKeyChanges(record) {
+  const changes = {};
+  for (const [field, derive] of [["activity_group_key",groupKey],["activity_item_key",itemKey]]) {
+    const before = record[field];
+    // Some producers supplied mediaKey to the activity writer but did not
+    // repeat it in the debug payload. Reconstruct only a verifiable old key.
+    const embedded = before?.match(/^[^|]+\|media:((?:movie|episode|tv):[^:]*:[^:]*:title:)(.*)$/);
+    const input = embedded && !mediaKeyOf(record) && embedded[2] === normalizeKeyPart(record.title).replace(/-+$/,"")
+      ? {...record,mediaKey:embedded[1]+normalizeKeyPart(record.title)} : record;
+    const after = derive(input, activityTitle);
+    if (after !== before && (!before || before === derive(input, keyPart))) changes[field] = after;
+  }
+  return changes;
 }
 
 export function activityGroupTitleFromRecord(record = {}) {

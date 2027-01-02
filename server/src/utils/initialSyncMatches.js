@@ -41,7 +41,8 @@ function showSummary(rows = []) {
 
 // A tracker writes "Final Destination: Bloodlines" where Plekt stored "Final Destination Bloodlines". Titles are
 // compared without punctuation, case or spacing so the held title still finds Plekt's own row.
-export const titleKey = (value) => String(value ?? '').toLowerCase().replace(/['\u2019`]/g, '').replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+import { initialTitleKey as titleKey } from "./mediaRecordIdentity.js";
+export { titleKey };
 
 // Watched rows (never unwatched markers) for one held title: a film by its title, an episode by its show title
 // and coordinates. SQL narrows by the title's longest word; the exact comparison is done on the title key.

@@ -51,13 +51,14 @@ test("rating lookup preserves snapshot order across aliases and duplicate keys o
   assert.equal(lookup(both), first);
 });
 
-test("episode source fallback requires the same title and coordinates even with different IDs", () => {
+test("episode source fallback requires the same title, coordinates and no conflicting ID", () => {
   const media = { media_type: "episode", show_title: "Series", show_tmdb_id: "12", season: 1, episode: 2 };
   const lookup = createRatingSourceLookup([media]);
   const other = { ...media, show_title: " SERIES ", show_tmdb_id: "13", season: "1" };
   assert.equal(lookup({ ...other, episode: 3 }), null);
   assert.equal(lookup({ ...other, show_title: "Other" }), null);
-  assert.equal(lookup(other), media);
+  assert.equal(lookup(other), null, "another ID is another show");
+  assert.equal(lookup({ ...other, show_tmdb_id: undefined, show_tvdb_id: "99" }), media, "a different kind of ID cannot be told apart");
 });
 
 test("a malformed later rating does not block earlier matches or get silently skipped", () => {
@@ -227,4 +228,13 @@ test("failed revalidation preserves the hold and cannot be dismissed while anoth
   assert.ok(held.cursor.ratingHold);
   assert.equal(remaining(), 7);
   assert.equal(repo.listPersonalRatingQueue().length, 0);
+});
+
+test("a lone same-named row with other ids is not matched, unless it is the same server item", () => {
+  const episode = (show_tmdb_id) => ({ media_type: "episode", show_title: "Doctor Who", season: 1, episode: 1, show_tmdb_id });
+  const stored = (provider_item_id) => ({ media_key: "episode:tmdb:121:s1e1", provider_item_id, media: episode("121") });
+  assert.equal(createRatingSourceLookup([stored("")])(episode("57243"), ""), null);
+  assert.equal(createRatingSourceLookup([stored("")])(episode("57243"), "item-1"), null);
+  assert.equal(createRatingSourceLookup([stored("item-1")])(episode("57243"), ""), null);
+  assert.equal(createRatingSourceLookup([stored("item-1")])(episode("57243"), "item-1")?.media_key, "episode:tmdb:121:s1e1");
 });

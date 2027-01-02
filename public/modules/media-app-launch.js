@@ -1,4 +1,4 @@
-import { escapeAttribute, isDemoMode, safeHttpUrl } from "./utils.js?v=2.8.0.0.9";
+import { escapeAttribute, isDemoMode, safeHttpUrl } from "./utils.js?v=2.8.0.0.12";
 
 const labels = { plex: "Plex", emby: "Emby", silo: "Silo" };
 // Only apps proven to open the exact title. On Android a missing app falls back

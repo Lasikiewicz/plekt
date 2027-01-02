@@ -1,5 +1,5 @@
 import { selectMoviesStmt, selectByIdStmt, selectByMediaKeyStmt, selectAllEpisodesStmt, deleteByIdStmt, selectPlaystateStmt, updatePlaystateWatchedAtStmt, deletePlaystateByKeyStmt } from "./watchHistoryStatements.js";
-import { cleanString, normalizeMediaType, canonicalTitleKey, showTitleFrom, mediaKeyFor } from "./mediaRecordIdentity.js";
+import { cleanString, normalizeMediaType, canonicalTitleKey, showTitleFrom, mediaKeyFor, namesDifferToChange } from "./mediaRecordIdentity.js";
 import { deleteProgressByKey } from "./playbackProgressRepository.js";
 import { bumpDataVersion, db, parseJson, toJson, transaction } from "../db.js";
 import { normalizeProviderOverrides, normalizeWatchProvenance } from "./watchProvenance.js";
@@ -421,7 +421,7 @@ export function createHistoryMutations({
           || (tmdb && cleanString(row.tmdb_id) === tmdb)
           || (tvdb && cleanString(row.tvdb_id) === tvdb);
       }
-      return canonicalTitleKey(row.title) === titleKey;
+      return canonicalTitleKey(row.title) === titleKey && !namesDifferToChange(anchor, row);
     });
     if (!matches.some((row) => row.id === anchor.id)) matches.push(anchor);
 
@@ -465,8 +465,10 @@ export function createHistoryMutations({
       const groupKeys = showGroupKeys(episodeRows);
       const anchorGroupKey = groupKeys.get(anchorRow);
       matches = anchorGroupKey == null
-        ? episodeRows.filter((row) => canonicalTitleKey(showTitleFrom(row.show_title || row.title)) === canonicalTitleKey(showTitle))
-        : episodeRows.filter((row) => groupKeys.get(row) === anchorGroupKey);
+        ? episodeRows.filter((row) => canonicalTitleKey(showTitleFrom(row.show_title || row.title)) === canonicalTitleKey(showTitle)
+          && !namesDifferToChange(anchorRow, row, true))
+        : episodeRows.filter((row) => groupKeys.get(row) === anchorGroupKey
+          && !namesDifferToChange(anchorRow, row, true));
     }
     if (!matches.some((row) => String(row.id) === String(anchor.id))) matches.push(anchor);
 

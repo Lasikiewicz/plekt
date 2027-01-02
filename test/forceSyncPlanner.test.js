@@ -117,6 +117,8 @@ test("staleness detects TTL and changed watched counts", () => {
   const changed = planStaleness(plan, { counts: { plex: 5 }, config: {}, now: createdAt + 1 });
   assert.equal(changed.stale, true);
   assert.deepEqual(changed.reasons, ["plex watched-item count changed (4 → 5)."]);
+  const named = planStaleness({ createdAt, fingerprints: { "conn-1": { rawCount: 4, serverName: "Lounge" } } }, { counts: { "conn-1": 5 }, config: {}, now: createdAt + 1 });
+  assert.deepEqual(named.reasons, ["Lounge watched-item count changed (4 → 5)."]);
   assert.equal(planStaleness(plan, { counts: { plex: 4 }, config: {}, now: createdAt + 15 * 60 * 1000 + 1 }).stale, true);
 });
 
@@ -302,11 +304,26 @@ test("a Plex episode takes its show's IDs, never its own, and is kept by title w
   assert.equal(unknown.itemsByServer.plex[0].imdb, null);
 });
 
-test("Force Sync fails closed when a watched episode's series identity cannot be resolved", async () => {
+test("a watched episode of a series with no ids is left out, and the scan carries on (item 206)", async () => {
+  const config = { jellyfin: { baseUrl: "http://jellyfin", apiKey: "token", userId: "user" } };
+  const episode = (seriesId, name) => ({ Type: "Episode", SeriesName: name, ...(seriesId ? { SeriesId: seriesId } : {}), ParentIndexNumber: 1, IndexNumber: 1, ProviderIds: {} });
+  const lines = [];
+  const collected = await collectServerWatchedItems(config, { logger: (line) => lines.push(line), clients: {
+    fetchJellyfinWatchedItems: async () => [episode("77", "Nameless"), episode("", "No Series"), episode("88", "Known")],
+    resolveSeriesIds: async (source, id) => (id === "88" ? { imdb: "tt7654321" } : null),
+  } });
+  assert.equal(collected.scopeErrors.length, 0);
+  assert.deepEqual(collected.itemsByServer.jellyfin.map((item) => item.title), ["Known - S01E01"]);
+  assert.deepEqual(collected.unidentified.map((item) => item.title).sort(), ["Nameless - S01E01", "No Series - S01E01"]);
+  assert.ok(lines.some((line) => line.includes('skipped "Nameless - S01E01"')));
+});
+
+test("Force Sync still fails closed when the series lookup itself fails", async () => {
   const config = { jellyfin: { baseUrl: "http://jellyfin", apiKey: "token", userId: "user" } };
   const collected = await collectServerWatchedItems(config, { clients: {
-    fetchJellyfinWatchedItems: async () => [{ Type: "Episode", SeriesName: "Example", SeriesId: "77", ParentIndexNumber: 1, IndexNumber: 1, ProviderIds: { Imdb: "tt1234567" } }],
+    fetchJellyfinWatchedItems: async () => [{ Type: "Episode", SeriesName: "Example", SeriesId: "77", ParentIndexNumber: 1, IndexNumber: 1, ProviderIds: {} }],
     resolveSeriesIds: async () => null,
+    seriesLookupFailed: () => true,
   } });
   assert.equal(collected.scannedConnections.length, 0);
   assert.match(collected.scopeErrors[0].error, /Cannot resolve series identity/);

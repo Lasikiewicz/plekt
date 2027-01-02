@@ -2,6 +2,11 @@
 // ratings. Watched-state identity deliberately lives elsewhere: a rating
 // sync must never silently reuse a watched-state alias or ledger.
 
+import { personalTitlePart } from "./personalTitleKey.js";
+import { personalTitleSlug } from "./personalMediaKey.js";
+import { idsConflict } from "./personalWatchlistIdentity.js";
+import { recognisedTitleName, titleSharesStoredKey } from "./titleMatch.js";
+
 const MEDIA_TYPES = new Set(["movie", "tv", "episode"]);
 const MAX_TITLE_LENGTH = 300;
 
@@ -10,10 +15,7 @@ function clean(value, maxLength = 1000) {
 }
 
 function titleKey(value) {
-  return clean(value, MAX_TITLE_LENGTH)
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
+  return personalTitlePart(clean(value, MAX_TITLE_LENGTH), personalTitleSlug);
 }
 
 // A show title can carry its release year ("Ludwig (2024)") when one provider
@@ -34,6 +36,8 @@ export function normalizePersonalRatingType(value) {
   if (["show", "series"].includes(type)) return "tv";
   return MEDIA_TYPES.has(type) ? type : "";
 }
+
+export const recognisedRatingTitle = (value) => recognisedTitleName(value, personalTitleSlug);
 
 export function personalRatingMediaKey(item = {}) {
   const type = normalizePersonalRatingType(item.media_type || item.mediaType || item.type) || "movie";
@@ -182,9 +186,16 @@ export function personalRatingMediaAliases(media = {}) {
 }
 
 // Source snapshots also match episodes by title and coordinate when providers
-// disagree on IDs. Keep this fallback out of canonical rating aliases.
-function ratingSourceKeys(media) {
+// carry different kinds of ID. Keep this fallback out of canonical rating aliases.
+function ratingSourceKeys(media, { recognise = false } = {}) {
   const keys = personalRatingMediaAliases(media);
+  // A server that punctuates a title outside a to z differently still reports it.
+  if (recognise && !media.tmdb_id && !media.tvdb_id && !media.imdb_id) {
+    const title = media.media_type === "episode" ? media.show_title : media.title;
+    if (title && titleSharesStoredKey(title)) {
+      keys.push(`recognised:${media.media_type}:${media.season ?? ""}:${media.episode ?? ""}:${recognisedRatingTitle(title)}`);
+    }
+  }
   if (media.media_type === "episode") {
     const season = Number(media.season);
     const episode = Number(media.episode);
@@ -196,27 +207,80 @@ function ratingSourceKeys(media) {
   return keys;
 }
 
-export function createRatingSourceLookup(rows) {
+const isNameKey = (key) => key.startsWith("recognised:") || key.startsWith("source-episode:");
+const conflicting = (left, right) => idsConflict(normalizePersonalRatingMedia(left), normalizePersonalRatingMedia(right));
+const mediaOf = (row) => row.media || row;
+
+// Finds the stored row of one server observation. A shared id decides first. A
+// title alone, as for servers that disagree on ids, never reaches a same-named
+// title whose ids differ, unless it is the same server item. `apart` is for
+// choosing where to write, which a title with other ids never is.
+export function createRatingSourceLookup(rows, { apart = false } = {}) {
   const firstByKey = new Map();
+  const byName = new Map();
+  // Rows that an observation of this check has already named by id.
+  const claimed = new Set();
   // Extend the index only as far as a linear search would have read. A malformed
   // later observation must not prevent a valid earlier match.
   let cursor = 0;
-  return (media) => {
-    const keys = ratingSourceKeys(media);
+  const indexNext = () => {
+    const row = rows[cursor];
+    const keys = ratingSourceKeys(mediaOf(row), { recognise: !apart });
+    for (const key of keys) {
+      if (!firstByKey.has(key)) firstByKey.set(key, cursor);
+      if (!isNameKey(key)) continue;
+      if (!byName.has(key)) byName.set(key, new Set());
+      byName.get(key).add(row);
+    }
+    cursor++;
+    return keys;
+  };
+  const byId = (keys) => {
+    const own = keys.filter((key) => !isNameKey(key));
     let first = Infinity;
-    for (const key of keys) first = Math.min(first, firstByKey.get(key) ?? Infinity);
+    for (const key of own) first = Math.min(first, firstByKey.get(key) ?? Infinity);
     if (first !== Infinity) return rows[first];
     while (cursor < rows.length) {
       const row = rows[cursor];
-      const aliases = ratingSourceKeys(row.media || row);
-      for (const alias of aliases) {
-        if (!firstByKey.has(alias)) firstByKey.set(alias, cursor);
-      }
-      cursor++;
-      if (aliases.some((alias) => keys.includes(alias))) return row;
+      if (indexNext().some((key) => own.includes(key))) return row;
     }
     return null;
   };
+  const byTitle = (media, keys, providerItemId) => {
+    while (cursor < rows.length) indexNext();
+    const named = [...new Set(keys.filter(isNameKey).flatMap((key) => [...(byName.get(key) || [])]))];
+    if (media.media_type === "episode" && providerItemId) {
+      const own = named.find((row) => !claimed.has(row) && row.provider_item_id === providerItemId);
+      if (own) return { row: own, couldBe: [] };
+    }
+    const compatible = named.filter((row) => !conflicting(media, mediaOf(row)));
+    if (compatible.length) {
+      const either = compatible.some((row, at) => compatible.slice(at + 1).some((other) => conflicting(mediaOf(row), mediaOf(other))));
+      return either ? { row: null, couldBe: compatible } : { row: compatible[0], couldBe: [] };
+    }
+    // Every row left has other ids, so only the same server item can be meant.
+    const same = providerItemId && named.find((row) => !claimed.has(row) && row.provider_item_id === providerItemId);
+    return { row: same || null, couldBe: [] };
+  };
+  const match = (media, providerItemId = "") => {
+    const keys = ratingSourceKeys(media, { recognise: !apart });
+    if (apart) {
+      const row = rows.find((candidate) => ratingSourceKeys(mediaOf(candidate)).some((key) => keys.includes(key))
+        && !conflicting(media, mediaOf(candidate)));
+      return { row: row || null, couldBe: [] };
+    }
+    const row = byId(keys);
+    return row ? { row, couldBe: [] } : byTitle(media, keys, String(providerItemId || ""));
+  };
+  const lookup = (media, providerItemId) => match(media, providerItemId).row;
+  // `couldBe` lists the rows of same-named titles when an observation without
+  // ids could mean any of them: it changes none, and none of them is gone.
+  lookup.match = match;
+  lookup.claim = (media) => {
+    const row = byId(ratingSourceKeys(media, { recognise: true }));
+    if (row) claimed.add(row);
+  };
+  return lookup;
 }
 
 export function ratingMediaForStorage(media = {}) {

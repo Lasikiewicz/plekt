@@ -25,12 +25,14 @@ import { appendSyncHistory, isAuthoritativeRestoreActive, loadMediaConfig } from
 import { filterAuthorizedTargetItems, getProviderLibrarySelection, LIBRARY_MONITORING_PROVIDERS } from "./librarySelection.js";
 import { createLoopStore } from "./loopStore.js";
 import { resolveOrderWatch } from "./episodeOrderWatch.js";
+import { titleIdentityKey } from "./titleMatch.js";
 import { runWithConcurrency } from "./concurrency.js";
 import { LEFT_OUT_APPROVED_KEY } from "./leftOutTitles.js";
 import { appendCanonicalTrackerDispatch, primeCanonicalTrackerDispatchIntents, syncCanonicalPlaystate } from "./syncOrchestrator.js";
 import {
   getCanonicalWatchState,
   findWatchedByAnyMediaKey,
+  getCachedHistory,
   getWatchRecordById,
   insertWatchRecord,
   invalidateHistoryDerivedCaches,
@@ -39,6 +41,9 @@ import {
   upsertPlaystateForMedia,
   watchRowToMedia,
 } from "./dataRepo.js";
+import { queueUnwatchedImportReview } from "./manualWatchReview.js";
+import { sharedEpisodeHeldUnwatched, withEveryListedEpisode } from "./sharedEpisodeFiles.js";
+import { telemetryByConnection } from "./syncHistoryTelemetry.js";
 
 const MEDIA_SERVERS = SYNC_SERVERS;
 const FORCE_SYNC_MODES = ["push", "pull"];
@@ -66,11 +71,7 @@ function idSet(ids = {}) {
 }
 
 function titleKey(value = "") {
-  return clean(value)
-    .replace(/\s*\(\d{4}\)\s*$/, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "")
-    .trim();
+  return titleIdentityKey(clean(value).replace(/\s*\(\d{4}\)\s*$/, ""));
 }
 
 function sourceConfigured(config = {}, source) {
@@ -224,6 +225,7 @@ export function remoteItemToMedia(item = {}, source = "", requested = {}, now = 
     watched_at: watchedAt,
     itemId,
     isValid: true,
+    ...(item.sharedFile ? { sharedFile: true } : {}),
     ...(needsDateReview ? { needsDateReview: true, releaseDate } : {}),
     watchProvenance: {
       source,
@@ -265,10 +267,10 @@ function mediaMatchesRequest(media, requested) {
   });
   if (hasSharedIdConflict) return false;
 
-  if (requested.type === "movie") return titleKey(media.title) === titleKey(requested.title);
-  const requestedShow = titleKey(requested.title);
+  const requestedTitle = titleKey(requested.title);
+  if (requested.type === "movie") return Boolean(requestedTitle) && titleKey(media.title) === requestedTitle;
   const mediaShow = titleKey(media.show_title || media.title.split(/\s+-\s+S\d/i)[0]);
-  return Boolean(requestedShow && mediaShow && requestedShow === mediaShow);
+  return Boolean(requestedTitle && mediaShow && requestedTitle === mediaShow);
 }
 
 function mediaIdentity(media) {
@@ -338,7 +340,7 @@ async function collectSourceItems(config, requested, source, now, logger = () =>
     rawItems = (await filterAuthorizedTargetItems(source, config, rawItems, { lane: "interactive" })).allowed;
   }
 
-  return rawItems
+  return withEveryListedEpisode(rawItems, (_item, reason) => logger(`[pull] ${source}: ${reason}`))
     .filter((item) => remoteItemIsWatched(item, source))
     .map((item) => remoteItemToMedia(item, source, requested, now))
     .filter((media) => mediaMatchesRequest(media, requested));
@@ -446,7 +448,8 @@ function pendingTelemetry(media, requested) {
     `Action: ${action}`,
     `Media: ${media.title}`,
     "Loop-check: Passed",
-    "Dispatch status: pending",
+    // An import sends nothing, so a row left by a restart must not be sent either.
+    `Dispatch status: ${requested.mode === "pull" ? "success" : "pending"}`,
     `Details: Detail-page ${modeLabel(requested.mode)} operation queued for this media item.`,
   ].join("\n");
 }
@@ -627,6 +630,9 @@ export async function forceSyncMediaState(input, { config = null, now = Date.now
     }
   }
 
+  const heldUnwatched = requested.mode === "pull" && collection.items.some((media) => media.sharedFile)
+    ? sharedEpisodeHeldUnwatched(await getCachedHistory())
+    : null;
   const siloCatalogCache = new Map();
   await runWithConcurrency(collection.items, async (media, index) => {
     if (isCancelled() || isAuthoritativeRestoreActive()) {
@@ -638,6 +644,12 @@ export async function forceSyncMediaState(input, { config = null, now = Date.now
       return;
     }
     const canonicalState = media.canonicalState || "watched";
+    if (media.sharedFile && heldUnwatched?.(media)) {
+      queueUnwatchedImportReview(media);
+      logger(`[pull] ${media.title}: not imported. It is in a file with another episode, and Plekt holds it as unwatched.`);
+      results.push({ title: media.title, type: media.type, season: media.season, episode: media.episode, source: media.source, status: "review", canonicalState: "unwatched", targetStates: [] });
+      return;
+    }
     // A show push is built from queryShowDetail's representative rows, which
     // include explicit unwatched bookkeeping rows. Keep telemetry attached to
     // that exact representative: falling back to findWatchedByAnyMediaKey for
@@ -785,7 +797,7 @@ export async function forceSyncMediaState(input, { config = null, now = Date.now
     }
     const { media, record, inserted, canonicalState, summary } = item;
     if (record?.id) {
-      await updateWatchTelemetry(record.id, completedTelemetry(media, summary, requested), { skipInvalidate: true });
+      await updateWatchTelemetry(record.id, telemetryByConnection(completedTelemetry(media, summary, requested), summary.targetStates), { skipInvalidate: true });
     }
     await appendForceSyncHistory(media, summary, requested);
 
@@ -821,7 +833,7 @@ export async function forceSyncMediaState(input, { config = null, now = Date.now
     pullFrom: requested.source || "all",
     found: collection.items.length,
     imported: results.filter((result) => result.inserted).length,
-    existing: results.filter((result) => !result.inserted).length,
+    existing: results.filter((result) => !result.inserted && result.status !== "review").length,
     pulled: results.filter((result) => result.status === "pulled").length,
     synced: requested.mode === "pull" ? 0 : results.filter((result) => ["success", "partial", "skipped"].includes(result.status)).length,
     sourceResults: collection.sourceResults,

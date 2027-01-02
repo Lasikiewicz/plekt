@@ -5,9 +5,12 @@ import { assertSafeOutboundUrl, boundedFetchTimeoutMs, fetchWithTimeout, normali
 import { noteOutboundRetry } from "./outboundGovernor.js";
 import { retryAfterMs } from "./retryAfter.js";
 import { fetchSiloCatalogItems, fetchSiloUserLibraries, mapSiloLibraryType, normalizeSiloBaseUrl } from "./siloClient.js";
+import { byContentId, CUT_SHORT, extractOwnProviderIds, hasSeason, idMatches, normalizeProviderId, ofSiloKind, pickCopy, pickEpisode, siloContentId } from "./siloTargetPick.js";
 import { runWithConcurrency } from "./concurrency.js";
 import { nativeProviderItemIds } from "./providerItemIds.js";
 import { expandSharedEpisodes } from "./siloSharedEpisodes.js";
+import { titleKeyWithAsciiPart, titleMatchKey } from "./titleMatch.js";
+import { copiesAreOneTitle } from "./titleResolver.js";
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 const DEFAULT_WEBHOOK_TIMEOUT_MS = 15_000;
@@ -46,24 +49,6 @@ function extractProblemInfo(body) {
   const detail = cleanString(body?.detail || body?.title || body?.error?.message || body?.message || "").slice(0, 240);
   const rawType = cleanString(body?.type || body?.error?.code || body?.code || "");
   return { detail, problemType: rawType === "about:blank" ? "" : rawType };
-}
-
-function normalizeProviderId(kind, value) {
-  const raw = cleanString(value);
-  if (!raw) return "";
-  if (kind === "imdb") return raw.replace(/^imdb:\/\//i, "").toLowerCase();
-  if (kind === "tmdb") return raw.replace(/^tmdb:\/\//i, "");
-  return kind === "tvdb" ? raw.replace(/^tvdb:\/\//i, "") : raw;
-}
-
-function extractOwnProviderIds(item = {}) {
-  const nested = (item?.provider_ids && typeof item.provider_ids === "object")
-    ? item.provider_ids : ((item?.providerIds && typeof item.providerIds === "object") ? item.providerIds : {});
-  return {
-    tmdb: normalizeProviderId("tmdb", item?.tmdb_id ?? item?.tmdbId ?? nested?.tmdb ?? nested?.Tmdb ?? ""),
-    imdb: normalizeProviderId("imdb", item?.imdb_id ?? item?.imdbId ?? nested?.imdb ?? nested?.Imdb ?? ""),
-    tvdb: normalizeProviderId("tvdb", item?.tvdb_id ?? item?.tvdbId ?? nested?.tvdb ?? nested?.Tvdb ?? ""),
-  };
 }
 
 function compactProviderIds(ids = {}) {
@@ -164,10 +149,10 @@ function extractPagePayload(data) {
 
 async function fetchSiloPagedPath({
   baseUrl, apiKey, profileId = "", path, query = {}, limit = 200, maxPages = 50,
-  allowNotFound = false, fetchImpl = fetchWithTimeout, timeoutMs = DEFAULT_TIMEOUT_MS,
+  allowNotFound = false, fetchImpl = fetchWithTimeout, timeoutMs = DEFAULT_TIMEOUT_MS, lane = undefined,
 }) {
   const key = requireKey(apiKey);
-  const pageSize = Math.max(1, Math.min(500, Math.trunc(Number(limit) || 200)));
+  const pageSize = limit === 0 ? 0 : Math.max(1, Math.min(500, Math.trunc(Number(limit) || 200)));
   const pageCap = Math.max(1, Math.trunc(Number(maxPages) || 50));
   const items = [];
   const seenCursors = new Set();
@@ -177,8 +162,8 @@ async function fetchSiloPagedPath({
   for (let page = 0; page < pageCap; page += 1) {
     const res = await siloSyncRequest({
       baseUrl, path, apiKey: key, profileId,
-      query: { ...query, limit: pageSize, ...(cursor ? { cursor } : {}) },
-      allowNotFound: allowNotFound && page === 0, fetchImpl, timeoutMs,
+      query: { ...query, ...(pageSize ? { limit: pageSize } : {}), ...(cursor ? { cursor } : {}) },
+      allowNotFound: allowNotFound && page === 0, fetchImpl, timeoutMs, ...(lane ? { lane } : {}),
     });
     serverDateMs = res.serverDateMs ?? serverDateMs;
     if (res.notFound) return { items: [], nextCursor: "", notFound: true, serverDateMs };
@@ -347,12 +332,12 @@ export async function fetchSiloCatalogItemMembership({
   return { item, libraryId, libraryIds };
 }
 
-async function fetchSiloSeriesCollection({ baseUrl, apiKey, profileId, path, libraryId, fetchImpl, timeoutMs }) {
-  const { data, notFound, serverDateMs } = await siloSyncRequest({
-    baseUrl, apiKey: requireKey(apiKey), profileId, path,
+// nextCursor is set only when the page cap cut the list short.
+function fetchSiloSeriesCollection({ baseUrl, apiKey, profileId, path, libraryId, fetchImpl, timeoutMs }) {
+  return fetchSiloPagedPath({
+    baseUrl, apiKey, profileId, path, limit: 0,
     query: { library_id: cleanString(libraryId) }, allowNotFound: true, fetchImpl, timeoutMs,
   });
-  return { items: notFound ? [] : extractPagePayload(data).items, notFound, serverDateMs };
 }
 
 export async function fetchSiloSeriesSeasons({
@@ -1043,19 +1028,6 @@ async function getOrLoadCache(cache, key, loader) {
   return resolved;
 }
 
-function findByPriorityIds(items, wanted, order) {
-  for (const kind of order) {
-    if (!wanted[kind]) continue;
-    const hit = items.find((entry) => {
-      const candidate = extractOwnProviderIds(entry);
-      return candidate[kind] === wanted[kind]
-        && order.every((id) => !candidate[id] || !wanted[id] || candidate[id] === wanted[id]);
-    });
-    if (hit) return hit;
-  }
-  return null;
-}
-
 function formatResolvedTarget({ contentId, mediaType, libraryId, seriesId = null, seasonNumber = null, episodeNumber = null, base, detail, series = null }) {
   const merged = { ...base, ...(detail || {}) };
   const providerIds = extractOwnProviderIds(merged);
@@ -1074,6 +1046,7 @@ function formatResolvedTarget({ contentId, mediaType, libraryId, seriesId = null
 export async function resolveSiloCatalogTarget({
   baseUrl, apiKey, profileId = "", allowedLibraryIds = [], selectedLibraryIds = [],
   media = {}, fetchImpl = fetchWithTimeout, timeoutMs = DEFAULT_TIMEOUT_MS, catalogCache = null, fetchDetail = true,
+  onRefused = () => {},
 } = {}) {
   const normalizedBase = normalizeSiloBaseUrl(baseUrl);
   const key = requireKey(apiKey);
@@ -1108,11 +1081,19 @@ export async function resolveSiloCatalogTarget({
   };
 
   const scanTargetLibraries = async (wanted, order) => {
+    const isMovie = mediaType === "movie";
+    const found = [];
     for (const libId of targetLibraryIds) {
-      const hit = findByPriorityIds(await loadLibraryItems(libId), wanted, order);
-      if (hit) return { hit, libId };
+      const items = await loadLibraryItems(libId);
+      if (items.truncated) { onRefused(CUT_SHORT); return null; }
+      for (const entry of idMatches(ofSiloKind(items, isMovie), wanted, order)) found.push({ entry, libId });
     }
-    return null;
+    const picked = pickCopy(found, wanted, order);
+    if (!picked) {
+      if (found.length) onRefused("Silo lists copies under these ids that are not the same title");
+      return null;
+    }
+    return { hit: picked.entry, libId: picked.libId, copies: found.filter(({ libId }) => libId === picked.libId).map(({ entry }) => entry) };
   };
 
   if (mediaType === "movie") {
@@ -1141,33 +1122,27 @@ export async function resolveSiloCatalogTarget({
   };
   if (!wantedSeries.tvdb && !wantedSeries.tmdb && !wantedSeries.imdb) return null;
   const foundSeries = await scanTargetLibraries(wantedSeries, ["tvdb", "tmdb", "imdb"]);
-  const seriesId = cleanString(foundSeries?.hit?.content_id ?? foundSeries?.hit?.contentId ?? foundSeries?.hit?.id);
-  if (!foundSeries || !seriesId) return null;
-  const matchedSeries = foundSeries.hit;
+  if (!foundSeries) return null;
   const matchedLibId = foundSeries.libId;
 
-  const seasons = await getOrLoadCache(cache, scopeKey(`seasons:${matchedLibId}:${seriesId}`), async () => {
-    const res = await fetchSiloSeriesSeasons({ baseUrl: normalizedBase, apiKey: key, profileId, seriesId, libraryId: matchedLibId, fetchImpl, timeoutMs });
-    return res.notFound ? null : res.items;
-  });
-  if (!seasons) return null;
-  const hasSeason = seasons.some((s) => {
-    const num = toNonNegativeInt(s?.season_number ?? s?.seasonNumber ?? s?.number);
-    return num !== null ? num === seasonNumber : (seasonNumber === 0 && Boolean(s?.is_specials ?? s?.isSpecials));
-  });
-  if (!hasSeason) return null;
-
-  const episodes = await getOrLoadCache(cache, scopeKey(`episodes:${matchedLibId}:${seriesId}:${seasonNumber}`), async () => {
-    const res = await fetchSiloSeasonEpisodes({ baseUrl: normalizedBase, apiKey: key, profileId, seriesId, seasonNumber, libraryId: matchedLibId, fetchImpl, timeoutMs });
-    return res.notFound ? null : expandSharedEpisodes(res.items);
-  });
-  if (!episodes) return null;
-  const matchedEpisode = episodes.find((ep) => (
-    toNonNegativeInt(ep?.season_number ?? ep?.seasonNumber ?? ep?.season) === seasonNumber
-    && toNonNegativeInt(ep?.episode_number ?? ep?.episodeNumber ?? ep?.episode) === episodeNumber
-  ));
-  const contentId = cleanString(matchedEpisode?.content_id ?? matchedEpisode?.contentId ?? matchedEpisode?.id);
-  if (!matchedEpisode || !contentId) return null;
+  const episodesOf = async (seriesId) => {
+    const seasons = await getOrLoadCache(cache, scopeKey(`seasons:${matchedLibId}:${seriesId}`), async () => {
+      const res = await fetchSiloSeriesSeasons({ baseUrl: normalizedBase, apiKey: key, profileId, seriesId, libraryId: matchedLibId, fetchImpl, timeoutMs });
+      return res.notFound ? null : Object.assign(res.items, { truncated: Boolean(res.nextCursor) });
+    });
+    if (seasons?.truncated) return seasons;
+    if (!hasSeason(seasons, seasonNumber)) return [];
+    return await getOrLoadCache(cache, scopeKey(`episodes:${matchedLibId}:${seriesId}:${seasonNumber}`), async () => {
+      const res = await fetchSiloSeasonEpisodes({ baseUrl: normalizedBase, apiKey: key, profileId, seriesId, seasonNumber, libraryId: matchedLibId, fetchImpl, timeoutMs });
+      return res.notFound ? null : Object.assign(expandSharedEpisodes(res.items), { truncated: Boolean(res.nextCursor) });
+    }) || [];
+  };
+  const matched = await pickEpisode(foundSeries.copies, episodesOf, seasonNumber, episodeNumber);
+  if (matched?.refused) onRefused(matched.refused);
+  if (!matched?.episode) return null;
+  const { episode: matchedEpisode, series: matchedSeries } = matched;
+  const seriesId = siloContentId(matchedSeries);
+  const contentId = siloContentId(matchedEpisode);
   const detailRes = await maybeFetchDetail(contentId);
   if (detailRes.notFound) return null;
   return formatResolvedTarget({
@@ -1177,8 +1152,11 @@ export async function resolveSiloCatalogTarget({
 }
 
 function normalizeTitleForLookup(value = "") {
-  return cleanString(value).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  return titleMatchKey(value, { separator: " " });
 }
+
+// One film can sit in two libraries as two items. Only shared provider ids prove that.
+const oneSiloTitle = (entries) => copiesAreOneTitle(entries.map((entry) => ({ ...extractOwnProviderIds(entry), contentId: siloContentId(entry) })), (copy) => copy.contentId);
 
 export async function findSiloItem(config = {}, media = {}, {
   fetchImpl = fetchWithTimeout,
@@ -1215,7 +1193,8 @@ export async function findSiloItem(config = {}, media = {}, {
       const libType = mapSiloLibraryType(lib.type || lib.rawType);
       return libType === wantLibType || libType === "mixed";
     })
-    .map((lib) => lib.id);
+    .map((lib) => lib.id)
+    .sort();
   if (!targetLibraryIds.length) return null;
 
   const ids = media?.ids || {};
@@ -1234,66 +1213,67 @@ export async function findSiloItem(config = {}, media = {}, {
   const idOrder = isMovie ? ["tmdb", "imdb", "tvdb"] : ["tvdb", "tmdb", "imdb"];
   const searchQuery = cleanString(isEpisode ? (media?.showTitle || media?.show_title || media?.title) : media?.title);
   const normalizedQuery = normalizeTitleForLookup(searchQuery);
+  // Without ids the name is the only evidence, and two titles can share it, so
+  // it must lead to one title across all libraries.
+  const titleOnly = !hasAnyId && Boolean(normalizedQuery);
 
-  const matchCatalogList = (items = []) => {
-    const filtered = items.filter((entry) => {
-      const entryType = cleanString(entry?.type ?? entry?.kind).toLowerCase();
-      if (isMovie) return !entryType || entryType === "movie";
-      return !entryType || entryType === "series" || entryType === "show";
-    });
-    if (hasAnyId) {
-      const byId = findByPriorityIds(filtered, wanted, idOrder);
-      if (byId) return byId;
-    }
-    if (!hasAnyId && normalizedQuery) {
-      return filtered.find((entry) => normalizeTitleForLookup(entry?.title ?? entry?.name) === normalizedQuery) || null;
-    }
-    return null;
-  };
+  const named = [];
+  // A search cut short cannot show that no other copy exists.
+  let partial = false;
 
-  let matched = null;
-  let matchedLibId = "";
-
-  if (searchQuery) {
+  // A search can leave out a copy under another name, so only titles without ids use it.
+  if (titleOnly) {
     for (const libId of targetLibraryIds) {
-      const { data } = await siloSyncRequest({
+      const { items, nextCursor } = await fetchSiloPagedPath({
         baseUrl,
         path: "/api/v2/catalog",
         apiKey,
         profileId,
-        query: { library_id: libId, q: searchQuery, limit: 50 },
+        query: { library_id: libId, q: searchQuery },
+        limit: 50,
         fetchImpl,
         timeoutMs,
         lane: "interactive",
       });
-      const hit = matchCatalogList(extractPagePayload(data).items);
-      if (hit) {
-        matched = hit;
-        matchedLibId = libId;
-        break;
+      partial ||= Boolean(nextCursor);
+      for (const entry of ofSiloKind(items, isMovie)) {
+        if (normalizeTitleForLookup(entry?.title ?? entry?.name) === normalizedQuery) named.push({ entry, libId });
       }
     }
   }
 
-  if (!matched && hasAnyId) {
+  let matched = null;
+  let matchedLibId = "";
+  let copies = [];
+
+  if (named.length && !partial) {
+    // A lone title with ASCII letters is accepted whatever its year, as it always was.
+    const severalTitles = !oneSiloTitle(named.map(({ entry }) => entry));
+    const fits = severalTitles || !titleKeyWithAsciiPart(searchQuery)
+      ? named.filter(({ entry }) => !Number(media?.year) || !Number(entry?.year) || Number(media.year) === Number(entry.year))
+      : named;
+    if (!fits.length || !oneSiloTitle(fits.map(({ entry }) => entry))) return null;
+    fits.sort((a, b) => byContentId(a.entry, b.entry));
+    matched = fits[0].entry;
+    matchedLibId = fits[0].libId;
+    copies = fits.filter(({ libId }) => libId === matchedLibId).map(({ entry }) => entry);
+  }
+
+  // With ids the evidence is every copy in the catalog, as for a write.
+  if (hasAnyId) {
+    const found = [];
     for (const libId of targetLibraryIds) {
-      const items = await fetchSiloCatalogItems(baseUrl, apiKey, {
-        libraryIds: [libId],
-        profileId,
-        limit: 200,
-        timeoutMs,
-        fetchImpl,
-      });
-      const hit = matchCatalogList(items);
-      if (hit) {
-        matched = hit;
-        matchedLibId = libId;
-        break;
-      }
+      const items = await fetchSiloCatalogItems(baseUrl, apiKey, { libraryIds: [libId], profileId, limit: 200, timeoutMs, fetchImpl });
+      if (items.truncated) return null;
+      for (const entry of idMatches(ofSiloKind(items, isMovie), wanted, idOrder)) found.push({ entry, libId });
     }
+    const picked = pickCopy(found, wanted, idOrder);
+    matched = picked?.entry || null;
+    matchedLibId = picked?.libId || "";
+    copies = found.filter(({ libId }) => libId === matchedLibId).map(({ entry }) => entry);
   }
 
-  const contentId = cleanString(matched?.content_id ?? matched?.contentId ?? matched?.id);
+  const contentId = siloContentId(matched);
   if (!contentId) return null;
   if (!isEpisode) return { contentId, libraryId: matchedLibId };
 
@@ -1301,24 +1281,17 @@ export async function findSiloItem(config = {}, media = {}, {
   const episodeNumber = toNonNegativeInt(media?.episode ?? media?.episodeNumber ?? media?.episode_number);
   if (seasonNumber === null || episodeNumber === null) return null;
 
-  const seasonsRes = await fetchSiloSeriesSeasons({
-    baseUrl, apiKey, profileId, seriesId: contentId, libraryId: matchedLibId, fetchImpl, timeoutMs,
-  });
-  const hasSeason = (seasonsRes.items || []).some((s) => {
-    const num = toNonNegativeInt(s?.season_number ?? s?.seasonNumber ?? s?.number);
-    return num !== null ? num === seasonNumber : (seasonNumber === 0 && Boolean(s?.is_specials ?? s?.isSpecials));
-  });
-  if (!hasSeason) return null;
-
-  const episodesRes = await fetchSiloSeasonEpisodes({
-    baseUrl, apiKey, profileId, seriesId: contentId, seasonNumber, libraryId: matchedLibId, fetchImpl, timeoutMs,
-  });
-  const matchedEpisode = expandSharedEpisodes(episodesRes.items).find((ep) => (
-    toNonNegativeInt(ep?.season_number ?? ep?.seasonNumber ?? ep?.season) === seasonNumber
-    && toNonNegativeInt(ep?.episode_number ?? ep?.episodeNumber ?? ep?.episode) === episodeNumber
-  ));
-  const episodeContentId = cleanString(matchedEpisode?.content_id ?? matchedEpisode?.contentId ?? matchedEpisode?.id);
-  return episodeContentId ? { contentId: episodeContentId, seriesId: contentId, libraryId: matchedLibId } : null;
+  const episodesOf = async (seriesId) => {
+    const request = { baseUrl, apiKey, profileId, seriesId, libraryId: matchedLibId, fetchImpl, timeoutMs };
+    const seasons = await fetchSiloSeriesSeasons(request);
+    if (seasons.nextCursor) return Object.assign([], { truncated: true });
+    if (!hasSeason(seasons.items, seasonNumber)) return [];
+    const episodes = await fetchSiloSeasonEpisodes({ ...request, seasonNumber });
+    return Object.assign(expandSharedEpisodes(episodes.items), { truncated: Boolean(episodes.nextCursor) });
+  };
+  const found = await pickEpisode(copies, episodesOf, seasonNumber, episodeNumber);
+  if (!found?.episode) return null;
+  return { contentId: siloContentId(found.episode), seriesId: siloContentId(found.series), libraryId: matchedLibId };
 }
 
 function matchesScopedSession(row = {}, profileId = "", accountId = "") {

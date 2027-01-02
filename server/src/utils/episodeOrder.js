@@ -29,7 +29,7 @@ export function isOtherOrderEpisode(media) {
 export function withoutOtherOrderWrites(actions = [], skipped = []) {
   return actions.filter((action) => {
     if (!isOtherOrderEpisode(action.media)) return true;
-    skipped.push({ mediaKey: action.mediaKey, title: action.media?.title, target: action.target, ...(action.connectionId ? { connectionId: action.connectionId } : {}), reason: OTHER_ORDER_REASON });
+    skipped.push({ code: "other_episode_order", kind: "withheld", side: action.connectionId || action.target, mediaKey: action.mediaKey, title: action.media?.title, target: action.target, ...(action.connectionId ? { connectionId: action.connectionId } : {}), reason: OTHER_ORDER_REASON });
     return false;
   });
 }

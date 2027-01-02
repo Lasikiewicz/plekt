@@ -13,13 +13,14 @@ import {
   seriesIdentityProfilesForShowTitle,
   showTitleNamesSeveralShows,
 } from "./dataRepo.js";
-import { getCachedShowProgress } from "./showProgressCache.js";
+import { showKeyFor, getCachedShowProgress } from "./showProgressCache.js";
 import { getCachedTmdbExternalIdKind } from "./tmdbGateway.js";
 import { getCachedTvdbEpisodeKind } from "./tvdbGateway.js";
 import { createPerUserState } from "./perUserState.js";
 import { episodeTimingWatchMatch, watchedAtForPlexItem } from "./watchDates.js";
 import { episodeRowsAtCoordinate } from "./historyTargetedReads.js";
 import { wizardReviewAiredMedia } from "./syncWizardOrderCoordinates.js";
+import { namesDifferToRecognise, namesDifferToChange, recognisedTitleKey } from "./mediaRecordIdentity.js";
 
 const EXPLICIT_PLAYED_EVENT_KEYS = new Set([
   "itemmarkplayed",
@@ -128,6 +129,7 @@ function reviewShowProgress(media = {}) {
   const keys = [...new Set([
     canonicalTitleKey(showTitle),
     canonicalShowTitleKey(showTitle),
+    showKeyFor(showTitle),
   ].filter(Boolean))];
   for (const key of keys) {
     const progress = getCachedShowProgress(key);
@@ -510,11 +512,11 @@ function reviewDisplayKey(review = {}) {
     const media = review.media || {};
     const ids = media.showIds || media.show_ids || media.ids || {};
     const identity = text(ids.tmdb || ids.tvdb || ids.imdb)
-      || canonicalTitleKey(review.show_title || media.showTitle || media.show_title || review.id);
+      || recognisedTitleKey(review.show_title || media.showTitle || media.show_title || review.id);
     return `source-mismatch:${identity}`;
   }
   const type = text(review.media_type || review.media?.type || review.media?.media_type).toLowerCase();
-  if (type !== "episode") return `review:${review.id || review.media_key || canonicalTitleKey(review.title || "unknown")}`;
+  if (type !== "episode") return `review:${review.id || review.media_key || recognisedTitleKey(review.title || "unknown")}`;
 
   const media = review.media || {};
   const showIds = media.showIds || media.show_ids || {};
@@ -530,11 +532,11 @@ function reviewDisplayKey(review = {}) {
       || media.show_imdb_id,
   // Keep the year, as the review page does: Scrubs and Scrubs (2026) at the
   // same coordinate are two items, not one.
-  ) || canonicalTitleKey(review.show_title || media.showTitle || media.show_title || showTitleFromMedia(review));
+  ) || recognisedTitleKey(review.show_title || media.showTitle || media.show_title || showTitleFromMedia(review));
   const season = integerOrNull(review.season ?? media.season);
   const episode = integerOrNull(review.episode ?? media.episode);
   if (showIdentity && season != null && episode != null) return `episode:${showIdentity}:s${season}:e${episode}`;
-  return `episode:${canonicalTitleKey(review.title || media.title || review.id || "unknown")}`;
+  return `episode:${recognisedTitleKey(review.title || media.title || review.id || "unknown")}`;
 }
 
 export function countPendingManualWatchReviewItems(reviews = null) {
@@ -835,7 +837,7 @@ function mediaMatchesReviewByIdentity(left = {}, right = {}) {
   return mediaProviderIds(left).some((id) => rightIds.has(id));
 }
 
-function mediaMatchesReview(left = {}, right = {}) {
+function mediaMatchesReview(left = {}, right = {}, namesDiffer = namesDifferToRecognise) {
   const leftType = text(left.type || left.media_type).toLowerCase();
   const rightType = text(right.type || right.media_type).toLowerCase();
   if (!leftType || leftType !== rightType) return false;
@@ -848,11 +850,13 @@ function mediaMatchesReview(left = {}, right = {}) {
     if (!sameCoordinates) return false;
     const leftShow = canonicalShowTitleKey(showTitleFromMedia(left));
     const rightShow = canonicalShowTitleKey(showTitleFromMedia(right));
-    return Boolean(leftShow && rightShow && leftShow === rightShow);
+    return Boolean(leftShow && rightShow && leftShow === rightShow)
+      && !namesDiffer({ title: showTitleFromMedia(left), ids: left.ids }, { title: showTitleFromMedia(right), ids: right.ids }, true);
   }
 
   return leftType === "movie"
     && canonicalTitleKey(left.title) === canonicalTitleKey(right.title)
+    && !namesDiffer(left, right)
     && Boolean(canonicalTitleKey(left.title));
 }
 
@@ -904,7 +908,7 @@ function hasManualUnwatchForMedia(media = {}) {
   return rows.some((row) => mediaMatchesReview(media, watchRowMedia(row)));
 }
 
-function pendingReviewsMatchingMedia(media = {}, { before = Number.POSITIVE_INFINITY } = {}) {
+function pendingReviewsMatchingMedia(media = {}, { before = Number.POSITIVE_INFINITY, namesDiffer } = {}) {
   const normalizedMedia = serializableMedia(media);
   const matches = [];
   for (const row of selectPendingReviewsStmt.all()) {
@@ -912,7 +916,7 @@ function pendingReviewsMatchingMedia(media = {}, { before = Number.POSITIVE_INFI
     // made each episode of a bulk change cost the whole queue.
     const review = rowToReview(row, { includeWatchContext: false });
     if (Number(review.updated_at || 0) > Number(before)) continue;
-    if (!mediaMatchesReview(normalizedMedia, review.media)) continue;
+    if (!mediaMatchesReview(normalizedMedia, review.media, namesDiffer)) continue;
     // A title and coordinate match cannot tell two same-title shows apart: a
     // 2001 Scrubs S01E05 unwatch retired the reboot's S01E05 reviews. Leave
     // such a review pending when history proves the title names two shows.
@@ -946,7 +950,7 @@ export function pendingReviewUpdatedAt(media = {}, connectionId = "") {
 export function dismissPendingManualWatchReviewsForMedia(media = {}, { before = Number.POSITIVE_INFINITY } = {}) {
   const now = Date.now();
   let dismissed = 0;
-  for (const review of pendingReviewsMatchingMedia(media, { before })) {
+  for (const review of pendingReviewsMatchingMedia(media, { before, namesDiffer: namesDifferToChange })) {
     updateStatusStmt.run({
       id: review.id,
       status: "dismissed",

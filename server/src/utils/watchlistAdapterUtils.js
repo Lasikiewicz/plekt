@@ -1,5 +1,6 @@
 import { fetchWithTimeout } from "./outbound.js";
-import { personalWatchlistMediaKey } from "./personalWatchlistIdentity.js";
+import { idsConflict, personalWatchlistMediaKey } from "./personalWatchlistIdentity.js";
+import { titleIdentityKey } from "./titleMatch.js";
 
 export function trimTrailingSlash(value = "") {
   return String(value || "").trim().replace(/\/+$/, "");
@@ -19,22 +20,17 @@ export function providerIdsFromRemote(item = {}) {
   };
 }
 
-export function normalizeTitle(value) {
-  return clean(value, 300)
-    .toLowerCase()
-    .replace(/\(\d{4}\)/g, "")
-    .replace(/[^\p{L}\p{N}]+/gu, "")
-    .trim();
-}
-
 export function yearFrom(value) {
   const match = String(value || "").match(/(?:^|[^\d])(\d{4})(?:[^\d]|$)/);
   return match ? Number(match[1]) : 0;
 }
 
 export function titleAndYearMatch(requested = {}, remote = {}) {
-  const requestedTitle = normalizeTitle(requested.title || requested.name);
-  const remoteTitle = normalizeTitle(remote.title || remote.name || remote.Name || remote.title_name);
+  // Search results rarely carry ids, but one that does and disagrees is another title.
+  if (idsConflict(requested, providerIdsFromRemote(remote))) return false;
+  const name = (value) => titleIdentityKey(String(value ?? "").replace(/\(\d{4}\)/g, ""));
+  const requestedTitle = name(requested.title || requested.name);
+  const remoteTitle = name(remote.title || remote.name || remote.Name || remote.title_name);
   if (requestedTitle && remoteTitle && requestedTitle !== remoteTitle) return false;
   const requestedYear = Number(requested.year || yearFrom(requested.release_date));
   const remoteYear = Number(remote.year || remote.ProductionYear || remote.productionYear || yearFrom(remote.release_date));

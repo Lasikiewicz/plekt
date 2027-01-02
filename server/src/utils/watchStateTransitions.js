@@ -26,6 +26,9 @@ import { isPausedMoveConnection } from "./managedProfilePause.js";
 import { unconfirmedUnwatchResult, unwatchNeedsConfirmation } from "./managedProfileUnwatch.js";
 import { tryRewatchCompletion } from "./rewatchCompletion.js";
 import { settledDispatchTelemetry } from "./trackers/telemetry.js";
+import { namesDifferToChange } from "./mediaRecordIdentity.js";
+import { withPendingDispatchHeld } from "./pendingDispatchGuard.js";
+import { telemetryByConnection } from "./syncHistoryTelemetry.js";
 
 const PLEKT_ONLY_DETAIL = "Imported during setup; the first transfer sends it to each destination.";
 // "not re-propagated" is what marks the row settled for the dispatch sweep.
@@ -167,7 +170,7 @@ function deferredUnwatchedResult(existingRecord = null) {
 // media-server watched flags and unsupported tracker dates cannot authorize it.
 async function applyTrackerWatchedDateCorrection(media, config, loopStore, { lane, shouldDefer }) {
   if (restoreBlocksTransition(media)) return deferredWatchedResult();
-  const existingRow = await findWatchedByAnyMediaKey(media).catch(() => null);
+  const existingRow = await findWatchedByAnyMediaKey(media, namesDifferToChange).catch(() => null);
   if (!existingRow) return null;
   // updateWatchRecord does its own DB writes (and awaits an invalidation at
   // the end), so it does not fit runGuardedLocalTransaction's synchronous
@@ -184,11 +187,11 @@ async function applyTrackerWatchedDateCorrection(media, config, loopStore, { lan
     skipped: false, status: "error", details: `Watched-date correction propagation failed: ${error.message || String(error)}`, targetStates: [],
   }));
   if (summary.deferred) return { ...deferredWatchedResult(), id, summary };
-  await updateWatchTelemetry(id, [
+  await updateWatchTelemetry(id, telemetryByConnection([
     `Origin: ${media.source || "unknown"}`, `Action: Watched date corrected on ${getTrackerAdapter(trackerProviderForSource(media.source)).label}`, `Media: ${media.title || "unknown"}`,
     `Dispatch status: ${summary.status || "unknown"}`, `Details: ${summary.details || "Watched date correction processed."}`,
     ...(summary.targetStates || []).map((state) => `Target ${state.target}${state.connectionId ? ` [${state.connectionId}]` : ""} status: ${state.status}${state.detail ? ` - ${state.detail}` : ""}`),
-  ].join("\n"), { skipInvalidate: true });
+  ].join("\n"), summary.targetStates), { skipInvalidate: true });
   return { inserted: false, dateCorrected: true, id, alreadyWatched: false, summary };
 }
 
@@ -279,16 +282,23 @@ export async function applyWatchedTransition(media, config, loopStore, { trackDi
   if (!propagate) {
     return { inserted: true, id: result.id, alreadyWatched: false, summary: { skipped: true, status: "skipped", details: plektOnlyDetail || PLEKT_ONLY_DETAIL, targetStates: [] } };
   }
-  const summary = await syncMediaPlaystate({ ...media, watchRecordId: result.id }, config, loopStore, { trackDispatch, lane, shouldDefer: () => restoreBlocksTransition(media) || shouldDefer?.() }).catch((error) => ({
-    skipped: false, status: "error", details: `Watched propagation failed: ${error.message || String(error)}`, targetStates: [],
-  }));
+  const summary = await withPendingDispatchHeld(result.id, async () => {
+    const sent = await syncMediaPlaystate({ ...media, watchRecordId: result.id }, config, loopStore, { trackDispatch, lane, shouldDefer: () => restoreBlocksTransition(media) || shouldDefer?.() }).catch((error) => ({
+      skipped: false, status: "error", details: `Watched propagation failed: ${error.message || String(error)}`, targetStates: [],
+    }));
+    if (!sent.deferred) await updateWatchTelemetry(result.id, telemetryByConnection(watchedTelemetry(sent, media), sent.targetStates), { skipInvalidate: true });
+    return sent;
+  });
   if (summary.deferred) return { ...deferredWatchedResult(), id: result.id, summary };
-  await updateWatchTelemetry(result.id, [
+  return { inserted: true, id: result.id, alreadyWatched: false, summary };
+}
+
+function watchedTelemetry(summary, media) {
+  return [
     `Origin: ${media.source || "unknown"}`, "Action: Marked Watched", `Media: ${media.title || "unknown"}`,
     `Dispatch status: ${summary.status || "unknown"}`, `Details: ${summary.details || "Watched state processed."}`,
     ...(summary.targetStates || []).map((state) => `Target ${state.target}${state.connectionId ? ` [${state.connectionId}]` : ""} status: ${state.status}${state.detail ? ` - ${state.detail}` : ""}`),
-  ].join("\n"), { skipInvalidate: true });
-  return { inserted: true, id: result.id, alreadyWatched: false, summary };
+  ].join("\n");
 }
 
 function unwatchedTelemetry(summary, media) {
@@ -344,7 +354,7 @@ export async function applyUnwatchedTransition(media, config, loopStore, {
   const canonicalState = await getPlaystateForMedia(media).catch(() => null);
   if (localTransitionBlocked()) return deferredUnwatchedResult(existingRecord);
   const alreadyUnwatchedLocally = canonicalState?.state === "unwatched" || existingRecord?.sync_action === "unwatched";
-  const identityAnchor = findLatestWatchedByAnyMediaKeySync(media);
+  const identityAnchor = findLatestWatchedByAnyMediaKeySync(media, namesDifferToChange);
   // An explicit Plekt unwatch stores last_source "manual" so it stays distinguishable
   // from provider unwatches; dispatch targets are decided from syncMedia, not this.
   const localMedia = localMediaWithKnownIdentity(includeSourcePlatform ? { ...media, source: "manual" } : media, identityAnchor || existingRecord);
@@ -356,7 +366,7 @@ export async function applyUnwatchedTransition(media, config, loopStore, {
   // watched record.
   const existingWatched = alreadyUnwatchedLocally
     ? null
-    : identityAnchor || await findWatchedByAnyMediaKey(media).catch(() => null);
+    : identityAnchor || await findWatchedByAnyMediaKey(media, namesDifferToChange).catch(() => null);
 
   const syncMedia = { ...(includeSourcePlatform ? { ...media, source: "manual" } : media), lane };
   const pendingSummary = {
@@ -387,13 +397,16 @@ export async function applyUnwatchedTransition(media, config, loopStore, {
     if (allowLocalDuringRestore && restoreBlocksTransition(syncMedia) && existingRecord?.id) {
       await updateWatchTelemetry(existingRecord.id, unwatchedTelemetry(pendingSummary, syncMedia), { skipInvalidate: true }).catch(() => null);
     }
-    const summary = await syncMediaUnplayedPlaystate(syncMedia, config, loopStore, { trackDispatch, lane, shouldDefer: () => restoreBlocksTransition(syncMedia) || shouldDefer?.() }).catch((error) => ({
-      skipped: false, status: "error", details: `Unwatched propagation failed: ${error.message || String(error)}`, targetStates: [],
-    }));
+    const summary = await withPendingDispatchHeld(existingRecord?.id, async () => {
+      const sent = await syncMediaUnplayedPlaystate(syncMedia, config, loopStore, { trackDispatch, lane, shouldDefer: () => restoreBlocksTransition(syncMedia) || shouldDefer?.() }).catch((error) => ({
+        skipped: false, status: "error", details: `Unwatched propagation failed: ${error.message || String(error)}`, targetStates: [],
+      }));
+      if (!sent.deferred && existingRecord?.id) {
+        await updateWatchTelemetry(existingRecord.id, telemetryByConnection(unwatchedTelemetry(sent, syncMedia), sent.targetStates), { skipInvalidate: true }).catch(() => null);
+      }
+      return sent;
+    });
     if (summary.deferred) return { ...deferredUnwatchedResult(existingRecord), summary };
-    if (existingRecord?.id) {
-      await updateWatchTelemetry(existingRecord.id, unwatchedTelemetry(summary, syncMedia), { skipInvalidate: true }).catch(() => null);
-    }
     return { wasDeleted: false, id: existingRecord?.id || "", alreadyUnwatched: true, summary };
   }
 
@@ -477,15 +490,18 @@ export async function applyUnwatchedTransition(media, config, loopStore, {
 
   // Use the saved transition date so Trakt claims the intent captured with this row.
   const dispatchMedia = { ...syncMedia, watchRecordId: result.id, watched_at: result.record.watched_at };
-  const summary = await syncMediaUnplayedPlaystate(dispatchMedia, config, loopStore, { trackDispatch, lane, shouldDefer: () => restoreBlocksTransition(syncMedia) || shouldDefer?.() }).catch((error) => ({
-    skipped: false,
-    status: "error",
-    details: `Unwatched propagation failed: ${error.message || String(error)}`,
-    targetStates: [],
-  }));
+  const summary = await withPendingDispatchHeld(result.id, async () => {
+    const sent = await syncMediaUnplayedPlaystate(dispatchMedia, config, loopStore, { trackDispatch, lane, shouldDefer: () => restoreBlocksTransition(syncMedia) || shouldDefer?.() }).catch((error) => ({
+      skipped: false,
+      status: "error",
+      details: `Unwatched propagation failed: ${error.message || String(error)}`,
+      targetStates: [],
+    }));
+    if (!sent.deferred) await updateWatchTelemetry(result.id, telemetryByConnection(unwatchedTelemetry(sent, syncMedia), sent.targetStates), { skipInvalidate: true });
+    return sent;
+  });
   if (summary.deferred) {
     return { ...deferredUnwatchedResult(existingRecord), wasDeleted, id: result.id, summary };
   }
-  await updateWatchTelemetry(result.id, unwatchedTelemetry(summary, syncMedia), { skipInvalidate: true });
   return { wasDeleted, id: result.id, alreadyUnwatched: false, summary };
 }

@@ -52,6 +52,43 @@ The focused watch-history subsystem reference is
 [watch-history-backups.md](watch-history-backups.md); this doc covers all backup
 subsystems and their shared destination adapters.
 
+## Older title keys
+
+Older releases could give different titles the same key when no provider supplied an ID.
+Plekt checks each user's database when it opens and converts older records during restore.
+This covers a replaced SQLite file, merged or replaced watch-history files, browser import
+batches and full Plekt backups. A full restore replaces the collections it includes.
+An older release may write shared keys again. Updating again converts those rows too.
+Compressed Sync Activity details are the one thing read only once: an ordinary open skips
+the rows it has already checked, and a restore or an undo reads them again.
+
+Before a move Plekt tries to save a SQLite copy under the user's `backups` folder as
+`plekt-before-title-keys-<id>.sqlite`. A restore takes at most one copy. A full restore
+uses its own pre-restore snapshot. A browser import takes the copy before its first batch,
+whether or not that batch holds an old key; batches less than an hour apart count as one
+restore. Only the first copy and the two newest are kept, and a move that fails removes
+its copy, because nothing changed. Keep the original import file as well. If the copy
+fails, Plekt warns in the log and records the changes in the database's `title_key_log`
+in the same transaction.
+A failed conversion rolls back that transaction. Opening a database with a failed move
+stops until the problem is corrected. Full restores still commit in batches.
+
+The same conversion moves the keys of ratings, the watchlist, playlists, Up Next choices,
+dropped titles and artwork for titles written outside the letters a to z
+([decision 98](decisions.md)). It keeps every row, date and status and sends nothing to a
+server or tracker. A restore from before the change therefore ends on the current keys,
+and merging an older watchlist does not list a title twice. A merged title never replaces
+another title that owns its old key, and it arrives on its own current key. As for any
+title, merging a watchlist that still lists a removed one puts it back.
+Merged posters, season posters and dropped titles move the same way. A season poster has no
+title of its own, so one whose old key two titles used replaces nothing.
+
+The conversion preserves every watch, its dates and its delivery status. It assigns a
+shared saved state or resume point to the title still in that row. Where two saved states
+or positions refer to the same new key, the newer one wins. A position overwritten by an
+older release cannot be recovered from the remaining row. Deleted watches still have an
+exact-date check against the older key if the audit record has expired.
+
 ## Watch-history backups (`watchHistoryBackups.js`)
 
 Small, automatic backups of just the data needed to restore watch state.
@@ -252,7 +289,9 @@ Nightly encrypted snapshots of the entire portable backup document.
   in-flight writes marked uncertain) so nothing is sent to a media server before a fresh
   read. Plays held or imported from a Plex managed user (the `managedProfile*` collections) follow
   the same rule: full backups only, with the plays of the last complete read, and every restored move
-  comes back interrupted. Seerr matches (`seerrMatches`) are in full backups only as well. Only the install
+  comes back interrupted. Restored watches and unwatches are not sent to media servers connected after the
+  backup was made ([decision 101](decisions.md#101-a-restored-watch-is-not-sent-to-a-newly-connected-server)).
+  Seerr matches (`seerrMatches`) are in full backups only as well. Only the install
   administrator's restore of a full backup writes them, users who no longer exist are left out, and each match is checked
   with Seerr again before it is used.
   Restoring watch history also rebuilds the show progress
@@ -303,7 +342,8 @@ The portable-format engine the other subsystems build on, also exposed directly:
   `importCollectionBatch` (≤ 250 documents per batch, optional per-collection reset).
   Importing watch-state collections bumps `dataVersion` so derived caches reload.
   Watchlist collections are restored as local desired state: provider observations are
-  downgraded, queue success/lease state is reset, a restore revision is recorded, and
+  downgraded, queue success/lease state is reset, a restore revision is recorded (numbered
+  above every restored record, so an old removal cannot outrank a listed title), and
   delivery pauses until the user explicitly selects **Publish restored watchlist** in
   Settings → Sync → What Syncs.
 

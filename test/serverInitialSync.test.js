@@ -427,3 +427,47 @@ test("a quiet scan remains cancellable past the completed activity expiry", asyn
   now += 31 * 60_000;
   assert.equal(activity.getMediaForceSyncActivity(id), null);
 });
+
+// Item 208: a manual server has no stored connection entry of its own.
+test("preflightServerInitialSync reads the selected libraries of a manually configured Plex", () => {
+  const manual = (selectedIds) => ({
+    plex: { baseUrl: "http://plex.test", token: "t", authMode: "manual", serverId: "srv-plex" },
+    libraryMonitoring: { plex: { serverId: "srv-plex", revision: 1, selectedIds, updatedAt: 1 } },
+    connections: {},
+  });
+  const request = { connectionId: "legacy:plex", mode: "server_source_of_truth", confirmed: true };
+  assert.equal(preflightServerInitialSync(request, manual(["1"])).provider, "plex");
+  assert.throws(() => preflightServerInitialSync(request, manual([])), { code: "NO_MONITORED_LIBRARIES" });
+});
+
+test("initial sync carries on past a series with no ids, counts it and keeps Plekt's watch of it (item 206)", async () => {
+  const kept = { title: "Nameless Show - S01E01", type: "episode", season: 1, episode: 1, source: "manual", ids: { tmdb: "880001" }, watched_at: "2026-01-02T00:00:00.000Z", isValid: true };
+  await repo.insertWatchRecord(repo.mediaToWatchRecord(kept, "manual"));
+  await repo.upsertPlaystateForMedia(kept, "watched", kept.watched_at);
+  const config = {
+    libraryMonitoring: true,
+    connections: { "jf-1": { connectionId: "jf-1", provider: "jellyfin", serverName: "Lounge", serverId: "s", baseUrl: "http://jf.test", apiKey: "k", userId: "u", libraryMonitoring: { serverId: "s", selectedIds: ["1"], updatedAt: 1 } } },
+  };
+  for (const mode of ["combine", "server_source_of_truth"]) {
+    const lines = [];
+    const result = await executeServerInitialSync({ connectionId: "jf-1", mode, confirmed: true }, {
+      config,
+      logger: (line) => lines.push(line),
+      deps: {
+        collectServerWatchedItems: async () => ({
+          itemsByConnection: { "jf-1": [] }, scopeErrors: [],
+          unidentified: [{ title: "Nameless Show - S01E01", type: "episode", season: 1, episode: 1 }],
+        }),
+        loadTrackerWatchedDateIndex: async () => null,
+        syncCanonicalPlaystate: async () => ({ status: "success" }),
+        createWatchHistoryBackup: async () => ({ name: "b" }),
+        verifyWatchBackup: () => {},
+      },
+    });
+    assert.equal(result.ok, true);
+    assert.equal(result.held, 1, mode);
+    assert.ok(lines.some((line) => line.startsWith('Held: "Nameless Show - S01E01" on Lounge was not imported')), mode);
+  }
+  const rows = (await repo.getCachedHistory()).filter((row) => row.title === kept.title);
+  assert.deepEqual(rows.map((row) => row.sync_action || "watched"), ["watched"]);
+});

@@ -7,7 +7,6 @@ import { fetchWithTimeout } from "../utils/outbound.js";
 import { db, writeAuditLog } from "../db.js";
 import { createLoopStore } from "../utils/loopStore.js";
 import { buildSyncMatchReport } from "../utils/syncMatchReport.js";
-import { getActiveTargetsForConfig } from "../utils/syncDispatchQueue.js";
 import { getLogs as getDiagnosticLogs, clearLogs as clearDiagnosticLogs } from "../utils/diagnosticLogger.js";
 import { loadMediaConfig } from "../utils/configStore.js";
 import { findPlexItem } from "../utils/plexClient.js";
@@ -49,10 +48,10 @@ import {
   setWatchMediaType,
   deletePosterCacheByMediaKey,
   auditEpisodeTitleGaps,
+  showGroupKeys,
   backfillEpisodeTitleGaps,
 } from "../utils/dataRepo.js";
-import { auditPhantomWatchHistory } from "../utils/phantomWatchAudit.js";
-import { findMalformedScheduledEpisodeRows, previewPhantomWatchRepair, repairMalformedScheduledEpisodeRows, repairPhantomWatchBursts } from "../utils/phantomWatchRepair.js";
+import { listEpisodeTitleGapShows } from "../utils/episodeTitleGaps.js";
 import { enqueueBackgroundJob, getLatestBackgroundJob, getBackgroundJobLogs, workerAvailable } from "../utils/backgroundJobs.js";
 
 function configForPosterSource(config = {}, source = "") {
@@ -287,52 +286,6 @@ export async function handleAdminFixHistory(req, res) {
   }
 }
 
-export async function handlePhantomWatchAudit(req, res) {
-  if (req.method === "OPTIONS") return sendOptions(res);
-  if (req.method !== "GET") return methodNotAllowed(res);
-  if (!(await requireInstallAdmin(req, res))) return;
-  const result = auditPhantomWatchHistory(db);
-  const malformed = findMalformedScheduledEpisodeRows(db);
-  const config = await loadMediaConfig().catch(() => ({}));
-  const preview = previewPhantomWatchRepair(db, { candidates: result.candidates, malformed, activeTargets: getActiveTargetsForConfig(config) });
-  return sendJson(res, {
-    ok: true,
-    ...result,
-    ...preview,
-    malformed_episode_count: malformed.count,
-    malformed_episode_rows: malformed.rows,
-  }, 200, { "Cache-Control": "no-store" });
-}
-
-export async function handlePhantomWatchRepair(req, res) {
-  if (req.method === "OPTIONS") return sendOptions(res);
-  if (req.method !== "POST") return methodNotAllowed(res);
-  if (!(await requireInstallAdmin(req, res))) return;
-  try {
-    const config = await loadMediaConfig().catch(() => ({}));
-    const activeTargets = getActiveTargetsForConfig(config);
-    const result = repairPhantomWatchBursts(db, { activeTargets });
-    const malformed = repairMalformedScheduledEpisodeRows(db);
-    const deleted = result.deleted + malformed.deleted;
-    if (deleted) await invalidateHistoryDerivedCaches("handlePhantomWatchRepair").catch(() => null);
-    writeAuditLog("history.phantom_burst_repair", {
-      ip: req.ip || req.socket?.remoteAddress,
-      detail: { deleted, burstDeleted: result.deleted, malformedEpisodeDeleted: malformed.deleted, bursts: result.bursts, malformedRows: malformed.rows },
-    });
-    return sendJson(res, {
-      ok: true,
-      ...result,
-      deleted,
-      burst_deleted: result.deleted,
-      malformed_episode_deleted: malformed.deleted,
-      malformed_episode_rows: malformed.rows,
-    }, 200, { "Cache-Control": "no-store" });
-  } catch (error) {
-    console.error("Phantom watch repair failed", error);
-    return sendJson(res, { error: "Phantom watch repair failed" }, 500);
-  }
-}
-
 // Read-only counterpart to handleEpisodeTitleBackfill, shown in the Database
 // Repairs tool: reports how many episode watch rows are missing a real episode
 // name and returns the newest `limit` of them so a user can see what a repair
@@ -344,7 +297,7 @@ export async function handleEpisodeTitleAudit(req, res) {
   try {
     const limit = Number(new URL(req.url, "http://localhost").searchParams.get("limit")) || 100;
     const result = auditEpisodeTitleGaps({ limit });
-    return sendJson(res, { ok: true, ...result }, 200, { "Cache-Control": "no-store" });
+    return sendJson(res, { ok: true, ...result, shows: listEpisodeTitleGapShows(db, showGroupKeys) }, 200, { "Cache-Control": "no-store" });
   } catch (error) {
     console.error("Episode title audit failed", error);
     return sendJson(res, { error: "Episode title audit failed" }, 500);

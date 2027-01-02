@@ -3,11 +3,11 @@
 // "Missing from <app>" notes, held-change banners, and Recently deleted.
 // personal-media.js imports this module one way and injects its helpers
 // through initPlaylists(), so there is no import cycle.
-import { currentTenantCacheKey, state } from "./state.js?v=2.8.0.0.9";
-import { episodeCode, escapeAttribute, escapeHtml, platformIconUrl } from "./utils.js?v=2.8.0.0.9";
-import { listConfiguredConnections, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.8.0.0.9";
-import { loadRouteModule } from "./route-modules.js?v=2.8.0.0.9";
-import { handleRuleClick, isAutomaticPlaylist, playlistRefreshIndicatorHtml, playlistRuleHeadingHtml, playlistRuleMenuItemsHtml, playlistRulePanelHtml } from "./playlist-rules.js?v=2.8.0.0.9";
+import { currentTenantCacheKey, state } from "./state.js?v=2.8.0.0.12";
+import { episodeCode, escapeAttribute, escapeHtml, platformIconUrl } from "./utils.js?v=2.8.0.0.12";
+import { listConfiguredConnections, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.8.0.0.12";
+import { loadRouteModule } from "./route-modules.js?v=2.8.0.0.12";
+import { handleRuleClick, isAutomaticPlaylist, playlistRefreshIndicatorHtml, playlistRuleHeadingHtml, playlistRuleMenuItemsHtml, playlistRulePanelHtml } from "./playlist-rules.js?v=2.8.0.0.12";
 
 export const PLAYLIST_PROVIDER_LABELS = { plex: "Plex", emby: "Emby", jellyfin: "Jellyfin" };
 const PLAYLIST_KIND_LABELS = { movie: "Movies", tv: "TV Shows", mixed: "Mixed" };

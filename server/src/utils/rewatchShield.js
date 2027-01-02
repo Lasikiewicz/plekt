@@ -13,6 +13,7 @@ import { db } from "../db.js";
 import { canonicalShowTitleKey, mediaKeyFor, showTitleFrom } from "./dataRepo.js";
 import { cancelRewatchEpisodeWork, findRewatchEpisodeMatches, targetState } from "./rewatchState.js";
 import { inboundTargetConnectionId } from "./syncConnectionRouting.js";
+import { namesDifferToChange, namesDifferToRecognise } from "./mediaRecordIdentity.js";
 
 export const REWATCH_UNPLAYED_SKIP = "Ignored unplayed for a rewatch reset";
 export const REWATCH_WATCHED_SKIP = "Skipped: this episode is intentionally unplayed on this server for a rewatch";
@@ -65,18 +66,22 @@ export function rewatchIdentity(media = {}) {
   try { episodeKey = mediaKeyFor({ ...media, type: "episode" }); } catch { episodeKey = ""; }
   return {
     episodeKey, ids, showIds, season: intOrNull(media.season), episode: intOrNull(media.episode),
-    showKey: text(media.showKey || media.show_key), showTitleKey: showTitle ? canonicalShowTitleKey(showTitle) : "",
+    showTitle, showKey: text(media.showKey || media.show_key), showTitleKey: showTitle ? canonicalShowTitleKey(showTitle) : "",
   };
 }
 
 // A match found only through the show title is dropped when both sides carry
 // show IDs of the same kind and none of them agree (a same-named other show).
-function titleOnlyConflict(row, identity) {
+function titleOnlyConflict(row, identity, namesDiffer) {
   if (identity.episodeKey && row.episode_key === identity.episodeKey) return false;
   if (["imdb", "tmdb", "tvdb"].some((key) => identity.ids[key] && row[`${key}_id`] === identity.ids[key])) return false;
   if (identity.showKey && row.show_key === identity.showKey) return false;
   const compared = ["imdb", "tmdb", "tvdb"].filter((key) => identity.showIds[key] && row[`show_${key}_id`]);
-  if (!compared.length) return false;
+  if (!compared.length) {
+    const named = (title, ids) => ({ title, ids: Object.keys(ids).length ? ids : undefined });
+    return namesDiffer(named(identity.showTitle, { ...identity.showIds, ...identity.ids }),
+      { title: row.title, imdb_id: row.imdb_id || row.show_imdb_id, tmdb_id: row.tmdb_id || row.show_tmdb_id, tvdb_id: row.tvdb_id || row.show_tvdb_id }, true);
+  }
   return compared.every((key) => row[`show_${key}_id`] !== identity.showIds[key]);
 }
 
@@ -87,12 +92,12 @@ function itemIdsOf(media = {}) {
 
 // The rewatch episodes this media item names: alias matches plus frozen item
 // IDs on the reporting connection (robust to alternate episode numbering).
-export function rewatchEpisodesFor(media = {}, { connectionId = "" } = {}) {
+export function rewatchEpisodesFor(media = {}, { connectionId = "", namesDiffer = namesDifferToRecognise } = {}) {
   const identity = rewatchIdentity(media);
   if (!identity) return [];
   const byKey = new Map();
   for (const row of findRewatchEpisodeMatches(identity)) {
-    if (!titleOnlyConflict(row, identity)) byKey.set(`${row.run_id}\u0000${row.episode_key}`, row);
+    if (!titleOnlyConflict(row, identity, namesDiffer)) byKey.set(`${row.run_id}\u0000${row.episode_key}`, row);
   }
   const connId = text(connectionId) || text(inboundTargetConnectionId(media, media.source));
   if (connId) {
@@ -145,7 +150,7 @@ export function rewatchWebhookUnplayedResponse(media = {}) {
 export function cancelRewatchForExplicitUnwatch(media = {}, { now = Date.now() } = {}) {
   if (!hasAnyRewatchState(now)) return 0;
   let cancelled = 0;
-  for (const episode of rewatchEpisodesFor(media)) {
+  for (const episode of rewatchEpisodesFor(media, { namesDiffer: namesDifferToChange })) {
     if (episodeProtected(episode) && cancelRewatchEpisodeWork({ runId: episode.run_id, episodeKey: episode.episode_key, now }).ok) cancelled += 1;
   }
   return cancelled;
@@ -197,7 +202,7 @@ export function withoutRewatchProtectedWrites(actions = [], skipped = []) {
     if (action.kind !== "mark_played") return true;
     const detail = rewatchWatchedPushBlock(action.media, { provider: action.target, connectionId: action.connectionId });
     if (!detail) return true;
-    skipped.push({ mediaKey: action.mediaKey, title: action.media?.title, target: action.target,
+    skipped.push({ code: "rewatch_target", kind: "withheld", side: action.connectionId || action.target, mediaKey: action.mediaKey, title: action.media?.title, target: action.target,
       ...(action.connectionId ? { connectionId: action.connectionId } : {}), reason: detail });
     return false;
   });

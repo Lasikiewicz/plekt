@@ -1,18 +1,19 @@
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.9";
-import { state, elements } from "./state.js?v=2.8.0.0.9";
-import { escapeAttribute, escapeHtml, openConfirmDialog, registerConfirmDialog, releaseConfirmDialog, slug } from "./utils.js?v=2.8.0.0.9";
-import { hydratePosters } from "./images.js?v=2.8.0.0.9";
-import { renderDashboardUpNextCard, updateDashboardRowWithMotion } from "./dashboard.js?v=2.8.0.0.9";
+import { exactTitleName } from "./title-match.js?v=2.8.0.0.12";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.12";
+import { state, elements } from "./state.js?v=2.8.0.0.12";
+import { escapeAttribute, escapeHtml, openConfirmDialog, registerConfirmDialog, releaseConfirmDialog, slug } from "./utils.js?v=2.8.0.0.12";
+import { hydratePosters } from "./images.js?v=2.8.0.0.12";
+import { renderDashboardUpNextCard, updateDashboardRowWithMotion } from "./dashboard.js?v=2.8.0.0.12";
 import {
   manualShowMatches, provenDifferentShow, chooseUpNextAddOptions,
   upNextCoordinateDismissalKey, upNextShowDismissalKeys, upNextDismissalKeys, nowPlayingFirst, oneCardPerEpisode, upNextRemovalMatches, dashboardQueueItems,
   upNextSortMode, sortUpNextDisplayItems, applyUpNextSyncControlState, applyUpNextSyncStatusControl, handleUpNextDialogKey,
-} from "./up-next-shared.js?v=2.8.0.0.9";
-import { initUpNextSyncDetails } from "./up-next-sync-details.js?v=2.8.0.0.9";
-export { chooseUpNextRemovalScope, upNextHasSiblingCard } from "./up-next-shared.js?v=2.8.0.0.9";
-import { renderMediaCard } from "./media-card.js?v=2.8.0.0.9";
-import { handleDroppedTitleAction } from "./dropped-titles.js?v=2.8.0.0.9";
-import { openSettingsEditModal } from "./settings-ui.js?v=2.8.0.0.9";
+} from "./up-next-shared.js?v=2.8.0.0.12";
+import { initUpNextSyncDetails } from "./up-next-sync-details.js?v=2.8.0.0.12";
+export { chooseUpNextRemovalScope, upNextHasSiblingCard } from "./up-next-shared.js?v=2.8.0.0.12";
+import { renderMediaCard } from "./media-card.js?v=2.8.0.0.12";
+import { handleDroppedTitleAction } from "./dropped-titles.js?v=2.8.0.0.12";
+import { openSettingsEditModal } from "./settings-ui.js?v=2.8.0.0.12";
 
 const UP_NEXT_TIMEOUT_MS = 20000;
 const UP_NEXT_DROP_SLIDE_MS = 600;
@@ -346,7 +347,7 @@ function dismissalShowKey(entry = {}) {
   const key = tmdb ? `show:tmdb:${tmdb.toLowerCase()}`
     : tvdb ? `show:tvdb:${tvdb.toLowerCase()}`
       : imdb ? `show:imdb:${imdb}`
-        : `show:title:${slug(title || entry.title || item.title || "untitled")}`;
+        : `show:title:${exactTitleName(title || entry.title || item.title || "untitled", slug)}`;
   return season == null ? key : `${key}:s${season}`;
 }
 

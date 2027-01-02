@@ -20,6 +20,7 @@ import { isoDateTime } from "./watchDates.js";
 import { settledDispatchTelemetry } from "./trackers/telemetry.js";
 import { buildWatchProvenance } from "./watchProvenance.js";
 import { defaultProviderOps } from "./syncWizardProviderOps.js";
+import { sharedFileHold } from "./sharedEpisodeFiles.js";
 
 export const WIZARD_REJECTED = "wizard_rejected";
 
@@ -66,8 +67,10 @@ export async function rejectWizardReview(review, deps = {}) {
   const failed = [];
   for (const itemId of meta.itemIds || []) {
     try {
-      const before = await d.ops.readPlayed(provider, connection, itemId);
-      if (before === false || before === null) { alreadyUnwatched.push(itemId); continue; }
+      const state = d.ops.readState ? await d.ops.readState(provider, connection, itemId) : { played: await d.ops.readPlayed(provider, connection, itemId) };
+      if (state.played === false || state.played === null) { alreadyUnwatched.push(itemId); continue; }
+      const held = state.file && await sharedFileHold(media, "unwatched")([state.file]);
+      if (held) throw new Error(held);
       d.assertLease(); // the last check before the only call that writes to a server
       const echoMedia = { ...media, itemId };
       // Before the write: the callback can beat the write's own response. The wizard marker has no

@@ -1,7 +1,10 @@
-import { fetchWithTimeout } from "./outbound.js"; import { prepareEpisodeOrderTarget, episodeOrderSkipResult, isOrderProgress, writesExactItems } from "./episodeOrderWatch.js"; import { unmonitoredLibraryIds, unmonitoredLibraryDetail } from "./unmonitoredLibraryDetail.js";
+import { fetchWithTimeout } from "./outbound.js"; import { prepareEpisodeOrderTarget, episodeOrderSkipResult, isOrderProgress, writesExactItems, hasEpisodeOrderIdentity } from "./episodeOrderWatch.js"; import { unmonitoredLibraryIds, unmonitoredLibraryDetail } from "./unmonitoredLibraryDetail.js";
+import { heldSend, isRestoredOnly } from "./lostWatchHolds.js";
 import { compoundEpisodeItemsForMedia } from "./compoundEpisode.js";
+import { filesHolding, sharedFileHold, sharedFileResumeHold } from "./sharedEpisodeFiles.js";
 import { restoreLookupKey } from "./restoreLookupCache.js";
-import { nativeProviderItemIds } from "./providerItemIds.js";
+import { sameTitleIgnoringYear as titleMatches, titleMatchKey } from "./titleMatch.js";
+import { nativeProviderItemIds, sharesProviderId } from "./providerItemIds.js";
 import { jellyfinAuthHeaders, jellyfinCredential } from "./jellyfinAuth.js";
 import { canonicalPlayedDateIso } from "./watchSyncPolicy.js";
 import { embyLikePlayedDate, isEmbyLikePlayed } from "./watchDates.js";
@@ -209,11 +212,6 @@ function extractYear(title) {
   return match ? Number(match[1]) : undefined;
 }
 
-function titleMatches(a, b) {
-  const clean = (s) => String(s || "").toLowerCase().replace(/\(\d{4}\)/g, "").trim().replace(/[^a-z0-9]/g, "");
-  return clean(a) === clean(b);
-}
-
 function yearMatches(dbTitle, resultYear) {
   const dbYear = extractYear(dbTitle);
   if (!dbYear || !resultYear) return true;
@@ -299,11 +297,11 @@ function mediaIdentitiesCompatible(left = {}, right = {}) {
 }
 
 function jellyfinSeriesAliases(config, media) {
-  const scope = `jellyfin|${trimTrailingSlash(config.baseUrl).toLowerCase()}|${String(config.userId).toLowerCase()}`;
+  const scope = `jellyfin|${trimTrailingSlash(config.baseUrl).toLowerCase()}|${String(config.userId).toLowerCase()}${media.sharedIdOnly ? "|shared-id" : ""}`;
   const aliases = providerTerms(media.ids).map((term) => `${scope}|${term.toLowerCase()}`);
-  const title = parseShowTitle(media.title).title.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const title = titleMatchKey(parseShowTitle(media.title).title);
   const year = extractYear(media.title);
-  if (title) aliases.push(`${scope}|title:${title}${year ? `|year:${year}` : ""}`);
+  if (title && !media.sharedIdOnly) aliases.push(`${scope}|title:${title}${year ? `|year:${year}` : ""}`);
   return [...new Set(aliases)];
 }
 
@@ -495,6 +493,7 @@ async function searchJellyfinFallback(config, media, targetType) {
       if (!yearMatches(media.title, item.ProductionYear)) return false;
       if (targetType === "Series" && seriesIdsConflict(media, item.ProviderIds)) return false;
       if (targetType === "Movie" && movieIdsConflict(media, item.ProviderIds)) return false;
+      if (media.sharedIdOnly && !sharesProviderId(media.ids, item.ProviderIds)) return false;
       return true;
     });
 
@@ -601,7 +600,21 @@ export async function findJellyfinItems(config, media) {
   return [];
 }
 
+// The items a played or unplayed mark goes to: those found, else the file holding the episode as a later one.
+async function findJellyfinItemsToMark(config, media) {
+  const items = await findJellyfinItemsForMutation(config, media);
+  if (items?.length || media.type !== "episode" || writesExactItems(media)) return items;
+  const inFile = filesHolding((await resolveJellyfinSeriesIdentity(config, media)).episodesByCoordinate, media);
+  if (!inFile.length || !jellyfinLibraryEnforced(config)) return inFile.length ? inFile : items;
+  const { allowed } = await filterAuthorizedTargetItems("jellyfin", config, inFile, { lane: media.lane || "sync" });
+  return allowed.length ? allowed : items;
+}
+
+// Reads an item known only by its ID. An alternate-order one was verified to hold one episode.
+const jellyfinItemReader = (config, media) => (hasEpisodeOrderIdentity(media) ? null : (id) => fetchJellyfinItemState(config, id, { lane: media.lane || "sync" }));
+
 export async function markJellyfinPlayed(config, media) {
+  if (isRestoredOnly(media)) return heldSend("jellyfin");
   try {
     requireJellyfinConfig(config);
     if (jellyfinLibraryEnforced(config) && !getProviderLibrarySelection(config, "jellyfin").hasSelectedLibraries) {
@@ -611,11 +624,13 @@ export async function markJellyfinPlayed(config, media) {
     const orderSkip = episodeOrderSkipResult(media,"jellyfin",config);
     if (orderSkip) return orderSkip;
 
-    const items = await findJellyfinItemsForMutation(config, media);
+    const items = await findJellyfinItemsToMark(config, media);
     if (!items || items.length === 0) {
       console.log(`[NOT FOUND] No matching item in Jellyfin library for: "${media.title}"`);
       return noMatchingLibraryItem("jellyfin", media, items);
     }
+    const held = await sharedFileHold(media, "watched", jellyfinItemReader(config, media))(items);
+    if (held) return { platform: "jellyfin", status: "skipped", code: "shared_file_state", detail: held };
 
     // Jellyfin's mark-played request accepts the original play date as a
     // `datePlayed` query parameter, so an import or a backdated manual mark
@@ -679,11 +694,13 @@ export async function markJellyfinUnplayed(config, media) {
     const orderSkip = episodeOrderSkipResult(media,"jellyfin",config);
     if (orderSkip) return orderSkip;
 
-    const items = await findJellyfinItemsForMutation(config, media);
+    const items = await findJellyfinItemsToMark(config, media);
     if (!items || items.length === 0) {
       console.log(`[NOT FOUND] No matching item in Jellyfin library for: "${media.title}"`);
       return noMatchingLibraryItem("jellyfin", media, items);
     }
+    const held = await sharedFileHold(media, "unwatched", jellyfinItemReader(config, media))(items);
+    if (held) return { platform: "jellyfin", status: "skipped", code: "shared_file_state", detail: held };
 
     let lastHttpStatus = 200;
     const markJobs = items.map(async (item) => {
@@ -744,6 +761,9 @@ export async function setJellyfinProgress(config, media, { protectNewerView = fa
     if (!hasPosition) {
       return { platform: "jellyfin", status: "skipped", detail: "No resume position supplied" };
     }
+
+    const held = await sharedFileResumeHold(media, jellyfinItemReader(config, media))(items);
+    if (held) return { platform: "jellyfin", status: "skipped", code: "shared_file_state", detail: held };
 
     let lastHttpStatus = 200;
     const progressJobs = items.map(async (item) => {

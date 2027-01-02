@@ -7,6 +7,8 @@ import zlib from "node:zlib";
 import Database from "better-sqlite3";
 import { WATCH_HISTORY_BACKUP_FORMAT, isWatchHistoryBackupFormat } from "./backupNames.js";
 import { withoutHistoryRowTriggers } from "./bulkHistoryWrite.js";
+import { rekeyTitleKeys } from "./rekeyTitleKeys.js";
+import { rekeyMediaTitle } from "./mediaRecordIdentity.js";
 import { replaceCompanionHistoryIn, restoreCompanionDeletions, validateCompanionDeletions } from "./companion/historyTables.js";
 import { reconcileManagedImportLedger } from "./managedImportLedger.js";
 import { personalSectionCounts, replacePersonalSections, validatePersonalSections } from "./personalSectionTables.js";
@@ -103,6 +105,18 @@ function stageRows(database, table, rows) {
 function insertStagedRows(database, table) {
   const columns = RESTORE_TABLES[table];
   const [key, ...rest] = columns;
+  if (key === "media_key") {
+    // An old A界 row at title:a- must not replace today's A! row before
+    // conversion has a chance to distinguish them. Resolve the incoming row
+    // in staging so the timestamp comparison uses its real destination.
+    const conflicts = database.prepare(`SELECT r.rowid, r.media_key, r.title FROM temp.restore_${table} r
+      JOIN ${table} existing ON existing.media_key=r.media_key WHERE r.media_key LIKE '%:title:%'`).all();
+    const move = database.prepare(`UPDATE temp.restore_${table} SET media_key=? WHERE rowid=?`);
+    for (const row of conflicts) {
+      const key = rekeyMediaTitle(row.media_key, row.title);
+      if (key !== row.media_key) move.run(key, row.rowid);
+    }
+  }
   database.prepare(`INSERT INTO ${table} (${columns.join(",")})
     SELECT ${columns.join(",")} FROM temp.restore_${table} WHERE true ORDER BY rowid
     ON CONFLICT(${key}) DO UPDATE SET ${rest.map((column) => `${column}=excluded.${column}`).join(",")}
@@ -153,6 +167,7 @@ export async function restoreBackupFile({ file, dbPath, mode, dryRun = false, ow
           if (mode === "replace") database.prepare(`DELETE FROM ${table}`).run();
           insertStagedRows(database, table);
         }
+        rekeyTitleKeys(database, {bulk:true});
         reconcileManagedImportLedger(database);
         // Only an authoritative restore replaces history that writes were queued for.
         if (ownerId) closeTrackerWritesForRestore(database);

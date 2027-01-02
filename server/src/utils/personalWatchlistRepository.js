@@ -3,7 +3,8 @@ import { db, bumpDataVersion, parseJson, toJson, transaction } from "../db.js";
 import { getMediaConnection, listMediaConnections } from "./mediaConnectionRepo.js";
 import {
   normalizePersonalWatchlistMedia,
-  personalWatchlistMediaAliases,
+  findWatchlistMatch,
+  sharesId,
   watchlistMediaForStorage,
 } from "./personalWatchlistIdentity.js";
 
@@ -346,12 +347,16 @@ function activityFromRow(row) {
   return { id: row.id, provider: row.provider || "", connection_id: row.connection_id || "", remote_scope_key: row.remote_scope_key || "", representation: row.representation || "", media_key: row.media_key || "", media: jsonObject(row.media_json, null), action: row.action, origin: row.origin, reason: row.reason || "", status: row.status, details: row.details || "", created_at: Number(row.created_at || 0) };
 }
 
-function canonicalRowForMedia(media) {
+// The row a write or a removal may change; `change: false` only asks whether the
+// title is already listed.
+function canonicalRowForMedia(media, { change = true } = {}) {
   const normalized = normalizePersonalWatchlistMedia(media);
   const direct = selectCanonicalByKeyStmt.get(normalized.media_key);
-  if (direct) return direct;
-  const aliases = new Set(personalWatchlistMediaAliases(normalized));
-  return selectCanonicalRowsStmt.all().find((row) => personalWatchlistMediaAliases(mediaFromRow(row)).some((alias) => aliases.has(alias))) || null;
+  // Only an id can settle on one row without looking for others of its name.
+  if (direct && sharesId(normalized, mediaFromRow(direct))) return direct;
+  const rows = selectCanonicalRowsStmt.all();
+  const match = findWatchlistMatch(normalized, rows.map(mediaFromRow), { change });
+  return match ? rows.find((row) => row.media_key === match.media_key) : null;
 }
 function normalizedCanonicalMedia(media, existingRow = null) {
   const normalized = normalizePersonalWatchlistMedia({ ...(existingRow ? mediaFromRow(existingRow) : {}), ...media });
@@ -400,6 +405,15 @@ export function recordWatchlistMutation({ media, desiredState, origin = "local",
   const normalizedOrigin = normalizeMutationOrigin(origin);
   const initial = normalizePersonalWatchlistMedia(media);
   const existingRow = canonicalRowForMedia(initial);
+  // Another server's punctuation of a listed name is that title, so nothing is added.
+  if (!existingRow && desiredState === "present" && normalizedOrigin !== "local") {
+    const listed = canonicalRowForMedia(initial, { change: false });
+    if (listed) return { mutation: mutationFromRow(selectLatestMutationStmt.get(listed.media_key)), media: mediaFromRow(listed), duplicate: true, stale: false, queued: [] };
+  }
+  // This key can be on a title the request may not change, one of two of its
+  // name. Writing or deleting by the key would reach it anyway.
+  const held = !existingRow && initial.media_key.includes(":title:") ? selectCanonicalByKeyStmt.get(initial.media_key) : null;
+  if (held) return { mutation: mutationFromRow(selectLatestMutationStmt.get(held.media_key)), media: mediaFromRow(held), duplicate: true, stale: false, queued: [] };
   const normalized = normalizedCanonicalMedia(initial, existingRow);
   const fingerprint = eventFingerprintFor({ eventFingerprint, eventId, origin: normalizedOrigin, mediaKey: normalized.media_key });
   if (fingerprint) {
@@ -437,7 +451,7 @@ export function applyWatchlistMutation(media, desiredState, options = {}) {
 }
 export function getWatchlistRevision() { return Number(selectMetaStmt.get()?.revision || 0); }
 export function listCanonicalWatchlist() { return selectCanonicalRowsStmt.all().map(mediaFromRow); }
-export function getCanonicalWatchlist(media) { return mediaFromRow(canonicalRowForMedia(media)); }
+export function getCanonicalWatchlist(media) { return mediaFromRow(canonicalRowForMedia(media, { change: false })); }
 export function getLatestWatchlistMutation(mediaKey) { return mutationFromRow(selectLatestMutationStmt.get(clean(mediaKey, 400))); }
 export function listLatestWatchlistMutations() { return selectLatestMutationsStmt.all().map(mutationFromRow); }
 export function listWatchlistMutations({ mediaKey = "", limit = 250 } = {}) {
@@ -582,7 +596,7 @@ function completedWatchlistMedia(media = {}) {
   const type = String(media.type || media.media_type || media.mediaType || "").toLowerCase();
   if (["movie", "tv", "show", "series"].includes(type)) return normalizePersonalWatchlistMedia(media);
   if (type !== "episode" || !(media.showCompleted === true || media.show_complete === true || media.completedShow === true || media.completionScope === "show")) return null;
-  return normalizePersonalWatchlistMedia({ type: "tv", title: media.show_title || media.showTitle || media.series_title || media.seriesTitle || media.grandparentTitle || media.title, tmdb_id: media.show_tmdb_id || media.showTmdbId, tvdb_id: media.show_tvdb_id || media.showTvdbId, imdb_id: media.show_imdb_id || media.showImdbId, poster_url: media.show_poster_url || media.posterUrl || media.poster_url, overview: media.show_overview || media.overview, release_date: media.show_release_date || media.release_date });
+  return normalizePersonalWatchlistMedia({ type: "tv", title: media.show_title || media.showTitle || media.series_title || media.seriesTitle || media.grandparentTitle || media.title, tmdb_id: media.show_tmdb_id || media.showTmdbId, tvdb_id: media.show_tvdb_id || media.showTvdbId, imdb_id: media.show_imdb_id || media.showImdbId, poster_url: media.show_poster_url || media.posterUrl || media.poster_url, overview: media.show_overview || media.overview, release_date: media.show_release_date });
 }
 export function removeWatchlistAfterCompletedWatch(media, { config = null, origin = "watched", reason = "watched_completion", eventId = "", eventFingerprint = "", eventAt = null, timestamp = Date.now() } = {}) {
   const target = completedWatchlistMedia(media); if (!target) return { removed: false, reason: "not_a_completed_watchlist_media" }; if (!canonicalRowForMedia(target)) return { removed: false, reason: "not_in_watchlist" }; const result = applyWatchlistMutation(target, "absent", { config, origin, reason, eventId, eventFingerprint, eventAt, timestamp, guardStale: true }); return { removed: Boolean(result && !result.duplicate && !result.stale), stale: Boolean(result?.stale), duplicate: Boolean(result?.duplicate), mutation: result?.mutation || null, queued: result?.queued || [] };

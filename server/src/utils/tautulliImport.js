@@ -4,6 +4,8 @@ import { releaseDateForSourceItem } from "./watchDates.js";
 import { TARGET_DECISIONS, watchTargetPolicy } from "./watchSyncPolicy.js";
 import { trackerProviderIds } from "./trackers/registry.js";
 import { createLoopPause } from "./eventLoop.js";
+import { sameTitle } from "./titleMatch.js";
+import { namesDifferToRecognise } from "./mediaRecordIdentity.js";
 
 export const TAUTULLI_SOURCE = "tautulli_import";
 const TARGETS = ["plex", "emby", "jellyfin"];
@@ -166,6 +168,7 @@ function sameTitleOrEpisode(record, existing) {
   if (isAnotherFilm(record, existing)) return false;
   const existingIds = providerIds(existing);
   if (providerIds(record).some((id) => existingIds.includes(id))) return true;
+  if (namesDifferToRecognise(record, existing, record.media_type === "episode")) return false;
   if (record.media_type === "episode") {
     return Number(existing.season) === Number(record.season)
       && Number(existing.episode) === Number(record.episode)
@@ -686,18 +689,18 @@ export async function fetchTautulliUserHistory(client, userId, { fromDate = "", 
   return filterTautulliRows([...movies, ...episodes], { userId, fromDate });
 }
 
-function plexTitleKey(value) {
-  return String(value || "").toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "");
+function samePlexTitle(left, right) {
+  return sameTitle(String(left || "").replace(/&/g, "and"), String(right || "").replace(/&/g, "and"));
 }
 
 function plexItemMatchesRow(item, row) {
   if (!item) return false;
   if (row.media_type === "episode") {
     const show = row.show_title || String(row.title || "").replace(/\s+-\s+S\d{1,3}E\d{1,4}\b.*$/i, "");
-    return item.type === "episode" && plexTitleKey(item.grandparentTitle) === plexTitleKey(show)
+    return item.type === "episode" && samePlexTitle(item.grandparentTitle, show)
       && Number(item.parentIndex) === Number(row.season) && Number(item.index) === Number(row.episode);
   }
-  return item.type === "movie" && plexTitleKey(item.title) === plexTitleKey(row.title);
+  return item.type === "movie" && samePlexTitle(item.title, row.title);
 }
 
 // The Plex item a Tautulli watch row names, for the poster lookup (routes/metadata.js),

@@ -6,6 +6,7 @@ import { getProviderLibrarySelection } from "./librarySelection.js";
 import { getMediaConnectionById, getPlexLegacyAuthDevice } from "./mediaConnectionRepo.js";
 import { getPlaystateForMediaSync } from "./dataRepo.js";
 import { managedPlayMedia } from "./managedProfileImport.js";
+import { isRestoredOnly } from "./lostWatchHolds.js";
 import { isSameServerTitle, ManagedProfileError, managedProfileToken, openPinnedPlexServer, readLibraryMap, readProfilePositions } from "./managedProfileSource.js";
 import { moveAccount, ownerConnectionFor } from "./managedProfileAccount.js";
 import { withManagedMovePermit } from "./managedProfilePause.js";
@@ -122,9 +123,10 @@ function itemProblem(play, item, libraryIds) {
   if (!isSameServerTitle(play, item)) return "changed";
   return libraryIds.includes(String(item.librarySectionID)) ? "" : "not_chosen";
 }
-function markProblem(title, item, libraryIds) {
+export function markProblem(title, item, libraryIds) {
   if (title.key.startsWith("gone:")) return "not_available";
-  if (getPlaystateForMediaSync(title.media)?.state !== "watched") return "unwatched";
+  // Watched only through a restored lost watch is not something to send.
+  if (getPlaystateForMediaSync(title.media)?.state !== "watched" || isRestoredOnly(title.media)) return "unwatched";
   return itemProblem(title.play, item, libraryIds) || (Number(item.viewCount || 0) > 0 ? "already" : Number(item.viewOffset || 0) > 0 ? "part_watched" : "");
 }
 

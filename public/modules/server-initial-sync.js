@@ -1,9 +1,9 @@
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.9";
-import { state } from "./state.js?v=2.8.0.0.9";
-import { dismissActiveConfirmDialog, escapeAttribute, escapeHtml, openConfirmDialog, serviceIconMarkup, trapDialogKey } from "./utils.js?v=2.8.0.0.9";
-import { closeSettingsModals } from "./settings-ui.js?v=2.8.0.0.9";
-import { formatLibraryDisambiguator } from "./library-monitoring.js?v=2.8.0.0.9";
-import { formatServerLabel, listConfiguredConnections, providerDisplayName } from "./server-disambiguation.js?v=2.8.0.0.9";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.12";
+import { state } from "./state.js?v=2.8.0.0.12";
+import { dismissActiveConfirmDialog, escapeAttribute, escapeHtml, openConfirmDialog, serviceIconMarkup, trapDialogKey } from "./utils.js?v=2.8.0.0.12";
+import { closeSettingsModals } from "./settings-ui.js?v=2.8.0.0.12";
+import { formatLibraryDisambiguator } from "./library-monitoring.js?v=2.8.0.0.12";
+import { formatServerLabel, listConfiguredConnections, providerDisplayName } from "./server-disambiguation.js?v=2.8.0.0.12";
 
 function authHeaders() {
   return buildAuthHeaders(state.token);
@@ -18,7 +18,9 @@ const INITIAL_SYNC_MODE_LABELS = {
 };
 
 export function transferOutcome(result) {
-  if (!Number.isInteger(result?.confirmed) || !Number.isInteger(result?.held)) return "";
+  if (!Number.isInteger(result?.held)) return "";
+  // The merge and overwrite modes report only what was held.
+  if (!Number.isInteger(result.confirmed)) return result.held ? `${result.held} held. Check the activity log.` : "";
   const kept = result.keptPositions ? `, ${result.keptPositions} not marked because ${result.keptPositions === 1 ? "it is" : "they are"} part watched there` : "";
   return `${result.confirmed} added, ${result.already ?? 0} already watched, ${result.held} held${kept}.` +
     (result.held ? " Check the activity log. Review uncertain matches in Full Sync before rechecking." : "");

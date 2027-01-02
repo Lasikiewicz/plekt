@@ -19,12 +19,15 @@ function destination(config, connectionId, options) {
   return target;
 }
 
+// Watches with no id at all are never planned, so they are held too.
+const noIdsOf = (plan) => plan.skippedNoIds || [];
+
 export function transferPreview(target, { plan, scope }) {
   if (scope.length !== 1 || scope[0].connectionId !== target.connectionId) throw new Error("Check the selected libraries and permissions.");
   const writes = plan.writes.map(w => [w.key, w.payload.media, w.payload.watchedAt, w.payload.itemIds]);
   const revision = createHash("sha256").update(JSON.stringify([target.revision, scope, writes])).digest("hex");
   return { revision, label: target.label, libraries: target.libraries, missing: writes.length,
-    held: plan.unresolved.filter(item => !isAbsent(item)).length, already: plan.servers[0]?.converged || 0, leftOut: plan.leftOut?.length || 0 };
+    held: plan.unresolved.filter(item => !isAbsent(item)).length + noIdsOf(plan).length, already: plan.servers[0]?.converged || 0, leftOut: plan.leftOut?.length || 0 };
 }
 
 export async function previewBackfill(config, connectionId, isCancelled, { allowLinked = false, deps = {} } = {}) {
@@ -47,6 +50,7 @@ export async function runBackfill({ connectionId, revision, config, logger, isCa
   };
   const rows = new Map();
   let leftOut = [];
+  let noIds = [];
   let already = 0;
   let planned = 0;
   let done = 0;
@@ -55,6 +59,7 @@ export async function runBackfill({ connectionId, revision, config, logger, isCa
     config, provider: target.provider, connectionIds: [connectionId], current, lease, isCancelled, skipLeftOut: true, keepPositions: true, deps,
     verifyPlan(result) {
       leftOut = result.plan.leftOut || [];
+      noIds = noIdsOf(result.plan);
       if (transferPreview(target, result).revision !== revision) throw new Error("The transfer changed. Preview it again.");
     },
     setItems(items, counts) {
@@ -80,14 +85,18 @@ export async function runBackfill({ connectionId, revision, config, logger, isCa
   confirmed = all.filter(row => row.status === "completed" && !row.detail).length;
   const kept = all.filter(row => row.status === "completed" && row.reason === POSITION_KEPT);
   already += rows.size - unsent.length - confirmed - kept.length;
-  for (const row of held.slice(0, 20)) logger(`${row.title}: ${row.detail}`);
-  if (held.length > 20) logger("Showing the first 20 held items. Review all unmatched titles in Full Sync.");
+  const heldLine = ({ title, season, episode }, why) => {
+    const place = episode != null && !/S\d+E\d+/i.test(title) ? ` S${String(season).padStart(2, "0")}E${String(episode).padStart(2, "0")}` : "";
+    logger(`Held: "${title}"${place} was not sent to ${target.label}. ${why}`);
+  };
+  for (const row of held) heldLine(row, row.detail);
+  for (const item of noIds) heldLine(item, "Plekt has no IMDb, TMDB or TVDB id for it, so it cannot be matched to an item there. Use Fix Match in Plekt.");
+  const heldCount = held.length + noIds.length;
   for (const row of kept.slice(0, 20)) logger(`${row.title}: ${row.detail}`);
   if (kept.length > 20) logger(`${kept.length - 20} more part-watched titles were not marked.`);
   const ownDates = all.filter(row => row.status === "completed" && row.reason === "date_not_kept").length;
   if (ownDates) logger(`The server set its own watch date on ${ownDates}.`);
-  for (const write of leftOut.slice(0, 20)) logger(`${write.payload.media.title}: left out of this server on the Initial sync page, so it was not sent.`);
-  if (leftOut.length > 20) logger(`${leftOut.length - 20} more left-out titles were not sent.`);
-  logger(`${confirmed} added, ${already} already watched, ${held.length} held${kept.length ? `, ${kept.length} part watched` : ""}.`);
-  return { confirmed, already, held: held.length, leftOut: leftOut.length, keptPositions: kept.length };
+  for (const write of leftOut) logger(`${write.payload.media.title}: left out of ${target.label} on the Initial sync page, so it was not sent.`);
+  logger(`${confirmed} added, ${already} already watched, ${heldCount} held${kept.length ? `, ${kept.length} part watched` : ""}.`);
+  return { confirmed, already, held: heldCount, leftOut: leftOut.length, keptPositions: kept.length };
 }

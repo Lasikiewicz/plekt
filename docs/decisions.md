@@ -1984,8 +1984,8 @@ Pull in preview lists the entries under "Couldn't match" with cause `conflicting
 TMDB ids point to different films on this server") and counts them like other unresolved causes. Read-only: no
 extra provider lookup, no Manual Review item, no write.
 
-**Enforced by:** `sameFilmAs`/`sameShowAs` in `server/src/utils/dataRepo.js`, `sameLibraryItem` in
-`server/src/utils/libraryForceSync.js`, `movieIdsConflict` in `embyClient.js` and `jellyfinClient.js`,
+**Enforced by:** `sameFilmAs`/`sameShowAs` in `server/src/utils/dataRepo.js`, the `import` policy in
+`server/src/utils/titleResolver.js`, `movieIdsConflict` in `embyClient.js` and `jellyfinClient.js`,
 `flagGroups` in `server/src/utils/reconciliationIdentity.js`, `server/src/utils/conflictingOwnIds.js`,
 `isAnotherFilm` in `server/src/utils/tautulliImport.js` (Tautulli import, 25 December 2026);
 `test/exactMovieIdMatching.test.js`, `test/conflictingOwnIds.test.js`.
@@ -2453,3 +2453,242 @@ from then on; older ones need an approved preview.
 
 **Enforced by:** `server/src/utils/trackers/direction.js`, `writeGuard.js`, `traktReplay.js`, `replayRecovery.js`;
 `test/trackerImportOnly.test.js`.
+
+### 95. Titles match on their full letters in every script, and an empty title matches nothing
+**Date:** 2027-01-01  |  **Status:** Active (user-approved)
+
+**Context:** Title comparisons dropped every character outside a-z and 0-9. Any two Japanese, Korean or Cyrillic titles
+were then equal as empty text, and "Bão" equalled "Bảo". Force Sync and initial sync grouped such titles even when
+their ids differed, server searches could mark another film, and a Trakt restore could send one show's plays as another's.
+
+**Decision:** `server/src/utils/titleMatch.js` owns the comparison. A title whose letters are all ASCII gives the same
+result as before. Other titles keep every letter, accent and vowel sign. Composed and decomposed, and full-width and
+half-width, spellings are equal. A punctuation-only title matches only itself, and a blank title matches nothing.
+- Force Sync and initial sync plans add the title to a stored key that several titles can share, so one title's history
+  or saved state never decides another's. The preview and the check before each write read that state from one place
+  (`plannedItemState.js`), because one title they disagree on stops the whole plan.
+- Silo accepts a title without ids only when it leads to one title across its libraries. Two items count as one title
+  when they share a provider id and none differs; a known year can choose between several.
+- Apostrophes that Unicode calls letters (U+02B9 to U+02BF) are punctuation, and the Arabic stretching line is ignored.
+- A tracker key without an id ("movie:") never links two writes.
+- Identity repair, TMDB title lookup and two-part episode pairing still skip a name without an ASCII letter or digit.
+  TVDB's title search still refuses what it refused before.
+
+**Rejected:**
+- *Ignoring accents.* It would match titles that are refused today.
+- *Full NFKC.* "Alien³" and "1½" would turn into digits that can equal another title.
+- *Falling back to a looser match when a server has one candidate and no id differs.* That is the wrong match this entry
+  removes: a library that holds only "Bao" has one candidate for "Bão". Arabic and Hebrew vowel marks are the same case:
+  عَلَم ("flag") and عِلم ("knowledge") differ only by them.
+
+**Tradeoff:** A few loose matches are gone: a decomposed "Pokémon" against "Pokemon", "Alien³" against "Alien", and a name
+with its translation added ("Your Name. (君の名は。)") against the name alone, and an Arabic or Hebrew name with and without
+vowel marks. Two Silo items with one name, no shared id and no year to choose by are left alone. Items found by their ids are not affected.
+
+**Enforced by:** `test/titleMatch.test.js`, `test/nonLatinTitleMatching.test.js`, `test/titleOnlyTrackerWrites.test.js`,
+`test/forceSyncSharedTitleKeys.test.js`, `test/tmdbTitleCache.test.js`.
+
+### 96. Same-named titles with different ids are never synced as one
+**Date:** 2027-01-01  |  **Status:** Active (user decision)
+
+**Context:** Force Sync and initial sync put two films of one name in one group even when their ids differed, so a remake
+could count as watched because of the original. Keeping them apart has a price: one film that two servers have matched to
+different ids no longer syncs between them. The user accepted that until the match is corrected on the server.
+
+**Decision:** `server/src/utils/titleResolver.js` decides which items are one title for Force Sync, initial sync,
+Import Watched Status and Silo. It is pure, and the order of the items never changes the answer.
+- Ids are cleaned first. Placeholders are not ids, and numbers compare as numbers.
+- Two items are the same (an id agrees, none differs), different (an id differs, none agrees), disputed (both) or
+  unknown (no id type in common). Different items never share a title, however many other items link them. Disputed
+  items stay together in Force Sync and initial sync, Import Watched Status keeps two films apart on a differing IMDb or
+  TMDB id, and Silo writes to neither.
+- Shows are told apart from their show ids and names first; season and episode are compared inside a show.
+  Where one server's series reports two different ids of a kind on its episodes, the scan asks the series item for its
+  own ids. If the episodes still disagree, the whole series is unclear on that server. It is never split into two shows.
+- The servers' items and Plekt's own entries are grouped together, before any state is decided. Force Sync, initial
+  sync and Import Watched Status also count the titles Plekt knows only from a saved state. An item that fits two
+  different titles is unclear: nothing is sent, imported or unmarked for it. While an unclear entry of one side could
+  be a title, that title is not marked unwatched because that side holds no watch of it. A watch proven by an id still
+  syncs. An unclear entry with ids may be what joins two titles, so an entry could also be any title it reaches through
+  such links, at the far end of a chain of names or ids.
+- Names join only titles that do not conflict, and an item without ids only when one title of its name exists. Two
+  different years are a conflict, also through a third entry that has no year: the entry in the middle is unclear.
+- Where one side lists two spellings of a name that are stored apart ("けいおん!" and "けいおん!!") and no id joins
+  them, a name match needs the same spelling, and any other spelling is unclear.
+- A title whose name another title has is planned with `sharedIdOnly`. Plex, Emby and Jellyfin then accept an item
+  found by name only when it shares an id.
+- Plekt's episode rows can hold an episode's own ids, so they count as another show only when
+  `episodeRecordsNameDifferentShows` proves it.
+- Each Force Sync action keeps the answer it was decided from. Before sending, Plekt scans the servers again, resolves
+  what they and Plekt report now, and leaves out an action whose answer changed (`identity_changed`). A server that
+  cannot be scanned blocks the run. The libraries of a server about to receive a write are read twice, once for the
+  preview and once before sending: the watched-item counts alone cannot see one title swapped for another. Other
+  servers are read once, and their items are not part of the answer being checked.
+- A server that holds a title watched is not sent a second mark because Plekt stored another spelling of it. Only
+  recognising works that way: an unwatch is paired by the exact stored key, and the stored key form does not change.
+- History rows of one moment that say both watched and unwatched are left out, unless a saved state settles it.
+- Silo picks an item (`siloTargetPick.js`) only from complete lists: every catalog copy of the ids, also for links and
+  lookups, and every season and episode row. A list cut short at the page cap gives no target. Two different episodes at
+  one season and episode number give none either. Ordinary duplicate copies (4K and 1080p) are not refused: the lowest
+  Silo id is picked, whatever order Silo lists them in. A film never matches a show with the same number.
+- Everything left out carries a reason code (`withheldItems.js`). The Force Sync preview API returns the counts and a
+  paged list; no screen shows it yet. Initial sync and Import Watched Status log the reasons, and the import counts
+  unclear copies as skipped. Every initial sync mode logs one line for each title it holds and counts it in `held`
+  (`initialSyncHeldLog.js`).
+
+**Rejected:** *Picking the first or newest title for an item without ids.* It would mark one of two titles on a guess.
+*Separate matching rules in each caller.* They disagreed, and each fix left another path with the old rule.
+
+**Tradeoff:** Besides the film matched to different ids, an old Plekt entry without ids stays out of syncing when Plekt or a
+server knows two titles of its name, and can keep those titles from being marked unwatched until its match is corrected.
+
+**Enforced by:** `test/titleResolverReview.test.js`, `test/titleResolverRandom.test.js`, `test/sameNameDifferentIds.test.js`,
+`test/exactMovieIdMatching.test.js`, `test/syncAndTrackerReliability.test.js`.
+
+### 97. Store distinct title keys and check the data at every open and restore
+**Date:** 2027-01-01  |  **Status:** Active
+
+**Context** Without a provider ID, two titles such as 東京 and 京都 once had a single
+playstate and resume point. Accents and vowel signs can also distinguish different titles.
+Changing lookups alone cannot protect two rows with the same primary key.
+
+**Decision** Keep the original ASCII key for ordinary titles. When the show name has
+no letters or digits, ignore the episode code when deciding whether to hash. Hash the
+whole title, including its punctuation, with SHA-256 and store `u.` and the first 32
+hex digits. Compose Unicode, fold width, lowercase and collapse spaces, retaining
+superscripts, fractions, circled numbers and symbols such as ™. A spelling that folds
+to plain ASCII letters and digits uses their ordinary key. Empty titles keep their
+previous value. The stored form is frozen. A search can match both けいおん! and
+けいおん!! while their stored keys remain distinct.
+
+Comparing two titles takes one of two rules, chosen at each use. Both only speak for
+titles stored under a `u.` key; plain ASCII titles keep each caller's own rules.
+
+- Recognising (already watched, echoes, rewatches, duplicates, lists, counts and import
+  skips): the same non-empty title identity under decision 95, so 君の名は。 and 君の名は
+  are one title. A shared provider ID makes one title and an ID on one side only changes
+  nothing. A conflicting IMDb or TMDB ID makes two films; TVDB IDs alone do not, as for an
+  English film. For an episode they count as they do for an English title (both TMDB and TVDB must disagree, or history must prove two shows),
+  because servers often disagree on one episode ID and a watch could be recorded twice.
+- Changing (delete, rewrite, merge, repair): as recognising, but conflicting IDs always
+  make two titles, and the stored keys must be equal unless the two share a provider ID. An unwatched row, an unwatch, a superseding
+  state, a rewatch cancel and a review dismissal are changes: they reach only their exact
+  title. An unwatch reported with other punctuation therefore leaves the watch in place.
+
+Lists that group episodes by show name, and echo keys, pay no attention to conflicting
+IDs, as for English titles. "Never watched" compares names only, because different IDs
+are what tell twin shows apart. `test/titleNameRules.test.js` runs each comparison.
+
+The fixed-length ASCII digest survives the activity filters and the audit length limit.
+The title remains available for display. Keeping raw Unicode or encoding every byte in
+the key could lose characters or truncate the very part that distinguishes two names.
+
+Check the rows instead of recording a one-time schema migration. Older backups and
+writes by an older release can bring back old keys after any upgrade. Convert each
+database under an immediate write lock, preserving watch IDs, times and dispatch
+fields. Log the changed values and displaced state, and leave uncertain references
+alone. Compressed activity payloads are the exception to checking every row: decompressing
+them took seconds at each open, and a row's activity keys are only set when it is
+inserted, so a plain open reads only the rows added since the last one. See
+[recovery and limits](backups.md#older-title-keys).
+
+**Enforced by** `test/storedTitleKeys.test.js`, `test/rekeyTitleKeys.test.js`,
+`test/titleKeyRestore.test.js`, `test/titleKeyReviewMove.test.js`,
+`test/titleKeyReviewMatching.test.js`, `test/titleNameRules.test.js` and
+`test/syncActivityDismissal.test.js`.
+
+### 98. Personal titles follow the same key and compare rules
+**Date:** 2027-01-01  |  **Status:** Active
+
+**Context** Ratings, the watchlist, playlists, Up Next, dropped titles and artwork built
+their own keys from the letters a to z. Titles in other scripts shared one key, so one
+rating, watchlist entry or removal could act on a different title.
+
+**Decision** These keys use the [decision 97](#97-store-distinct-title-keys-and-check-the-data-at-every-open-and-restore)
+rule for titles the a-to-z form cannot hold. Ordinary keys are unchanged. Recognising
+ignores punctuation; changing or removing needs the stored title, or a shared ID. Two
+titles of one name with different IDs stay apart, in English too, including in the
+watchlist. A change with no ID that could mean either of them changes neither.
+
+Moving stored keys keeps every row, date and status and queues nothing. One old shared
+watchlist key has one history: all of it follows the title listed there, or the title of
+its newest record, so that no older record comes to the front and is sent again. A row
+whose new key is already taken stays where it is. Server ledger rows whose stored IDs
+disagree with their own title are never removed from a server.
+
+**Enforced by** `test/nonLatinPersonalKeys.test.js` and
+`test/nonLatinPersonalKeyMove.test.js`.
+
+### 99. An episode of a show with no ids is skipped, not matched by name
+
+**Decision:** A watched Emby or Jellyfin episode whose series has no IMDb, TMDB or TVDB id is left out of the scan
+and logged with the server name. Initial sync counts it in `held`. It is never matched by title. Initial sync with
+the server as Source of Truth leaves Plekt's watch of the same show name, season and episode watched, because the
+server may hold it. A lookup that fails (the server did not answer) still stops the scan.
+
+**Rejected:** *Stopping the whole run.* One such episode blocked every other title. *Matching by title.* It can mark
+another show.
+
+**Enforced by:** `test/forceSyncPlanner.test.js`, `test/serverInitialSync.test.js`.
+
+### 100. A played file holding several episodes stands for each of them
+**Date:** 2027-01-01  |  **Status:** Active
+
+**Context** Emby and Jellyfin list a file such as S01E01-E02 as one item with one played mark. Imports read it as its
+first episode only, so the others were missing from history.
+
+**Decision** Every import records each episode in a played file. A watched episode gets no second row. A further episode
+does not take the first one's episode IDs or title, and its row has settled dispatch telemetry, so it is sent to no
+server or tracker. An import never records an episode of such a file that Plekt holds as unwatched, including the first:
+that would undo the decision not to write the mark. A file claiming more than 10 episodes adds none beyond its first and
+is reported.
+
+No write to such a file changes an episode Plekt holds the other way: live sync, manual marks and unmarks, Force Sync,
+initial sync Combine and Add Missing, and Full Sync, including writes by item ID. An episode Plekt knows nothing about
+does not hold a write. The episode a write is for is not checked against itself. A mark or unmark of a later episode
+goes to the file that holds it, so marking both marks the file in either order. A resume position is written with the
+played flag off, so it is held the same way when the server has the file as played.
+Two shows of one name are told apart by the resolver's proof, as imports do it. A file that cannot be read is not
+written: the episode is looked up again, and otherwise the write fails.
+
+**Rejected:** *Leaving later episodes out.* The history was incomplete. *Sending the further episodes on from the
+scheduled check.* A tracker would get a play nothing reported for it. *Holding only in Force Sync.* A live sync or a
+manual mark changed the other episode. *Holding every write while the other episode is unknown.* Most files would never
+be marked.
+
+**Enforced by** `test/importSharedFiles.test.js`, `test/liveSharedFiles.test.js`, `test/forceSyncSharedFiles.test.js`.
+
+### 101. A restored watch is not sent to a newly connected server
+**Date:** 2027-01-02  |  **Status:** Active
+
+**Context** A full restore never brings back server connections, so servers set up again get new connection IDs. The
+restored rows name the old ones. The pending sweep saw no result for the new servers and marked every restored watch there.
+
+**Decision** Restoring sends nothing to a newly connected server, the same as restoring with the same connections. The
+restore marks each watch history row `restored`. The sweep then sends a marked row only to a server its own lines name.
+On any other server it sends the row only if the backup shows the work was unfinished: the row was never sent anywhere,
+or every send to that kind of server was pending or failed. This covers unwatches too. Marking a title again replaces
+the marker, so that change is sent as usual. Force Sync and Add Missing still send history when the user asks.
+
+**Rejected:** *Marking restored rows settled.* That also stops real retries, including Trakt's. *Matching old servers to new
+ones by name or type.* It can guess wrong. *Comparing watch dates with the restore time.* A play imported later can be older.
+
+**Enforced by** `test/restoredSendsFreshConnect.test.js`.
+
+### 102. A Plex play that Plex marked watched is finished, whatever position it stops at
+**Date:** 2027-01-02  |  **Status:** Active (an exception to entries 42 and 75 for the same Plex session)
+
+**Context** Plex can mark a play watched at the credits, below Plekt's 90% threshold. The later stop then looked like a
+newer partial. Plekt took the watch back and wrote the item to Jellyfin as unplayed with its position. Without webhooks
+the play was stored as partly watched from the start.
+
+**Decision (user)** A scrobble or watched flag from the same session counts as completion, and that session's later stop
+below the threshold cannot undo it. The threshold and the newest-event rule stay as they are. With webhooks, the scrobble
+is remembered per connection, player and item until the next `media.play`, for 24 hours at most. Without them, the view
+count Plex reports must rise between the first poll of the session and its end. A rise caused by Plekt's own played write
+does not count, and an unwatch made after the scrobble wins. If the view count cannot be read, the stop stays a partial.
+
+**Rejected:** *Lowering the threshold.* It would change every server and every play. *Trusting any played flag seen during
+the session.* A rewatch carries the flag from the earlier watch.
+
+**Enforced by** `server/src/utils/plexSessionCompletion.js`, `test/plexSessionCompletion.test.js`.

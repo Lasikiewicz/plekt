@@ -4,6 +4,7 @@
 // are protected so a user can still bulk-mark a set of items intentionally.
 
 import { remoteEpisodeImportError } from "./episodeImportGuard.js";
+import { loadKeptWatchIds } from "./repeatWatchPolicy.js";
 
 const PLATFORM_SOURCES = new Set(["plex", "emby", "jellyfin"]);
 const BURST_GAP_MS = 3 * 60 * 1000;
@@ -192,29 +193,47 @@ export function findPhantomWatchBurstRows(database, {
   }
   flush();
 
-  return { ids: [...removeIds], bursts };
+  // A watch the user kept still counts towards a burst, but is never removed.
+  const kept = loadKeptWatchIds(database);
+  return {
+    ids: [...removeIds].filter((id) => !kept.has(id)),
+    bursts: bursts.map((entry) => ({ ...entry, ids: entry.ids.filter((id) => !kept.has(id)) })).filter((entry) => entry.ids.length),
+  };
 }
 
 // Read-only. Exactly the rows a repair would delete (bursts and malformed
 // imports), so the page can confirm the real count. The audit's candidate
-// groups are looser: those with no row in this set are only for review.
-const PREVIEW_ROWS = 100;
-
-export function previewPhantomWatchRepair(database, { candidates = [], malformed, ...options } = {}) {
+// groups are looser: those with no row in this set are only for review, unless
+// the user already kept the watch they list (the later one of the pair).
+// `otherWatches(id)` is Remove's rule: with it, a row is listed only when
+// removing it leaves the title watched, also after every other listed removal.
+export function previewPhantomWatchRepair(database, { candidates = [], malformed, otherWatches, ...options } = {}) {
   const malformedIds = (malformed || findMalformedScheduledEpisodeRows(database)).ids;
   const ids = new Set([...findPhantomWatchBurstRows(database, options).ids, ...malformedIds]);
   const select = database.prepare("SELECT id, title, show_title, season, episode, watched_at, source FROM watch_history WHERE id = ?");
-  const review = candidates.filter((group) => !(group.records || []).some((row) => ids.has(row.id)));
+  const kept = loadKeptWatchIds(database);
+  if (otherWatches) {
+    // Earliest first, so when every watch of a title looks wrong the first one stays.
+    const oldestFirst = [...ids].map((id) => select.get(id))
+      .sort((a, b) => String(a.watched_at).localeCompare(String(b.watched_at)) || String(a.id).localeCompare(String(b.id)));
+    for (const { id } of oldestFirst) {
+      if (!otherWatches(id).some((other) => !ids.has(other.id))) ids.delete(id);
+    }
+  }
+  const review = candidates.filter((group) => !(group.records || []).some((row) => ids.has(row.id)) && !kept.has(group.records?.at(-1)?.id)
+    && (!otherWatches || otherWatches(group.records.at(-1).id).length));
   return {
     removable_count: ids.size,
-    removable_rows: [...ids].slice(0, PREVIEW_ROWS).map((id) => select.get(id)),
+    removable_rows: [...ids].map((id) => select.get(id)),
     review_only_count: review.length,
-    review_only: review.slice(0, PREVIEW_ROWS),
+    review_only: review,
   };
 }
 
+// `only` limits a repair to the rows the page listed.
 export function repairPhantomWatchBursts(database, options = {}) {
   const detected = findPhantomWatchBurstRows(database, options);
+  if (options.only) detected.ids = detected.ids.filter((id) => options.only.has(id));
   if (!detected.ids.length) return { deleted: 0, bursts: detected.bursts };
 
   const placeholders = detected.ids.map(() => "?").join(",");
@@ -258,7 +277,9 @@ export function findMalformedScheduledEpisodeRows(database) {
       AND (sync_action IS NULL OR LOWER(sync_action) NOT IN ('unwatched', 'unplayed'))
   `).all();
 
+  const kept = loadKeptWatchIds(database);
   const findings = rows
+    .filter((row) => !kept.has(row.id))
     .map((row) => {
       const rejection = remoteEpisodeImportError(rowAsMedia(row));
       return rejection ? compactMalformedRow(row, rejection) : null;
@@ -273,8 +294,12 @@ export function findMalformedScheduledEpisodeRows(database) {
   };
 }
 
-export function repairMalformedScheduledEpisodeRows(database, { transaction = true } = {}) {
+export function repairMalformedScheduledEpisodeRows(database, { transaction = true, only } = {}) {
   const detected = findMalformedScheduledEpisodeRows(database);
+  if (only) {
+    detected.ids = detected.ids.filter((id) => only.has(id));
+    detected.rows = detected.rows.filter((row) => only.has(row.id));
+  }
   if (!detected.ids.length) return { deleted: 0, rows: detected.rows };
 
   const placeholders = detected.ids.map(() => "?").join(",");

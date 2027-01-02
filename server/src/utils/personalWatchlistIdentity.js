@@ -2,6 +2,10 @@
 // deliberately separate from watched-state identity: a watchlist row is a
 // movie or a series, while a watched event may describe an episode.
 
+import { personalTitlePart } from "./personalTitleKey.js";
+import { personalTitleSlug } from "./personalMediaKey.js";
+import { recognisedTitleName } from "./titleMatch.js";
+
 const MEDIA_TYPES = new Set(["movie", "tv"]);
 const MAX_TITLE_LENGTH = 300;
 
@@ -10,10 +14,7 @@ function clean(value, maxLength = 1000) {
 }
 
 function titleKey(value) {
-  return clean(value, MAX_TITLE_LENGTH)
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
+  return personalTitlePart(clean(value, MAX_TITLE_LENGTH), personalTitleSlug);
 }
 
 function numberOrNull(value) {
@@ -78,21 +79,60 @@ export function normalizePersonalWatchlistMedia(item = {}, { mediaKey = "" } = {
   return normalized;
 }
 
+const ID_KINDS = ["tmdb", "tvdb", "imdb"];
+const idOf = (media, kind) => clean(media?.[`${kind}_id`] || media?.[kind], 100).toLowerCase();
+export const sharesId = (left, right) => ID_KINDS.some((kind) => idOf(left, kind) && idOf(left, kind) === idOf(right, kind));
+const hasIds = (media) => ID_KINDS.some((kind) => idOf(media, kind));
+
+// Two ids of one kind differ and none agrees: two titles, whatever their names.
+export function idsConflict(left = {}, right = {}) {
+  return !sharesId(left, right) && ID_KINDS.some((kind) => idOf(left, kind) && idOf(right, kind));
+}
+
+const yearOf = (media = {}) => Number(media.year) || Number(String(media.release_date || "").slice(0, 4)) || 0;
+// Two known years more than one apart are two titles. Providers date one release
+// a year apart often enough that a single year says nothing.
+const yearsApart = (left, right) => Boolean(yearOf(left) && yearOf(right) && Math.abs(yearOf(left) - yearOf(right)) > 1);
+
+const recognisedName = (media) => recognisedTitleName(media.title, personalTitleSlug);
+
+function sameName(left, right, change) {
+  const name = change ? titleKey : (value) => recognisedTitleName(value, personalTitleSlug);
+  const first = name(left.title);
+  return first !== "" && first === name(right.title);
+}
+
+// Index keys that bring possible matches together. They propose; findWatchlistMatch decides.
 export function personalWatchlistMediaAliases(media = {}) {
   const normalized = normalizePersonalWatchlistMedia(media);
-  const aliases = [];
-  for (const [provider, value] of Object.entries({
-    tmdb: normalized.tmdb_id,
-    tvdb: normalized.tvdb_id,
-    imdb: normalized.imdb_id,
-  })) {
-    if (value) aliases.push(`${normalized.media_type}:${provider}:${value}`);
+  const aliases = [normalized.media_key];
+  for (const kind of ID_KINDS) {
+    const value = idOf(normalized, kind);
+    if (value) aliases.push(`${normalized.media_type}:${kind}:${value}`);
   }
-  aliases.push(personalWatchlistMediaKey(normalized));
-  const year = normalized.year || Number(String(normalized.release_date || "").slice(0, 4));
-  if (normalized.title) aliases.push(`${normalized.media_type}:title:${titleKey(normalized.title)}${year ? `:${year}` : ""}`);
-  if (normalized.title) aliases.push(`${normalized.media_type}:title:${titleKey(normalized.title)}`);
+  const name = recognisedName(normalized);
+  if (name) aliases.push(`${normalized.media_type}:name:${name}`);
   return [...new Set(aliases)];
+}
+
+// Which of `candidates` is this title. A shared id decides, and different ids
+// always keep two apart, as do years apart without a shared id. Otherwise the name decides: punctuation is ignored to
+// recognise a title, but `change` (overwrite or remove) needs the stored name.
+// A change that could be either of two titles reaches neither.
+export function findWatchlistMatch(media = {}, candidates = [], { change = false } = {}) {
+  const wanted = normalizePersonalWatchlistMedia(media);
+  const possible = candidates.filter((row) => row && row.media_type === wanted.media_type && !idsConflict(wanted, row)
+    && (sharesId(wanted, row) || !yearsApart(wanted, row)));
+  const exactKey = possible.find((row) => row.media_key === wanted.media_key
+    && (!wanted.media_key.includes(":title:") || sameName(wanted, row, change)));
+  if (exactKey && (!change || sharesId(wanted, exactKey) || !hasIds(exactKey))) return exactKey;
+  const byId = possible.find((row) => sharesId(wanted, row));
+  if (byId) return byId;
+  const byName = possible.filter((row) => sameName(wanted, row, change));
+  // A title key can be on a row that was later given ids. Among two titles of
+  // one name it names neither.
+  if (change && byName.some((row, at) => byName.slice(at + 1).some((other) => !sharesId(row, other)))) return null;
+  return exactKey || byName[0] || null;
 }
 
 export function watchlistMediaForStorage(media = {}) {
