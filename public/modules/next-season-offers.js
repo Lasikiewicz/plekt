@@ -1,12 +1,12 @@
 // Offers the next season of a show the user has finished, on the show page and at the top of the Requests page. The
 // server works out what is offered and remembers what was dismissed. Nothing is requested without a press.
-import { state } from "./state.js?v=2.8.0.0.12";
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.12";
-import { escapeAttribute, escapeHtml, tvShowTmdbHref } from "./utils.js?v=2.8.0.0.12";
-import { hydratePosters, posterMarkup } from "./images.js?v=2.8.0.0.12";
-import { applySeerrAccess, seerrPageFields } from "./seerr-capabilities.js?v=2.8.0.0.12";
-import { quotaText } from "./seerr-request-options.js?v=2.8.0.0.12";
-import { loadSeerrStatus, postToSeerr, recentSeasonState, requestFromSeerrButton, sayMessage, seasonRequestButtonHtml } from "./seerr-requests.js?v=2.8.0.0.12";
+import { state } from "./state.js?v=2.8.0.0.13";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.13";
+import { escapeAttribute, escapeHtml, tvShowTmdbHref } from "./utils.js?v=2.8.0.0.13";
+import { hydratePosters, posterMarkup } from "./images.js?v=2.8.0.0.13";
+import { applySeerrAccess, seerrPageFields } from "./seerr-capabilities.js?v=2.8.0.0.13";
+import { quotaText } from "./seerr-request-options.js?v=2.8.0.0.13";
+import { loadSeerrStatus, postToSeerr, recentSeasonState, requestFromSeerrButton, sayMessage, seasonRequestButtonHtml } from "./seerr-requests.js?v=2.8.0.0.13";
 
 const FRESH_MS = 3 * 60 * 1000;
 const RETRY_MS = 10 * 1000;

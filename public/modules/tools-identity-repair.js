@@ -1,7 +1,7 @@
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.12";
-import { state } from "./state.js?v=2.8.0.0.12";
-import { escapeHtml, formatDate } from "./utils.js?v=2.8.0.0.12";
-import { createRowLock, listHtml, refreshHistoryBehind, rowButtons, rowHtml, showBoxMessage, titleLink } from "./tools-library-rows.js?v=2.8.0.0.12";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.13";
+import { state } from "./state.js?v=2.8.0.0.13";
+import { escapeHtml, formatDate } from "./utils.js?v=2.8.0.0.13";
+import { createRowLock, listHtml, refreshHistoryBehind, rowButtons, rowHtml, showBoxMessage, titleLink } from "./tools-library-rows.js?v=2.8.0.0.13";
 
 // ── Repair Remake Film Identities ───────────────────────────────────────────
 // Movies stored under a title-only key (no IMDb/TMDB/TVDB id). The upgrade

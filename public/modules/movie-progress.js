@@ -1,10 +1,10 @@
 // Part watched progress on a movie page: the bar, its clear button, and
 // keeping it current while the page is open. The server decides what still
 // counts as part watched (server/src/utils/titlePartWatched.js).
-import { state } from "./state.js?v=2.8.0.0.12";
-import { escapeAttribute, escapeHtml, computeProgress, formatDate, formatRemainingDuration, openConfirmDialog } from "./utils.js?v=2.8.0.0.12";
-import { authHeaders, setMessage } from "./media-detail-context.js?v=2.8.0.0.12";
-import { PART_WATCHED_ALTERNATE, clearProgressBody, markWatchedWhenPartWatched, partWatchedAt, partWatchedClearOptions, sameMovie } from "./part-watched-time.js?v=2.8.0.0.12";
+import { state } from "./state.js?v=2.8.0.0.13";
+import { escapeAttribute, escapeHtml, computeProgress, formatDate, formatRemainingDuration, openConfirmDialog } from "./utils.js?v=2.8.0.0.13";
+import { authHeaders, setMessage } from "./media-detail-context.js?v=2.8.0.0.13";
+import { PART_WATCHED_ALTERNATE, clearProgressBody, markWatchedWhenPartWatched, partWatchedAt, partWatchedClearOptions, sameMovie } from "./part-watched-time.js?v=2.8.0.0.13";
 
 const PROGRESS_CLEAR_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
 

@@ -7,13 +7,13 @@
 // A result is hidden by CSS until it has something to say or is open, so a link
 // to it (#playstate-aliases, for example) works by opening it.
 
-import { initDuplicateWatchTools, loadKeptWatches, scanDuplicateWatches } from "./tools-duplicates.js?v=2.8.0.0.12";
-import { initIdentityRepairTools, scanFilmIdentities } from "./tools-identity-repair.js?v=2.8.0.0.12";
-import { initLostWatchTools, scanLostWatches } from "./tools-lost-watches.js?v=2.8.0.0.12";
-import { HISTORY_BOX, revealBoxMessage, showBoxMessage } from "./tools-library-rows.js?v=2.8.0.0.12";
-import { initPlaystateAliasTools, loadDismissedAliases, scanPlaystateAliases } from "./tools-playstate-aliases.js?v=2.8.0.0.12";
-import { initSplitEpisodeRepairTools, loadSplitEpisodeRuns, scanSplitEpisodes } from "./tools-split-episode-repair.js?v=2.8.0.0.12";
-import { initWatchRepairTools, loadKeptSuspiciousWatches, scanEpisodeNames, scanSuspiciousWatches } from "./tools-watch-repairs.js?v=2.8.0.0.12";
+import { initDuplicateWatchTools, loadKeptWatches, scanDuplicateWatches } from "./tools-duplicates.js?v=2.8.0.0.13";
+import { initIdentityRepairTools, scanFilmIdentities } from "./tools-identity-repair.js?v=2.8.0.0.13";
+import { initLostWatchTools, scanLostWatches } from "./tools-lost-watches.js?v=2.8.0.0.13";
+import { HISTORY_BOX, revealBoxMessage, showBoxMessage } from "./tools-library-rows.js?v=2.8.0.0.13";
+import { initPlaystateAliasTools, loadDismissedAliases, scanPlaystateAliases } from "./tools-playstate-aliases.js?v=2.8.0.0.13";
+import { initSplitEpisodeRepairTools, loadSplitEpisodeRuns, scanSplitEpisodes } from "./tools-split-episode-repair.js?v=2.8.0.0.13";
+import { initWatchRepairTools, loadKeptSuspiciousWatches, scanEpisodeNames, scanSuspiciousWatches } from "./tools-watch-repairs.js?v=2.8.0.0.13";
 
 // Each scan resolves to { fix, look, status, error }: how many things its fix
 // would change, how many are only for the reader to look at, the words for its

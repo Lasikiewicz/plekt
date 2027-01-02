@@ -1,14 +1,14 @@
 // The Choose match dialog of the Companion review page: search for a film or a
 // show, then pick episodes when their titles do not say which they are. And the season dialog, for "Episode 5".
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.12";
-import { tmdbImage } from "./images.js?v=2.8.0.0.12";
-import { openCompanionConfirmDialog } from "./companion-review-confirm.js?v=2.8.0.0.12";
-import { code } from "./companion-review-issues.js?v=2.8.0.0.12";
-import { filterEpisodes, suggestEpisodesForItem } from "./companion-review-suggestions.js?v=2.8.0.0.12";
-import { serviceName } from "./companion-review-view.js?v=2.8.0.0.12";
-import { dayText, watchedOn } from "./companion-review-episodes.js?v=2.8.0.0.12";
-import { state } from "./state.js?v=2.8.0.0.12";
-import { escapeAttribute, escapeHtml, setQuietStatus, trapDialogKey } from "./utils.js?v=2.8.0.0.12";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.13";
+import { tmdbImage } from "./images.js?v=2.8.0.0.13";
+import { openCompanionConfirmDialog } from "./companion-review-confirm.js?v=2.8.0.0.13";
+import { code } from "./companion-review-issues.js?v=2.8.0.0.13";
+import { filterEpisodes, suggestEpisodesForItem } from "./companion-review-suggestions.js?v=2.8.0.0.13";
+import { serviceName } from "./companion-review-view.js?v=2.8.0.0.13";
+import { dayText, watchedOn } from "./companion-review-episodes.js?v=2.8.0.0.13";
+import { state } from "./state.js?v=2.8.0.0.13";
+import { escapeAttribute, escapeHtml, setQuietStatus, trapDialogKey } from "./utils.js?v=2.8.0.0.13";
 
 export async function companionRequest(path, body) {
   const response = await fetch(path, {

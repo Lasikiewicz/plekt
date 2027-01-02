@@ -1,14 +1,14 @@
 {
-  "version": "2.8.0.0.12",
-  "build": 12,
+  "version": "2.8.0.0.13",
+  "build": 13,
   "resetCommit": "2d5e3884a2d8ce463ffbc8a4e7c30369799fbffc",
-  "updatedAt": "2027-01-02T12:41:11.050Z",
+  "updatedAt": "2027-01-02T12:42:27.569Z",
   "entries": [
     {
-      "build": 12,
-      "date": "2027-01-02T12:41:11.050Z",
-      "commit": "673c0ea3254dc9f9e0602ff8a7cdc9d1284c0313",
-      "message": "This update includes scope show Force Sync and detail refresh by provider ID, yield to the event loop in Silo reconcile loops, expand Seerr requests, redesign mobile detail pages, add Import only trackers, and improve sync and scalability, fix mobile episode release dates, bio topbar, restored mobile styles, and TVDB duplicate episodes, read every episode of a multi-episode file from Silo, keep large libraries responsive, cut disk writes and show part watched progress, redesign the person page and Check my library, and keep watch history from being lost or sent twice, and assign full build verification to the main chat.",
+      "build": 13,
+      "date": "2027-01-02T12:42:27.569Z",
+      "commit": "2742776e702e2259056cceb4a46ec02a1c003f93",
+      "message": "This update includes scope show Force Sync and detail refresh by provider ID, yield to the event loop in Silo reconcile loops, expand Seerr requests, redesign mobile detail pages, add Import only trackers, and improve sync and scalability, fix mobile episode release dates, bio topbar, restored mobile styles, and TVDB duplicate episodes, read every episode of a multi-episode file from Silo, keep large libraries responsive, cut disk writes and show part watched progress, and redesign the person page and Check my library, and keep watch history from being lost or sent twice.",
       "author": "Lasikiewicz",
       "details": [
         "Pass show provider IDs (TMDB, TVDB, IMDB) when loading local canonical episode states for Force Sync so same-title shows like Doctor Who (1963) and Doctor Who (2023) cannot cross-sync.",
@@ -111,8 +111,7 @@
         "A server that refused a watch is retried alone, including a second server of the same type as the source.",
         "Retry buttons and a secondary server's library check now reach every server that refused.",
         "A watch that reached every server it was meant for, with an intentional skip for another, is no longer reported as partial.",
-        "The footer on every plekt.net page now links to Plekt's X, Bluesky, Mastodon and YouTube profiles, after the existing GitHub, Discord and Reddit links.",
-        "Give workers focused checks and let the task merge provide the final integrated build for ordinary tasks."
+        "The footer on every plekt.net page now links to Plekt's X, Bluesky, Mastodon and YouTube profiles, after the existing GitHub, Discord and Reddit links."
       ],
       "messageFragments": [
         "Fix - Scope show Force Sync and detail refresh by provider ID",
@@ -121,8 +120,7 @@
         "Fix - Fix mobile episode release dates, bio topbar, restored mobile styles, and TVDB duplicate episodes",
         "Fix - Read every episode of a multi-episode file from Silo",
         "Fix - Keep large libraries responsive, cut disk writes and show part watched progress",
-        "Feature - Redesign the person page and Check my library, and keep watch history from being lost or sent twice",
-        "Docs - Assign full build verification to the main chat"
+        "Feature - Redesign the person page and Check my library, and keep watch history from being lost or sent twice"
       ]
     }
   ]

@@ -1,8 +1,8 @@
-import { state } from "./state.js?v=2.8.0.0.12";
-import { escapeHtml, escapeAttribute, slug, showTitleFrom, isDemoMode, setQuietStatus } from "./utils.js?v=2.8.0.0.12";
-import { tmdbPoster, tmdbImage, proxiedArtworkUrl } from "./images.js?v=2.8.0.0.12";
-import { createSeasonPostersPanel } from "./season-posters-panel.js?v=2.8.0.0.12";
-import { _loadPersonalMedia, authHeaders, apiUpdateWatch } from "./edit-dialog-context.js?v=2.8.0.0.12";
+import { state } from "./state.js?v=2.8.0.0.13";
+import { escapeHtml, escapeAttribute, slug, showTitleFrom, isDemoMode, setQuietStatus } from "./utils.js?v=2.8.0.0.13";
+import { tmdbPoster, tmdbImage, proxiedArtworkUrl } from "./images.js?v=2.8.0.0.13";
+import { createSeasonPostersPanel } from "./season-posters-panel.js?v=2.8.0.0.13";
+import { _loadPersonalMedia, authHeaders, apiUpdateWatch } from "./edit-dialog-context.js?v=2.8.0.0.13";
 
 function normalizedArtworkIdentityValue(value) {
   return String(value ?? "").trim().toLowerCase();

@@ -1,8 +1,8 @@
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.12";
-import { sourceLabel } from "./dashboard-date-burst-card.js?v=2.8.0.0.12";
-import { state } from "./state.js?v=2.8.0.0.12";
-import { episodeCode, formatDate, platformName } from "./utils.js?v=2.8.0.0.12";
-import { createRowLock, HISTORY_BOX, listHtml, refreshHistoryBehind, rowButtons, rowHtml, rowsHtml, sameRows, showBoxMessage, STALE_LIST, titleLink } from "./tools-library-rows.js?v=2.8.0.0.12";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.13";
+import { sourceLabel } from "./dashboard-date-burst-card.js?v=2.8.0.0.13";
+import { state } from "./state.js?v=2.8.0.0.13";
+import { episodeCode, formatDate, platformName } from "./utils.js?v=2.8.0.0.13";
+import { createRowLock, HISTORY_BOX, listHtml, refreshHistoryBehind, rowButtons, rowHtml, rowsHtml, sameRows, showBoxMessage, STALE_LIST, titleLink } from "./tools-library-rows.js?v=2.8.0.0.13";
 
 // ── Library-wide duplicate watch cleanup ────────────────────────────────────
 // A result of Check my library. The server judges every repeat watch

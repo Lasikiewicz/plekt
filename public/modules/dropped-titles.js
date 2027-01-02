@@ -1,7 +1,7 @@
-import { exactTitleName } from "./title-match.js?v=2.8.0.0.12";
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.12";
-import { state, elements } from "./state.js?v=2.8.0.0.12";
-import { escapeAttribute } from "./utils.js?v=2.8.0.0.12";
+import { exactTitleName } from "./title-match.js?v=2.8.0.0.13";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.13";
+import { state, elements } from "./state.js?v=2.8.0.0.13";
+import { escapeAttribute } from "./utils.js?v=2.8.0.0.13";
 
 const API = "/api/dropped-titles";
 let unDropInProgress = false;

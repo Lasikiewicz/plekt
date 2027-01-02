@@ -1,18 +1,18 @@
-import { state } from "./state.js?v=2.8.0.0.12";
-import { notWorking, serviceStatus } from "./connection-check.js?v=2.8.0.0.12";
-import { escapeHtml, escapeAttribute, platformIconMarkup, serviceIconMarkup, storageGet } from "./utils.js?v=2.8.0.0.12";
-import { getWebhookToken } from "./auth.js?v=2.8.0.0.12";
-import { SEASON_SOURCE_FIELD, sharedSeerrNote } from "./settings-services.js?v=2.8.0.0.12";
-import { renderFieldRow } from "./settings-ui.js?v=2.8.0.0.12";
-import { embyWebhookSetup, jellyfinWebhookSetup } from "./help-content.js?v=2.8.0.0.12";
-import { PLEX_HISTORICAL_SYNC_CHOICES, PLEX_HISTORICAL_SYNC_LABEL } from "./plex-history-policy.js?v=2.8.0.0.12";
-import { formatServerLabel, formatServerTooltip, listConfiguredConnections, providerDisplayName } from "./server-disambiguation.js?v=2.8.0.0.12";
-import { renderServerSummary } from "./settings-servers.js?v=2.8.0.0.12";
-import { isPlexShareConnection } from "./plex-shares.js?v=2.8.0.0.12";
+import { state } from "./state.js?v=2.8.0.0.13";
+import { notWorking, serviceStatus } from "./connection-check.js?v=2.8.0.0.13";
+import { escapeHtml, escapeAttribute, platformIconMarkup, serviceIconMarkup, storageGet } from "./utils.js?v=2.8.0.0.13";
+import { getWebhookToken } from "./auth.js?v=2.8.0.0.13";
+import { SEASON_SOURCE_FIELD, sharedSeerrNote } from "./settings-services.js?v=2.8.0.0.13";
+import { renderFieldRow } from "./settings-ui.js?v=2.8.0.0.13";
+import { embyWebhookSetup, jellyfinWebhookSetup } from "./help-content.js?v=2.8.0.0.13";
+import { PLEX_HISTORICAL_SYNC_CHOICES, PLEX_HISTORICAL_SYNC_LABEL } from "./plex-history-policy.js?v=2.8.0.0.13";
+import { formatServerLabel, formatServerTooltip, listConfiguredConnections, providerDisplayName } from "./server-disambiguation.js?v=2.8.0.0.13";
+import { renderServerSummary } from "./settings-servers.js?v=2.8.0.0.13";
+import { isPlexShareConnection } from "./plex-shares.js?v=2.8.0.0.13";
 
-import { createOnboardingBackups } from "./onboarding-backups.js?v=2.8.0.0.12";
-import { armedTransfer } from "./setup-migration.js?v=2.8.0.0.12";
-import { nothingToImport, trackersReviewRow, updatesReviewRow } from "./setup-truth.js?v=2.8.0.0.12";
+import { createOnboardingBackups } from "./onboarding-backups.js?v=2.8.0.0.13";
+import { armedTransfer } from "./setup-migration.js?v=2.8.0.0.13";
+import { nothingToImport, trackersReviewRow, updatesReviewRow } from "./setup-truth.js?v=2.8.0.0.13";
 
 // A server pull reports how many watched entries the server holds and what
 // happened to each one; `processed`/`total` count titles, not log lines.
@@ -781,7 +781,7 @@ function siloImportStatusRow(entry, label, connectionId = "") {
 const IMPORT_ICON_PROVIDERS = new Set(["plex", "emby", "jellyfin", "silo", "trakt", "simkl", "tautulli", "netflix"]);
 
 function importIcon(provider) {
-  const icon = IMPORT_ICON_PROVIDERS.has(provider) ? `<img class="user-card-server-icon" src="/icons/${provider}.svg?v=2.8.0.0.12" alt="" />` : "";
+  const icon = IMPORT_ICON_PROVIDERS.has(provider) ? `<img class="user-card-server-icon" src="/icons/${provider}.svg?v=2.8.0.0.13" alt="" />` : "";
   return `<span class="setup-import-icon" aria-hidden="true">${icon}</span>`;
 }
 

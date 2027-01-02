@@ -4,8 +4,8 @@
 // included, grouped by season. The picked ones go to the top of the playlist
 // as one block in episode order. playlists.js passes its helpers in, so this
 // module imports only utils and the title rules.
-import { exactTitleName } from "./title-match.js?v=2.8.0.0.12";
-import { escapeAttribute, escapeHtml } from "./utils.js?v=2.8.0.0.12";
+import { exactTitleName } from "./title-match.js?v=2.8.0.0.13";
+import { escapeAttribute, escapeHtml } from "./utils.js?v=2.8.0.0.13";
 
 function titleKey(value) {
   return exactTitleName(value, (title) => title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""));

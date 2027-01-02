@@ -1,7 +1,7 @@
 // Poster tile (stacked layout only) for a season with no listed episodes. Desktop and wider
 // layouts hide it (see .mobile-season-empty-tile in styles), and the <source>
 // media query keeps them from downloading the poster.
-import { escapeAttribute, escapeHtml, formatTmdbDate, toDateInputValue, DETAIL_STACKED_MAX } from "./utils.js?v=2.8.0.0.12";
+import { escapeAttribute, escapeHtml, formatTmdbDate, toDateInputValue, DETAIL_STACKED_MAX } from "./utils.js?v=2.8.0.0.13";
 
 const BLANK_IMAGE = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 

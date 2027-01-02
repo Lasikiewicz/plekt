@@ -47,7 +47,7 @@
     }
   } catch { /* storage unavailable or unreadable: styles.css has default heights */ }
 
-  const logo = light ? "/plekt_header_logo_light.png?v=2.8.0.0.12" : "/plekt_header_logo_dark.png?v=2.8.0.0.12";
+  const logo = light ? "/plekt_header_logo_light.png?v=2.8.0.0.13" : "/plekt_header_logo_dark.png?v=2.8.0.0.13";
   const preload = document.createElement("link");
   preload.rel = "preload";
   preload.as = "image";

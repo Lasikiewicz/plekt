@@ -1,8 +1,8 @@
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.12";
-import { clipSearch, searchTextMatcher } from "./search-fold.js?v=2.8.0.0.12";
-import { state, elements } from "./state.js?v=2.8.0.0.12";
-import { escapeAttribute, escapeHtml, formatDate } from "./utils.js?v=2.8.0.0.12";
-import { syncHistoryActionLabel, syncHistoryTone } from "./sync.js?v=2.8.0.0.12";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.13";
+import { clipSearch, searchTextMatcher } from "./search-fold.js?v=2.8.0.0.13";
+import { state, elements } from "./state.js?v=2.8.0.0.13";
+import { escapeAttribute, escapeHtml, formatDate } from "./utils.js?v=2.8.0.0.13";
+import { syncHistoryActionLabel, syncHistoryTone } from "./sync.js?v=2.8.0.0.13";
 import {
   formatCount,
   plainActionLabel,
@@ -11,8 +11,8 @@ import {
   plainStatusLabel,
   plainTargetReason,
   plainTargetStatus,
-} from "./sync-activity-copy.js?v=2.8.0.0.12";
-import { isTraktEpisodeNotFound, simklEpisodeOrderGuidance } from "./sync-activity-issues.js?v=2.8.0.0.12";
+} from "./sync-activity-copy.js?v=2.8.0.0.13";
+import { isTraktEpisodeNotFound, simklEpisodeOrderGuidance } from "./sync-activity-issues.js?v=2.8.0.0.13";
 
 const PENDING_STATUSES = new Set(["pending", "queued", "in_progress", "in progress", "checking", "deferred"]);
 const INLINE_CLEAN_LIMIT = 5;

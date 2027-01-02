@@ -1,12 +1,12 @@
-import { state } from "./state.js?v=2.8.0.0.12";
-import { escapeAttribute, escapeHtml, serviceIconMarkup } from "./utils.js?v=2.8.0.0.12";
+import { state } from "./state.js?v=2.8.0.0.13";
+import { escapeAttribute, escapeHtml, serviceIconMarkup } from "./utils.js?v=2.8.0.0.13";
 import {
   connectionOwnershipTag,
   findConnection,
   formatServerLabel,
   formatServerTooltip,
   listConfiguredConnections,
-} from "./server-disambiguation.js?v=2.8.0.0.12";
+} from "./server-disambiguation.js?v=2.8.0.0.13";
 
 const PROVIDERS = ["plex", "emby", "jellyfin", "trakt", "simkl"];
 const TRACKER_PROVIDERS = ["trakt", "simkl"];

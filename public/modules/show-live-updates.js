@@ -1,13 +1,13 @@
-import { state } from "./state.js?v=2.8.0.0.12";
-import { sanitizeTitle, slug, showTitleFrom, seasonLabel, normalizePlatformSource } from "./utils.js?v=2.8.0.0.12";
-import { hydratePosters } from "./images.js?v=2.8.0.0.12";
-import { isWatchedHistoryAction, isMediaSyncing, mediaSyncNoticeHtml } from "./sync.js?v=2.8.0.0.12";
-import { seasonsFromShowRecord } from "./explorer.js?v=2.8.0.0.12";
-import { savingEpisodeKeysForShow, markSavingEpisodeComplete, hasSavingWatchActionForShow } from "./watch-action.js?v=2.8.0.0.12";
-import { mediaDetailRoot } from "./media-detail-context.js?v=2.8.0.0.12";
-import { replaceEpisodeCard } from "./rewatch-dialog.js?v=2.8.0.0.12";
-import { updateNextSeason } from "./next-season-offers.js?v=2.8.0.0.12";
-import { forgetPlaybackProgress, watchSummaryForRows, seasonEpisodeTotal, seasonCardSummary, updateSeasonCardSummary, showSeasonSummary, renderEpisodeRowHtml } from "./show-seasons.js?v=2.8.0.0.12";
+import { state } from "./state.js?v=2.8.0.0.13";
+import { sanitizeTitle, slug, showTitleFrom, seasonLabel, normalizePlatformSource } from "./utils.js?v=2.8.0.0.13";
+import { hydratePosters } from "./images.js?v=2.8.0.0.13";
+import { isWatchedHistoryAction, isMediaSyncing, mediaSyncNoticeHtml } from "./sync.js?v=2.8.0.0.13";
+import { seasonsFromShowRecord } from "./explorer.js?v=2.8.0.0.13";
+import { savingEpisodeKeysForShow, markSavingEpisodeComplete, hasSavingWatchActionForShow } from "./watch-action.js?v=2.8.0.0.13";
+import { mediaDetailRoot } from "./media-detail-context.js?v=2.8.0.0.13";
+import { replaceEpisodeCard } from "./rewatch-dialog.js?v=2.8.0.0.13";
+import { updateNextSeason } from "./next-season-offers.js?v=2.8.0.0.13";
+import { forgetPlaybackProgress, watchSummaryForRows, seasonEpisodeTotal, seasonCardSummary, updateSeasonCardSummary, showSeasonSummary, renderEpisodeRowHtml } from "./show-seasons.js?v=2.8.0.0.13";
 
 function liveChangeField(change = {}, camelName, snakeName = camelName) {
   return change[camelName] ?? change[snakeName];

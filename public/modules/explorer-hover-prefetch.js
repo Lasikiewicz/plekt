@@ -1,4 +1,4 @@
-import { state } from "./state.js?v=2.8.0.0.12";
+import { state } from "./state.js?v=2.8.0.0.13";
 
 // Load on hover for Explorer and History cards. When the pointer rests on a card that
 // opens a detail page for a moment, its full TMDB details are requested so the detail

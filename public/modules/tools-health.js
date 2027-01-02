@@ -1,12 +1,12 @@
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.12";
-import { state } from "./state.js?v=2.8.0.0.12";
-import { escapeAttribute, escapeHtml, serviceIconMarkup } from "./utils.js?v=2.8.0.0.12";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.13";
+import { state } from "./state.js?v=2.8.0.0.13";
+import { escapeAttribute, escapeHtml, serviceIconMarkup } from "./utils.js?v=2.8.0.0.13";
 import {
   formatServerLabel,
   formatServerTooltip,
   listConfiguredConnections,
   providerDisplayName,
-} from "./server-disambiguation.js?v=2.8.0.0.12";
+} from "./server-disambiguation.js?v=2.8.0.0.13";
 
 function connectionHostMatches(conn, hostLower) {
   if (!conn?.baseUrl || !hostLower) return { exactHost: false, hostnameOnly: false };

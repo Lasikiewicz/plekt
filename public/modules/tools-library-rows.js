@@ -1,7 +1,7 @@
 // Shared by the Check my library results that act on single rows: a list with a
 // "Show more" for the rest, its buttons, a lock so one click acts once, and the
 // message line each result has.
-import { escapeAttribute, escapeHtml, movieHref, tvShowBaseHrefFromEpisode } from "./utils.js?v=2.8.0.0.12";
+import { escapeAttribute, escapeHtml, movieHref, tvShowBaseHrefFromEpisode } from "./utils.js?v=2.8.0.0.13";
 
 export const LISTED_ROWS = 20;
 export const HISTORY_BOX = "libraryCheckHistory";

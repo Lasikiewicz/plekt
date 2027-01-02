@@ -1,6 +1,6 @@
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.12";
-import { state } from "./state.js?v=2.8.0.0.12";
-import { escapeAttribute, escapeHtml } from "./utils.js?v=2.8.0.0.12";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.13";
+import { state } from "./state.js?v=2.8.0.0.13";
+import { escapeAttribute, escapeHtml } from "./utils.js?v=2.8.0.0.13";
 
 // Titles a media server held during the first sync: the full list with a plain reason for each, "Leave these out and
 // resume sync", and "Hold sync again" to take that choice back.

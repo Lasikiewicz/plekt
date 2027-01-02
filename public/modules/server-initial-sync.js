@@ -1,9 +1,9 @@
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.12";
-import { state } from "./state.js?v=2.8.0.0.12";
-import { dismissActiveConfirmDialog, escapeAttribute, escapeHtml, openConfirmDialog, serviceIconMarkup, trapDialogKey } from "./utils.js?v=2.8.0.0.12";
-import { closeSettingsModals } from "./settings-ui.js?v=2.8.0.0.12";
-import { formatLibraryDisambiguator } from "./library-monitoring.js?v=2.8.0.0.12";
-import { formatServerLabel, listConfiguredConnections, providerDisplayName } from "./server-disambiguation.js?v=2.8.0.0.12";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.13";
+import { state } from "./state.js?v=2.8.0.0.13";
+import { dismissActiveConfirmDialog, escapeAttribute, escapeHtml, openConfirmDialog, serviceIconMarkup, trapDialogKey } from "./utils.js?v=2.8.0.0.13";
+import { closeSettingsModals } from "./settings-ui.js?v=2.8.0.0.13";
+import { formatLibraryDisambiguator } from "./library-monitoring.js?v=2.8.0.0.13";
+import { formatServerLabel, listConfiguredConnections, providerDisplayName } from "./server-disambiguation.js?v=2.8.0.0.13";
 
 function authHeaders() {
   return buildAuthHeaders(state.token);

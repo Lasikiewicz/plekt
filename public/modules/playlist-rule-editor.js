@@ -1,8 +1,8 @@
 // Fields and validation for the create and edit dialog. Loaded on first use.
-import { state } from "./state.js?v=2.8.0.0.12";
-import { escapeAttribute, escapeHtml } from "./utils.js?v=2.8.0.0.12";
-import { listConfiguredConnections, formatServerLabel } from "./server-disambiguation.js?v=2.8.0.0.12";
-import { APP_LABELS, SOURCE_LABELS, TYPE_LABELS, ORDER_LABELS, LANGUAGES, LANGUAGE_NAMES, watchedLabels, languageName } from "./playlist-rules.js?v=2.8.0.0.12";
+import { state } from "./state.js?v=2.8.0.0.13";
+import { escapeAttribute, escapeHtml } from "./utils.js?v=2.8.0.0.13";
+import { listConfiguredConnections, formatServerLabel } from "./server-disambiguation.js?v=2.8.0.0.13";
+import { APP_LABELS, SOURCE_LABELS, TYPE_LABELS, ORDER_LABELS, LANGUAGES, LANGUAGE_NAMES, watchedLabels, languageName } from "./playlist-rules.js?v=2.8.0.0.13";
 
 const NEW_RULE_LANGUAGES = ["en"];
 const ADDED_DAYS = [7, 30, 90, 365];

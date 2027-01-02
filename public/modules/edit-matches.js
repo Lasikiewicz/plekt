@@ -1,10 +1,10 @@
-import { state } from "./state.js?v=2.8.0.0.12";
-import { escapeHtml, escapeAttribute, slug, sanitizeTitle, isDemoMode, tvShowTvdbHref, formatDate, platformName, setQuietStatus } from "./utils.js?v=2.8.0.0.12";
-import { tmdbPoster, proxiedArtworkUrl } from "./images.js?v=2.8.0.0.12";
-import { mountShowSeasonSource } from "./show-season-source.js?v=2.8.0.0.12";
-import { _setMessage, _clearDerivedUiCaches, _navigateTo, _loadHistory, authHeaders, apiUpdateWatch } from "./edit-dialog-context.js?v=2.8.0.0.12";
-import { fullShowWatchedRows } from "./edit-watch-dates.js?v=2.8.0.0.12";
-import { extractYouTubeId } from "./edit-artwork.js?v=2.8.0.0.12";
+import { state } from "./state.js?v=2.8.0.0.13";
+import { escapeHtml, escapeAttribute, slug, sanitizeTitle, isDemoMode, tvShowTvdbHref, formatDate, platformName, setQuietStatus } from "./utils.js?v=2.8.0.0.13";
+import { tmdbPoster, proxiedArtworkUrl } from "./images.js?v=2.8.0.0.13";
+import { mountShowSeasonSource } from "./show-season-source.js?v=2.8.0.0.13";
+import { _setMessage, _clearDerivedUiCaches, _navigateTo, _loadHistory, authHeaders, apiUpdateWatch } from "./edit-dialog-context.js?v=2.8.0.0.13";
+import { fullShowWatchedRows } from "./edit-watch-dates.js?v=2.8.0.0.13";
+import { extractYouTubeId } from "./edit-artwork.js?v=2.8.0.0.13";
 
 // Search providers often return a related series with a year suffix (for
 // example, "The Grand Tour" and "The Grand Tour (2016)"). Use this only as a

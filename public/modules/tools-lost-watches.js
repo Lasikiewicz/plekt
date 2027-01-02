@@ -1,8 +1,8 @@
-import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.12";
-import { sourceLabel } from "./dashboard-date-burst-card.js?v=2.8.0.0.12";
-import { state } from "./state.js?v=2.8.0.0.12";
-import { escapeHtml, escapeAttribute, episodeCode, formatDate, platformName } from "./utils.js?v=2.8.0.0.12";
-import { refreshHistoryBehind, showBoxMessage } from "./tools-library-rows.js?v=2.8.0.0.12";
+import { buildAuthHeaders } from "./auth.js?v=2.8.0.0.13";
+import { sourceLabel } from "./dashboard-date-burst-card.js?v=2.8.0.0.13";
+import { state } from "./state.js?v=2.8.0.0.13";
+import { escapeHtml, escapeAttribute, episodeCode, formatDate, platformName } from "./utils.js?v=2.8.0.0.13";
+import { refreshHistoryBehind, showBoxMessage } from "./tools-library-rows.js?v=2.8.0.0.13";
 
 // ── Watches removed by mistake ──────────────────────────────────────────────
 // A result of Check my library (bug 191): titles in a non-Latin script shared a
