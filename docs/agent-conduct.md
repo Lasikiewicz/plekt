@@ -68,9 +68,9 @@ conversation. Keep both small without cutting any verification.
    paths to ignored instructions or skills missing from the worktree.
 8. **Verification.** Read small diffs and, on larger changes, inspect the stat, risky
    hunks and verification evidence. Use focused output and quiet gates that preserve exit
-   status. Reuse passing checks while their inputs stay the same. When a build is required,
-   the last worker to write runs it after integration. Give Heavy logic changes an
-   independent read-only review where the host permits.
+   status. Reuse passing checks while their inputs stay the same. Workers run focused checks
+   and report the results. The main chat runs any required full build after integration.
+   Give Heavy logic changes an independent read-only review where the host permits.
 9. **Retries.** After two different unsuccessful attempts at a blocker, return the
    evidence. Escalate one tier when additional capability can help. Stop retrying promptly
    on quota, permission or missing prerequisites. Expected failing tests during development
@@ -84,9 +84,11 @@ conversation. Keep both small without cutting any verification.
 
 - **Verify code changes.** For small edits meeting the inline criteria, run the affected
   tests and report the verification scope. For other code changes, run focused tests during
-  development and one final `npm run build`, which invokes the same suite as `npm test`. Confirm
-  the build reached the tests before reporting test results. Repeat checks when their inputs
-  change, when diagnosing a failure, or when the workflow requires a separate run.
+  development. For ordinary tasks, the build run by [`task.js merge`](task-workflow.md#merging)
+  is the final check. Run a full build before approval only when needed to verify the task.
+  Named workflows use their own checks. `npm run build` invokes the same suite as `npm test`.
+  Confirm the build reached the tests before reporting test results. Repeat checks when their
+  inputs change, when diagnosing a failure, or when the workflow requires a separate run.
   `npm run docs:check` checks the code indexes against generated content in memory.
   `npm run code-index` rewrites the three indexes. Regenerate when relevant source changes and
   review the resulting diff for unrelated changes. Run `npm run todo:check` after every plan step; the Stop hook regenerates `todo.md`.

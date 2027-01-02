@@ -66,8 +66,9 @@ version they saw: later changes need a new look.
    folder, keeping both sides' intent. If it lists files both sides changed and the approved
    result may look or behave differently, show the user again.
 2. Write the commit message in a file, following the rules in the commit-locally skill.
-3. Run `merge`. It takes the release lock, runs `npm run build`, checks the commit and moves
-   `develop` to exactly the files it tested. If anything fails, `develop` is unchanged.
+3. The main chat runs `merge`. It takes the release lock, runs `npm run build`, checks the commit
+   and moves `develop` to exactly the files it tested. This is the final integrated build for
+   ordinary tasks. If anything fails, `develop` is unchanged.
 4. Give the user the link to the approved build.
 
 If the chat's own session is still in the task folder, Windows keeps the empty folder. `merge` says
